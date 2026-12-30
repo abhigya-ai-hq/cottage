@@ -111,7 +111,7 @@ dev. Only `MODE=nitro` is a release build, and the local proxy embeds its signed
 `COTTAGE_NITRO_MANIFEST`, `COTTAGE_NITRO_MANIFEST_SIGNATURE`, and
 `COTTAGE_RELEASE_PUBLIC_KEY` into the binary (placeholder builds need no
 signature or key and refuse to start). Base images and toolchains are pinned
-by digest: Go `golang:1.27.4-trixie` (matching `go.mod`), Rust
+by digest: Go `golang:1.27.5-trixie` (matching `go.mod`), Rust
 `rust:1.94.1-bookworm` (matching the CI toolchain and `Cargo.lock`), and runtime
 `debian:bookworm-slim`. Exact digests, mode table, and build commands are in
 `build/README.md`.
