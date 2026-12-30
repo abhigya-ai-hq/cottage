@@ -2237,4 +2237,5 @@ test("switching a conversation's model saves it through the history", async () =
   });
 
   expect(switched).toEqual([["conversation-a", "deepseek-v4-1-flash"]]);
+  root.unmount();
 });

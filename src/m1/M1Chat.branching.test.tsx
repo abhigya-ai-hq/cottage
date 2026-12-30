@@ -555,6 +555,9 @@ function longRecord(count: number): ConversationRecord {
   };
 }
 
+// Three renders of a 500-message conversation exceed the default 5 s budget on
+// a loaded CI runner, and a timed-out test leaves its act() overlapping the
+// next one, cascading failures through the rest of the suite.
 test("the 500-message cap applies on the legacy path and the synced path", async () => {
   const atCap = stored([longRecord(500)]);
   const allowed = await render({
@@ -605,7 +608,7 @@ test("the 500-message cap applies on the legacy path and the synced path", async
     "The limit is 500 messages."
   );
   synced.unmount();
-});
+}, 30_000);
 
 test("a queued message refuses the branch before anything is written", async () => {
   let emit!: (text: string) => void;
