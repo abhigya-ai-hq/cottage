@@ -1,10 +1,10 @@
 # Google connectors
 
-Cottage connects to Google's official remote MCP servers and native Google APIs
-for Gmail, Google Drive, Google Docs, Google Calendar, Google Sheets, Google
-Meet, and Google Cloud. The client signs in on Google's site, keeps the token in
-the OS keychain, and renews it on the device. No Cottage service receives a
-token or an authorization code.
+Cottage connects to Google's official remote MCP servers for Gmail, Google
+Drive, Google Docs, Google Calendar, Google Sheets, and Google Cloud, and to the
+native Meet REST API for Google Meet. The client signs in on Google's site,
+keeps the token in the OS keychain, and renews it on the device. No Cottage
+service receives a token or an authorization code.
 
 All seven entries use one Google OAuth client. They only appear as connectable
 when the build carries a Google OAuth client ID and the OAuth client is
@@ -61,11 +61,13 @@ connecting.
 Do this once in a Google Cloud project owned by Cottage. The same client serves
 all seven Google connectors.
 
-1. Enable the APIs for the Google connectors you ship: Gmail, Google Drive,
-   Google Docs, Google Calendar, Google Sheets, and Google Meet.
-2. Enable each MCP service behind the endpoints in the table above. For Google
-   Cloud, enable the six Cloud APIs used by the connector in the projects where
-   people connect.
+1. In the Cottage project, enable the APIs for the Workspace and Meet connectors
+   you ship: Gmail, Google Drive, Google Docs, Google Calendar, Google Sheets,
+   and Google Meet.
+2. Enable each MCP service behind the Workspace endpoints in the table above.
+   For Google Cloud, enable the six Google Cloud APIs used by the connector in
+   each project where people connect, and make sure the signed-in account has
+   access to them.
 3. Configure the OAuth consent screen. Add the scopes in the table above. Many
    of these scopes are restricted or sensitive, so Google verification may be
    required before people outside the project's test list can connect.

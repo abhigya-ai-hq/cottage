@@ -147,35 +147,38 @@ field instead of a browser round trip.
    `http://127.0.0.1:53682/auth/callback` with a Copy control, the exact
    required scopes, crisp numbered steps, and Client ID and Client Secret
    fields; the secret field is a password input. The scope list is the
-   connector's setup scopes: Slack's 34 user token scopes and Zoom's Zoom MCP
-   scope list, as listed in [`connectors-setup.md`](../connectors-setup.md).
-   Back and Cancel close the sheet; Continue moves to Consent with the
-   credentials held only in component state. The trust line appears once. The
-   client never writes the credentials to URL, storage, or logs. They are saved
-   in the system keychain only after a successful sign-in and removed on
-   disconnect. Leaving the sheet or entering Waiting after a successful start
-   clears the secret.
+   connector's setup scopes: Slack's 34 user token scopes and Zoom's 22 setup
+   scopes, as listed in [`connectors-setup.md`](../connectors-setup.md). Back
+   and Cancel close the sheet; Continue moves to Consent with the credentials
+   held only in component state. The trust line appears once. The client never
+   writes the credentials to URL, storage, or logs. They are saved in the system
+   keychain only after a successful sign-in and removed on disconnect. Leaving
+   the sheet or entering Waiting after a successful start clears the secret.
 
    Slack steps:
    1. Open `https://api.slack.com/apps` and create or open an internal app for
       the workspace.
-   2. Under **OAuth & Permissions**, add `http://127.0.0.1:53682/auth/callback`
-      as the redirect URL.
-   3. Under **User Token Scopes**, add the scopes listed in the sheet.
-   4. From **Basic Information**, copy the Client ID and Client Secret into the
-      fields.
-   5. Select **Continue**. A workspace admin may need to approve or install the
-      app.
+   2. Add this callback URL under OAuth & Permissions:
+      `http://127.0.0.1:53682/auth/callback`, with a Copy control.
+   3. Add these scopes under User Token Scopes: Slack's 34 user token scopes
+      listed in [`connectors-setup.md`](../connectors-setup.md).
+   4. From Basic Information, copy Client ID and Client Secret into the fields
+      below.
+
+   Below the steps and before the credential fields, the sheet shows this note:
+   "A workspace admin may need to approve or install the app."
 
    Zoom steps:
    1. Open `https://marketplace.zoom.us/develop/create` and create or open a
       General App.
-   2. Under **Basic Information**, add `http://127.0.0.1:53682/auth/callback`
-      as the redirect URL.
-   3. In **Scopes**, add the scopes listed in the sheet.
-   4. From **Basic Information**, copy the Client ID and Client Secret into the
-      fields.
-   5. Select **Continue**. Some Zoom features need a paid plan or license.
+   2. Add this callback URL under Basic Information:
+      `http://127.0.0.1:53682/auth/callback`, with a Copy control.
+   3. Add these scopes in Scopes: Zoom's 22 setup scopes listed in
+      [`connectors-setup.md`](../connectors-setup.md).
+   4. Copy Client ID and Client Secret into the fields below.
+
+   Below the steps and before the credential fields, the sheet shows this note:
+   "Some Zoom features need a paid plan or license."
 
    Missing or incomplete app credentials return to this state with "Add this
    app's client ID and secret to connect."
@@ -189,17 +192,18 @@ field instead of a browser round trip.
    action is "Continue". No sentence restates the button, and the provider is
    named once as the site that receives the sign-in.
 
-   Requirement notes on consent, one sentence each:
-   - **Microsoft Teams:** "Microsoft Teams needs a work or school account, and
-     some permissions need administrator consent."
-   - **Google Meet:** "Recordings, transcripts, and smart notes need a Google
-     Workspace edition or add-on that includes them."
-   - **Loom:** "Loom needs a Loom workspace linked to an Atlassian site and
-     signs in with Atlassian."
-   - **Google Cloud:** "Enable the Google Cloud APIs you use, and use an account
-     with access to them."
-   - **Zoom:** "Some Zoom features need a paid plan or license."
-   - **Slack:** "Slack may need a workspace administrator to approve the app."
+   Requirement notes on consent state one fact per provider:
+   - **Microsoft Teams:** requires a work or school account, and some
+     permissions also need an administrator's consent.
+   - **Google Meet:** recording and transcript features require a Google
+     Workspace edition or add-on that includes them.
+   - **Loom:** signs in with Atlassian and requires a Loom workspace linked to
+     an Atlassian site.
+   - **Google Cloud:** the Cloud APIs and MCP servers used in the connecting
+     Google Cloud project must be enabled before connecting.
+   - **Zoom:** some Zoom actions require a paid plan or license.
+   - **Slack:** connects as a workspace app, and a workspace admin may need to
+     approve it.
 
 3. **Waiting.** The sheet stays, the native shell hands the sign-in page to the
    system browser. The status line names the host ("The sign-in page should be

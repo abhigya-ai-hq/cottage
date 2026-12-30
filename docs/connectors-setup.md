@@ -69,9 +69,9 @@ it. The app requests user token scopes, not bot scopes.
 
 1. Open `https://api.slack.com/apps` and create or open an internal app for the
    workspace.
-2. Under **OAuth & Permissions**, add
-   `http://127.0.0.1:53682/auth/callback` as the redirect URL.
-3. Under **User Token Scopes**, add the scopes listed in the sheet:
+2. Add this callback URL under OAuth & Permissions:
+   `http://127.0.0.1:53682/auth/callback`, with a Copy control.
+3. Add these scopes under User Token Scopes:
 
    ```text
    search:read.public
@@ -110,23 +110,50 @@ it. The app requests user token scopes, not bot scopes.
    files:write
    ```
 
-4. From **Basic Information**, copy the Client ID and Client Secret into the
-   fields.
-5. Select **Continue**. A workspace admin may need to approve or install the
-   app.
+4. From Basic Information, copy Client ID and Client Secret into the fields
+   below.
+
+A workspace admin may need to approve or install the app.
 
 ### Zoom
 
+The app requests 22 scopes covering meetings, cloud recording, docs, notes,
+Hub, search, and workflows.
+
 1. Open `https://marketplace.zoom.us/develop/create` and create or open a
    General App.
-2. Under **Basic Information**, add
-   `http://127.0.0.1:53682/auth/callback` as the redirect URL.
-3. In **Scopes**, add the scopes listed in the sheet. The setup step shows the
-   exact scope list for the Zoom MCP server, covering meetings, cloud recording,
-   team chat, and docs; add all of them.
-4. From **Basic Information**, copy the Client ID and Client Secret into the
-   fields.
-5. Select **Continue**. Some Zoom features need a paid plan or license.
+2. Add this callback URL under Basic Information:
+   `http://127.0.0.1:53682/auth/callback`, with a Copy control.
+3. Add these scopes in Scopes:
+
+   ```text
+   cloud_recording:read:list_user_recordings
+   cloud_recording:read:content
+   meeting:write:meeting
+   meeting:update:meeting
+   meeting:delete:meeting
+   meeting:update:in_meeting_controls
+   meeting:read:search
+   meeting:read:assets
+   docs:write:import
+   docs:read:export
+   docs:read:list_file_collaborators
+   docs:write:collaborator
+   docs:update:collaborator
+   docs:delete:collaborator
+   my_notes:read:content
+   hub:read:content
+   hub:write:content
+   agentic_search:read:search
+   agentic_search:read:ask
+   workflow:read:definition
+   workflow:read:list_definitions
+   workflow:write:definition
+   ```
+
+4. Copy Client ID and Client Secret into the fields below.
+
+Some Zoom features need a paid plan or license.
 
 ## Provider requirements and caveats
 
