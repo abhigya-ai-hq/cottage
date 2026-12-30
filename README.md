@@ -1,8 +1,9 @@
 <p align="center">
-  <img src="icon.svg" width="96" alt="Cottage logo">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/cottage-logo-dark.svg">
+    <img src="docs/assets/cottage-logo-light.svg" width="320" alt="Cottage logo">
+  </picture>
 </p>
-
-<h1 align="center">Cottage</h1>
 
 <p align="center"><strong>Cottage client for web, desktop, and mobile, with its open-source attested proxy.</strong></p>
 
