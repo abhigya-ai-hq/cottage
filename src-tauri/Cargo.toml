@@ -43,11 +43,11 @@ tauri-plugin-deep-link = "=2.4.7"
 # that resolves with the deep-link pin above.
 tauri-plugin-single-instance = { version = "=2.4.0", features = ["deep-link"] }
 tauri-plugin-opener = "2.7.2"
-tauri-plugin-auth-session = { path = "plugins/tauri-plugin-auth-session" }
+tauri-plugin-auth-session = { version = "0.1.0", path = "plugins/tauri-plugin-auth-session" }
 # The connector loopback listener must answer while Chrome is in front. Android
 # freezes a cached process, so the sign-in holds a foreground service. Every
 # other shell compiles the same crate as a no-op.
-tauri-plugin-android-signin = { path = "plugins/tauri-plugin-android-signin" }
+tauri-plugin-android-signin = { version = "0.1.0", path = "plugins/tauri-plugin-android-signin" }
 tauri-plugin-os = "2.4.0"
 tauri-plugin-sign-in-with-apple = "1.0.2"
 tokio = { version = "1.0", features = ["fs", "io-util", "net", "process", "sync", "rt-multi-thread", "macros", "time"] }
@@ -56,7 +56,7 @@ tauri-plugin-fs = "2.7.1"
 # The phone bridge. It registers no command off the phone, but its known-action
 # list is the contract the agent validates a device-tool manifest against on
 # every target.
-tauri-plugin-device-actions = { path = "plugins/tauri-plugin-device-actions" }
+tauri-plugin-device-actions = { version = "0.1.0", path = "plugins/tauri-plugin-device-actions" }
 anyhow = "1.0"
 pdf_oxide = { version = "=0.3.74", features = ["ocr", "rendering"] }
 # Keep the pre-1.0 Word parser exact-pinned. office_oxide is already in the
@@ -80,12 +80,12 @@ rand = "0.8.6"
 # Pi's agent loop, vendored from Maple Work's Rust port (see docs/pi-port.md).
 # The same runtime serves every shell: desktop, iOS and Android all compile it.
 # The host supplies HTTP, so pi-ai's built-in reqwest transport stays off.
-pi-ai = { path = "vendor/pi/pi-ai", default-features = false }
-pi-agent-core = { path = "vendor/pi/pi-agent-core" }
-pi-coding-agent = { path = "vendor/pi/pi-coding-agent" }
+pi-ai = { version = "0.0.27", path = "vendor/pi/pi-ai", default-features = false }
+pi-agent-core = { version = "0.0.27", path = "vendor/pi/pi-agent-core" }
+pi-coding-agent = { version = "0.0.27", path = "vendor/pi/pi-coding-agent" }
 # The descriptor-based workspace gate and the Pi operations built on it.
-cottage-security = { path = "crates/cottage-security" }
-cottage-runtime = { path = "crates/cottage-runtime" }
+cottage-security = { version = "0.1.0", path = "crates/cottage-security" }
+cottage-runtime = { version = "0.1.0", path = "crates/cottage-runtime" }
 # The byte chunks Pi's `HttpTransport` streams, at the version pi-ai uses.
 bytes = "1"
 # Pi's transports and host interfaces are async traits.
@@ -142,7 +142,7 @@ libc = "0.2"
 ndarray = "=0.17.2"
 # The remote install tests assert against the version line the helper really
 # prints, so the parser cannot drift from the daemon's format.
-cottage-agent = { path = "crates/cottage-agent" }
+cottage-agent = { version = "0.1.0", path = "crates/cottage-agent" }
 
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 # M1 native sign-in keeps the long-lived session token in the non-synchronizable
@@ -175,9 +175,9 @@ objc2 = "0.6"
 objc2-foundation = "0.3.2"
 objc2-ui-kit = "0.3.2"
 block2 = "0.6"
-tauri-plugin-iap = { path = "plugins/tauri-plugin-iap" }
-tauri-plugin-dictation = { path = "plugins/tauri-plugin-dictation" }
-tauri-plugin-ios-speech = { path = "plugins/tauri-plugin-ios-speech" }
+tauri-plugin-iap = { version = "0.10.0-rc.10", path = "plugins/tauri-plugin-iap" }
+tauri-plugin-dictation = { version = "0.1.0", path = "plugins/tauri-plugin-dictation" }
+tauri-plugin-ios-speech = { version = "0.1.0", path = "plugins/tauri-plugin-ios-speech" }
 # We build ONNX Runtime 1.23.2 from source for iOS (see scripts/build-ios-onnxruntime.sh)
 # We disable download-binaries and copy-dylibs since we link our own xcframework
 # PDF OCR needs "std" for Error trait impl and file operations, and "ndarray"
@@ -185,14 +185,14 @@ tauri-plugin-ios-speech = { path = "plugins/tauri-plugin-ios-speech" }
 ort = { version = "=2.0.0-rc.11", default-features = false, features = ["std", "ndarray"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
-tauri-plugin-dictation = { path = "plugins/tauri-plugin-dictation" }
+tauri-plugin-dictation = { version = "0.1.0", path = "plugins/tauri-plugin-dictation" }
 # The phone call uses whisper-rs only for its Silero VAD gate
 # (`WhisperVadContext`); no Whisper weights ship in the APK and no on-device
 # recognition runs there. See docs/voice-input.md.
 whisper-rs = "0.16"
 # The call's microphone and its foreground service. The plugin owns no audio;
 # frames go straight to `src/phone_call.rs`.
-tauri-plugin-phone-call = { path = "plugins/tauri-plugin-phone-call" }
+tauri-plugin-phone-call = { version = "0.1.0", path = "plugins/tauri-plugin-phone-call" }
 # Read-aloud reads the bundled voice out of the APK: assets have no file system
 # path, so the voice is opened through the NDK asset manager. Both crates are
 # already in the Android build through `cpal`; these entries name them directly.
@@ -204,13 +204,18 @@ rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", 
 rustls-platform-verifier = "=0.6.2"
 jni = "0.21"
 webpki-roots = "1"
-tauri-plugin-android-token-store = { path = "plugins/tauri-plugin-android-token-store" }
-tauri-plugin-android-save = { path = "plugins/tauri-plugin-android-save" }
-tauri-plugin-android-picker = { path = "plugins/tauri-plugin-android-picker" }
-tauri-plugin-android-tts = { path = "plugins/tauri-plugin-android-tts" }
-tauri-plugin-android-iap = { path = "plugins/tauri-plugin-android-iap" }
+tauri-plugin-android-token-store = { version = "0.1.0", path = "plugins/tauri-plugin-android-token-store" }
+tauri-plugin-android-save = { version = "0.1.0", path = "plugins/tauri-plugin-android-save" }
+tauri-plugin-android-picker = { version = "0.1.0", path = "plugins/tauri-plugin-android-picker" }
+tauri-plugin-android-tts = { version = "0.1.0", path = "plugins/tauri-plugin-android-tts" }
+tauri-plugin-android-iap = { version = "0.1.0", path = "plugins/tauri-plugin-android-iap" }
 
 [patch.crates-io]
+# gtk 0.18 cannot move to glib 0.20 yet. Backport the VariantStrIter fix
+# (RUSTSEC-2024-0429, gtk-rs/gtk-rs-core#1343) onto glib 0.18.5.
+glib = { path = "patches/glib-0.18.5" }
+# Use the maintained nitro_attest copy with the current zip crate.
+nitro_attest = { path = "../services/core-proxy/third_party/nitro_attest" }
 # whisper-rs-sys 0.15.0 cannot build whisper.cpp for Android: its build script
 # never loads the NDK toolchain, and it asks the linker for a BLAS archive based
 # on the *host* OS. Both defects are fixed in the vendored copy, with the changes
