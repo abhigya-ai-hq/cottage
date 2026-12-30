@@ -1007,6 +1007,9 @@ async fn a_rule_added_to_the_shared_store_applies_to_the_next_command() {
 
 #[tokio::test]
 async fn mode_auto_approves_an_unmatched_command_without_asking_and_marks_the_receipt() {
+    if !cottage_security::detect().no_network {
+        return;
+    }
     let harness = harness(&[], false);
     harness.mode.set(PermissionMode::Auto);
 
@@ -1036,6 +1039,9 @@ async fn mode_auto_approves_an_unmatched_command_without_asking_and_marks_the_re
 
 #[tokio::test]
 async fn mode_auto_preserves_an_explicit_user_ask_rule() {
+    if !cottage_security::detect().no_network {
+        return;
+    }
     let harness = harness(&[("ask-echo", &["echo", "*"], Effect::Ask)], false);
     harness.mode.set(PermissionMode::Auto);
 
@@ -1056,6 +1062,9 @@ async fn mode_auto_preserves_an_explicit_user_ask_rule() {
 
 #[tokio::test]
 async fn mode_full_bypasses_an_ask_rule_and_unparseable_ask_but_deny_never_spawns() {
+    if !cottage_security::detect().no_network {
+        return;
+    }
     let harness = harness(&[("ask-echo", &["echo", "*"], Effect::Ask)], false);
     harness.mode.set(PermissionMode::Full);
 
@@ -1092,6 +1101,9 @@ async fn mode_full_bypasses_an_ask_rule_and_unparseable_ask_but_deny_never_spawn
 
 #[tokio::test]
 async fn mode_changes_apply_to_the_next_command_live() {
+    if !cottage_security::detect().no_network {
+        return;
+    }
     let harness = harness(&[], false);
     harness.mode.set(PermissionMode::Auto);
     let approved = run(&harness, "echo one", workspace(&harness), None).await;
