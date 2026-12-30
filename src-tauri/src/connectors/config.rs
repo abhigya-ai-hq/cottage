@@ -8,6 +8,31 @@ use super::auth::{ClientAuth, TokenFormat};
 use super::catalog::CatalogEntry;
 use super::types::{AuthKind, ConnectorError, ConnectorKind, Registration};
 
+/// Build-configured client credentials handed to one refresh operation.
+///
+/// The live values come from option_env! at the call site; tests pass explicit
+/// values so no global environment is mutated.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ProfileEnv<'a> {
+    /// Build-configured Google OAuth client id.
+    pub google_client_id: Option<&'a str>,
+    /// Build-configured Google OAuth client secret.
+    pub google_client_secret: Option<&'a str>,
+    /// Build-configured Microsoft OAuth client id.
+    pub microsoft_client_id: Option<&'a str>,
+}
+
+impl ProfileEnv<'static> {
+    /// Reads the build-configured OAuth client values.
+    pub fn live() -> Self {
+        Self {
+            google_client_id: option_env!("COTTAGE_GOOGLE_CLIENT_ID"),
+            google_client_secret: option_env!("COTTAGE_GOOGLE_CLIENT_SECRET"),
+            microsoft_client_id: option_env!("COTTAGE_MICROSOFT_CLIENT_ID"),
+        }
+    }
+}
+
 /// OAuth provider profile shared by one or more catalog entries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AuthProfile {

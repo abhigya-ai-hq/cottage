@@ -485,18 +485,28 @@ mod tests {
 
     #[tokio::test]
     async fn a_fixed_port_binds_the_requested_port() {
-        let probe = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0))).unwrap();
-        let port = probe.local_addr().unwrap().port();
-        drop(probe);
+        // A freed ephemeral port can be claimed by another test or process
+        // between the probe and the real bind. Retry with fresh candidates.
+        let (port, returner) = (0..20)
+            .find_map(|_| {
+                let probe = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0))).unwrap();
+                let port = probe.local_addr().unwrap().port();
+                drop(probe);
 
-        let returner = start_at_port(
-            Callback::Connector,
-            LOOPBACK_PATH,
-            Some(port),
-            |_| true,
-            |_| {},
-        )
-        .unwrap();
+                match start_at_port(
+                    Callback::Connector,
+                    LOOPBACK_PATH,
+                    Some(port),
+                    |_| true,
+                    |_| {},
+                ) {
+                    Ok(returner) => Some((port, returner)),
+                    Err(error) if error.kind() == std::io::ErrorKind::AddrInUse => None,
+                    Err(error) => panic!("fixed-port bind failed: {error}"),
+                }
+            })
+            .expect("no candidate fixed port could be bound");
+
         assert_eq!(
             returner.url,
             format!("http://127.0.0.1:{port}{LOOPBACK_PATH}")

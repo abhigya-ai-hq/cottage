@@ -951,14 +951,17 @@ async fn finish_complete<H: HttpClient>(
             .unwrap_or_else(|| attempt.config.token_url.clone()),
     );
     stored.client_id = Some(attempt.config.client_id.clone());
+    state
+        .store(attempt.provider, &account_id, &stored)
+        .map_err(|_| MSG_STORE)?;
+    // Supplied app credentials are written only after the account itself was
+    // stored, so a failed store cannot leave credentials behind for a sign-in
+    // that never completed.
     if let Some(credentials) = &attempt.app_credentials {
         state
             .store_app_credentials(attempt.provider, credentials)
             .map_err(|_| MSG_STORE)?;
     }
-    state
-        .store(attempt.provider, &account_id, &stored)
-        .map_err(|_| MSG_STORE)?;
     // A provider that names no account gets one saved row per attempt, but the
     // registry holds one connector per provider. Dropping the account this
     // sign-in replaces keeps the list at one row instead of two identical ones.
@@ -1588,7 +1591,7 @@ mod tests {
 
     use super::*;
     use crate::connectors::session::McpConnector;
-    use crate::connectors::vault::MemoryBackend;
+    use crate::connectors::vault::{MemoryBackend, SecretBackend};
 
     const REDIRECT: &str = "http://127.0.0.1:53211/auth/callback";
     const SECRET: &str = "secret-token-value";
@@ -3131,6 +3134,74 @@ mod tests {
         );
         assert!(http.basic.borrow().is_empty());
         assert_eq!(*http.forms.borrow(), 1);
+    }
+
+    struct FailingSlackAccountStore {
+        inner: MemoryBackend,
+    }
+
+    impl SecretBackend for FailingSlackAccountStore {
+        fn get(&self, name: &str) -> Result<Option<String>, ConnectorError> {
+            self.inner.get(name)
+        }
+
+        fn set(&self, name: &str, value: &str) -> Result<(), ConnectorError> {
+            if name.starts_with("cottage.connector.slack.") {
+                return Err(ConnectorError::Transport(
+                    "account store failed".to_string(),
+                ));
+            }
+            self.inner.set(name, value)
+        }
+
+        fn delete(&self, name: &str) -> Result<(), ConnectorError> {
+            self.inner.delete(name)
+        }
+    }
+
+    #[tokio::test]
+    async fn failed_account_store_does_not_persist_supplied_app_credentials() {
+        let state = ConnectorState::with_backend(Box::new(FailingSlackAccountStore {
+            inner: MemoryBackend::new(),
+        }));
+        let attempts = ConnectorAttempts::new();
+        let slack = registry::find("slack").expect("slack");
+        let credentials = AppCredentials {
+            client_id: "slack-app-id".to_string(),
+            client_secret: "slack-app-secret".to_string(),
+        };
+        let (_, mut planned) = plan_begin(
+            slack,
+            &FixedEndpoints,
+            REDIRECT,
+            "attempt-slack".to_string(),
+            1_000,
+            Some(credentials),
+        )
+        .await
+        .expect("plan failed");
+        planned.state = "state-value".to_string();
+        planned.tool_url = None;
+        attempts.insert("attempt-1".to_string(), planned, 1_000);
+        let http =
+            FakeHttp::with_body(r#"{"ok":true,"access_token":"xoxp","refresh_token":"xoxe"}"#);
+
+        let result = complete_with(
+            &state,
+            &attempts,
+            &http,
+            "attempt-1",
+            &callback("code-value", "state-value"),
+            1_000,
+        )
+        .await;
+
+        assert_eq!(result, Err(MSG_STORE));
+        assert_eq!(
+            state.load_app_credentials("slack").expect("load creds"),
+            None
+        );
+        assert!(state.refresh().expect("refresh failed").is_empty());
     }
 
     #[tokio::test]

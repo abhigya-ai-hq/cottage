@@ -239,6 +239,14 @@ impl ConnectorSession {
     /// provider cannot hold up a connector call. This snapshot is taken under
     /// the lock and the results are written back under it.
     pub(crate) fn expired_accounts(&self) -> Result<Vec<ExpiredAccount>, ConnectorError> {
+        self.expired_accounts_with_env(&config::ProfileEnv::live())
+    }
+
+    /// Reads expired accounts against an explicit build profile, for tests.
+    fn expired_accounts_with_env(
+        &self,
+        env: &config::ProfileEnv<'_>,
+    ) -> Result<Vec<ExpiredAccount>, ConnectorError> {
         let now_ms = now_ms();
         let mut accounts = Vec::new();
         for key in self.vault.list_keys()? {
@@ -251,9 +259,14 @@ impl ConnectorSession {
             let Some(entry) = catalog::find(&key.provider) else {
                 continue;
             };
-            if !matches!(entry.kind, ConnectorKind::RemoteMcp | ConnectorKind::Native)
-                || entry.auth != AuthKind::OAuth2
-            {
+            // Every remote MCP account with refresh material keeps its baseline
+            // renewal path, including dynamic registration. Native accounts
+            // renew only when they use OAuth; API keys have no expiry refresh.
+            let refreshable = match (entry.kind, entry.auth) {
+                (ConnectorKind::RemoteMcp, _) | (ConnectorKind::Native, AuthKind::OAuth2) => true,
+                _ => false,
+            };
+            if !refreshable {
                 continue;
             }
             let (Some(_), Some(_), Some(_)) = (
@@ -263,7 +276,7 @@ impl ConnectorSession {
             ) else {
                 continue;
             };
-            let Some(config) = self.refresh_config(entry, &stored) else {
+            let Some(config) = self.refresh_config_with_env(entry, &stored, env) else {
                 continue;
             };
             accounts.push(ExpiredAccount {
@@ -273,6 +286,18 @@ impl ConnectorSession {
             });
         }
         Ok(accounts)
+    }
+
+    /// Runs the renewal pass against explicit build values, for tests.
+    #[cfg(test)]
+    async fn refresh_expired_with_env<H: auth::HttpClient>(
+        &self,
+        http: &H,
+        env: &config::ProfileEnv<'_>,
+    ) -> Result<(), ConnectorError> {
+        let accounts = self.expired_accounts_with_env(env)?;
+        let renewed = Self::renew_expired(http, accounts).await;
+        self.apply_renewals(renewed)
     }
 
     /// Renews the accounts and returns the entries to write back.
@@ -410,25 +435,44 @@ impl ConnectorSession {
         entry: &CatalogEntry,
         stored: &VaultEntry,
     ) -> Option<auth::AuthConfig> {
+        self.refresh_config_with_env(entry, stored, &config::ProfileEnv::live())
+    }
+
+    /// Builds refresh config against explicit build values, for tests.
+    fn refresh_config_with_env(
+        &self,
+        entry: &CatalogEntry,
+        stored: &VaultEntry,
+        env: &config::ProfileEnv<'_>,
+    ) -> Option<auth::AuthConfig> {
         let token_url = stored.token_url.clone()?;
-        let mut client_id = stored.client_id.clone()?;
         let profile = config::profile(entry);
-        let client_secret = match profile {
-            Some(AuthProfile::Google) => {
-                config::fixed_client_secret(entry, option_env!("COTTAGE_GOOGLE_CLIENT_SECRET"))
-            }
+        let (client_id, client_secret) = match profile {
+            Some(AuthProfile::Google) => (
+                config::fixed_client_id(entry, env.google_client_id, env.microsoft_client_id)?,
+                config::fixed_client_secret(entry, env.google_client_secret),
+            ),
+            Some(AuthProfile::Microsoft) => (
+                config::fixed_client_id(entry, env.google_client_id, env.microsoft_client_id)?,
+                None,
+            ),
             Some(AuthProfile::Slack | AuthProfile::Zoom) => {
                 let credentials = self.vault.load_app_credentials(entry.id).ok().flatten()?;
-                client_id = credentials.client_id;
-                Some(credentials.client_secret)
+                (credentials.client_id, Some(credentials.client_secret))
             }
-            Some(AuthProfile::Microsoft) | None => None,
+            None => (stored.client_id.clone()?, None),
         };
+        // Profile-less remote MCP entries already bound refresh tokens to their
+        // endpoint before the profile table existed; keep that resource.
+        let resource = profile.map_or_else(
+            || entry.url.map(str::to_string),
+            |profile| profile.resource_for(entry),
+        );
         let mut config = auth::AuthConfig {
             token_url,
             client_id,
             client_secret,
-            resource: profile.and_then(|profile| profile.resource_for(entry)),
+            resource,
             ..auth::AuthConfig::default()
         };
         if let Some(profile) = profile {
@@ -1337,6 +1381,14 @@ mod tests {
         entry
     }
 
+    fn google_env() -> config::ProfileEnv<'static> {
+        config::ProfileEnv {
+            google_client_id: Some("build-google-id"),
+            google_client_secret: None,
+            microsoft_client_id: None,
+        }
+    }
+
     #[tokio::test]
     async fn an_expired_entry_is_renewed_and_written_back() {
         let mut session = session();
@@ -1348,7 +1400,7 @@ mod tests {
         let http = FakeHttp::ok(r#"{"access_token":"new-token","expires_in":3600}"#);
 
         session
-            .refresh_expired_with(&http)
+            .refresh_expired_with_env(&http, &google_env())
             .await
             .expect("pass failed");
 
@@ -1366,9 +1418,59 @@ mod tests {
         assert!(forms[0]
             .iter()
             .any(|(name, value)| name == "grant_type" && value == "refresh_token"));
+        assert!(forms[0]
+            .iter()
+            .any(|(name, value)| name == "client_id" && value == "build-google-id"));
         assert!(forms[0].iter().any(|(name, value)| name == "resource"
             && value == "https://gmailmcp.googleapis.com/mcp/v1self"));
         assert!(!forms[0].iter().any(|(name, _)| name == "client_secret"));
+    }
+
+    #[tokio::test]
+    async fn google_refresh_uses_build_credentials_and_skips_without_an_id() {
+        let mut session = session();
+        let key = key("gmail", "acct-1");
+        session
+            .vault
+            .store(&key, &expiring_entry())
+            .expect("store failed");
+
+        let without_id = config::ProfileEnv {
+            google_client_id: None,
+            google_client_secret: Some("unused-secret"),
+            microsoft_client_id: None,
+        };
+        assert!(session
+            .expired_accounts_with_env(&without_id)
+            .expect("accounts")
+            .is_empty());
+
+        let env = config::ProfileEnv {
+            google_client_id: Some("build-google-id"),
+            google_client_secret: Some("build-google-secret"),
+            microsoft_client_id: None,
+        };
+        let accounts = session.expired_accounts_with_env(&env).expect("accounts");
+        assert_eq!(accounts.len(), 1);
+        assert_eq!(accounts[0].config.client_id, "build-google-id");
+        assert_eq!(
+            accounts[0].config.client_secret.as_deref(),
+            Some("build-google-secret")
+        );
+
+        let http = FakeHttp::ok(r#"{"access_token":"new-token","expires_in":3600}"#);
+        session
+            .refresh_expired_with_env(&http, &env)
+            .await
+            .expect("pass failed");
+        let forms = http.forms.borrow();
+        assert_eq!(forms.len(), 1);
+        assert!(forms[0].contains(&("client_id".to_string(), "build-google-id".to_string())));
+        assert!(forms[0].contains(&(
+            "client_secret".to_string(),
+            "build-google-secret".to_string()
+        )));
+        assert!(!forms[0].contains(&("client_id".to_string(), "client-123".to_string())));
     }
 
     #[tokio::test]
@@ -1382,7 +1484,7 @@ mod tests {
         let http = FakeHttp::status(400, r#"{"error":"invalid_grant"}"#);
 
         session
-            .refresh_expired_with(&http)
+            .refresh_expired_with_env(&http, &google_env())
             .await
             .expect("pass failed");
         let statuses = session.refresh().expect("refresh failed");
@@ -1412,7 +1514,7 @@ mod tests {
             .expect("store failed");
 
         session
-            .refresh_expired_with(&FakeHttp::failing())
+            .refresh_expired_with_env(&FakeHttp::failing(), &google_env())
             .await
             .expect("pass failed");
 
@@ -1437,11 +1539,60 @@ mod tests {
         let http = FakeHttp::ok(r#"{"access_token":"new-token"}"#);
 
         session
-            .refresh_expired_with(&http)
+            .refresh_expired_with_env(&http, &google_env())
             .await
             .expect("pass failed");
 
         assert!(http.forms.borrow().is_empty());
+    }
+
+    #[tokio::test]
+    async fn expired_dynamic_registration_renews_with_its_endpoint_resource() {
+        let mut session = session();
+        let key = key("notion", "acct-1");
+        let mut stored = entry(Some(tool_cache()));
+        stored.access_token = "old-token".to_string();
+        stored.refresh_token = Some("refresh-token".to_string());
+        stored.expires_at_ms = Some(1);
+        stored.token_url = Some("https://mcp.notion.com/token".to_string());
+        stored.client_id = Some("dcr-client-id".to_string());
+        session.vault.store(&key, &stored).expect("store failed");
+
+        assert_eq!(
+            session.refresh().expect("refresh failed"),
+            vec![ConnectorStatus::Expired {
+                provider: "notion".to_string(),
+                account_id: "acct-1".to_string(),
+            }]
+        );
+        let accounts = session
+            .expired_accounts_with_env(&config::ProfileEnv::default())
+            .expect("accounts");
+        assert_eq!(accounts.len(), 1);
+        assert_eq!(accounts[0].config.client_id, "dcr-client-id");
+        assert_eq!(accounts[0].config.client_secret, None);
+        assert_eq!(accounts[0].config.resource.as_deref(), Some(NOTION_URL));
+
+        let grant = session
+            .refresh_grant(catalog::find("notion").expect("notion"), &stored)
+            .expect("grant");
+        assert_eq!(grant.resource.as_deref(), Some(NOTION_URL));
+
+        let http = FakeHttp::ok(r#"{"access_token":"new-token","expires_in":3600}"#);
+        session
+            .refresh_expired_with(&http)
+            .await
+            .expect("pass failed");
+        let renewed = session
+            .vault
+            .load(&key)
+            .expect("load failed")
+            .expect("entry");
+        assert_eq!(renewed.access_token, "new-token");
+        let forms = http.forms.borrow();
+        assert_eq!(forms.len(), 1);
+        assert!(forms[0].contains(&("client_id".to_string(), "dcr-client-id".to_string())));
+        assert!(forms[0].contains(&("resource".to_string(), NOTION_URL.to_string())));
     }
 
     struct CountingHttp {
@@ -1811,15 +1962,27 @@ mod tests {
                 account_id: "acct-1".to_string(),
             }]
         );
-        let accounts = session.expired_accounts().expect("expired accounts");
+        let env = config::ProfileEnv {
+            google_client_id: None,
+            google_client_secret: None,
+            microsoft_client_id: Some("build-microsoft-id"),
+        };
+        assert!(session
+            .expired_accounts_with_env(&config::ProfileEnv::default())
+            .expect("accounts")
+            .is_empty());
+        let accounts = session
+            .expired_accounts_with_env(&env)
+            .expect("expired accounts");
         assert_eq!(accounts.len(), 1);
         assert_eq!(accounts[0].key.provider, "outlook");
+        assert_eq!(accounts[0].config.client_id, "build-microsoft-id");
         assert_eq!(accounts[0].config.client_secret, None);
         assert_eq!(accounts[0].config.resource, None);
 
         let http = FakeHttp::ok(r#"{"access_token":"new-token","expires_in":3600}"#);
         session
-            .refresh_expired_with(&http)
+            .refresh_expired_with_env(&http, &env)
             .await
             .expect("pass failed");
         let stored = session
@@ -1829,6 +1992,11 @@ mod tests {
             .expect("entry");
         assert_eq!(stored.access_token, "new-token");
         assert!(stored.expires_at_ms.expect("expiry") > now_ms());
+        let forms = http.forms.borrow();
+        assert_eq!(forms.len(), 1);
+        assert!(forms[0].contains(&("client_id".to_string(), "build-microsoft-id".to_string())));
+        assert!(!forms[0].contains(&("client_id".to_string(), "microsoft-client-id".to_string())));
+        assert!(!forms[0].iter().any(|(name, _)| name == "client_secret"));
 
         // The native action module is still a stub in this build, so a fresh
         // native OAuth account reports Unsupported instead of Expired.

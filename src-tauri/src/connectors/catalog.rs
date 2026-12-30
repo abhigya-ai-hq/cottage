@@ -9,13 +9,16 @@
 //! user-supplied address instead of a hosted endpoint, so they carry no URL and
 //! no OAuth registration. No endpoint here is a Maple host.
 //!
-//! The remote endpoints were probed on 2026-12-09. All non-address endpoints
-//! answered on their endpoint and resolved discovery metadata; entries that
-//! declare fixed registration report `REVIEW (client id)` when this build ships
-//! no client id for them. The ignored test `network_probe::probe_remote_endpoints`
-//! reproduces the per-provider result. A failed resolve is always `REVIEW`,
-//! never a delete: `std` does not report a missing name as `NotFound` on every
-//! platform.
+//! The originally shipped remote endpoints were probed on 2026-12-09. Those
+//! endpoints answered and resolved discovery metadata; entries that declare
+//! fixed registration report `REVIEW (client id)` when this build ships no
+//! client id for them. The entries added after that probe (Google Calendar,
+//! Google Sheets, OneDrive, Outlook, Slack, Microsoft Teams, Zoom, Google Meet,
+//! Loom, Google Cloud, and Azure) have not been probed live yet, so their
+//! discovery is still unverified until the ignored test
+//! `network_probe::probe_remote_endpoints` is rerun. A failed resolve is always
+//! `REVIEW`, never a delete: `std` does not report a missing name as `NotFound`
+//! on every platform.
 
 use super::types::{AuthKind, ConnectorKind, Registration};
 
@@ -635,6 +638,13 @@ pub fn entries() -> &'static [CatalogEntry] {
 mod tests {
     use super::*;
 
+    fn entry(id: &str) -> &'static CatalogEntry {
+        entries()
+            .iter()
+            .find(|entry| entry.id == id)
+            .unwrap_or_else(|| panic!("missing catalog entry `{id}`"))
+    }
+
     #[test]
     fn has_exactly_41_entries() {
         assert_eq!(entries().len(), 41);
@@ -884,6 +894,300 @@ mod tests {
         assert_eq!(entry.kind, ConnectorKind::Native);
         assert_eq!(entry.auth, AuthKind::ApiKey);
         assert_eq!(entry.url, None);
+    }
+
+    #[test]
+    fn new_and_moved_entries_match_the_exact_catalog_table() {
+        assert_eq!(
+            entry("google_calendar"),
+            &CatalogEntry {
+                id: "google_calendar",
+                name: "Google Calendar",
+                category: Category::Productivity,
+                kind: ConnectorKind::RemoteMcp,
+                auth: AuthKind::OAuth2,
+                url: Some("https://calendarmcp.googleapis.com/mcp/v1self"),
+                registration: Registration::Fixed,
+                scopes: &[
+                    "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+                    "https://www.googleapis.com/auth/calendar.events.freebusy",
+                    "https://www.googleapis.com/auth/calendar.events.readonly",
+                    "https://www.googleapis.com/auth/calendar.events",
+                ],
+                summary: "Calendar events, calendars, and availability.",
+            }
+        );
+        assert_eq!(
+            entry("google_sheets"),
+            &CatalogEntry {
+                id: "google_sheets",
+                name: "Google Sheets",
+                category: Category::Productivity,
+                kind: ConnectorKind::RemoteMcp,
+                auth: AuthKind::OAuth2,
+                url: Some("https://sheetsmcp.googleapis.com/mcp/v1self"),
+                registration: Registration::Fixed,
+                scopes: &[
+                    "https://www.googleapis.com/auth/drive.readonly",
+                    "https://www.googleapis.com/auth/drive.file",
+                    "https://www.googleapis.com/auth/spreadsheets.readonly",
+                    "https://www.googleapis.com/auth/spreadsheets",
+                ],
+                summary: "Spreadsheets, values, and formulas.",
+            }
+        );
+        assert_eq!(
+            entry("onedrive"),
+            &CatalogEntry {
+                id: "onedrive",
+                name: "OneDrive",
+                category: Category::Productivity,
+                kind: ConnectorKind::Native,
+                auth: AuthKind::OAuth2,
+                url: None,
+                registration: Registration::NotApplicable,
+                scopes: &["User.Read", "Files.ReadWrite", "offline_access"],
+                summary: "Files and folders in OneDrive.",
+            }
+        );
+        assert_eq!(
+            entry("gmail"),
+            &CatalogEntry {
+                id: "gmail",
+                name: "Gmail",
+                category: Category::Communication,
+                kind: ConnectorKind::RemoteMcp,
+                auth: AuthKind::OAuth2,
+                url: Some("https://gmailmcp.googleapis.com/mcp/v1self"),
+                registration: Registration::Fixed,
+                scopes: &["https://www.googleapis.com/auth/gmail.modify"],
+                summary: "Mail search, threads, and drafts.",
+            }
+        );
+        assert_eq!(
+            entry("outlook"),
+            &CatalogEntry {
+                id: "outlook",
+                name: "Outlook",
+                category: Category::Communication,
+                kind: ConnectorKind::Native,
+                auth: AuthKind::OAuth2,
+                url: None,
+                registration: Registration::NotApplicable,
+                scopes: &[
+                    "User.Read",
+                    "Mail.ReadWrite",
+                    "Mail.Send",
+                    "Calendars.ReadWrite",
+                    "offline_access",
+                ],
+                summary: "Mail and calendar in Outlook.",
+            }
+        );
+        let slack = entry("slack");
+        assert_eq!(slack.scopes.len(), 34);
+        assert_eq!(
+            slack,
+            &CatalogEntry {
+                id: "slack",
+                name: "Slack",
+                category: Category::Communication,
+                kind: ConnectorKind::RemoteMcp,
+                auth: AuthKind::OAuth2,
+                url: Some("https://mcp.slack.com/mcp"),
+                registration: Registration::Fixed,
+                scopes: &[
+                    "search:read.public",
+                    "search:read.private",
+                    "search:read.mpim",
+                    "search:read.im",
+                    "search:read.users",
+                    "search:read.files",
+                    "files:read",
+                    "emoji:read",
+                    "chat:write",
+                    "channels:history",
+                    "groups:history",
+                    "mpim:history",
+                    "im:history",
+                    "channels:read",
+                    "groups:read",
+                    "im:read",
+                    "mpim:read",
+                    "channels:write",
+                    "groups:write",
+                    "im:write",
+                    "mpim:write",
+                    "reactions:read",
+                    "reactions:write",
+                    "pins:read",
+                    "pins:write",
+                    "canvases:read",
+                    "canvases:write",
+                    "users:read",
+                    "users:read.email",
+                    "lists:read",
+                    "lists:write",
+                    "todos:read",
+                    "todos:write",
+                    "files:write",
+                ],
+                summary: "Messages, channels, and search in Slack.",
+            }
+        );
+        assert_eq!(
+            entry("microsoft_teams"),
+            &CatalogEntry {
+                id: "microsoft_teams",
+                name: "Microsoft Teams",
+                category: Category::Communication,
+                kind: ConnectorKind::Native,
+                auth: AuthKind::OAuth2,
+                url: None,
+                registration: Registration::NotApplicable,
+                scopes: &[
+                    "User.Read",
+                    "Team.ReadBasic.All",
+                    "Channel.ReadBasic.All",
+                    "ChannelMessage.Read.All",
+                    "ChannelMessage.Send",
+                    "Chat.ReadWrite",
+                    "offline_access",
+                ],
+                summary: "Teams, channels, chats, and messages.",
+            }
+        );
+        assert_eq!(
+            entry("zoom"),
+            &CatalogEntry {
+                id: "zoom",
+                name: "Zoom",
+                category: Category::Communication,
+                kind: ConnectorKind::RemoteMcp,
+                auth: AuthKind::OAuth2,
+                url: Some("https://mcp.zoom.us/mcp/zoom/streamable"),
+                registration: Registration::Fixed,
+                scopes: &[
+                    "cloud_recording:read:list_user_recordings",
+                    "cloud_recording:read:content",
+                    "meeting:write:meeting",
+                    "meeting:update:meeting",
+                    "meeting:delete:meeting",
+                    "meeting:update:in_meeting_controls",
+                    "meeting:read:search",
+                    "meeting:read:assets",
+                    "docs:write:import",
+                    "docs:read:export",
+                    "docs:read:list_file_collaborators",
+                    "docs:write:collaborator",
+                    "docs:update:collaborator",
+                    "docs:delete:collaborator",
+                    "my_notes:read:content",
+                    "hub:read:content",
+                    "hub:write:content",
+                    "agentic_search:read:search",
+                    "agentic_search:read:ask",
+                    "workflow:read:definition",
+                    "workflow:read:list_definitions",
+                    "workflow:write:definition",
+                    "team_chat:write:user_channel",
+                    "team_chat:read:list_user_messages",
+                    "team_chat:read:channel",
+                    "team_chat:read:list_user_channels",
+                    "team_chat:update:user_channel",
+                    "team_chat:read:list_contacts",
+                    "team_chat:update:user_message",
+                    "team_chat:write:user_message",
+                    "team_chat:update:channel_member_role",
+                    "team_chat:read:list_members",
+                    "team_chat:read:list_user_files",
+                    "team_chat:read:list_user_sessions",
+                    "team_chat:write:members",
+                    "team_chat:write:contact_information",
+                ],
+                summary: "Meetings, recordings, chat, and docs in Zoom.",
+            }
+        );
+        assert_eq!(
+            entry("google_meet"),
+            &CatalogEntry {
+                id: "google_meet",
+                name: "Google Meet",
+                category: Category::Communication,
+                kind: ConnectorKind::Native,
+                auth: AuthKind::OAuth2,
+                url: None,
+                registration: Registration::NotApplicable,
+                scopes: &[
+                    "openid",
+                    "email",
+                    "profile",
+                    "https://www.googleapis.com/auth/meetings.space.created",
+                    "https://www.googleapis.com/auth/meetings.space.readonly",
+                    "https://www.googleapis.com/auth/meetings.space.settings",
+                ],
+                summary: "Meet spaces, recordings, transcripts, and participants.",
+            }
+        );
+        assert_eq!(
+            entry("loom"),
+            &CatalogEntry {
+                id: "loom",
+                name: "Loom",
+                category: Category::Communication,
+                kind: ConnectorKind::RemoteMcp,
+                auth: AuthKind::McpDcr,
+                url: Some("https://mcp.atlassian.com/v2/mcp?tools=all"),
+                registration: Registration::Dynamic,
+                scopes: &[],
+                summary: "Loom videos, transcripts, and sharing.",
+            }
+        );
+        assert_eq!(
+            entry("linear"),
+            &CatalogEntry {
+                id: "linear",
+                name: "Linear",
+                category: Category::Developer,
+                kind: ConnectorKind::RemoteMcp,
+                auth: AuthKind::McpDcr,
+                url: Some("https://mcp.linear.app/mcp"),
+                registration: Registration::Dynamic,
+                scopes: &[],
+                summary: "Issues, projects, and cycles.",
+            }
+        );
+        assert_eq!(
+            entry("google_cloud"),
+            &CatalogEntry {
+                id: "google_cloud",
+                name: "Google Cloud",
+                category: Category::Developer,
+                kind: ConnectorKind::RemoteMcp,
+                auth: AuthKind::OAuth2,
+                url: Some("https://bigquery.googleapis.com/mcp"),
+                registration: Registration::Fixed,
+                scopes: &["https://www.googleapis.com/auth/cloud-platform"],
+                summary: "BigQuery, Compute, GKE, Run, Logging, and Monitoring.",
+            }
+        );
+        assert_eq!(
+            entry("azure"),
+            &CatalogEntry {
+                id: "azure",
+                name: "Azure",
+                category: Category::Developer,
+                kind: ConnectorKind::Native,
+                auth: AuthKind::OAuth2,
+                url: None,
+                registration: Registration::NotApplicable,
+                scopes: &[
+                    "https://management.azure.com/user_impersonation",
+                    "offline_access",
+                ],
+                summary: "Subscriptions, resource groups, and resources in Azure.",
+            }
+        );
     }
 }
 

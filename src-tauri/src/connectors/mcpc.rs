@@ -88,15 +88,7 @@ impl McpClient {
         if provider == "google_cloud" {
             return Self::list_google_cloud_tools(conn, timeout_ms).await;
         }
-        let mut tools = within(timeout_ms, fetch_tools(conn)).await?;
-        if provider == "loom" {
-            tools.retain(|tool| is_loom_tool(&tool.name));
-        }
-
-        Ok(tools
-            .iter()
-            .filter_map(|tool| action_from_tool(provider, tool))
-            .collect())
+        list_provider_tools(provider, timeout_ms, || fetch_tools(conn)).await
     }
 
     /// Lists tools from all six Google Cloud product endpoints.
@@ -161,6 +153,31 @@ impl McpClient {
         )
         .await
     }
+}
+
+/// Fetches and maps tools for one provider, applying its listing filter.
+async fn list_provider_tools<F, Fut>(
+    provider: &str,
+    timeout_ms: u64,
+    fetch: F,
+) -> Result<Vec<ConnectorAction>, ConnectorError>
+where
+    F: FnOnce() -> Fut,
+    Fut: Future<Output = Result<Vec<Tool>, ConnectorError>>,
+{
+    let tools = within(timeout_ms, fetch()).await?;
+    Ok(actions_for_provider(provider, tools))
+}
+
+/// Applies provider-specific tool filters and maps tools to actions.
+fn actions_for_provider(provider: &str, mut tools: Vec<Tool>) -> Vec<ConnectorAction> {
+    if provider == "loom" {
+        tools.retain(|tool| is_loom_tool(&tool.name));
+    }
+    tools
+        .iter()
+        .filter_map(|tool| action_from_tool(provider, tool))
+        .collect()
 }
 
 /// Reports whether a remote tool belongs to the Loom tool set.
@@ -940,6 +957,30 @@ mod tests {
         for name in ["search", "create_page", "listJiraProjects", "other_tool"] {
             assert!(!is_loom_tool(name), "{name}");
         }
+    }
+
+    #[tokio::test]
+    async fn loom_listing_removes_non_loom_tools() {
+        let mut list_loom = Tool::default();
+        list_loom.name = "listLoomObjects".into();
+        let mut search = Tool::default();
+        search.name = "search".into();
+        let mut content = Tool::default();
+        content.name = "getLoomObjectsContent".into();
+        let mut jira = Tool::default();
+        jira.name = "listJiraProjects".into();
+
+        let actions = list_provider_tools("loom", 1_000, || async move {
+            Ok(vec![list_loom, search, content, jira])
+        })
+        .await
+        .expect("listing failed");
+
+        let names: Vec<&str> = actions.iter().map(|action| action.name.as_str()).collect();
+        assert_eq!(
+            names,
+            vec!["loom_list_loom_objects", "loom_get_loom_objects_content"]
+        );
     }
 
     #[tokio::test]

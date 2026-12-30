@@ -302,13 +302,22 @@ mod tests {
             refresh_token: Some("refresh".to_string()),
             expires_at_ms: Some(1),
             scopes: Vec::new(),
-            token_url: Some("https://oauth2.googleapis.com/token".to_string()),
-            client_id: Some("client-123".to_string()),
+            token_url: Some("https://zoom.us/oauth/token".to_string()),
+            client_id: Some("stored-client".to_string()),
             account_label: None,
             tool_cache: None,
             tool_cache_state: ToolCacheState::Unknown,
         };
-        state.store("gmail", "acct-1", &entry).expect("store");
+        state.store("zoom", "acct-1", &entry).expect("store");
+        state
+            .store_app_credentials(
+                "zoom",
+                &AppCredentials {
+                    client_id: "zoom-app-id".to_string(),
+                    client_secret: "zoom-app-secret".to_string(),
+                },
+            )
+            .expect("store app credentials");
 
         let statuses = state
             .refresh_online_with(&FakeHttp)
@@ -317,8 +326,8 @@ mod tests {
 
         assert!(matches!(
             statuses.as_slice(),
-            [ConnectorStatus::Ready { provider, .. }] if provider == "gmail"
+            [ConnectorStatus::Ready { provider, .. }] if provider == "zoom"
         ));
-        assert!(state.registry().get("gmail").is_some());
+        assert!(state.registry().get("zoom").is_some());
     }
 }
