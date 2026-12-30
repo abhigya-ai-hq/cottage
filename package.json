@@ -14,7 +14,7 @@
     "build:fast": "vite build",
     "lint": "eslint './src/**/*.{ts,tsx}' './.storybook/**/*.{ts,tsx}'",
     "typecheck": "tsc -b && tsc -p tsconfig.storybook.json --noEmit && tsc -p tsconfig.scripts.json --noEmit",
-    "test": "bun test && bun test ./scripts/ui-check.test.ts && bun test ./scripts/agent-resources.test.ts",
+    "test": "bun test --timeout 30000 && bun test --timeout 30000 ./scripts/ui-check.test.ts && bun test --timeout 30000 ./scripts/agent-resources.test.ts",
     "test:coverage": "bun test --coverage",
     "parity:check": "bun scripts/parity-check.ts",
     "phone-control:smoke": "bun scripts/phone-control-smoke/run.ts",

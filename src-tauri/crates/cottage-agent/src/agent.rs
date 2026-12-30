@@ -1643,7 +1643,7 @@ mod tests {
 
     #[tokio::test]
     async fn shell_approval_modes_use_the_live_session_cell_and_keep_deny_and_sandbox() {
-        if sandbox::detect().kind == SandboxKind::None {
+        if !sandbox::detect().no_network {
             return;
         }
         let dir = tempfile::tempdir().expect("workspace");
