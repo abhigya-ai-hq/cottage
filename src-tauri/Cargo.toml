@@ -214,7 +214,8 @@ tauri-plugin-android-iap = { version = "0.1.0", path = "plugins/tauri-plugin-and
 # gtk 0.18 cannot move to glib 0.20 yet. Backport the VariantStrIter fix
 # (RUSTSEC-2024-0429, gtk-rs/gtk-rs-core#1343) onto glib 0.18.5.
 glib = { path = "patches/glib-0.18.5" }
-# Use the maintained nitro_attest copy with the current zip crate.
+# nitro_attest 0.2.0 publishes a vulnerable zip 2.6.1 build dependency. The
+# shared vendored copy pins zip 9 and is also used by the core proxy.
 nitro_attest = { path = "../services/core-proxy/third_party/nitro_attest" }
 # whisper-rs-sys 0.15.0 cannot build whisper.cpp for Android: its build script
 # never loads the NDK toolchain, and it asks the linker for a BLAS archive based
