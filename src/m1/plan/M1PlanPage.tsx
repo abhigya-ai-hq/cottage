@@ -148,7 +148,10 @@ function UsageFeature({
           {[1, 2, 3, 4].map((bar) => (
             <span
               key={bar}
-              className={cn("h-3 w-1.5 rounded-full", bar <= level ? "bg-m1-signal" : "bg-m1-surface-2")}
+              className={cn(
+                "h-3 w-1.5 rounded-full",
+                bar <= level ? "bg-m1-signal" : "bg-m1-surface-2"
+              )}
             />
           ))}
         </span>
@@ -289,7 +292,10 @@ function PlanCard({
   externalOpened = false,
   onChoose
 }: {
-  plan: BillingPlan & { readonly id: BillingPaidPlanId; readonly prices: NonNullable<BillingPlan["prices"]> };
+  plan: BillingPlan & {
+    readonly id: BillingPaidPlanId;
+    readonly prices: NonNullable<BillingPlan["prices"]>;
+  };
   planIndex: number;
   currentPlanId: BillingPlanId;
   currentModels: ReadonlySet<string>;
@@ -327,11 +333,7 @@ function PlanCard({
       aria-labelledby={`m1-plan-card-title-${planId}`}
       className={cn(
         "flex min-w-0 flex-col gap-4 rounded-m1-lg border bg-m1-surface p-5",
-        emphasized
-          ? "border-m1-signal"
-          : isCurrent
-            ? "border-m1-line-strong"
-            : "border-m1-line"
+        emphasized ? "border-m1-signal" : isCurrent ? "border-m1-line-strong" : "border-m1-line"
       )}
     >
       <div className="flex flex-col gap-1.5">
@@ -468,11 +470,7 @@ function NativePlanCard({
       aria-labelledby={`m1-plan-native-card-title-${planId}`}
       className={cn(
         "flex min-w-0 flex-col gap-4 rounded-m1-lg border bg-m1-surface p-5",
-        emphasized
-          ? "border-m1-signal"
-          : isCurrent
-            ? "border-m1-line-strong"
-            : "border-m1-line"
+        emphasized ? "border-m1-signal" : isCurrent ? "border-m1-line-strong" : "border-m1-line"
       )}
     >
       <div className="flex flex-col gap-1.5">
@@ -560,10 +558,8 @@ function CurrentPlanPanel({
   const usageState = overview.usage.state;
   const usageLabel =
     usageState === "normal" ? "Normal" : usageState === "low" ? "Running low" : "Limit reached";
-  const usageTone =
-    usageState === "normal" ? "text-m1-ink" : "text-m1-signal-text";
-  const usageDot =
-    usageState === "normal" ? "bg-m1-ink-3" : "bg-m1-signal";
+  const usageTone = usageState === "normal" ? "text-m1-ink" : "text-m1-signal-text";
+  const usageDot = usageState === "normal" ? "bg-m1-ink-3" : "bg-m1-signal";
   const resetDate =
     overview.usage.resetsAt === null ? null : formatBillingDate(overview.usage.resetsAt);
   const dateText =
@@ -897,15 +893,7 @@ function LoadingPanel() {
   );
 }
 
-function StatePanel({
-  title,
-  hint,
-  action
-}: {
-  title: string;
-  hint: string;
-  action?: ReactNode;
-}) {
+function StatePanel({ title, hint, action }: { title: string; hint: string; action?: ReactNode }) {
   return (
     <div
       className={cn(
@@ -1136,8 +1124,7 @@ function M1PlanPageView({
 
   async function handlePurchase(planId: BillingPaidPlanId): Promise<void> {
     if (!billing?.purchase || nativePending !== null) return;
-    const storeName =
-      storePlatform === "android" ? STORE_NAMES.google_play : STORE_NAMES.app_store;
+    const storeName = storePlatform === "android" ? STORE_NAMES.google_play : STORE_NAMES.app_store;
     setNativePending({ plan: planId, phase: "store" });
     setPurchaseMessage("");
     setPurchaseTone("info");
@@ -1248,13 +1235,14 @@ function M1PlanPageView({
     const currentModels = new Set(cardCurrentPlan?.models ?? []);
     const isStorePlatform = storePlatform === "android" || storePlatform === "ios";
     const nativePurchase = isStorePlatform && typeof billing?.purchase === "function";
-    const storeName =
-      storePlatform === "android" ? STORE_NAMES.google_play : STORE_NAMES.app_store;
+    const storeName = storePlatform === "android" ? STORE_NAMES.google_play : STORE_NAMES.app_store;
     const canPurchaseOnWeb = overview.canPurchase && !isStorePlatform;
     const canUpgrade =
       overview.plan !== "ultra" && overview.canPurchase && (!isStorePlatform || nativePurchase);
     const paidPlans = overview.plans.filter(
-      (plan): plan is BillingPlan & {
+      (
+        plan
+      ): plan is BillingPlan & {
         readonly id: BillingPaidPlanId;
         readonly prices: NonNullable<BillingPlan["prices"]>;
       } => plan.id !== "free" && plan.prices !== null
@@ -1304,181 +1292,190 @@ function M1PlanPageView({
           {workspaceSwitcher}
         </div>
       ) : (
-      <div className="flex flex-col gap-4 md:gap-6" data-testid="m1-plan-section">
-        <CurrentPlanPanel
-          overview={overview}
-          planName={planName}
-          planTagline={currentPlan?.tagline ?? null}
-          statusLabel={statusLabel}
-          subscription={subscription}
-          canUpgrade={canUpgrade}
-          onUpgrade={goToChooser}
-        />
-
-        {workspaceSwitcher}
-
-        {overview.team?.enabled === true && billing?.team && !isStorePlatform ? (
-          <TeamCreateSection
-            billing={billing}
+        <div className="flex flex-col gap-4 md:gap-6" data-testid="m1-plan-section">
+          <CurrentPlanPanel
             overview={overview}
-            onRefresh={refresh}
-            defaultCurrency={currency}
-            pollIntervalMs={teamPollIntervalMs}
+            planName={planName}
+            planTagline={currentPlan?.tagline ?? null}
+            statusLabel={statusLabel}
+            subscription={subscription}
+            canUpgrade={canUpgrade}
+            onUpgrade={goToChooser}
           />
-        ) : null}
 
-        {isStorePlatform && !nativePurchase && overview.canPurchase ? (
-          <div className={cn(PANEL_CLASS, "flex flex-col gap-1")}>
-            <p className="text-m1-body font-semibold leading-6 text-m1-ink">
-              Purchases aren&apos;t available here
-            </p>
-            <p className="text-m1-sm leading-5 text-m1-ink-2">
-              To subscribe or change plans, use the {storeName} app.
-            </p>
-          </div>
-        ) : null}
+          {workspaceSwitcher}
 
-        {nativePurchase && overview.canPurchase ? (
-          <div
-            ref={chooserRef}
-            tabIndex={-1}
-            data-testid="m1-plan-native-chooser"
-            className="flex flex-col gap-4 focus:outline-none"
-          >
-            <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between md:gap-6">
-              <div className="flex flex-col gap-1">
-                <h2 className="text-m1-title font-semibold text-m1-ink">Choose a plan</h2>
-                <p className="text-m1-sm leading-5 text-m1-ink-2">
-                  Compare what each plan includes.
-                </p>
-              </div>
-              <BillingToggle
-                cycle={cycle}
-                maxSaving={null}
-                disabled={nativePending !== null}
-                onChange={setCycle}
-              />
-            </div>
+          {overview.team?.enabled === true && billing?.team && !isStorePlatform ? (
+            <TeamCreateSection
+              billing={billing}
+              overview={overview}
+              onRefresh={refresh}
+              defaultCurrency={currency}
+              pollIntervalMs={teamPollIntervalMs}
+            />
+          ) : null}
 
-            <div className="flex flex-col gap-1">
-              <p className="text-m1-sm leading-5 text-m1-ink-2" data-testid="m1-plan-store-price-note">
-                Price is shown in {storeName} before you confirm.
+          {isStorePlatform && !nativePurchase && overview.canPurchase ? (
+            <div className={cn(PANEL_CLASS, "flex flex-col gap-1")}>
+              <p className="text-m1-body font-semibold leading-6 text-m1-ink">
+                Purchases aren&apos;t available here
               </p>
-              <p className="text-m1-xs leading-5 text-m1-ink-3" data-testid="m1-plan-billing-note">
-                {nativeBillingNote}
+              <p className="text-m1-sm leading-5 text-m1-ink-2">
+                To subscribe or change plans, use the {storeName} app.
               </p>
             </div>
+          ) : null}
 
-            <div data-testid="m1-plan-cards" className="grid grid-cols-1 gap-4 md:grid-cols-3">
-              {paidPlans.map((plan, index) => (
-                <NativePlanCard
-                  key={plan.id}
-                  plan={plan}
-                  planIndex={index}
-                  currentPlanId={cardCurrentPlanId}
-                  currentModels={currentModels}
-                  allModelsCount={allModelsCount}
-                  allUsageMultipliers={allUsageMultipliers}
-                  storeName={storeName}
-                  pending={nativePending !== null}
-                  pendingPlan={nativePending?.plan ?? null}
-                  awaitingStore={nativePending?.phase === "store"}
-                  onChoose={(planId) => void handlePurchase(planId)}
-                />
-              ))}
-            </div>
-
-            <div className="flex flex-col gap-1.5 border-t border-m1-line pt-4">
-              <p className="text-m1-xs leading-5 text-m1-ink-3">
-                Access starts after your purchase is confirmed.
-              </p>
-              <p
-                role="status"
-                aria-live="polite"
-                data-testid="m1-plan-purchase-status"
-                className={
-                  purchaseMessage === ""
-                    ? "sr-only"
-                    : cn(
-                        "text-m1-sm leading-5",
-                        purchaseTone === "error" ? "text-m1-danger" : "text-m1-ink-2"
-                      )
-                }
-              >
-                {purchaseMessage}
-              </p>
-            </div>
-          </div>
-        ) : null}
-
-        {canPurchaseOnWeb ? (
-          <div
-            ref={chooserRef}
-            tabIndex={-1}
-            data-testid="m1-plan-chooser"
-            className="flex flex-col gap-4 focus:outline-none"
-          >
-            <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between md:gap-6">
-              <div className="flex flex-col gap-1">
-                <h2 className="text-m1-title font-semibold text-m1-ink">Choose a plan</h2>
-                <p className="text-m1-sm leading-5 text-m1-ink-2">
-                  Compare what each plan includes.
-                </p>
-              </div>
-              <BillingToggle
-                cycle={cycle}
-                maxSaving={maxSaving}
-                disabled={pendingPlan !== null || checkoutConfirming}
-                onChange={setCycle}
-              />
-            </div>
-
-            <div data-testid="m1-plan-cards" className="grid grid-cols-1 gap-4 md:grid-cols-3">
-              {paidPlans.map((plan, index) => (
-                <PlanCard
-                  key={plan.id}
-                  plan={plan}
-                  planIndex={index}
-                  currentPlanId={cardCurrentPlanId}
-                  currentModels={currentModels}
-                  allModelsCount={allModelsCount}
-                  allUsageMultipliers={allUsageMultipliers}
+          {nativePurchase && overview.canPurchase ? (
+            <div
+              ref={chooserRef}
+              tabIndex={-1}
+              data-testid="m1-plan-native-chooser"
+              className="flex flex-col gap-4 focus:outline-none"
+            >
+              <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between md:gap-6">
+                <div className="flex flex-col gap-1">
+                  <h2 className="text-m1-title font-semibold text-m1-ink">Choose a plan</h2>
+                  <p className="text-m1-sm leading-5 text-m1-ink-2">
+                    Compare what each plan includes.
+                  </p>
+                </div>
+                <BillingToggle
                   cycle={cycle}
-                  currency={currency}
-                  pending={pendingPlan !== null || checkoutConfirming}
-                  pendingPlan={pendingPlan}
-                  externalOpened={checkoutExternalOpened}
-                  onChoose={(planId) => void handleCheckout(planId)}
+                  maxSaving={null}
+                  disabled={nativePending !== null}
+                  onChange={setCycle}
                 />
-              ))}
-            </div>
+              </div>
 
-            <div className="flex flex-col gap-1.5 border-t border-m1-line pt-4">
-              <p className="text-m1-xs leading-5 text-m1-ink-3" data-testid="m1-plan-billing-note">
-                {billingNote}
-              </p>
-              <p className="text-m1-xs leading-5 text-m1-ink-3">
-                Access starts after payment is confirmed.
-              </p>
-              <p
-                role="status"
-                aria-live="polite"
-                data-testid="m1-plan-checkout-status"
-                className={
-                  checkoutError === "" && checkoutNotice === ""
-                    ? "sr-only"
-                    : cn(
-                        "text-m1-sm leading-5",
-                        checkoutError !== "" ? "text-m1-danger" : "text-m1-ink-2"
-                      )
-                }
-              >
-                {checkoutError || checkoutNotice}
-              </p>
+              <div className="flex flex-col gap-1">
+                <p
+                  className="text-m1-sm leading-5 text-m1-ink-2"
+                  data-testid="m1-plan-store-price-note"
+                >
+                  Price is shown in {storeName} before you confirm.
+                </p>
+                <p
+                  className="text-m1-xs leading-5 text-m1-ink-3"
+                  data-testid="m1-plan-billing-note"
+                >
+                  {nativeBillingNote}
+                </p>
+              </div>
+
+              <div data-testid="m1-plan-cards" className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                {paidPlans.map((plan, index) => (
+                  <NativePlanCard
+                    key={plan.id}
+                    plan={plan}
+                    planIndex={index}
+                    currentPlanId={cardCurrentPlanId}
+                    currentModels={currentModels}
+                    allModelsCount={allModelsCount}
+                    allUsageMultipliers={allUsageMultipliers}
+                    storeName={storeName}
+                    pending={nativePending !== null}
+                    pendingPlan={nativePending?.plan ?? null}
+                    awaitingStore={nativePending?.phase === "store"}
+                    onChoose={(planId) => void handlePurchase(planId)}
+                  />
+                ))}
+              </div>
+
+              <div className="flex flex-col gap-1.5 border-t border-m1-line pt-4">
+                <p className="text-m1-xs leading-5 text-m1-ink-3">
+                  Access starts after your purchase is confirmed.
+                </p>
+                <p
+                  role="status"
+                  aria-live="polite"
+                  data-testid="m1-plan-purchase-status"
+                  className={
+                    purchaseMessage === ""
+                      ? "sr-only"
+                      : cn(
+                          "text-m1-sm leading-5",
+                          purchaseTone === "error" ? "text-m1-danger" : "text-m1-ink-2"
+                        )
+                  }
+                >
+                  {purchaseMessage}
+                </p>
+              </div>
             </div>
-          </div>
-        ) : null}
-      </div>
+          ) : null}
+
+          {canPurchaseOnWeb ? (
+            <div
+              ref={chooserRef}
+              tabIndex={-1}
+              data-testid="m1-plan-chooser"
+              className="flex flex-col gap-4 focus:outline-none"
+            >
+              <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between md:gap-6">
+                <div className="flex flex-col gap-1">
+                  <h2 className="text-m1-title font-semibold text-m1-ink">Choose a plan</h2>
+                  <p className="text-m1-sm leading-5 text-m1-ink-2">
+                    Compare what each plan includes.
+                  </p>
+                </div>
+                <BillingToggle
+                  cycle={cycle}
+                  maxSaving={maxSaving}
+                  disabled={pendingPlan !== null || checkoutConfirming}
+                  onChange={setCycle}
+                />
+              </div>
+
+              <div data-testid="m1-plan-cards" className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                {paidPlans.map((plan, index) => (
+                  <PlanCard
+                    key={plan.id}
+                    plan={plan}
+                    planIndex={index}
+                    currentPlanId={cardCurrentPlanId}
+                    currentModels={currentModels}
+                    allModelsCount={allModelsCount}
+                    allUsageMultipliers={allUsageMultipliers}
+                    cycle={cycle}
+                    currency={currency}
+                    pending={pendingPlan !== null || checkoutConfirming}
+                    pendingPlan={pendingPlan}
+                    externalOpened={checkoutExternalOpened}
+                    onChoose={(planId) => void handleCheckout(planId)}
+                  />
+                ))}
+              </div>
+
+              <div className="flex flex-col gap-1.5 border-t border-m1-line pt-4">
+                <p
+                  className="text-m1-xs leading-5 text-m1-ink-3"
+                  data-testid="m1-plan-billing-note"
+                >
+                  {billingNote}
+                </p>
+                <p className="text-m1-xs leading-5 text-m1-ink-3">
+                  Access starts after payment is confirmed.
+                </p>
+                <p
+                  role="status"
+                  aria-live="polite"
+                  data-testid="m1-plan-checkout-status"
+                  className={
+                    checkoutError === "" && checkoutNotice === ""
+                      ? "sr-only"
+                      : cn(
+                          "text-m1-sm leading-5",
+                          checkoutError !== "" ? "text-m1-danger" : "text-m1-ink-2"
+                        )
+                  }
+                >
+                  {checkoutError || checkoutNotice}
+                </p>
+              </div>
+            </div>
+          ) : null}
+        </div>
       );
   }
 

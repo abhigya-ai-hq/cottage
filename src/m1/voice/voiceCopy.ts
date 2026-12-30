@@ -48,8 +48,7 @@ export const VOICE_CALL_NEEDS_NOTIFICATIONS =
  * refusal on the phone was reported as "this device doesn't have it".
  */
 export const VOICE_START_REFUSALS: Readonly<Record<DictationErrorCode, string>> = {
-  unsupported:
-    "Voice mode needs on-device dictation, and this build doesn't have it.",
+  unsupported: "Voice mode needs on-device dictation, and this build doesn't have it.",
   "permission-denied":
     "Voice mode needs microphone access. Allow it for Cottage in Settings, then start again.",
   "no-input-device": "Voice mode couldn't open the microphone. Another app may be using it.",

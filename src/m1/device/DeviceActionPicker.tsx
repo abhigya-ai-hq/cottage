@@ -189,13 +189,7 @@ function ParameterField({
       onChange={onChange}
     />
   ) : (
-    <ValueField
-      tool={tool}
-      parameter={parameter}
-      value={value}
-      error={error}
-      onChange={onChange}
-    />
+    <ValueField tool={tool} parameter={parameter} value={value} error={error} onChange={onChange} />
   );
 }
 

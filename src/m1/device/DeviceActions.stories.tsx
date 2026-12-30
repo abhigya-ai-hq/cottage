@@ -163,7 +163,11 @@ export const IdleDetails: Story = {
   render: () => (
     <SheetStage
       toolId="message_compose"
-      args={{ channel: "whatsapp", recipient: "Sam", body: "See you at five. I'll bring the notes." }}
+      args={{
+        channel: "whatsapp",
+        recipient: "Sam",
+        body: "See you at five. I'll bring the notes."
+      }}
     />
   )
 };
@@ -231,7 +235,14 @@ export const Failed: Story = {
 
 export const Cancelled: Story = {
   name: "Dismissed on the phone",
-  render: () => <SheetStage toolId="navigate" args={{ destination: "Train station" }} autoRun code="cancelled" />
+  render: () => (
+    <SheetStage
+      toolId="navigate"
+      args={{ destination: "Train station" }}
+      autoRun
+      code="cancelled"
+    />
+  )
 };
 
 export const Picker: Story = {

@@ -2,11 +2,14 @@ import { configuredTinfoilProxyUrl, cottageReleaseBuild } from "./attestation";
 
 const env = (import.meta as ImportMeta & { readonly env?: Record<string, string | undefined> }).env;
 const PRODUCTION = import.meta.env.PROD === true;
-const DEV_BUILD = import.meta.env.DEV === true;
+const TEST_BUILD = typeof process !== "undefined" && process.env?.NODE_ENV === "test";
+const DEV_BUILD = import.meta.env.DEV === true || TEST_BUILD;
 
 /** The sealed core proxy. It serves both attestation and sealed routes. */
 export const M1_PROXY_URL = configuredTinfoilProxyUrl(env?.VITE_PROXY_URL, {
-  release: cottageReleaseBuild()
+  release: cottageReleaseBuild(),
+  production: PRODUCTION,
+  dev: DEV_BUILD
 });
 
 /**

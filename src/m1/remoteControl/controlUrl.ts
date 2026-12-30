@@ -33,7 +33,8 @@ function toWsOrigin(origin: string, allowInsecureHttp: boolean): string | null {
     return null;
   }
   if (url.origin !== trimOrigin(origin)) return null;
-  if (url.username !== "" || url.password !== "" || url.search !== "" || url.hash !== "") return null;
+  if (url.username !== "" || url.password !== "" || url.search !== "" || url.hash !== "")
+    return null;
 
   let scheme: string;
   if (url.protocol === "https:") {
@@ -56,7 +57,8 @@ function resolveOverride(value: string): string | null {
   } catch {
     return null;
   }
-  if (url.username !== "" || url.password !== "" || url.search !== "" || url.hash !== "") return null;
+  if (url.username !== "" || url.password !== "" || url.search !== "" || url.hash !== "")
+    return null;
 
   let scheme: string;
   if (url.protocol === "wss:" || url.protocol === "https:") {

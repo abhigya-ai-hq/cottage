@@ -21,9 +21,7 @@ describe("resolveNativeAppOrigin", () => {
   });
 
   test("fails closed on a malformed origin without changing the binding", async () => {
-    expect(await resolveNativeAppOrigin(invokeOrigin("https://app.cottage.ai/path"))).toBe(
-      false
-    );
+    expect(await resolveNativeAppOrigin(invokeOrigin("https://app.cottage.ai/path"))).toBe(false);
     expect(APP_ORIGIN).toBe("https://app.cottage.ai");
   });
 

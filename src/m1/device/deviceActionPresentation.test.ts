@@ -198,12 +198,16 @@ describe("summary", () => {
 
   test("a call and a message name the person, never a sent message", () => {
     expect(summariseDeviceAction(tool("call_place"), { name: "Sam" }, NOW)).toBe("Sam");
-    expect(summariseDeviceAction(tool("message_compose"), { channel: "sms", recipient: "Sam" }, NOW)).toBe(
-      "Messages · Sam"
-    );
-    expect(summariseDeviceAction(tool("email_compose"), { to: ["ada@example.com"], subject: "Notes" }, NOW)).toBe(
-      "ada@example.com · Notes"
-    );
+    expect(
+      summariseDeviceAction(tool("message_compose"), { channel: "sms", recipient: "Sam" }, NOW)
+    ).toBe("Messages · Sam");
+    expect(
+      summariseDeviceAction(
+        tool("email_compose"),
+        { to: ["ada@example.com"], subject: "Notes" },
+        NOW
+      )
+    ).toBe("ada@example.com · Notes");
   });
 
   test("a calendar entry names the start in words", () => {
@@ -235,9 +239,9 @@ describe("summary", () => {
   });
 
   test("a payment names the amount and the payee", () => {
-    expect(summariseDeviceAction(tool("payment_upi"), { amount: "1250.00", name: "Sam" }, NOW)).toBe(
-      "₹1250.00 · Sam"
-    );
+    expect(
+      summariseDeviceAction(tool("payment_upi"), { amount: "1250.00", name: "Sam" }, NOW)
+    ).toBe("₹1250.00 · Sam");
   });
 
   test("a note names the reminder, and a long value is shortened", () => {
@@ -334,7 +338,11 @@ describe("draft to arguments", () => {
   });
 
   test("a weekday outside the wire range is refused", () => {
-    const result = buildDeviceArguments(tool("alarm_set"), { hour: "7", minute: "0", days: "0, 8" });
+    const result = buildDeviceArguments(tool("alarm_set"), {
+      hour: "7",
+      minute: "0",
+      days: "0, 8"
+    });
     expect(result.errors.days).toBe("Use the numbers 1 to 7, separated by commas.");
   });
 

@@ -33,11 +33,7 @@ import {
   type DictationStreamEvent,
   type PluginListenerPort
 } from "../dictation";
-import {
-  createVoiceLoop,
-  WORDLESS_REOPEN_DELAY_MS,
-  type VoiceLoopHandlers
-} from "../voiceLoop";
+import { createVoiceLoop, WORDLESS_REOPEN_DELAY_MS, type VoiceLoopHandlers } from "../voiceLoop";
 import { createLoopSpeechOutput } from "./loopSpeech";
 import { VOICE_START_REFUSALS } from "./voiceCopy";
 import {

@@ -116,7 +116,9 @@ export function parseControlPresence(raw: unknown): ControlPresence {
 /** Parses a Rust `ControlStatus` reply or a status event payload. */
 export function parseControlStatus(raw: unknown): ControlStatus {
   if (!isRecord(raw)) return EMPTY_CONTROL_STATUS;
-  const online = Array.isArray(raw.online) ? parseControlPresence({ online: raw.online }).online : [];
+  const online = Array.isArray(raw.online)
+    ? parseControlPresence({ online: raw.online }).online
+    : [];
   const reason = optionalString(raw.reason);
   return {
     configured: raw.configured === true,

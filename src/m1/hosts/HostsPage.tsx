@@ -15,12 +15,7 @@ import {
   useState,
   useSyncExternalStore
 } from "react";
-import {
-  ArrowLeft,
-  ChevronRight,
-  Plus,
-  RefreshCw
-} from "lucide-react";
+import { ArrowLeft, ChevronRight, Plus, RefreshCw } from "lucide-react";
 import { cn } from "@/utils/utils";
 import { getPlatformType } from "@/utils/platform";
 import { DeviceIcon } from "../DeviceIcon";
@@ -266,7 +261,8 @@ function SshHostRow({
               <ol className="grid list-decimal gap-1 pl-4 text-m1-xs leading-5 text-m1-ink-2">
                 <li>Check the SSH connection.</li>
                 <li>
-                  Copy the helper to <span className="font-mono">~/.cottage/bin/cottage-agent</span>.
+                  Copy the helper to <span className="font-mono">~/.cottage/bin/cottage-agent</span>
+                  .
                 </li>
                 <li>Start it and confirm it answers.</li>
               </ol>

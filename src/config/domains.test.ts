@@ -13,9 +13,7 @@ afterAll(() => {
 describe("normalizeAppOrigin", () => {
   test("accepts an https origin and strips its trailing slash", () => {
     expect(normalizeAppOrigin("https://app.cottage.ai")).toBe("https://app.cottage.ai");
-    expect(normalizeAppOrigin("  https://app.cottage.ai/  ")).toBe(
-      "https://app.cottage.ai"
-    );
+    expect(normalizeAppOrigin("  https://app.cottage.ai/  ")).toBe("https://app.cottage.ai");
   });
 
   test("accepts a loopback http origin only in a dev build", () => {

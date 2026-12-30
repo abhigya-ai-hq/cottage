@@ -102,13 +102,22 @@ export function remoteRunHeaderState(
 }
 
 /** The host line in a thread header: status dot + text + project. */
-export function RemoteRunStatusLine({ state, align = "center" }: { readonly state: RemoteRunHeaderState; readonly align?: "center" | "left" }) {
+export function RemoteRunStatusLine({
+  state,
+  align = "center"
+}: {
+  readonly state: RemoteRunHeaderState;
+  readonly align?: "center" | "left";
+}) {
   return (
     <p
       data-testid="m1-chat-remote-status"
       data-status={state.phase}
       role="status"
-      className={cn("flex max-w-full min-w-0 items-center gap-1.5 text-m1-xs leading-4 text-m1-ink-2", align === "left" ? "justify-start" : "justify-center")}
+      className={cn(
+        "flex max-w-full min-w-0 items-center gap-1.5 text-m1-xs leading-4 text-m1-ink-2",
+        align === "left" ? "justify-start" : "justify-center"
+      )}
     >
       <span
         aria-hidden="true"

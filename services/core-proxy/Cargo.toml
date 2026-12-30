@@ -34,3 +34,6 @@ codegen-units = 1
 lto = true
 panic = "abort"
 strip = true
+
+[patch.crates-io]
+nitro_attest = { path = "vendor/nitro_attest" }

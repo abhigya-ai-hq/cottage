@@ -904,9 +904,7 @@ export function createVoiceLoop(deps: VoiceLoopDeps): VoiceLoop {
     if (talkOver && deps.dictation.startTalkOver === undefined) return Promise.resolve(false);
     if (opening !== null) return opening.promise;
     const promise: Promise<boolean> = Promise.resolve()
-      .then(() =>
-        talkOver ? deps.dictation.startTalkOver!() : deps.dictation.start()
-      )
+      .then(() => (talkOver ? deps.dictation.startTalkOver!() : deps.dictation.start()))
       .then(
         () => hasCapture(),
         () => false
@@ -1707,7 +1705,6 @@ export function createVoiceLoop(deps: VoiceLoopDeps): VoiceLoop {
     }
   };
 
-
   /**
    * Ends the mode when a reply produced no audible audio: the job closed, the
    * words are on the sheet, and nothing reached the device. The microphone is
@@ -1782,7 +1779,7 @@ export function createVoiceLoop(deps: VoiceLoopDeps): VoiceLoop {
       // A real word ends the wait, including a filler already playing.
       fillers.cancel();
       silenceFiller();
-        clearReopen();
+      clearReopen();
       checkInDone = false;
       clearCheckIn();
       if (state === "listening") armCheckIn();

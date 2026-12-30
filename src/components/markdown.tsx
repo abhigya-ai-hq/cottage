@@ -649,9 +649,7 @@ function spokenWordSpan(ordinal: number, value: string, pending: boolean): HastN
     tagName: "span",
     properties: {
       "data-spoken-word": String(ordinal),
-      className: pending
-        ? ["m1-spoken-word", "m1-spoken-word-pending"]
-        : ["m1-spoken-word"]
+      className: pending ? ["m1-spoken-word", "m1-spoken-word-pending"] : ["m1-spoken-word"]
     },
     children: [{ type: "text", value }]
   };
@@ -771,8 +769,7 @@ function wrapSpokenText(value: string, state: SpokenWalkState, afterElement = fa
     }
     out.push(
       ...wrapSpokenToken(token, state, {
-        atNodeStartDirectAfterElement:
-          afterElement && startsWithoutWhitespace && index === 0,
+        atNodeStartDirectAfterElement: afterElement && startsWithoutWhitespace && index === 0,
         hasWordEarlierInNode: state.ordinal > nodeStartOrdinal,
         hasWordLaterInNode: hasWordAfter[index]
       })
@@ -914,55 +911,55 @@ function MarkDownContentToMemo(props: {
 
   const components = useMemo<Components>(
     () => ({
-        // Uploaded images use structured input_image parts outside Markdown. Preserve
-        // useful alt text here without creating an image element or loading its URL.
-        // The alt text is the image's caption, and the only form it takes here.
-        img: ({ alt }) => (alt ? <span className={m1DocSkin.caption}>{alt}</span> : null),
-        // Document roles: nothing here adds structure, only the M1 reading
-        // rhythm. Each element keeps its tag so the HTML and the legacy
-        // stylesheet see exactly what they saw before.
-        h1: (props) => <h1 {...docProps(props, m1DocSkin.headingMajor)} />,
-        h2: (props) => <h2 {...docProps(props, m1DocSkin.headingMajor)} />,
-        h3: (props) => <h3 {...docProps(props, m1DocSkin.headingMinor)} />,
-        h4: (props) => <h4 {...docProps(props, m1DocSkin.headingMinor)} />,
-        h5: (props) => <h5 {...docProps(props, m1DocSkin.headingMinor)} />,
-        h6: (props) => <h6 {...docProps(props, m1DocSkin.headingMinor)} />,
-        blockquote: (props) => <blockquote {...docProps(props, m1DocSkin.blockquote)} />,
-        ul: (props) => <ul {...docProps(props, m1DocSkin.list)} />,
-        ol: (props) => <ol {...docProps(props, m1DocSkin.list)} />,
-        li: (props) => <li {...docProps(props, m1DocSkin.listItem)} />,
-        hr: (props) => <hr {...docProps(props, m1DocSkin.rule)} />,
-        // remark-gfm writes a task checkbox as a bare `<input>`, so the gutter
-        // placement has to come from the skin rather than from a class.
-        input: (props) => <input {...docProps(props, m1DocSkin.checkbox)} />,
-        pre: (props: JSX.IntrinsicElements["pre"]) => <PreCode {...props} />,
-        code: (props: JSX.IntrinsicElements["code"]) => <CustomCode {...props} />,
-        table: (props: JSX.IntrinsicElements["table"]) => <ResponsiveTable {...props} />,
-        p: (props) => <p {...markupProps(props)} dir="auto" />,
-        a: (aProps) => {
-          const href = aProps.href || "";
-          const isInternal = isInternalHref(href);
-          const target = isInternal ? "_self" : (aProps.target ?? "_blank");
+      // Uploaded images use structured input_image parts outside Markdown. Preserve
+      // useful alt text here without creating an image element or loading its URL.
+      // The alt text is the image's caption, and the only form it takes here.
+      img: ({ alt }) => (alt ? <span className={m1DocSkin.caption}>{alt}</span> : null),
+      // Document roles: nothing here adds structure, only the M1 reading
+      // rhythm. Each element keeps its tag so the HTML and the legacy
+      // stylesheet see exactly what they saw before.
+      h1: (props) => <h1 {...docProps(props, m1DocSkin.headingMajor)} />,
+      h2: (props) => <h2 {...docProps(props, m1DocSkin.headingMajor)} />,
+      h3: (props) => <h3 {...docProps(props, m1DocSkin.headingMinor)} />,
+      h4: (props) => <h4 {...docProps(props, m1DocSkin.headingMinor)} />,
+      h5: (props) => <h5 {...docProps(props, m1DocSkin.headingMinor)} />,
+      h6: (props) => <h6 {...docProps(props, m1DocSkin.headingMinor)} />,
+      blockquote: (props) => <blockquote {...docProps(props, m1DocSkin.blockquote)} />,
+      ul: (props) => <ul {...docProps(props, m1DocSkin.list)} />,
+      ol: (props) => <ol {...docProps(props, m1DocSkin.list)} />,
+      li: (props) => <li {...docProps(props, m1DocSkin.listItem)} />,
+      hr: (props) => <hr {...docProps(props, m1DocSkin.rule)} />,
+      // remark-gfm writes a task checkbox as a bare `<input>`, so the gutter
+      // placement has to come from the skin rather than from a class.
+      input: (props) => <input {...docProps(props, m1DocSkin.checkbox)} />,
+      pre: (props: JSX.IntrinsicElements["pre"]) => <PreCode {...props} />,
+      code: (props: JSX.IntrinsicElements["code"]) => <CustomCode {...props} />,
+      table: (props: JSX.IntrinsicElements["table"]) => <ResponsiveTable {...props} />,
+      p: (props) => <p {...markupProps(props)} dir="auto" />,
+      a: (aProps) => {
+        const href = aProps.href || "";
+        const isInternal = isInternalHref(href);
+        const target = isInternal ? "_self" : (aProps.target ?? "_blank");
 
-          if (isInternal || !href) {
-            return <a {...aProps} target={target} />;
-          }
-
-          // For external links, show confirmation before opening
-          return (
-            <a
-              {...aProps}
-              href={href}
-              target={target}
-              onClick={(event) => requestExternal(href, event)}
-              onAuxClick={(event) => {
-                if (event.button === 1) requestExternal(href, event);
-              }}
-              style={{ cursor: "pointer" }}
-            />
-          );
+        if (isInternal || !href) {
+          return <a {...aProps} target={target} />;
         }
-      }),
+
+        // For external links, show confirmation before opening
+        return (
+          <a
+            {...aProps}
+            href={href}
+            target={target}
+            onClick={(event) => requestExternal(href, event)}
+            onAuxClick={(event) => {
+              if (event.button === 1) requestExternal(href, event);
+            }}
+            style={{ cursor: "pointer" }}
+          />
+        );
+      }
+    }),
     [requestExternal]
   );
 

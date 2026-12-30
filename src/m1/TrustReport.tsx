@@ -138,8 +138,8 @@ export function TrustReport({
           </dl>
           {trust.digestAcceptFailed ? (
             <p role="alert" className="text-m1-sm leading-5 text-m1-danger">
-              The new digest could not be saved in this browser, so chat stays off. Free storage
-              and try again.
+              The new digest could not be saved in this browser, so chat stays off. Free storage and
+              try again.
             </p>
           ) : null}
         </div>

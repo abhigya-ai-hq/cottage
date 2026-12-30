@@ -2,13 +2,7 @@
  * A device's form factor, the only label we attach to an icon. The value is
  * never shown to the user; it only picks which decorative glyph to draw.
  */
-export type DeviceFormFactor =
-  | "phone"
-  | "tablet"
-  | "laptop"
-  | "desktop"
-  | "server"
-  | "unknown";
+export type DeviceFormFactor = "phone" | "tablet" | "laptop" | "desktop" | "server" | "unknown";
 
 export type DeviceFormFactorInput = {
   readonly userAgent?: string | null;

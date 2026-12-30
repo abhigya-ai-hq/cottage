@@ -420,7 +420,9 @@ describe("the motion kit", () => {
 
   test("press feedback excludes disabled controls and never touches focus", () => {
     expect(MOTION_KIT).toContain('.m1-press:active:not(:disabled):not([aria-disabled="true"])');
-    expect(MOTION_KIT).toContain('.m1-press-icon:active:not(:disabled):not([aria-disabled="true"])');
+    expect(MOTION_KIT).toContain(
+      '.m1-press-icon:active:not(:disabled):not([aria-disabled="true"])'
+    );
     expect(MOTION_KIT).not.toContain("focus");
   });
 

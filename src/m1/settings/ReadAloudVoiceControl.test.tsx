@@ -129,11 +129,15 @@ function phoneSynth(voices: readonly ReadAloudVoiceLike[] = [APP_VOICE]): ReadAl
  * the shell entry reports no presets because the APK ships no voice model.
  */
 function phoneEngine(voices?: readonly ReadAloudVoiceLike[]): ReadAloudEngine {
-  const engine = createReadAloud(() => phoneSynth(voices), () => null, {
-    speech: () => null,
-    readEngine: () => "automatic",
-    language: () => "en-US"
-  });
+  const engine = createReadAloud(
+    () => phoneSynth(voices),
+    () => null,
+    {
+      speech: () => null,
+      readEngine: () => "automatic",
+      language: () => "en-US"
+    }
+  );
   engine.refresh();
   return engine;
 }
@@ -392,9 +396,7 @@ describe("the voice row on a phone", () => {
     const root = await renderControl(phoneEngine(), storage);
 
     expect(selectOf(root)).toBeUndefined();
-    expect(statusOf(root)).toBe(
-      "Emma is a desktop voice, so replies use the sealed service."
-    );
+    expect(statusOf(root)).toBe("Emma is a desktop voice, so replies use the sealed service.");
     expect(JSON.parse(storage.values.get(M1_PREFERENCES_STORAGE_KEY) ?? "")).toMatchObject({
       readAloudBundledVoice: "bf_emma"
     });
@@ -428,9 +430,7 @@ describe("the voice row on a phone", () => {
     );
 
     expect(selectOf(root)).toBeUndefined();
-    expect(statusOf(root)).toBe(
-      "Emma is a desktop voice, so replies use this device's voice."
-    );
+    expect(statusOf(root)).toBe("Emma is a desktop voice, so replies use this device's voice.");
     expect(JSON.parse(storage.values.get(M1_PREFERENCES_STORAGE_KEY) ?? "")).toMatchObject({
       readAloudBundledVoice: "bf_emma"
     });
@@ -512,8 +512,10 @@ describe("leaving the cloud voice", () => {
       readAloudEngine: "platform",
       readAloudBundledVoice: "bf_emma"
     });
-    expect(root.root.findAll((node) => node.props["data-testid"] === "m1-settings-bundled-voice-status")[0].props.children).toContain(
-      "Not in use"
-    );
+    expect(
+      root.root.findAll(
+        (node) => node.props["data-testid"] === "m1-settings-bundled-voice-status"
+      )[0].props.children
+    ).toContain("Not in use");
   });
 });

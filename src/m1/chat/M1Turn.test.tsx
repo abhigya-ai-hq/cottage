@@ -321,7 +321,8 @@ test("the streaming turn keeps its Markdown blocks last-child with nothing after
   expect(body).toHaveLength(1);
   expect(
     streaming.root.findAll(
-      (node) => typeof node.props.className === "string" && node.props.className.includes("m1-caret")
+      (node) =>
+        typeof node.props.className === "string" && node.props.className.includes("m1-caret")
     )
   ).toHaveLength(0);
   // Nothing trails the Markdown body, so its last block keeps the zero margin.

@@ -1,12 +1,7 @@
 import { expect, test } from "bun:test";
 import { act, create, type ReactTestInstance } from "react-test-renderer";
 import { TrustNote } from "./TrustNote";
-import {
-  initialTrustState,
-  trustSurface,
-  type TrustState,
-  type TrustSurface
-} from "./trustStatus";
+import { initialTrustState, trustSurface, type TrustState, type TrustSurface } from "./trustStatus";
 
 const NOW = new Date("2026-12-03T14:32:00");
 const CHECKED_AT = "2026-12-03T14:32:00";

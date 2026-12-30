@@ -116,9 +116,7 @@ describe("the native workspace opener", () => {
     });
     const open = createNativeWorkspaceOpen(invoke, "desktop");
 
-    await expect(open.open("/Projects/Pilot/../outside.md")).rejects.toThrow(
-      "agent-invalid-input"
-    );
+    await expect(open.open("/Projects/Pilot/../outside.md")).rejects.toThrow("agent-invalid-input");
     expect(calls).toEqual([
       {
         command: OPEN_EXTERNAL_PATH_COMMAND,

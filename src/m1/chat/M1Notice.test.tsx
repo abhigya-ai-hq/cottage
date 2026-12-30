@@ -136,9 +136,9 @@ test("the two actions sit 16px apart so their 44px hit areas do not overlap", ()
 
 test("recovery and failure notices enter with the motion kit", () => {
   const failure = create(<M1FailureNotice title="Stopped" message="The reply didn't finish." />);
-  expect(
-    failure.root.findByProps({ "data-testid": "m1-turn-error" }).props.className
-  ).toContain("m1-enter");
+  expect(failure.root.findByProps({ "data-testid": "m1-turn-error" }).props.className).toContain(
+    "m1-enter"
+  );
   failure.unmount();
 
   const recovery = create(<M1TurnRecovery onRetry={() => {}} onDiscard={() => {}} />);

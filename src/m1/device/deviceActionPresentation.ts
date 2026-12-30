@@ -156,7 +156,8 @@ export function deviceParameterLabel(
   parameter: DeviceToolParameter,
   toolId?: DeviceActionId
 ): string {
-  const override = toolId === undefined ? undefined : TOOL_PARAMETER_LABELS[toolId]?.[parameter.name];
+  const override =
+    toolId === undefined ? undefined : TOOL_PARAMETER_LABELS[toolId]?.[parameter.name];
   return override ?? PARAMETER_LABELS[parameter.name] ?? humaniseName(parameter.name);
 }
 
@@ -210,10 +211,7 @@ function deviceValueLabel(name: string, value: string): string {
 }
 
 /** The name a closed set's value is shown with. */
-export function deviceParameterValueLabel(
-  parameter: DeviceToolParameter,
-  value: string
-): string {
+export function deviceParameterValueLabel(parameter: DeviceToolParameter, value: string): string {
   return deviceValueLabel(parameter.name, value);
 }
 
@@ -260,7 +258,8 @@ export function buildDeviceArguments(
     const required = parameter.required === true;
 
     if (raw === "") {
-      if (required) errors[parameter.name] = `${deviceParameterLabel(parameter, tool.id)} is needed.`;
+      if (required)
+        errors[parameter.name] = `${deviceParameterLabel(parameter, tool.id)} is needed.`;
       continue;
     }
 
@@ -679,9 +678,7 @@ export function deviceActionDoneCopy(
     case "message_compose": {
       const channel = asText(args, "channel");
       const app =
-        channel === null
-          ? "the message app"
-          : (VALUE_LABELS.channel[channel] ?? "the message app");
+        channel === null ? "the message app" : (VALUE_LABELS.channel[channel] ?? "the message app");
       return {
         title: `Opened in ${app}`,
         detail: "The text is filled in. The message hasn't been sent."
@@ -719,14 +716,16 @@ export function deviceActionDoneCopy(
       const percent = asNumber(args, "percent");
       return {
         title: "Volume set",
-        detail: percent === null ? "The phone's media volume changed." : `Media volume is at ${percent}%.`
+        detail:
+          percent === null ? "The phone's media volume changed." : `Media volume is at ${percent}%.`
       };
     }
     case "brightness_set": {
       const percent = asNumber(args, "percent");
       return {
         title: "Brightness set",
-        detail: percent === null ? "The screen brightness changed." : `Brightness is at ${percent}%.`
+        detail:
+          percent === null ? "The screen brightness changed." : `Brightness is at ${percent}%.`
       };
     }
     case "device_status":
@@ -778,8 +777,7 @@ export function deviceActionErrorCopy(code: DeviceActionErrorCode): DeviceAction
     case "permission-denied":
       return {
         title: "Cottage needs permission",
-        detail:
-          "Allow it in Settings, under Cottage, then come back. Nothing was changed.",
+        detail: "Allow it in Settings, under Cottage, then come back. Nothing was changed.",
         canRetry: false,
         tone: "danger"
       };
@@ -821,12 +819,14 @@ export function deviceActionPromise(tool: DeviceToolSpec, realm?: Realm): string
       ? "Set an alarm in Cottage. iOS keeps it in the app; the Clock app is not used."
       : "Set an alarm at a time of day. The system clock app confirms it.";
   }
-  return tool.description
-    // "The user presses" → "You press": the third-person verb loses its s in
-    // the same move. The manifest's verbs are short and pinned by the test.
-    .replace(/(^|[.!?]\s+)The user (\w+?)(?:es|s)\b/g, "$1You $2")
-    .replace(/(^|[.!?]\s+)The user\b/g, "$1You")
-    .replace(/\bthe user (\w+?)(?:es|s)\b/g, "you $1")
-    .replace(/\bthe user\b/g, "you")
-    .replace(/\btheir\b/g, "your");
+  return (
+    tool.description
+      // "The user presses" → "You press": the third-person verb loses its s in
+      // the same move. The manifest's verbs are short and pinned by the test.
+      .replace(/(^|[.!?]\s+)The user (\w+?)(?:es|s)\b/g, "$1You $2")
+      .replace(/(^|[.!?]\s+)The user\b/g, "$1You")
+      .replace(/\bthe user (\w+?)(?:es|s)\b/g, "you $1")
+      .replace(/\bthe user\b/g, "you")
+      .replace(/\btheir\b/g, "your")
+  );
 }

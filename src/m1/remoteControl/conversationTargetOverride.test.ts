@@ -49,7 +49,10 @@ describe("explicit local conversation override", () => {
     const storage = new MemoryStorage();
     storage.setItem(M1_CONVERSATION_LOCAL_TARGET_KEY, "{not json");
     expect(hasLocalTargetOverride(storage, "conv-a")).toBe(false);
-    storage.setItem(M1_CONVERSATION_LOCAL_TARGET_KEY, JSON.stringify({ version: 2, conversations: ["conv-a"] }));
+    storage.setItem(
+      M1_CONVERSATION_LOCAL_TARGET_KEY,
+      JSON.stringify({ version: 2, conversations: ["conv-a"] })
+    );
     expect(hasLocalTargetOverride(storage, "conv-a")).toBe(false);
   });
 });

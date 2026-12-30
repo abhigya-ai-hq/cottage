@@ -174,8 +174,7 @@ export function createWebControlPort(options: WebControlPortOptions): ControlPor
       if (nextUserId === "" || nextDeviceId === "" || nextUrl === "" || input.token.trim() === "") {
         throw new ControlClientError("invalid_options", "Control configuration is incomplete.");
       }
-      const changed =
-        nextUserId !== userId || nextDeviceId !== deviceId || nextUrl !== relayUrl;
+      const changed = nextUserId !== userId || nextDeviceId !== deviceId || nextUrl !== relayUrl;
       const tokenChanged = typeof token !== "function" && input.token !== token;
       if (client !== null && (changed || tokenChanged)) {
         client.disconnect();
@@ -308,7 +307,9 @@ export function createWebControlPort(options: WebControlPortOptions): ControlPor
         return active.request(targetDeviceId, kind, payload, timeoutMs);
       } catch (error) {
         return Promise.reject(
-          error instanceof Error ? error : new ControlClientError("request_failed", "Request failed.")
+          error instanceof Error
+            ? error
+            : new ControlClientError("request_failed", "Request failed.")
         );
       }
     },

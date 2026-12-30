@@ -166,10 +166,7 @@ export function useRemoteController(
       }
       if (!result.accepted) return;
       commit(result.state);
-      if (
-        result.resolvedRemoved.length > 0 &&
-        message.kind !== "session.approval_resolved"
-      ) {
+      if (result.resolvedRemoved.length > 0 && message.kind !== "session.approval_resolved") {
         emitSyntheticResolved(targetHub, host, conversation, result.resolvedRemoved);
       }
       targetHub.ingest(message);
@@ -241,9 +238,7 @@ export function useRemoteController(
       }
 
       const before = stateRef.current;
-      const previousPending = before.pendingApprovals.map(
-        (approval) => approval.approvalRequestId
-      );
+      const previousPending = before.pendingApprovals.map((approval) => approval.approvalRequestId);
       const failure = findSnapshotFailure(host, conversation, snapshot.events);
       commit(applyControllerSnapshot(before, snapshot, failure));
 
@@ -279,7 +274,10 @@ export function useRemoteController(
         // would resurrect resolved approvals. Pending approvals are synthesized
         // below from the authoritative snapshot.pendingApprovals list.
         const parsedReplay = parseControlEvent(replayMessage);
-        if (parsedReplay?.kind === "session.event" && parsedReplay.channel === "agent://permission") {
+        if (
+          parsedReplay?.kind === "session.event" &&
+          parsedReplay.channel === "agent://permission"
+        ) {
           continue;
         }
         hub.ingest(replayMessage);
@@ -301,8 +299,7 @@ export function useRemoteController(
           tool: approval.tool,
           summary: approval.summary,
           options: [...approval.options],
-          timeoutMs:
-            pendingTimeouts.get(approval.approvalRequestId) ?? DEFAULT_APPROVAL_TIMEOUT_MS
+          timeoutMs: pendingTimeouts.get(approval.approvalRequestId) ?? DEFAULT_APPROVAL_TIMEOUT_MS
         });
       }
 
@@ -322,10 +319,7 @@ export function useRemoteController(
         }
         if (!result.accepted) continue;
         commit(result.state);
-        if (
-          result.resolvedRemoved.length > 0 &&
-          message.kind !== "session.approval_resolved"
-        ) {
+        if (result.resolvedRemoved.length > 0 && message.kind !== "session.approval_resolved") {
           emitSyntheticResolved(hub, host, conversation, result.resolvedRemoved);
         }
         hub.ingest(message);

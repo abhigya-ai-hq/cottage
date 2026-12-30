@@ -1,8 +1,5 @@
 import { expect, test } from "bun:test";
-import {
-  createNativeControlPort,
-  type NativeControlBridge
-} from "./nativeControlPort";
+import { createNativeControlPort, type NativeControlBridge } from "./nativeControlPort";
 
 const KEY = "A".repeat(43);
 
@@ -105,7 +102,12 @@ test("native port maps control_* commands to Tauri invokes and validates identit
     { command: "control_status", args: {} },
     {
       command: "control_request",
-      args: { deviceId: "peer", kind: "session.start", payload: { conversationId: "c1" }, timeoutMs: 5000 }
+      args: {
+        deviceId: "peer",
+        kind: "session.start",
+        payload: { conversationId: "c1" },
+        timeoutMs: 5000
+      }
     }
   ]);
 });

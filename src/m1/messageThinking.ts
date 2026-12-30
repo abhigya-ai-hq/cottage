@@ -65,9 +65,7 @@ export function parseThinkingParts(value: unknown): readonly ThinkingPart[] | nu
  * reads null, and a value that is not the expected array is treated the same
  * way: a corrupt detail must not hide the reply it belongs to.
  */
-export function parseMessageThinking(
-  raw: string | null | undefined
-): readonly ThinkingPart[] {
+export function parseMessageThinking(raw: string | null | undefined): readonly ThinkingPart[] {
   if (typeof raw !== "string" || raw.trim() === "") return [];
 
   let parsed: unknown;

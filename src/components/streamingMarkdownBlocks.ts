@@ -235,7 +235,9 @@ export function completeStreamingMarkdown(text: string): string {
       }
       if (!closed) {
         const labelClosers = stack.slice().reverse().join("");
-        return core.slice(0, index) + labelClosers + core.slice(index) + ")".repeat(depth) + trailing;
+        return (
+          core.slice(0, index) + labelClosers + core.slice(index) + ")".repeat(depth) + trailing
+        );
       }
       index = cursor;
       continue;

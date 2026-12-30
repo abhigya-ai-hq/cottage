@@ -53,7 +53,8 @@ function isHidden(node: ReactTestInstance): boolean {
 function summaryButton(renderer: ReactTestRenderer): ReactTestInstance | undefined {
   return renderer.root.findAll(
     (node) =>
-      node.type === "button" && /^(Used|Using) \d+ actions?(, \d+ failed)?$/.test(textOf(node).trim())
+      node.type === "button" &&
+      /^(Used|Using) \d+ actions?(, \d+ failed)?$/.test(textOf(node).trim())
   )[0];
 }
 
@@ -79,9 +80,7 @@ test("the label names the status in the tense a log reads in", () => {
     "Blocked a device action"
   );
   expect(agentStepLabel(step({ name: "read", status: "completed" }))).toBe("Opened a file");
-  expect(agentStepLabel(step({ name: "custom_tool", status: "completed" }))).toBe(
-    "Ran an action"
-  );
+  expect(agentStepLabel(step({ name: "custom_tool", status: "completed" }))).toBe("Ran an action");
 });
 
 test("the hint is the command for bash and the path for file tools", () => {
@@ -133,9 +132,9 @@ test("web search asks with read-only wording and hints the query", () => {
 });
 
 test("open_url hints the url first and the purpose when the url is absent", () => {
-  expect(
-    hintOf({ url: "https://example.test/page", purpose: "read pricing" }, "open_url")
-  ).toBe("https://example.test/page");
+  expect(hintOf({ url: "https://example.test/page", purpose: "read pricing" }, "open_url")).toBe(
+    "https://example.test/page"
+  );
   expect(hintOf({ url: "  ", purpose: "read pricing" }, "open_url")).toBe("read pricing");
   expect(hintOf({ purpose: "read pricing" }, "open_url")).toBe("read pricing");
   expect(hintOf({}, "open_url")).toBe("");
@@ -687,7 +686,9 @@ test("this request is the tinted answer and the device grant stays quiet", () =>
 
 test("zero seconds left or a busy card disables every answer and reads Expired", () => {
   for (const overrides of [{ secondsLeft: 0 }, { busy: true }]) {
-    const renderer = create(<AgentPermissionCard {...permission({ ...overrides, deviceTool: true })} />);
+    const renderer = create(
+      <AgentPermissionCard {...permission({ ...overrides, deviceTool: true })} />
+    );
     for (const label of DEVICE_ANSWERS) {
       expect(permissionButton(renderer, label).props.disabled).toBe(true);
     }
@@ -765,12 +766,9 @@ test("a disabled answer does not fire", () => {
 
 test("a step's status mark swaps with the motion kit when the status changes", () => {
   const statusSlot = (renderer: ReactTestRenderer) =>
-    rows(renderer)[0]
-      .findAll(
-        (node) =>
-          typeof node.props.className === "string" &&
-          node.props.className.includes("m1-swap")
-      )[0];
+    rows(renderer)[0].findAll(
+      (node) => typeof node.props.className === "string" && node.props.className.includes("m1-swap")
+    )[0];
 
   const iconSlot = (renderer: ReactTestRenderer) =>
     rows(renderer)[0].findAll(

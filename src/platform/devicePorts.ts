@@ -19,7 +19,8 @@ export const DEVICE_ACTIONS_UNAVAILABLE = "Device actions aren't available on th
  * would let a feature report an action the phone never took.
  */
 export function createUnavailableDeviceActionsPort(): DeviceActionsPort {
-  const fail = () => Promise.reject(new DeviceActionError("unavailable", DEVICE_ACTIONS_UNAVAILABLE));
+  const fail = () =>
+    Promise.reject(new DeviceActionError("unavailable", DEVICE_ACTIONS_UNAVAILABLE));
 
   return {
     setAlarm: fail,

@@ -21,9 +21,11 @@ const ATTACK = 0.55;
 const RELEASE = 0.14;
 
 function reducedMotion(): boolean {
-  return typeof window !== "undefined" &&
+  return (
+    typeof window !== "undefined" &&
     typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
 }
 
 export function M1DictationWave({
@@ -79,7 +81,10 @@ export function M1DictationWave({
       for (let index = 0; index < BAR_COUNT; index += 1) {
         const target = history[index] ?? 0;
         const current = smoothed[index] ?? 0;
-        const next = target > current ? current + (target - current) * ATTACK : current + (target - current) * RELEASE;
+        const next =
+          target > current
+            ? current + (target - current) * ATTACK
+            : current + (target - current) * RELEASE;
         smoothed[index] = next;
         const bar = barsRef.current[index];
         if (bar !== null && bar !== undefined) {

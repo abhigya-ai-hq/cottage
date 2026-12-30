@@ -80,17 +80,11 @@ export function createVoiceCheckpointStore(): VoiceCheckpointStore {
       const value = map.get(key) ?? null;
       map.delete(key);
       return value;
-    },
+    }
   };
 }
 
-const CONTINUATION_PHRASES = new Set([
-  "continue",
-  "go on",
-  "keep going",
-  "carry on",
-  "resume",
-]);
+const CONTINUATION_PHRASES = new Set(["continue", "go on", "keep going", "carry on", "resume"]);
 
 const LEADING_POLITE = [
   "go ahead and",
@@ -105,7 +99,7 @@ const LEADING_POLITE = [
   "ok",
   "okay",
   "alright",
-  "now",
+  "now"
 ];
 
 const TRAILING_POLITE = ["please", "kindly", "thanks", "thank you", "now", "again"];
@@ -176,7 +170,7 @@ export function continuationCutNote(checkpoint: VoiceSpeechCheckpoint): string {
       "Your previous reply was cut off before it finished and while it was still being generated, so the rest of it is unknown.",
       `The user only heard the reply up to: "${heard}".`,
       "Do not assume the user heard anything after that point.",
-      "If the user asks you to continue, continue naturally from where that heard text stops instead of repeating what they already heard.",
+      "If the user asks you to continue, continue naturally from where that heard text stops instead of repeating what they already heard."
     ].join(" ");
   }
   const remainder = checkpoint.remainder.trim();
@@ -185,7 +179,7 @@ export function continuationCutNote(checkpoint: VoiceSpeechCheckpoint): string {
     `The user only heard it up to: "${heard}".`,
     `The part the user did not hear was: "${remainder}".`,
     "Do not assume the user heard the unsaid remainder.",
-    "If the user asks you to continue, start from the unsaid part instead of repeating what they already heard.",
+    "If the user asks you to continue, start from the unsaid part instead of repeating what they already heard."
   ].join(" ");
 }
 
@@ -198,7 +192,7 @@ export function continuationCutNote(checkpoint: VoiceSpeechCheckpoint): string {
  */
 export function withAgentCutNote(
   text: string,
-  checkpoint: VoiceSpeechCheckpoint | null | undefined,
+  checkpoint: VoiceSpeechCheckpoint | null | undefined
 ): string {
   if (checkpoint === null || checkpoint === undefined) return text;
   return `${continuationCutNote(checkpoint)}\n\n${text}`;
@@ -209,10 +203,7 @@ export function withAgentCutNote(
  * just before the final user message. The note lives in this request only and
  * is never written to the transcript.
  */
-export function withCutNote(
-  context: readonly ContextMessage[],
-  note: string,
-): ContextMessage[] {
+export function withCutNote(context: readonly ContextMessage[], note: string): ContextMessage[] {
   const entry: ContextMessage = { role: "system", content: note };
   const result = [...context];
   let lastUser = -1;

@@ -29,10 +29,7 @@ describe("streaming Markdown block boundaries", () => {
 
   it("keeps a list together across loose items and nested continuation", () => {
     const content = "- one\n\n- two\n\n  continued\n\nAfter";
-    expect(splitStreamingMarkdown(content)).toEqual([
-      "- one\n\n- two\n\n  continued\n\n",
-      "After"
-    ]);
+    expect(splitStreamingMarkdown(content)).toEqual(["- one\n\n- two\n\n  continued\n\n", "After"]);
     expect(splitStreamingMarkdown("1. one\n\n2. two\n\nafter")).toEqual([
       "1. one\n\n2. two\n\n",
       "after"

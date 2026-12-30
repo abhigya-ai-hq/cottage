@@ -1,11 +1,6 @@
 import { expect, test } from "bun:test";
 import type { ToolCallRow } from "../evoluSchema";
-import {
-  assignOrphanRows,
-  mergeTraceRows,
-  traceSteps,
-  type TraceTurnMessage
-} from "./agentSteps";
+import { assignOrphanRows, mergeTraceRows, traceSteps, type TraceTurnMessage } from "./agentSteps";
 
 const FIRST = "2026-12-07T09:14:02.000Z";
 const SECOND = "2026-12-07T09:14:03.000Z";
@@ -92,11 +87,7 @@ test("merging does not reorder the caller's arrays", () => {
   expect(adopted.map((entry) => String(entry.id))).toEqual(["adopted"]);
 });
 
-function turn(
-  id: string,
-  role: TraceTurnMessage["role"],
-  createdAt: string
-): TraceTurnMessage {
+function turn(id: string, role: TraceTurnMessage["role"], createdAt: string): TraceTurnMessage {
   return { id, role, createdAt };
 }
 

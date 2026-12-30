@@ -323,7 +323,9 @@ test("token minting maps 401 session gone, 402 entitlement, and 503 auth unavail
 test("control token minting uses the control JWT endpoint and returns the exact token", async () => {
   const controlToken = `${Buffer.from(
     JSON.stringify({ sub: "user-1", exp: 4102444800, entitled: true })
-  ).toString("base64url")}.${Buffer.from(JSON.stringify({ alg: "EdDSA" })).toString("base64url")}.c2lnbmF0dXJl`;
+  ).toString(
+    "base64url"
+  )}.${Buffer.from(JSON.stringify({ alg: "EdDSA" })).toString("base64url")}.c2lnbmF0dXJl`;
   const minted = stubFetch(() => json({ token: controlToken }));
   expect(await createBetterAuthClient({ fetch: minted.fetch }).mintControlToken?.()).toBe(
     controlToken

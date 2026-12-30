@@ -261,7 +261,9 @@ test("voice chat ships on desktop and the phones with its shortfall declared", (
   }
   expect(capabilityFor("speech.voiceChat", "ios").note).toContain("no device render reference");
   expect(capabilityFor("speech.voiceChat", "ios").note).toContain("no echo canceller");
-  expect(REALM_GAPS.ios.find((entry) => entry.feature === "speech.voiceChat")?.decision).toContain("echo cancellation");
+  expect(REALM_GAPS.ios.find((entry) => entry.feature === "speech.voiceChat")?.decision).toContain(
+    "echo cancellation"
+  );
 
   // Android runs Voice Mode over the OS on-device recognizer, opened per turn,
   // and the cloud voice or platform TextToSpeech engine for replies. Talk-over

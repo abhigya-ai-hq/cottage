@@ -16,19 +16,12 @@ export type PassFetchReply = {
   readonly body: string;
 };
 
-export type PassFetch = (
-  input: RequestInfo | URL,
-  init?: RequestInit
-) => Promise<Response>;
+export type PassFetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
 export function createNativePassFetch(invoke: NativeInvoke): PassFetch {
   return async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const raw =
-      typeof input === "string"
-        ? input
-        : input instanceof URL
-          ? input.toString()
-          : input.url;
+      typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
     let url: URL;
     try {
       url = new URL(raw, BASE);

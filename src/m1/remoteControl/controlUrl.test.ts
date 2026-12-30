@@ -67,9 +67,7 @@ test("VITE_CONTROL_URL override accepts origin or exact control path and rejects
     "ws://localhost.evil.test/control/v1",
     "http://127.0.0.1.evil.test/control/v1"
   ]) {
-    expect(
-      resolveControlRelayUrl({ appOrigin: "https://app.cottage.ai", override })
-    ).toBeNull();
+    expect(resolveControlRelayUrl({ appOrigin: "https://app.cottage.ai", override })).toBeNull();
   }
 });
 

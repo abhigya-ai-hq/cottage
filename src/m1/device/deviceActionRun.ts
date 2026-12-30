@@ -104,11 +104,7 @@ function contactDetail(contacts: readonly DeviceContact[]): string {
  * The count and the first thing in the window. An agenda read is only useful if
  * it names what it found, so the earliest event's title and time ride along.
  */
-function agendaDetail(
-  events: readonly DeviceCalendarEvent[],
-  days: number,
-  now: Date
-): string {
+function agendaDetail(events: readonly DeviceCalendarEvent[], days: number, now: Date): string {
   const window = `${days} ${days === 1 ? "day" : "days"}`;
   if (events.length === 0) return `Nothing in the next ${window}.`;
 
@@ -152,9 +148,7 @@ export async function runDeviceAction(
         hour: number(args, "hour"),
         minute: number(args, "minute"),
         label: optionalText(args, "label"),
-        days: numberList(args, "days") as
-          | readonly (1 | 2 | 3 | 4 | 5 | 6 | 7)[]
-          | undefined
+        days: numberList(args, "days") as readonly (1 | 2 | 3 | 4 | 5 | 6 | 7)[] | undefined
       });
       if (!result.scheduled) refused(id, "scheduled");
       return {};
@@ -265,7 +259,9 @@ export async function runDeviceAction(
       const status = await port.readStatus();
       const parts = [
         status.model,
-        status.battery === undefined ? undefined : `${status.battery}%${status.charging ? " and charging" : ""}`,
+        status.battery === undefined
+          ? undefined
+          : `${status.battery}%${status.charging ? " and charging" : ""}`,
         status.network === undefined ? undefined : status.network
       ].filter((part): part is string => Boolean(part && part.trim() !== ""));
       return { detail: parts.join(" · ") };

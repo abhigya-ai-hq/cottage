@@ -490,9 +490,7 @@ export const NewThreadActive: Story = {
  */
 export const RunningInBackground: Story = {
   name: "Running thread — on another row",
-  render: () => (
-    <SidebarStage activeId="chat-router" runningIds={new Set(["chat-draft"])} />
-  )
+  render: () => <SidebarStage activeId="chat-router" runningIds={new Set(["chat-draft"])} />
 };
 
 /** Settings mode: sections instead of conversations, Back to chat in the footer. */

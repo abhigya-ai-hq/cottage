@@ -334,26 +334,28 @@ function inviteTokenField(value: unknown): string | null {
 }
 
 function nonNegativeIntField(value: unknown, max = 100000): number | null {
-  return typeof value === "number" &&
-    Number.isSafeInteger(value) &&
-    value >= 0 &&
-    value <= max
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= max
     ? value
     : null;
 }
 
 function teamSeatsField(value: unknown): number | null {
-  return typeof value === "number" &&
-    Number.isSafeInteger(value) &&
-    value >= 2 &&
-    value <= 50
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 2 && value <= 50
     ? value
     : null;
 }
 
+function hasControlCharacter(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code < 0x20 || code === 0x7f) return true;
+  }
+  return false;
+}
+
 function teamNameField(value: unknown): string | null {
   if (typeof value !== "string") return null;
-  if (/[\u0000-\u001f\u007f]/.test(value)) return null;
+  if (hasControlCharacter(value)) return null;
   const trimmed = value.trim();
   return trimmed.length === 0 || trimmed.length > 80 ? null : trimmed;
 }
@@ -362,7 +364,7 @@ function emailField(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const lower = value.trim().toLowerCase();
   if (lower.length === 0 || lower.length > 254) return null;
-  if (/[\s\u0000-\u001f\u007f]/.test(lower)) return null;
+  if (/\s/.test(lower) || hasControlCharacter(lower)) return null;
   const parts = lower.split("@");
   if (parts.length !== 2) return null;
   const local = parts[0] ?? "";
@@ -452,7 +454,7 @@ function parseTeamSubscription(raw: unknown): BillingTeamSubscription | null {
     taxIncluded === null ||
     currentPeriodEnd === null ||
     cancelAtPeriodEnd === null ||
-    trialEndsAt === null && raw.trialEndsAt !== null
+    (trialEndsAt === null && raw.trialEndsAt !== null)
   ) {
     return null;
   }
@@ -529,8 +531,7 @@ function parseTeamDetail(body: unknown): BillingTeamDetail | null {
   if (!isRecord(body)) return null;
   const workspace = parseTeamWorkspace(body.workspace);
   if (workspace === null) return null;
-  const subscription =
-    body.subscription === null ? null : parseTeamSubscription(body.subscription);
+  const subscription = body.subscription === null ? null : parseTeamSubscription(body.subscription);
   if (body.subscription !== null && subscription === null) return null;
   if (!Array.isArray(body.members) || !Array.isArray(body.invites)) return null;
   const members: BillingTeamMember[] = [];
@@ -562,7 +563,9 @@ function parseInvitePreview(body: unknown): BillingTeamInvitePreview | null {
   return { workspaceId, workspaceName, role, expiresAt };
 }
 
-function parseAcceptReply(body: unknown): { workspaceId: string; role: BillingTeamInviteRole } | null {
+function parseAcceptReply(
+  body: unknown
+): { workspaceId: string; role: BillingTeamInviteRole } | null {
   if (!isRecord(body)) return null;
   const workspaceId = boundedIdField(body.workspaceId);
   const role = oneOf(body.role, INVITE_ROLES);
@@ -682,17 +685,12 @@ export function parseBillingCheckoutRequest(
  * shares. Only the public checkout URL and Razorpay key/subscription ids leave
  * this function; every other field is dropped.
  */
-export function parseBillingCheckoutBody(
-  status: number,
-  body: unknown
-): BillingCheckoutResult {
+export function parseBillingCheckoutBody(status: number, body: unknown): BillingCheckoutResult {
   if (status < 200 || status > 299) return checkoutErrorKind(status, errorField(body));
   const checkoutUrl = isRecord(body) ? parseUrl(body.checkoutUrl) : null;
   if (checkoutUrl === null) return { kind: "unknown" };
   const razorpay = isRecord(body) ? parseRazorpayCheckout(body.razorpay) : null;
-  return razorpay === null
-    ? { kind: "ok", checkoutUrl }
-    : { kind: "ok", checkoutUrl, razorpay };
+  return razorpay === null ? { kind: "ok", checkoutUrl } : { kind: "ok", checkoutUrl, razorpay };
 }
 
 /**
@@ -740,9 +738,7 @@ export function parseBillingTeamCheckoutRequest(
   return { name, seats, billingCycle, currency };
 }
 
-export function parseBillingTeamInviteRequest(
-  request: unknown
-): BillingTeamInviteRequest | null {
+export function parseBillingTeamInviteRequest(request: unknown): BillingTeamInviteRequest | null {
   if (!isRecord(request)) return null;
   const workspaceId = boundedIdField(request.workspaceId);
   const email = emailField(request.email);
@@ -772,9 +768,7 @@ export function parseBillingTeamMemberRoleRequest(
   return { workspaceId, userId, role };
 }
 
-export function parseBillingTeamMemberRequest(
-  request: unknown
-): BillingTeamMemberRequest | null {
+export function parseBillingTeamMemberRequest(request: unknown): BillingTeamMemberRequest | null {
   if (!isRecord(request)) return null;
   const workspaceId = boundedIdField(request.workspaceId);
   const userId = boundedIdField(request.userId);
@@ -814,9 +808,7 @@ function unavailableResult(body: unknown): boolean {
 function parseTeamSwitchResult(status: number, body: unknown): BillingTeamSwitchResult {
   if (successStatus(status)) {
     const activeWorkspaceId = isRecord(body) ? boundedIdField(body.activeWorkspaceId) : null;
-    return activeWorkspaceId === null
-      ? { kind: "unknown" }
-      : { kind: "ok", activeWorkspaceId };
+    return activeWorkspaceId === null ? { kind: "unknown" } : { kind: "ok", activeWorkspaceId };
   }
   if (status === 401) return { kind: "unauthenticated" };
   if (status === 400 && errorMatches(body, ["invalid_request"])) return { kind: "invalid" };
@@ -876,7 +868,13 @@ function parseTeamInviteResult(status: number, body: unknown): BillingTeamInvite
   }
   if (
     status === 409 &&
-    errorMatches(body, ["member_exists", "invite_exists", "team_not_active", "team_full", "conflict"])
+    errorMatches(body, [
+      "member_exists",
+      "invite_exists",
+      "team_not_active",
+      "team_full",
+      "conflict"
+    ])
   ) {
     return { kind: "conflict" };
   }
@@ -958,10 +956,7 @@ export function parseBillingTeamDetailBody(raw: string): BillingTeamDetail | nul
   return parseTeamDetail(parseJsonUnknown(raw));
 }
 
-export function parseBillingTeamSwitchReply(
-  status: number,
-  raw: string
-): BillingTeamSwitchResult {
+export function parseBillingTeamSwitchReply(status: number, raw: string): BillingTeamSwitchResult {
   return parseTeamSwitchResult(status, parseJsonUnknown(raw));
 }
 
@@ -972,17 +967,11 @@ export function parseBillingTeamCheckoutReply(
   return parseTeamCheckoutResult(status, parseJsonUnknown(raw));
 }
 
-export function parseBillingTeamDetailReply(
-  status: number,
-  raw: string
-): BillingTeamDetailResult {
+export function parseBillingTeamDetailReply(status: number, raw: string): BillingTeamDetailResult {
   return parseTeamDetailResult(status, parseJsonUnknown(raw));
 }
 
-export function parseBillingTeamInviteReply(
-  status: number,
-  raw: string
-): BillingTeamInviteResult {
+export function parseBillingTeamInviteReply(status: number, raw: string): BillingTeamInviteResult {
   return parseTeamInviteResult(status, parseJsonUnknown(raw));
 }
 
@@ -993,10 +982,7 @@ export function parseBillingTeamPreviewReply(
   return parseTeamPreviewResult(status, parseJsonUnknown(raw));
 }
 
-export function parseBillingTeamAcceptReply(
-  status: number,
-  raw: string
-): BillingTeamAcceptResult {
+export function parseBillingTeamAcceptReply(status: number, raw: string): BillingTeamAcceptResult {
   return parseTeamAcceptResult(status, parseJsonUnknown(raw));
 }
 
@@ -1099,9 +1085,7 @@ export function createWebBillingClient(options: BillingClientOptions = {}): Bill
       return parseTeamAcceptResult(response.status, await readBody(response));
     },
 
-    async updateMemberRole(
-      request: BillingTeamMemberRoleRequest
-    ): Promise<BillingTeamAckResult> {
+    async updateMemberRole(request: BillingTeamMemberRoleRequest): Promise<BillingTeamAckResult> {
       const safe = parseBillingTeamMemberRoleRequest(request);
       if (safe === null) return { kind: "invalid" };
       const response = await postTeamJson(BILLING_TEAM_MEMBERS_ROLE_PATH, safe);

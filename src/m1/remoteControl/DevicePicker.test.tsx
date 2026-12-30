@@ -299,7 +299,10 @@ test("picker entries carry form-factor icons from the shared classifier", () => 
       online: [
         { deviceId: "phone", capabilities: normalizeCapabilities({ host: true, agent: true }) },
         { deviceId: "tablet", capabilities: normalizeCapabilities({ host: true, agent: true }) },
-        { deviceId: "mac", capabilities: normalizeCapabilities({ host: true, agent: true, ssh: true }) }
+        {
+          deviceId: "mac",
+          capabilities: normalizeCapabilities({ host: true, agent: true, ssh: true })
+        }
       ]
     },
     sshHosts: new Map([["mac", [{ alias: "gpu", hostname: "gpu.local", user: null, port: 22 }]]])

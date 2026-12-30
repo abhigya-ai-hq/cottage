@@ -225,7 +225,7 @@ function uuidV4(): string | null {
   ].join("-");
 }
 
-const lazyDefaultInvoke: NativeBillingInvoke = async <T,>(
+const lazyDefaultInvoke: NativeBillingInvoke = async <T>(
   command: string,
   args?: Record<string, unknown>
 ): Promise<T> => (await defaultInvoke(command, args ?? {})) as T;
@@ -383,8 +383,7 @@ export function createNativeBillingClient(options: NativeBillingClientOptions): 
     },
 
     async purchase(request: BillingPurchaseRequest): Promise<BillingPurchaseResult> {
-      const candidate: { readonly plan?: unknown; readonly cycle?: unknown } =
-        request ?? {};
+      const candidate: { readonly plan?: unknown; readonly cycle?: unknown } = request ?? {};
       const plan = candidate.plan;
       const cycle = candidate.cycle;
       if (!isPaidPlanId(plan) || !isCycle(cycle)) return { kind: "invalid" };

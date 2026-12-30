@@ -119,10 +119,12 @@ test("a host target hides this-device projects and shows only its own", async ()
   });
   await act(async () => trigger(root).props.onClick());
   const rows = root.root.findAllByProps({ role: "menuitemradio" });
-  expect(rows.map((row) => visibleText(row))).toEqual(["No projectApp-managed folder on Studio Mac"]);
-  expect(visibleText(root.root.findByProps({ "data-testid": "m1-project-picker-menu" }))).not.toContain(
-    "Atlas"
-  );
+  expect(rows.map((row) => visibleText(row))).toEqual([
+    "No projectApp-managed folder on Studio Mac"
+  ]);
+  expect(
+    visibleText(root.root.findByProps({ "data-testid": "m1-project-picker-menu" }))
+  ).not.toContain("Atlas");
   await act(async () => rows[0]!.props.onClick());
   expect(picked).toBeNull();
   root.unmount();

@@ -43,9 +43,7 @@ test("the Android frame carries the page's canvas and signal tokens", () => {
   const light = cssTokens(LIQUID);
   const dark = cssTokens(NIGHT);
   const lightRes = resourceColors("src-tauri/gen/android/app/src/main/res/values/colors.xml");
-  const nightRes = resourceColors(
-    "src-tauri/gen/android/app/src/main/res/values-night/colors.xml"
-  );
+  const nightRes = resourceColors("src-tauri/gen/android/app/src/main/res/values-night/colors.xml");
 
   expect(light.size).toBeGreaterThan(0);
   expect([...lightRes.keys()].sort()).toEqual([...nightRes.keys()].sort());

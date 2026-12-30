@@ -215,7 +215,13 @@ test("thinking after an ended part starts a separate part", () => {
   );
   const second = reduceAgentRun(
     closed,
-    { kind: "thinking", conversationId: CONVERSATION_ID, index: 1, phase: "delta", text: "Second." },
+    {
+      kind: "thinking",
+      conversationId: CONVERSATION_ID,
+      index: 1,
+      phase: "delta",
+      text: "Second."
+    },
     NOW
   );
 
@@ -451,25 +457,21 @@ test("a remote alias marks the card as remote and is bounded", () => {
   );
   expect(parsed).toMatchObject({ kind: "permission", remote: true, remoteAlias: "studio" });
   expect(
-    parseAgentRunEvent(
-      PERMISSION_CHANNEL,
-      permissionPayload({ remoteAlias: "x".repeat(129) })
-    )
+    parseAgentRunEvent(PERMISSION_CHANNEL, permissionPayload({ remoteAlias: "x".repeat(129) }))
   ).toBeNull();
 });
 
 test("canRemember is a boolean when present and defaults to false", () => {
   // A payload from an older runtime carries no flag and must not gain one.
-  expect(
-    parseAgentRunEvent(PERMISSION_CHANNEL, permissionPayload())
-  ).toMatchObject({ kind: "permission", canRemember: false });
+  expect(parseAgentRunEvent(PERMISSION_CHANNEL, permissionPayload())).toMatchObject({
+    kind: "permission",
+    canRemember: false
+  });
   expect(
     parseAgentRunEvent(PERMISSION_CHANNEL, permissionPayload({ canRemember: true }))
   ).toMatchObject({ kind: "permission", canRemember: true });
   for (const canRemember of [null, "true", 1]) {
-    expect(
-      parseAgentRunEvent(PERMISSION_CHANNEL, permissionPayload({ canRemember }))
-    ).toBeNull();
+    expect(parseAgentRunEvent(PERMISSION_CHANNEL, permissionPayload({ canRemember }))).toBeNull();
   }
 });
 

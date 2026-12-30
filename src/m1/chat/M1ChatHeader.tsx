@@ -24,7 +24,10 @@ import { cn } from "@/utils/utils";
 import { M1IconButton } from "../ui/M1IconButton";
 import { M1Wordmark } from "../ui/M1Wordmark";
 import { useM1Copy } from "./useM1Copy";
-import { ExecutionDeviceControl, type ExecutionDeviceControlProps } from "../remoteControl/DevicePicker";
+import {
+  ExecutionDeviceControl,
+  type ExecutionDeviceControlProps
+} from "../remoteControl/DevicePicker";
 import { RemoteRunStatusLine, type RemoteRunHeaderState } from "../remoteControl/RemoteRunStatus";
 
 export interface M1ChatHeaderProps {
@@ -113,7 +116,8 @@ export function M1ChatHeader({
   const showDeviceFile = onOpenDeviceFile !== undefined;
   const remoteAlias = remote === null ? "" : remote.trim();
   const showRules = remoteAlias !== "" && onOpenRules !== undefined;
-  const showLocation = title !== "" && location !== null && location !== "" && onOpenLocation !== undefined;
+  const showLocation =
+    title !== "" && location !== null && location !== "" && onOpenLocation !== undefined;
   const appFolderLocation = showLocation && location === APP_FOLDER_LOCATION;
   const showCapsuleLocation = showLocation && !appFolderLocation;
 
@@ -162,9 +166,7 @@ export function M1ChatHeader({
   }
 
   return (
-    <header
-      className={cn("shrink-0 m1-wide:pr-2.5", title !== "" && "border-b border-m1-line")}
-    >
+    <header className={cn("shrink-0 m1-wide:pr-2.5", title !== "" && "border-b border-m1-line")}>
       <div className="mx-auto w-full max-w-[896px] px-4 md:px-6">
         <div className="relative mx-auto flex h-14 w-full max-w-[644px] min-w-0 items-center gap-2 landscape-phone:h-12">
           {compact ? (
@@ -259,11 +261,7 @@ export function M1ChatHeader({
                       state === "idle" && "m1-sr-only"
                     )}
                   >
-                    {state === "copied"
-                      ? "Copied"
-                      : state === "error"
-                        ? "Could not copy"
-                        : ""}
+                    {state === "copied" ? "Copied" : state === "error" ? "Could not copy" : ""}
                   </span>
                 ) : null}
                 <button
@@ -296,97 +294,97 @@ export function M1ChatHeader({
                     moreOpen ? "flex" : "hidden"
                   )}
                 >
-                    {showCopy ? (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        data-testid="m1-copy-conversation"
-                        aria-label="Copy conversation"
-                        onClick={() => {
-                          closeMenu();
-                          void copy(transcript);
-                        }}
-                        className={MENU_ITEM_CLASS}
-                      >
-                        {state === "copied" ? (
-                          <Check className="m1-confirm h-4 w-4 shrink-0" aria-hidden="true" />
-                        ) : (
-                          <Copy className="h-4 w-4 shrink-0 text-m1-ink-3" aria-hidden="true" />
-                        )}
-                        <span className="min-w-0 flex-1 truncate">Copy conversation</span>
-                      </button>
-                    ) : null}
-                    {showFiles ? (
-                      <button
-                        ref={filesTriggerRef}
-                        type="button"
-                        role="menuitem"
-                        data-testid="m1-open-files"
-                        aria-label="Files from this thread"
-                        aria-haspopup="dialog"
-                        onClick={() => {
-                          closeMenu();
-                          onOpenFiles?.();
-                        }}
-                        className={MENU_ITEM_CLASS}
-                      >
-                        <FolderOpen className="h-4 w-4 shrink-0 text-m1-ink-3" aria-hidden="true" />
-                        <span className="min-w-0 flex-1 truncate">Open files</span>
-                      </button>
-                    ) : null}
-                    {showDeviceFile ? (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        data-testid="m1-open-device-file"
-                        aria-label="Open a file from this device"
-                        onClick={() => {
-                          closeMenu();
-                          onOpenDeviceFile?.();
-                        }}
-                        className={MENU_ITEM_CLASS}
-                      >
-                        <FileInput className="h-4 w-4 shrink-0 text-m1-ink-3" aria-hidden="true" />
-                        <span className="min-w-0 flex-1 truncate">Open from device</span>
-                      </button>
-                    ) : null}
-                    {showBranches ? (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        data-testid="m1-open-branches"
-                        aria-label="Versions"
-                        aria-haspopup="dialog"
-                        aria-expanded={branchesOpen}
-                        onClick={() => {
-                          closeMenu();
-                          onOpenBranches?.();
-                        }}
-                        className={MENU_ITEM_CLASS}
-                      >
-                        <GitBranch className="h-4 w-4 shrink-0 text-m1-ink-3" aria-hidden="true" />
-                        <span className="min-w-0 flex-1 truncate">Versions</span>
-                      </button>
-                    ) : null}
-                    {showRules ? (
-                      <button
-                        ref={rulesTriggerRef}
-                        type="button"
-                        role="menuitem"
-                        data-testid="m1-open-rules"
-                        aria-label="Remote command rules"
-                        aria-haspopup="dialog"
-                        onClick={() => {
-                          closeMenu();
-                          onOpenRules?.();
-                        }}
-                        className={MENU_ITEM_CLASS}
-                      >
-                        <ShieldCheck className="h-4 w-4 shrink-0 text-m1-ink-3" aria-hidden="true" />
-                        <span className="min-w-0 flex-1 truncate">Remote command rules</span>
-                      </button>
-                    ) : null}
-                  </div>
+                  {showCopy ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      data-testid="m1-copy-conversation"
+                      aria-label="Copy conversation"
+                      onClick={() => {
+                        closeMenu();
+                        void copy(transcript);
+                      }}
+                      className={MENU_ITEM_CLASS}
+                    >
+                      {state === "copied" ? (
+                        <Check className="m1-confirm h-4 w-4 shrink-0" aria-hidden="true" />
+                      ) : (
+                        <Copy className="h-4 w-4 shrink-0 text-m1-ink-3" aria-hidden="true" />
+                      )}
+                      <span className="min-w-0 flex-1 truncate">Copy conversation</span>
+                    </button>
+                  ) : null}
+                  {showFiles ? (
+                    <button
+                      ref={filesTriggerRef}
+                      type="button"
+                      role="menuitem"
+                      data-testid="m1-open-files"
+                      aria-label="Files from this thread"
+                      aria-haspopup="dialog"
+                      onClick={() => {
+                        closeMenu();
+                        onOpenFiles?.();
+                      }}
+                      className={MENU_ITEM_CLASS}
+                    >
+                      <FolderOpen className="h-4 w-4 shrink-0 text-m1-ink-3" aria-hidden="true" />
+                      <span className="min-w-0 flex-1 truncate">Open files</span>
+                    </button>
+                  ) : null}
+                  {showDeviceFile ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      data-testid="m1-open-device-file"
+                      aria-label="Open a file from this device"
+                      onClick={() => {
+                        closeMenu();
+                        onOpenDeviceFile?.();
+                      }}
+                      className={MENU_ITEM_CLASS}
+                    >
+                      <FileInput className="h-4 w-4 shrink-0 text-m1-ink-3" aria-hidden="true" />
+                      <span className="min-w-0 flex-1 truncate">Open from device</span>
+                    </button>
+                  ) : null}
+                  {showBranches ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      data-testid="m1-open-branches"
+                      aria-label="Versions"
+                      aria-haspopup="dialog"
+                      aria-expanded={branchesOpen}
+                      onClick={() => {
+                        closeMenu();
+                        onOpenBranches?.();
+                      }}
+                      className={MENU_ITEM_CLASS}
+                    >
+                      <GitBranch className="h-4 w-4 shrink-0 text-m1-ink-3" aria-hidden="true" />
+                      <span className="min-w-0 flex-1 truncate">Versions</span>
+                    </button>
+                  ) : null}
+                  {showRules ? (
+                    <button
+                      ref={rulesTriggerRef}
+                      type="button"
+                      role="menuitem"
+                      data-testid="m1-open-rules"
+                      aria-label="Remote command rules"
+                      aria-haspopup="dialog"
+                      onClick={() => {
+                        closeMenu();
+                        onOpenRules?.();
+                      }}
+                      className={MENU_ITEM_CLASS}
+                    >
+                      <ShieldCheck className="h-4 w-4 shrink-0 text-m1-ink-3" aria-hidden="true" />
+                      <span className="min-w-0 flex-1 truncate">Remote command rules</span>
+                    </button>
+                  ) : null}
+                </div>
               </div>
             ) : null}
 

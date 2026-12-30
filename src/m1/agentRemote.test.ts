@@ -282,23 +282,39 @@ describe("the remote command seam", () => {
   test("a reply that is not the promised shape is refused by name", async () => {
     const cases: readonly [string, () => unknown, string][] = [
       ["agent_remote_hosts", () => ({ not: "a list" }), "The remote host list was not valid."],
-      ["agent_remote_hosts", () => [{ alias: "", port: 22 }], "The remote host list was not valid."],
-      ["agent_remote_hosts", () => [{ alias: "studio", port: 0 }], "The remote host list was not valid."],
-      ["agent_remote_connect", () => ({ conversationId: "conversation" }), "The remote session reply was not valid."],
-      ["agent_remote_fs_list", () => [{ name: "notes.md", kind: "socket" }], "The remote folder listing was not valid."],
+      [
+        "agent_remote_hosts",
+        () => [{ alias: "", port: 22 }],
+        "The remote host list was not valid."
+      ],
+      [
+        "agent_remote_hosts",
+        () => [{ alias: "studio", port: 0 }],
+        "The remote host list was not valid."
+      ],
+      [
+        "agent_remote_connect",
+        () => ({ conversationId: "conversation" }),
+        "The remote session reply was not valid."
+      ],
+      [
+        "agent_remote_fs_list",
+        () => [{ name: "notes.md", kind: "socket" }],
+        "The remote folder listing was not valid."
+      ],
       [
         "agent_remote_fs_list",
         () => [{ name: "x".repeat(256), kind: "file" }],
         "The remote folder listing was not valid."
       ],
-      ["agent_remote_prompt", () => ({ accepted: "yes" }), "The remote prompt reply was not valid."],
+      [
+        "agent_remote_prompt",
+        () => ({ accepted: "yes" }),
+        "The remote prompt reply was not valid."
+      ],
       ["agent_remote_cancel", () => ({}), "The remote cancel reply was not valid."],
       ["agent_remote_stop", () => ({ stopped: 1 }), "The remote stop reply was not valid."],
-      [
-        "agent_remote_permission_reply",
-        () => "yes",
-        "The remote permission reply was not valid."
-      ]
+      ["agent_remote_permission_reply", () => "yes", "The remote permission reply was not valid."]
     ];
 
     for (const [command, reply, message] of cases) {
@@ -323,13 +339,13 @@ describe("the remote command seam", () => {
   });
 
   test("a permission reply sends the answer and reports whether it resolved", async () => {
-    const { calls, invoke } = recorder(
-      answerWith({ agent_remote_permission_reply: true })
-    );
+    const { calls, invoke } = recorder(answerWith({ agent_remote_permission_reply: true }));
     const commands = commandsFor(invoke);
 
     await expect(commands.permissionReply("conversation", "ap-7", true, true)).resolves.toBe(true);
-    await expect(commands.permissionReply("conversation", "ap-8", false, false)).resolves.toBe(true);
+    await expect(commands.permissionReply("conversation", "ap-8", false, false)).resolves.toBe(
+      true
+    );
 
     expect(calls).toEqual([
       {
@@ -416,7 +432,10 @@ describe("the history one connect carries", () => {
   });
 
   test("keeps a prompt that is not the last stored turn", () => {
-    const history = remoteHistory([message("user", "first"), message("assistant", "answer")], "next");
+    const history = remoteHistory(
+      [message("user", "first"), message("assistant", "answer")],
+      "next"
+    );
 
     expect(history).toEqual([
       { role: "user", text: "first" },
@@ -464,10 +483,7 @@ describe("the history one connect carries", () => {
     // `chars()`, so this pair fits even though `String.length` says twice the
     // cap. Counting units would drop a turn the host would have kept.
     const reply = "😀".repeat(REMOTE_HISTORY_MAX_CHARS - 1);
-    const history = remoteHistory(
-      [message("user", "q"), message("assistant", reply)],
-      "next"
-    );
+    const history = remoteHistory([message("user", "q"), message("assistant", reply)], "next");
 
     expect(history).toHaveLength(2);
     expect(history[1]?.text.length).toBeGreaterThan(REMOTE_HISTORY_MAX_CHARS);
@@ -571,7 +587,9 @@ describe("the history one connect carries", () => {
   test("a malformed rule reply or argument is refused", async () => {
     const { calls, invoke } = recorder(
       answerWith({
-        agent_remote_rules: [{ id: "x", pattern: "ls", effect: "sometimes", note: null, createdAt: "t" }],
+        agent_remote_rules: [
+          { id: "x", pattern: "ls", effect: "sometimes", note: null, createdAt: "t" }
+        ],
         agent_remote_rule_revoke: { removed: "yes", rules: [] }
       })
     );

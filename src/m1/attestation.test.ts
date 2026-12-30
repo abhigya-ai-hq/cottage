@@ -364,9 +364,7 @@ test("resolves the proxy URL differently for release, production, and developmen
   expect(configuredTinfoilProxyUrl(undefined, dev)).toBe(DEFAULT_TINFOIL_PROXY_URL);
   expect(configuredTinfoilProxyUrl("", dev)).toBe(DEFAULT_TINFOIL_PROXY_URL);
   expect(configuredTinfoilProxyUrl("   ", dev)).toBe(DEFAULT_TINFOIL_PROXY_URL);
-  expect(configuredTinfoilProxyUrl(" https://proxy.example/ ", dev)).toBe(
-    "https://proxy.example/"
-  );
+  expect(configuredTinfoilProxyUrl(" https://proxy.example/ ", dev)).toBe("https://proxy.example/");
 
   // Non-release production builds leave the proxy unset instead of dialing
   // localhost; requests fail with the existing not-configured error.

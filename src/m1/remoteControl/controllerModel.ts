@@ -313,14 +313,8 @@ export interface ControllerEventResult {
   readonly resolvedRemoved: readonly string[];
 }
 
-function isMatchingEvent(
-  state: RemoteControllerState,
-  event: RemoteControlEvent
-): boolean {
-  return (
-    state.hostDeviceId === event.deviceId &&
-    state.conversationId === event.conversationId
-  );
+function isMatchingEvent(state: RemoteControllerState, event: RemoteControlEvent): boolean {
+  return state.hostDeviceId === event.deviceId && state.conversationId === event.conversationId;
 }
 
 function recordResolved(
@@ -409,9 +403,7 @@ export function applyControllerEvent(
       (entry) => entry.approvalRequestId !== event.approvalRequestId
     );
     const status =
-      base.status === "failed" || base.status === "stopped"
-        ? base.status
-        : "needs_approval";
+      base.status === "failed" || base.status === "stopped" ? base.status : "needs_approval";
     return {
       state: {
         ...base,

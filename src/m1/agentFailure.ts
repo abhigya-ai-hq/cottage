@@ -37,11 +37,13 @@ const FAILURE_COPY: Readonly<Record<string, string>> = {
   "agent-trust-pin-unreadable": "The saved trust pin couldn't be read.",
   "agent-trust-pin-unwritable": "The trust pin couldn't be saved.",
   "agent-run-failed": "The agent run stopped unexpectedly.",
-  "agent-grants-full": "This device already allows the most tools it can, so this one is approved once only.",
+  "agent-grants-full":
+    "This device already allows the most tools it can, so this one is approved once only.",
   "agent-remote-host": "The remote host couldn't be read. Check this device's SSH config.",
   "agent-remote-session": "The remote session couldn't be opened.",
   "agent-remote-session-gone": "The remote session ended.",
-  "agent-remote-workspace": "The remote folder couldn't be opened. Check that it exists and is readable.",
+  "agent-remote-workspace":
+    "The remote folder couldn't be opened. Check that it exists and is readable.",
   "agent-remote-install": "The remote helper couldn't be installed on that host.",
   "agent-remote-prompt": "The remote agent couldn't accept that message."
 };

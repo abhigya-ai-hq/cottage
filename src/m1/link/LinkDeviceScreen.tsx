@@ -9,13 +9,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import {
-  AlertTriangle,
-  CheckCircle2,
-  KeyRound,
-  Loader2,
-  RefreshCw
-} from "lucide-react";
+import { AlertTriangle, CheckCircle2, KeyRound, Loader2, RefreshCw } from "lucide-react";
 import { M1Button } from "../ui/M1Button";
 import type { LinkClient } from "./client";
 import { isScanCapableDevice } from "./deviceClass";

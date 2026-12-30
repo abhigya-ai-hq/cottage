@@ -266,9 +266,9 @@ describe("HostsPage", () => {
       expect(
         root.root.findByProps({ "data-testid": "m1-hosts-ssh-build" }).props["data-ready"]
       ).toBe("false");
-      expect(
-        root.root.findAllByProps({ "data-testid": "m1-hosts-ssh-steps-build" })
-      ).toHaveLength(0);
+      expect(root.root.findAllByProps({ "data-testid": "m1-hosts-ssh-steps-build" })).toHaveLength(
+        0
+      );
       await act(async () => {
         root.root.findByProps({ "data-testid": "m1-hosts-ssh-row-build" }).props.onClick();
       });
@@ -279,9 +279,9 @@ describe("HostsPage", () => {
       await act(async () => {
         root.root.findByProps({ "data-testid": "m1-hosts-ssh-row-build" }).props.onClick();
       });
-      expect(
-        root.root.findAllByProps({ "data-testid": "m1-hosts-ssh-steps-build" })
-      ).toHaveLength(0);
+      expect(root.root.findAllByProps({ "data-testid": "m1-hosts-ssh-steps-build" })).toHaveLength(
+        0
+      );
       await act(async () => {
         root.root.findByProps({ "data-testid": "m1-hosts-ssh-row-build" }).props.onClick();
       });
@@ -293,9 +293,9 @@ describe("HostsPage", () => {
         root.root.findByProps({ "data-testid": "m1-hosts-ssh-build" }).props["data-ready"]
       ).toBe("true");
       expect(text(root)).toContain("Ready");
-      expect(
-        root.root.findAllByProps({ "data-testid": "m1-hosts-ssh-steps-build" })
-      ).toHaveLength(0);
+      expect(root.root.findAllByProps({ "data-testid": "m1-hosts-ssh-steps-build" })).toHaveLength(
+        0
+      );
       root.unmount();
     } finally {
       resetSshReadinessCache();
@@ -486,9 +486,7 @@ describe("HostsPage", () => {
       expect(root.root.findByProps({ "data-testid": "m1-hosts-ssh-gpu" }).props["data-ready"]).toBe(
         "false"
       );
-      expect(
-        root.root.findAllByProps({ "data-testid": "m1-hosts-ssh-steps-gpu" })
-      ).toHaveLength(1);
+      expect(root.root.findAllByProps({ "data-testid": "m1-hosts-ssh-steps-gpu" })).toHaveLength(1);
       root.unmount();
     } finally {
       resetSshReadinessCache();
@@ -530,11 +528,21 @@ describe("HostsPage", () => {
         entries={ENTRIES}
         onAddSshHost={async (input) => {
           localAdds.push(input);
-          return { alias: input.alias, hostname: input.hostname, user: input.user, port: input.port };
+          return {
+            alias: input.alias,
+            hostname: input.hostname,
+            user: input.user,
+            port: input.port
+          };
         }}
         onAddRemoteSshHost={async (deviceId, input) => {
           remoteAdds.push([deviceId, input]);
-          return { alias: input.alias, hostname: input.hostname, user: input.user, port: input.port };
+          return {
+            alias: input.alias,
+            hostname: input.hostname,
+            user: input.user,
+            port: input.port
+          };
         }}
       />
     );
@@ -568,7 +576,12 @@ describe("HostsPage", () => {
         entries={ENTRIES}
         onAddRemoteSshHost={async (_deviceId, input) => {
           added.push(input.alias);
-          return { alias: input.alias, hostname: input.hostname, user: input.user, port: input.port };
+          return {
+            alias: input.alias,
+            hostname: input.hostname,
+            user: input.user,
+            port: input.port
+          };
         }}
         onRefresh={async () => {
           throw new Error("offline");
@@ -662,9 +675,9 @@ describe("HostsPage", () => {
         rows[0]!.props.onClick();
       });
       expect(text(root).split("Setup needed").length - 1).toBe(2);
-      expect(
-        root.root.findAllByProps({ "data-testid": "m1-hosts-ssh-steps-shared" })
-      ).toHaveLength(1);
+      expect(root.root.findAllByProps({ "data-testid": "m1-hosts-ssh-steps-shared" })).toHaveLength(
+        1
+      );
       await act(async () => {
         await hostButton(root, "m1-hosts-ssh-setup-shared").props.onClick();
       });

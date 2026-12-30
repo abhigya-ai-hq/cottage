@@ -299,7 +299,9 @@ test("the actions menu orders Copy, Files, Branches and Rules", () => {
     onOpenRules: () => {}
   });
   openMore(root);
-  const items = root.root.findByProps({ "data-testid": "m1-chat-more-menu" }).findAllByType("button");
+  const items = root.root
+    .findByProps({ "data-testid": "m1-chat-more-menu" })
+    .findAllByType("button");
   expect(items.map((node) => node.props["data-testid"])).toEqual([
     "m1-copy-conversation",
     "m1-open-files",

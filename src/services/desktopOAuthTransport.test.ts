@@ -107,7 +107,7 @@ describe("desktop OAuth transport selection", () => {
     ).toThrow("native request");
   });
 
-      test("stores the exact provider and target pair in same-tab state", () => {
+  test("stores the exact provider and target pair in same-tab state", () => {
     markTransportV2DesktopOAuth(state, 1_000);
 
     expect(isNativeOAuthRedirect()).toBe(true);

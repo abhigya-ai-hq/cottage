@@ -31,7 +31,14 @@ function priceSet(monthly: number, yearly: number) {
 }
 
 const PLANS: BillingOverview["plans"] = [
-  { id: "free", name: "Free", tagline: "Try Cottage", models: ["GPT-OSS"], usageMultiplier: 1, prices: null },
+  {
+    id: "free",
+    name: "Free",
+    tagline: "Try Cottage",
+    models: ["GPT-OSS"],
+    usageMultiplier: 1,
+    prices: null
+  },
   {
     id: "pro",
     name: "Pro",
@@ -44,14 +51,7 @@ const PLANS: BillingOverview["plans"] = [
     id: "max",
     name: "Max",
     tagline: "For power users",
-    models: [
-      "GPT-OSS",
-      "DeepSeek V4.1 Flash",
-      "Gemma 4",
-      "Inkling 2",
-      "Kimi K3.1 Pro",
-      "GLM-5.3"
-    ],
+    models: ["GPT-OSS", "DeepSeek V4.1 Flash", "Gemma 4", "Inkling 2", "Kimi K3.1 Pro", "GLM-5.3"],
     usageMultiplier: 80,
     prices: priceSet(9900, 99900)
   },
@@ -59,14 +59,7 @@ const PLANS: BillingOverview["plans"] = [
     id: "ultra",
     name: "Ultra",
     tagline: "For maximum throughput",
-    models: [
-      "GPT-OSS",
-      "DeepSeek V4.1 Flash",
-      "Gemma 4",
-      "Inkling 2",
-      "Kimi K3.1 Pro",
-      "GLM-5.3"
-    ],
+    models: ["GPT-OSS", "DeepSeek V4.1 Flash", "Gemma 4", "Inkling 2", "Kimi K3.1 Pro", "GLM-5.3"],
     usageMultiplier: 240,
     prices: priceSet(19900, 199900)
   }
@@ -108,9 +101,7 @@ function fakePort(
     readonly overview?: BillingOverview | BillingOverviewResult;
     readonly overviews?: readonly BillingOverviewResult[];
     readonly checkout?: (request: BillingCheckoutRequest) => Promise<BillingCheckoutResult>;
-    readonly openRazorpayCheckout?: (
-      options: BillingRazorpayOpenOptions
-    ) => Promise<boolean>;
+    readonly openRazorpayCheckout?: (options: BillingRazorpayOpenOptions) => Promise<boolean>;
     readonly purchase?: (request: BillingPurchaseRequest) => Promise<BillingPurchaseResult>;
     readonly externalCheckout?: boolean;
   } = {}
@@ -219,9 +210,9 @@ test("free plan renders the summary and all paid plans with prices, models, and 
   expect(copy).toContain("Inkling 2");
   expect(root.root.findByProps({ "data-testid": "m1-plan-price-pro" }).props.children).toBe("$299");
   expect(copy).toContain("/year");
-  expect(root.root.findByProps({ "data-testid": "m1-plan-original-price-pro" }).props.children).toBe(
-    "$348"
-  );
+  expect(
+    root.root.findByProps({ "data-testid": "m1-plan-original-price-pro" }).props.children
+  ).toBe("$348");
   expect(root.root.findByProps({ "data-testid": "m1-plan-usage-pro" })).toBeDefined();
   expect(copy).toContain("20× more usage");
   expect(copy).toContain("All 6 models");
@@ -240,12 +231,12 @@ test("yearly is the default with a struck original price, and switching to month
   const root = await mount(port);
 
   expect(root.root.findByProps({ "data-testid": "m1-plan-price-pro" }).props.children).toBe("$299");
-  expect(root.root.findByProps({ "data-testid": "m1-plan-original-price-pro" }).props.children).toBe(
-    "$348"
-  );
-  expect(root.root.findByProps({ "data-testid": "m1-plan-original-price-pro" }).props.className).toContain(
-    "line-through"
-  );
+  expect(
+    root.root.findByProps({ "data-testid": "m1-plan-original-price-pro" }).props.children
+  ).toBe("$348");
+  expect(
+    root.root.findByProps({ "data-testid": "m1-plan-original-price-pro" }).props.className
+  ).toContain("line-through");
   const yearlyCopy = allText(root);
   expect(yearlyCopy).toContain("Original yearly price if billed monthly:");
   expect(yearlyCopy).toContain("/year");
@@ -282,9 +273,9 @@ test("INR billing is guessed for India and shows the GST breakup with struck yea
   expect(root.root.findByProps({ "data-testid": "m1-plan-price-pro" }).props.children).toBe(
     "₹35,399"
   );
-  expect(root.root.findByProps({ "data-testid": "m1-plan-original-price-pro" }).props.children).toBe(
-    "₹42,468"
-  );
+  expect(
+    root.root.findByProps({ "data-testid": "m1-plan-original-price-pro" }).props.children
+  ).toBe("₹42,468");
   const yearlyCopy = allText(root);
   expect(yearlyCopy).toContain("Includes 18% GST (₹29,999 + ₹5,400)");
   expect(yearlyCopy).toContain(
@@ -338,9 +329,9 @@ test("checkout posts the chosen plan, cycle, and currency, disables while pendin
   expect(pending).toBeDefined();
   expect(pending?.props.disabled).toBe(true);
   expect(button(root, "Choose Pro")?.props.disabled).toBe(true);
-  expect(
-    root.root.findByProps({ "data-testid": "m1-plan-cycle-toggle" }).props.disabled
-  ).toBe(true);
+  expect(root.root.findByProps({ "data-testid": "m1-plan-cycle-toggle" }).props.disabled).toBe(
+    true
+  );
   expect(navigated).toEqual([]);
 
   await act(async () => {
@@ -1146,12 +1137,10 @@ test("native purchase disables controls while awaiting Google Play and shows pen
     "Continue in Google Play"
   );
   expect(maxButton?.props.disabled).toBe(true);
-  expect(
-    root.root.findByProps({ "data-testid": "m1-plan-cycle-toggle" }).props.disabled
-  ).toBe(true);
-  expect(
-    text(root.root.findByProps({ "data-testid": "m1-plan-purchase-status" }))
-  ).toBe("");
+  expect(root.root.findByProps({ "data-testid": "m1-plan-cycle-toggle" }).props.disabled).toBe(
+    true
+  );
+  expect(text(root.root.findByProps({ "data-testid": "m1-plan-purchase-status" }))).toBe("");
 
   await act(async () => {
     resolvePurchase({ kind: "pending" });
@@ -1165,9 +1154,9 @@ test("native purchase disables controls while awaiting Google Play and shows pen
     "Purchase is pending approval in Google Play. Your plan will update after it's confirmed."
   );
   expect(buttonIn(proCard(), "Continue in Google Play")?.props.disabled).toBe(false);
-  expect(
-    root.root.findByProps({ "data-testid": "m1-plan-cycle-toggle" }).props.disabled
-  ).toBe(false);
+  expect(root.root.findByProps({ "data-testid": "m1-plan-cycle-toggle" }).props.disabled).toBe(
+    false
+  );
   expect(overviewCalls()).toBe(1);
 });
 
@@ -1219,9 +1208,9 @@ test("native iOS purchase shows awaiting copy, confirms while refreshing, then s
   const status = root.root.findByProps({ "data-testid": "m1-plan-purchase-status" });
   expect(text(status)).toBe("Purchase confirmed. Updating your plan…");
   expect(buttonIn(proCard(), "Continue in App Store")?.props.disabled).toBe(true);
-  expect(
-    root.root.findByProps({ "data-testid": "m1-plan-cycle-toggle" }).props.disabled
-  ).toBe(true);
+  expect(root.root.findByProps({ "data-testid": "m1-plan-cycle-toggle" }).props.disabled).toBe(
+    true
+  );
 
   await act(async () => {
     resolveRefresh({ kind: "ok", overview: active });
@@ -1286,9 +1275,9 @@ test("native purchase cancellation clears pending state and shows no error or no
 
   expect(buttonIn(proCard(), "Continue in App Store")?.props.disabled).toBe(false);
   expect(text(root.root.findByProps({ "data-testid": "m1-plan-purchase-status" }))).toBe("");
-  expect(root.root.findAllByProps({ "data-testid": "m1-plan-purchase-status" })[0]?.props.className).toBe(
-    "sr-only"
-  );
+  expect(
+    root.root.findAllByProps({ "data-testid": "m1-plan-purchase-status" })[0]?.props.className
+  ).toBe("sr-only");
   expect(overviewCalls()).toBe(1);
 });
 
@@ -1372,6 +1361,7 @@ test("plans without a server usage multiplier omit the usage block", async () =>
   const plans = PLANS.map((plan) => {
     if (plan.id !== "pro") return plan;
     const { usageMultiplier: _omit, ...rest } = plan;
+    void _omit;
     return rest;
   });
   const { port } = fakePort({ overview: overview({ plans }) });

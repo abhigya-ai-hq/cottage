@@ -1,8 +1,4 @@
-import type {
-  BillingChannel,
-  BillingCurrency,
-  BillingSubscription
-} from "@/ports/billing";
+import type { BillingChannel, BillingCurrency, BillingSubscription } from "@/ports/billing";
 
 export const CHANNEL_LABELS: Readonly<Record<BillingChannel, string>> = {
   razorpay: "Razorpay",
@@ -109,7 +105,10 @@ export function capitalize(value: string): string {
   return value.length === 0 ? value : `${value[0]?.toUpperCase() ?? ""}${value.slice(1)}`;
 }
 
-export function subscriptionStatusLabel(subscription: BillingSubscription, planName: string): string {
+export function subscriptionStatusLabel(
+  subscription: BillingSubscription,
+  planName: string
+): string {
   switch (subscription.status) {
     case "trialing":
       return `${planName} trial`;

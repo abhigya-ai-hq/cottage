@@ -15,10 +15,7 @@ export const PLAN_PATH = "/plan";
 type RouteState = { m1?: "chat" | "plan" };
 
 /** The subset this module uses, so tests can pass a fake. */
-export type PlanHistory = Pick<
-  History,
-  "state" | "length" | "pushState" | "replaceState" | "back"
->;
+export type PlanHistory = Pick<History, "state" | "length" | "pushState" | "replaceState" | "back">;
 
 /** The subset this module reads, so tests can pass a fake. */
 export type PlanLocation = Pick<Location, "pathname">;

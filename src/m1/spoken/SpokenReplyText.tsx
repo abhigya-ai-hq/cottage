@@ -51,8 +51,7 @@ function wordSpansIn(container: HTMLElement): HTMLElement[] {
 }
 
 function wordOrdinal(element: HTMLElement): number | null {
-  const raw =
-    element.getAttribute("data-spoken-word") ?? element.getAttribute("data-spoken-affix");
+  const raw = element.getAttribute("data-spoken-word") ?? element.getAttribute("data-spoken-affix");
   if (raw === null) return null;
   const ordinal = Number.parseInt(raw, 10);
   return Number.isNaN(ordinal) ? null : ordinal;

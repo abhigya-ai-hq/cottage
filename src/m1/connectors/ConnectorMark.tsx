@@ -20,20 +20,13 @@ export interface ConnectorMarkProps {
  * decorative: the tile always writes the provider's name beside it, so the svg
  * carries no accessible name of its own.
  */
-export function ConnectorMark({
-  id,
-  name,
-  className,
-  variant = "inline"
-}: ConnectorMarkProps) {
+export function ConnectorMark({ id, name, className, variant = "inline" }: ConnectorMarkProps) {
   const icon = connectorMark(id);
   const brand = connectorBrand(id);
   const housing = variant === "housing";
   const box = cn(
     "flex shrink-0 items-center justify-center",
-    housing
-      ? "h-11 w-11 rounded-m1-xs border border-m1-line bg-m1-surface"
-      : "h-6 w-6",
+    housing ? "h-11 w-11 rounded-m1-xs border border-m1-line bg-m1-surface" : "h-6 w-6",
     className
   );
 
@@ -54,11 +47,7 @@ export function ConnectorMark({
   }
 
   return (
-    <span
-      aria-hidden="true"
-      className={box}
-      style={brand === null ? undefined : { color: brand }}
-    >
+    <span aria-hidden="true" className={box} style={brand === null ? undefined : { color: brand }}>
       <svg
         viewBox="0 0 24 24"
         role="presentation"

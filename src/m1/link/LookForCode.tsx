@@ -169,12 +169,7 @@ export function LookForCode(props: LookForCodeProps) {
               </M1Button>
             ))
           : null}
-        <M1Button
-          variant="ghost"
-          size="default"
-          className={ACTION_CLASS}
-          onClick={props.onCancel}
-        >
+        <M1Button variant="ghost" size="default" className={ACTION_CLASS} onClick={props.onCancel}>
           Cancel
         </M1Button>
       </div>

@@ -74,9 +74,7 @@ test("a read reports what came back, and the first thing in the window", async (
 
   const result = await runDeviceAction(port, "calendar_agenda", { days: 7 }, now);
 
-  expect(result.detail).toBe(
-    "2 events in the next 7 days. First: Dentist, Tomorrow at 9:30 am."
-  );
+  expect(result.detail).toBe("2 events in the next 7 days. First: Dentist, Tomorrow at 9:30 am.");
 });
 
 test("a single event names itself without a count", async () => {

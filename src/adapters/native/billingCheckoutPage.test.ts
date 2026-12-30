@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
-const html = readFileSync(new URL("../../../public/billing-checkout.html", import.meta.url), "utf8");
+const html = readFileSync(
+  new URL("../../../public/billing-checkout.html", import.meta.url),
+  "utf8"
+);
 const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
 if (scriptMatch === null) throw new Error("checkout page script missing");
 const script = scriptMatch[1] ?? "";
@@ -65,13 +68,7 @@ function runPage(hash: string, Razorpay?: unknown) {
     },
     Razorpay
   };
-  const execute = new Function(
-    "window",
-    "document",
-    "URL",
-    "URLSearchParams",
-    script
-  ) as (
+  const execute = new Function("window", "document", "URL", "URLSearchParams", script) as (
     windowArg: typeof win,
     documentArg: typeof doc,
     urlArg: typeof URL,
@@ -88,10 +85,7 @@ const VALID_HASH = `#keyId=rzp_test_123&subscriptionId=sub_UF123&description=${e
 const DISMISSED_URL = `${RETURN_URL}&status=dismissed`;
 const SUCCESS_URL = `${RETURN_URL}&status=success`;
 
-function expectVisibleDismissError(
-  result: ReturnType<typeof runPage>,
-  messagePart: string
-): void {
+function expectVisibleDismissError(result: ReturnType<typeof runPage>, messagePart: string): void {
   expect(result.errorPanel.hidden).toBe(false);
   expect(result.elements.get("checkout-error")?.textContent).toContain(messagePart);
   expect(result.returnButton.hidden).toBe(false);

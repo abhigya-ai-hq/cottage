@@ -89,13 +89,7 @@ function parentIds(messages: readonly Message[]): Map<string, string | null> {
     const declared = message.parentId ?? null;
     const legacy = declared === null && (message.branchAt ?? null) === null;
     const parent =
-      declared !== null
-        ? live.has(declared)
-          ? declared
-          : previous
-        : legacy
-          ? previous
-          : null;
+      declared !== null ? (live.has(declared) ? declared : previous) : legacy ? previous : null;
     parents.set(message.id, parent);
     if (parent === null) hasRoot = true;
     previous = message.id;

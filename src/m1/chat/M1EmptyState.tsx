@@ -141,11 +141,7 @@ export function M1EmptyState({ reduceMotion }: M1EmptyStateProps) {
       data-testid="m1-start-sheet"
       className="flex w-full flex-col items-center gap-4 text-center landscape-short:gap-3"
     >
-      <div
-        data-m1-entrance="hero"
-        style={entrance(0)}
-        className="flex flex-col items-center gap-4"
-      >
+      <div data-m1-entrance="hero" style={entrance(0)} className="flex flex-col items-center gap-4">
         <span
           data-testid="m1-start-seal"
           aria-hidden="true"

@@ -48,12 +48,7 @@ export interface DeviceApprovalClientOptions {
 
 type Action = "check" | "approve" | "deny";
 
-const PENDING_STATES = new Set([
-  "pending",
-  "waiting",
-  "authorization_pending",
-  "slow_down"
-]);
+const PENDING_STATES = new Set(["pending", "waiting", "authorization_pending", "slow_down"]);
 const APPROVED_STATES = new Set(["approved", "authorized", "success", "ok"]);
 const DENIED_STATES = new Set(["denied", "cancelled", "canceled", "rejected", "access_denied"]);
 const DECIDED_STATES = new Set([
@@ -65,7 +60,13 @@ const DECIDED_STATES = new Set([
   "device_code_already_processed",
   "invalid_grant"
 ]);
-const EXPIRED_STATES = new Set(["expired", "timeout", "timed_out", "expired_token", "expired_user_code"]);
+const EXPIRED_STATES = new Set([
+  "expired",
+  "timeout",
+  "timed_out",
+  "expired_token",
+  "expired_user_code"
+]);
 const INVALID_STATES = new Set([
   "invalid",
   "not_found",

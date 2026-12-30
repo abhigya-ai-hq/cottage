@@ -87,7 +87,9 @@ const DEVICE_ACTION_FEATURES: readonly Feature[] = [
 export function hasDeviceActionsFor(realm: PlatformRealm): boolean {
   const contract = contractRealm(realm);
   if (contract === null) return false;
-  return DEVICE_ACTION_FEATURES.some((feature) => capabilityFor(feature, contract).state !== "absent");
+  return DEVICE_ACTION_FEATURES.some(
+    (feature) => capabilityFor(feature, contract).state !== "absent"
+  );
 }
 
 /** The detectors, injectable so a test can describe a realm without a webview. */

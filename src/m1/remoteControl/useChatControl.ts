@@ -235,13 +235,10 @@ function parseRemoteHostInfo(raw: unknown): RemoteHostInfo | null {
   if (alias === "" || alias.length > 128) return null;
   if (raw.hostname !== null && typeof raw.hostname !== "string") return null;
   const hostname =
-    typeof raw.hostname === "string" && raw.hostname.trim() !== ""
-      ? raw.hostname.trim()
-      : null;
+    typeof raw.hostname === "string" && raw.hostname.trim() !== "" ? raw.hostname.trim() : null;
   if (hostname !== null && hostname.length > 253) return null;
   if (raw.user !== null && typeof raw.user !== "string") return null;
-  const user =
-    typeof raw.user === "string" && raw.user.trim() !== "" ? raw.user.trim() : null;
+  const user = typeof raw.user === "string" && raw.user.trim() !== "" ? raw.user.trim() : null;
   if (user !== null && user.length > 64) return null;
   if (
     typeof raw.port !== "number" ||
@@ -647,11 +644,7 @@ export function useChatControl(options: UseChatControlOptions): UseChatControlRe
       const hostname = input.hostname.trim();
       if (alias === "") throw new Error("Enter a name for the SSH host.");
       if (hostname === "") throw new Error("Enter a valid hostname or IP address.");
-      if (
-        input.user !== undefined &&
-        input.user !== null &&
-        typeof input.user !== "string"
-      ) {
+      if (input.user !== undefined && input.user !== null && typeof input.user !== "string") {
         throw new Error("Enter a valid user name.");
       }
       let user: string | null = null;

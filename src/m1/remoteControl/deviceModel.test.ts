@@ -151,7 +151,9 @@ test("an online host carries its platform for the picker icon, while local has n
     isWeb: false,
     devices: [{ deviceId: "device-ios", label: "Safari on iPhone", platform: "ios" }],
     presence: {
-      online: [{ deviceId: "device-ios", capabilities: normalizeCapabilities({ host: true, agent: true }) }]
+      online: [
+        { deviceId: "device-ios", capabilities: normalizeCapabilities({ host: true, agent: true }) }
+      ]
     }
   });
 

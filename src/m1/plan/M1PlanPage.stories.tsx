@@ -18,7 +18,14 @@ function priceSet(monthly: number, yearly: number) {
 }
 
 const PLANS: BillingOverview["plans"] = [
-  { id: "free", name: "Free", tagline: "Try Cottage", models: ["GPT-OSS"], usageMultiplier: 1, prices: null },
+  {
+    id: "free",
+    name: "Free",
+    tagline: "Try Cottage",
+    models: ["GPT-OSS"],
+    usageMultiplier: 1,
+    prices: null
+  },
   {
     id: "pro",
     name: "Pro",
@@ -31,14 +38,7 @@ const PLANS: BillingOverview["plans"] = [
     id: "max",
     name: "Max",
     tagline: "For power users",
-    models: [
-      "GPT-OSS",
-      "DeepSeek V4.1 Flash",
-      "Gemma 4",
-      "Inkling 2",
-      "Kimi K3.1 Pro",
-      "GLM-5.3"
-    ],
+    models: ["GPT-OSS", "DeepSeek V4.1 Flash", "Gemma 4", "Inkling 2", "Kimi K3.1 Pro", "GLM-5.3"],
     usageMultiplier: 80,
     prices: priceSet(9900, 99900)
   },
@@ -46,14 +46,7 @@ const PLANS: BillingOverview["plans"] = [
     id: "ultra",
     name: "Ultra",
     tagline: "For maximum throughput",
-    models: [
-      "GPT-OSS",
-      "DeepSeek V4.1 Flash",
-      "Gemma 4",
-      "Inkling 2",
-      "Kimi K3.1 Pro",
-      "GLM-5.3"
-    ],
+    models: ["GPT-OSS", "DeepSeek V4.1 Flash", "Gemma 4", "Inkling 2", "Kimi K3.1 Pro", "GLM-5.3"],
     usageMultiplier: 240,
     prices: priceSet(19900, 199900)
   }

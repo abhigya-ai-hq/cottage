@@ -106,7 +106,10 @@ export function pushSettingsEntry(anchor: string | null = null, history = browse
  * Replaces the current entry with the settings route. Used when moving between
  * in-app pages (Plan to Settings): the route beneath stays the chat entry.
  */
-export function replaceSettingsEntry(anchor: string | null = null, history = browserHistory()): void {
+export function replaceSettingsEntry(
+  anchor: string | null = null,
+  history = browserHistory()
+): void {
   if (history === undefined) return;
   try {
     history.replaceState({ m1: "settings" }, "", settingsUrl(anchor));

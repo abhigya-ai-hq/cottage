@@ -20,9 +20,10 @@ function button(root: ReactTestRenderer, label: string): ReactTestInstance | und
     .find((node) => textContent(node).trim().startsWith(label));
 }
 
-function render(
-  overrides: Partial<Parameters<typeof DeviceActionPicker>[0]> = {}
-): { root: ReactTestRenderer; chosen: Array<{ tool: DeviceToolSpec; args: DeviceActionArguments }> } {
+function render(overrides: Partial<Parameters<typeof DeviceActionPicker>[0]> = {}): {
+  root: ReactTestRenderer;
+  chosen: Array<{ tool: DeviceToolSpec; args: DeviceActionArguments }>;
+} {
   const chosen: Array<{ tool: DeviceToolSpec; args: DeviceActionArguments }> = [];
   let root!: ReactTestRenderer;
   act(() => {

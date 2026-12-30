@@ -3175,9 +3175,7 @@ export function M1Sidebar({
                   aria-hidden="true"
                   strokeWidth={1.75}
                 />
-                <span
-                  className={cn("min-w-0 truncate", plan.attention && "text-m1-signal-text")}
-                >
+                <span className={cn("min-w-0 truncate", plan.attention && "text-m1-signal-text")}>
                   {plan.label}
                 </span>
               </span>

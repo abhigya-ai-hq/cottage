@@ -160,10 +160,7 @@ export function setRemoteTarget(
  * again. Returns false when there was nothing to forget, or when the store
  * cannot take the write.
  */
-export function clearRemoteTarget(
-  storage: RemoteTargetStorage | null,
-  projectId: string
-): boolean {
+export function clearRemoteTarget(storage: RemoteTargetStorage | null, projectId: string): boolean {
   const id = projectId.trim();
   if (id === "") return false;
 

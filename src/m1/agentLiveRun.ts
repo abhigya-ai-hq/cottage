@@ -316,16 +316,10 @@ export function parseAgentRunEvent(channel: string, payload: unknown): AgentRunE
 }
 
 /** Closes the open stretch, if any, at the moment the run ended. */
-function closeThinking(
-  thinking: readonly ThinkingPart[],
-  now: number
-): readonly ThinkingPart[] {
+function closeThinking(thinking: readonly ThinkingPart[], now: number): readonly ThinkingPart[] {
   const last = thinking[thinking.length - 1];
   if (last === undefined || last.endedAt !== null) return thinking;
-  return [
-    ...thinking.slice(0, -1),
-    { ...last, endedAt: new Date(now).toISOString() }
-  ];
+  return [...thinking.slice(0, -1), { ...last, endedAt: new Date(now).toISOString() }];
 }
 
 /**
@@ -369,10 +363,7 @@ export function reduceAgentRun(
         }
         return {
           ...state,
-          thinking: [
-            ...state.thinking.slice(0, -1),
-            { ...last, text: last.text + event.text }
-          ]
+          thinking: [...state.thinking.slice(0, -1), { ...last, text: last.text + event.text }]
         };
       }
       // An end frame closes the latest open stretch. One that has no open

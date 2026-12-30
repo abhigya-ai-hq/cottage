@@ -10,10 +10,7 @@ import type { ControlEventMessage, ControlPort } from "./types";
 const DEVICE = "peer-device";
 const CONVERSATION = "chat-1";
 
-function eventMessage(
-  kind: string,
-  fields: Record<string, unknown> = {}
-): ControlEventMessage {
+function eventMessage(kind: string, fields: Record<string, unknown> = {}): ControlEventMessage {
   return { v: 1, seq: 1, deviceId: DEVICE, kind, conversationId: CONVERSATION, ...fields };
 }
 
@@ -66,7 +63,10 @@ test("session.event maps delta, thinking, message, tool, settled and error to ag
       }
     })
   );
-  expect(tool).toMatchObject({ channel: "agent://tool", payload: { conversationId: CONVERSATION, toolCallId: "t1" } });
+  expect(tool).toMatchObject({
+    channel: "agent://tool",
+    payload: { conversationId: CONVERSATION, toolCallId: "t1" }
+  });
 
   const settled = parseControlEvent(
     eventMessage("session.event", { event: { kind: "settled", aborted: false } })
@@ -81,7 +81,10 @@ test("session.event maps delta, thinking, message, tool, settled and error to ag
       event: { kind: "error", sessionId: "s1", code: "boom", message: "failed" }
     })
   );
-  expect(error).toMatchObject({ channel: "agent://error", payload: { sessionId: "s1", code: "boom" } });
+  expect(error).toMatchObject({
+    channel: "agent://error",
+    payload: { sessionId: "s1", code: "boom" }
+  });
 });
 
 test("session.event accepts flat eventKind frames and ignores unknown or malformed frames", () => {
@@ -170,7 +173,9 @@ test("hub fans normalized events and agent channel payloads out to subscribers",
       })
     );
     listener(eventMessage("session.state", { status: "running" }));
-    listener(eventMessage("session.approval_resolved", { approvalRequestId: "a", confirmed: false }));
+    listener(
+      eventMessage("session.approval_resolved", { approvalRequestId: "a", confirmed: false })
+    );
   }
 
   expect(normalized).toEqual(["session.event", "session.state", "session.approval_resolved"]);
@@ -179,7 +184,9 @@ test("hub fans normalized events and agent channel payloads out to subscribers",
   detach();
   for (const listener of listeners) {
     listener(
-      eventMessage("session.event", { event: { kind: "delta", text: "late", conversationId: CONVERSATION } })
+      eventMessage("session.event", {
+        event: { kind: "delta", text: "late", conversationId: CONVERSATION }
+      })
     );
   }
   expect(deltas).toHaveLength(1);

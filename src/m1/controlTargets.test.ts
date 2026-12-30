@@ -191,10 +191,7 @@ test("setExecutionDeviceId rejects blank or over-long device ids and bad convers
   }
   expect(tables.conversation[0]?.executionDeviceId).toBeUndefined();
 
-  await expectControlError(
-    setExecutionDeviceId(evolu, "", "device-b"),
-    "invalid-conversation-id"
-  );
+  await expectControlError(setExecutionDeviceId(evolu, "", "device-b"), "invalid-conversation-id");
 });
 
 test("setExecutionDeviceId accepts a 100-character trimmed device id", async () => {
@@ -209,12 +206,18 @@ test("setExecutionDeviceId accepts a 100-character trimmed device id", async () 
 test("setExecutionDeviceId throws ControlTargetError on a failed write", async () => {
   // A missing row fails the update through onError.
   const missing = createFakeEvolu({ conversations: [] });
-  await expectControlError(setExecutionDeviceId(missing.evolu, "conv-1", "device-b"), "unavailable");
+  await expectControlError(
+    setExecutionDeviceId(missing.evolu, "conv-1", "device-b"),
+    "unavailable"
+  );
 
   // A refused update fails the same way.
   const refused = createFakeEvolu({ conversations: [conversationRow("conv-1")] });
   refused.failNextUpdate();
-  await expectControlError(setExecutionDeviceId(refused.evolu, "conv-1", "device-b"), "unavailable");
+  await expectControlError(
+    setExecutionDeviceId(refused.evolu, "conv-1", "device-b"),
+    "unavailable"
+  );
 
   // A synchronous throw from the writer is also reported as a failure.
   const throws = createFakeEvolu({ conversations: [conversationRow("conv-1")] });
@@ -291,7 +294,10 @@ test("setOwnDeviceControlKey updates only controlKey on the matching active row"
 test("setOwnDeviceControlKey refuses invalid keys and device ids", async () => {
   const { evolu, tables } = createFakeEvolu({ devices: [deviceRow("device-a")] });
 
-  await expectControlError(setOwnDeviceControlKey(evolu, "device-a", "short"), "invalid-control-key");
+  await expectControlError(
+    setOwnDeviceControlKey(evolu, "device-a", "short"),
+    "invalid-control-key"
+  );
   await expectControlError(setOwnDeviceControlKey(evolu, "", KEY), "invalid-device-id");
   await expectControlError(
     setOwnDeviceControlKey(evolu, "d".repeat(101), KEY),
@@ -302,7 +308,10 @@ test("setOwnDeviceControlKey refuses invalid keys and device ids", async () => {
 
 test("setOwnDeviceControlKey errors when no active row matches", async () => {
   const missing = createFakeEvolu({ devices: [deviceRow("device-a")] });
-  await expectControlError(setOwnDeviceControlKey(missing.evolu, "device-missing", KEY), "device-not-found");
+  await expectControlError(
+    setOwnDeviceControlKey(missing.evolu, "device-missing", KEY),
+    "device-not-found"
+  );
 
   const revoked = createFakeEvolu({
     devices: [
@@ -311,12 +320,18 @@ test("setOwnDeviceControlKey errors when no active row matches", async () => {
       })
     ]
   });
-  await expectControlError(setOwnDeviceControlKey(revoked.evolu, "device-a", KEY), "device-not-found");
+  await expectControlError(
+    setOwnDeviceControlKey(revoked.evolu, "device-a", KEY),
+    "device-not-found"
+  );
 
   const deleted = createFakeEvolu({
     devices: [deviceRow("device-a", { isDeleted: 1 })]
   });
-  await expectControlError(setOwnDeviceControlKey(deleted.evolu, "device-a", KEY), "device-not-found");
+  await expectControlError(
+    setOwnDeviceControlKey(deleted.evolu, "device-a", KEY),
+    "device-not-found"
+  );
 });
 
 test("setOwnDeviceControlKey reports failed writes and failed reads", async () => {

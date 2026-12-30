@@ -939,7 +939,9 @@ type ChatSlotEnvironment = {
 };
 
 const IGNORE_EXTERNAL_ERROR = (): void => {};
-const IGNORE_BRANCHES_OPEN_CHANGE = (_open: boolean): void => {};
+const IGNORE_BRANCHES_OPEN_CHANGE = (_open: boolean): void => {
+  void _open;
+};
 
 type ChatSlotController = {
   readonly onBusyChange: (busy: boolean) => void;
@@ -6956,9 +6958,13 @@ export function M1Chat({
       if (next === null) slotStopsRef.current.delete(slotKey);
       else slotStopsRef.current.set(slotKey, next);
     };
-    const ignoreStop = (_next: (() => void) | null) => {};
+    const ignoreStop = (_next: (() => void) | null) => {
+      void _next;
+    };
     const setTranscript = (text: string) => setTranscriptForCopy(text);
-    const ignoreTranscript = (_text: string) => {};
+    const ignoreTranscript = (_text: string) => {
+      void _text;
+    };
     const controller: ChatSlotController = {
       onBusyChange: updateBusy,
       onQueueChange: updateQueued,

@@ -42,10 +42,7 @@ import {
   parseBillingWorkspaceId
 } from "@/adapters/web/billing";
 
-export type TeamBillingInvoke = <T>(
-  command: string,
-  args?: Record<string, unknown>
-) => Promise<T>;
+export type TeamBillingInvoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
 
 export const TEAM_BILLING_COMMAND = "m1_billing_team_request";
 
@@ -131,13 +128,7 @@ function parseFetchReply(value: unknown): FetchReply | null {
 
 export function createTeamBillingClient(invoke: TeamBillingInvoke): BillingTeamPort {
   async function call(request: Record<string, unknown>): Promise<FetchReply | null> {
-    let reply: FetchReply | null;
-    try {
-      reply = parseFetchReply(await invoke<unknown>(TEAM_BILLING_COMMAND, { request }));
-    } catch (error) {
-      throw error;
-    }
-    return reply;
+    return parseFetchReply(await invoke<unknown>(TEAM_BILLING_COMMAND, { request }));
   }
 
   return {
@@ -247,9 +238,7 @@ export function createTeamBillingClient(invoke: TeamBillingInvoke): BillingTeamP
       return parseBillingTeamAcceptReply(reply.status, reply.body);
     },
 
-    async updateMemberRole(
-      request: BillingTeamMemberRoleRequest
-    ): Promise<BillingTeamAckResult> {
+    async updateMemberRole(request: BillingTeamMemberRoleRequest): Promise<BillingTeamAckResult> {
       const safe = parseBillingTeamMemberRoleRequest(request);
       if (safe === null) return { kind: "invalid" };
       let reply: FetchReply | null;

@@ -96,11 +96,11 @@ test("mintToken returns only the two-part entitlement token and never a session 
   expect(calls).toEqual([{ command: "m1_token" }]);
 });
 
-const CONTROL_JWT = `${Buffer.from(
-  JSON.stringify({ alg: "EdDSA" })
-).toString("base64url")}.${Buffer.from(
-  JSON.stringify({ sub: "user-1", exp: 4102444800, entitled: true })
-).toString("base64url")}.c2lnbmF0dXJl`;
+const CONTROL_JWT = `${Buffer.from(JSON.stringify({ alg: "EdDSA" })).toString(
+  "base64url"
+)}.${Buffer.from(JSON.stringify({ sub: "user-1", exp: 4102444800, entitled: true })).toString(
+  "base64url"
+)}.c2lnbmF0dXJl`;
 
 test("mintControlToken invokes m1_control_token and returns only the three-part JWT", async () => {
   const calls: FakeCall[] = [];

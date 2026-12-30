@@ -31,9 +31,9 @@ describe("device approval error mapping", () => {
   });
 
   test("keeps the successful and pending paths", async () => {
-    expect(await clientFor({ status: "pending", client_id: "cottage-app" }).check("ABCD1234")).toEqual(
-      { kind: "pending", clientName: "Cottage app" }
-    );
+    expect(
+      await clientFor({ status: "pending", client_id: "cottage-app" }).check("ABCD1234")
+    ).toEqual({ kind: "pending", clientName: "Cottage app" });
     expect(await clientFor({ success: true }).approve("ABCD1234")).toEqual({ kind: "approved" });
     expect(await clientFor({ success: true }).deny("ABCD1234")).toEqual({ kind: "denied" });
   });

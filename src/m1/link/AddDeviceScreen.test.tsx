@@ -386,9 +386,7 @@ describe("AddDeviceScreen host paths", () => {
     await reveal(expired.root);
     act(() => expired.relay.expire());
     await flush(40);
-    expect(text(expired.root.root)).toContain(
-      "That code expired."
-    );
+    expect(text(expired.root.root)).toContain("That code expired.");
     expect(expired.relay.sends).toHaveLength(0);
 
     const mismatched = await render({ scanCapable: true });
@@ -633,7 +631,9 @@ describe("AddDeviceScreen device list", () => {
     });
     await flush();
     expect(revoked).toEqual(["new-device"]);
-    expect(text(root.root)).toContain("Removed. It's signed out, but it keeps threads it already has.");
+    expect(text(root.root)).toContain(
+      "Removed. It's signed out, but it keeps threads it already has."
+    );
   });
 
   test("a baseline captured before verification cannot target an old device", async () => {

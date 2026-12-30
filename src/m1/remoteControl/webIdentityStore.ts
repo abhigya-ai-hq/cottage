@@ -40,7 +40,9 @@ function resolveStorage(): WebControlStorage {
  * Creates the async value store over `storage`. When omitted, localStorage is
  * resolved lazily on every call so module import never touches browser state.
  */
-export function createWebControlIdentityStore(storage?: WebControlStorage): ControlIdentityValueStore {
+export function createWebControlIdentityStore(
+  storage?: WebControlStorage
+): ControlIdentityValueStore {
   function backend(): WebControlStorage {
     return storage ?? resolveStorage();
   }

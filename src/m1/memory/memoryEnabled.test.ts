@@ -30,10 +30,7 @@ function fakeStorage(initial: Record<string, string> = {}): MemoryEnabledStorage
   return storage;
 }
 
-function storageEvent(
-  key: string | null,
-  storageArea?: MemoryEnabledStorage | null
-): Event {
+function storageEvent(key: string | null, storageArea?: MemoryEnabledStorage | null): Event {
   const event = new Event("storage");
   Object.defineProperty(event, "key", { value: key });
   Object.defineProperty(event, "storageArea", { value: storageArea ?? null });
@@ -51,16 +48,12 @@ test("writes and reads false and true with the expected stored shape", () => {
   const target = new EventTarget();
 
   expect(writeMemoryEnabled(false, storage, target)).toBe(true);
-  expect(storage.values.get(MEMORY_ENABLED_STORAGE_KEY)).toBe(
-    '{"schema":1,"enabled":false}'
-  );
+  expect(storage.values.get(MEMORY_ENABLED_STORAGE_KEY)).toBe('{"schema":1,"enabled":false}');
   expect(readMemoryEnabled(storage)).toBe(false);
   expect(getMemoryEnabledSnapshot(storage)).toBe(false);
 
   expect(writeMemoryEnabled(true, storage, target)).toBe(true);
-  expect(storage.values.get(MEMORY_ENABLED_STORAGE_KEY)).toBe(
-    '{"schema":1,"enabled":true}'
-  );
+  expect(storage.values.get(MEMORY_ENABLED_STORAGE_KEY)).toBe('{"schema":1,"enabled":true}');
   expect(readMemoryEnabled(storage)).toBe(true);
 });
 
@@ -107,9 +100,13 @@ test("a successful write notifies subscribers and unsubscribe stops delivery", (
   const storage = fakeStorage();
   const target = new EventTarget();
   let calls = 0;
-  const unsubscribe = subscribeMemoryEnabled(() => {
-    calls += 1;
-  }, storage, target);
+  const unsubscribe = subscribeMemoryEnabled(
+    () => {
+      calls += 1;
+    },
+    storage,
+    target
+  );
 
   expect(writeMemoryEnabled(false, storage, target)).toBe(true);
   expect(calls).toBe(1);

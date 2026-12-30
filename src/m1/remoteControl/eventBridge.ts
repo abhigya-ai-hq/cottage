@@ -492,9 +492,10 @@ export function combineAgentEventSources(
 }
 
 /** Convenience source for callers that only need channel events. */
-export function createControlAgentEventSource(
-  port: Pick<ControlPort, "subscribeEvents">
-): { readonly source: AgentEventSource; dispose(): void } {
+export function createControlAgentEventSource(port: Pick<ControlPort, "subscribeEvents">): {
+  readonly source: AgentEventSource;
+  dispose(): void;
+} {
   const hub = createControlEventHub(port);
   return { source: hub.source, dispose: () => hub.dispose() };
 }

@@ -12,7 +12,9 @@ import {
 
 function textOf(node: { children: Array<unknown> }): string {
   return node.children
-    .map((child) => (typeof child === "string" ? child : textOf(child as { children: Array<unknown> })))
+    .map((child) =>
+      typeof child === "string" ? child : textOf(child as { children: Array<unknown> })
+    )
     .join("")
     .replace(/\s+/g, " ")
     .trim();
@@ -62,9 +64,7 @@ test("the start sheet renders no starter chips or example prompt group", () => {
   });
 
   expect(root.root.findAllByProps({ "data-testid": "m1-starter" })).toHaveLength(0);
-  const groups = root.root.findAll(
-    (node) => node.type === "div" && node.props.role === "group"
-  );
+  const groups = root.root.findAll((node) => node.type === "div" && node.props.role === "group");
   expect(groups).toHaveLength(0);
   const text = textOf(root.root.findByProps({ "data-testid": "m1-start-sheet" }));
   expect(text).not.toContain("Pressure-test a decision");

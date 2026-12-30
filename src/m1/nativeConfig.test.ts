@@ -165,7 +165,6 @@ test("every capability allows opening the deployed app origin", () => {
   }
 });
 
-
 test("every capability drops broad opener path and reveal scopes", () => {
   for (const name of ["default.json", "mobile-ios.json", "mobile-android.json"]) {
     const capability = readJson<Capability>(`capabilities/${name}`);

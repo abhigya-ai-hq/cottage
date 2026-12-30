@@ -1,8 +1,5 @@
 import { expect, test } from "bun:test";
-import {
-  openRazorpayCheckout,
-  type RazorpayCheckoutConstructor
-} from "./razorpayCheckout";
+import { openRazorpayCheckout, type RazorpayCheckoutConstructor } from "./razorpayCheckout";
 
 test("opens Razorpay Checkout with the subscription and maps return callbacks", async () => {
   const calls: Array<Record<string, unknown>> = [];
@@ -83,12 +80,9 @@ test("returns false when the script, constructor, or ids are unavailable", async
     })
   ).toBe(false);
   expect(
-    await openRazorpayCheckout(
-      { ...options, subscriptionId: "sub bad id" },
-      async () => {
-        throw new Error("must not load");
-      }
-    )
+    await openRazorpayCheckout({ ...options, subscriptionId: "sub bad id" }, async () => {
+      throw new Error("must not load");
+    })
   ).toBe(false);
   expect(
     await openRazorpayCheckout(options, async () => {

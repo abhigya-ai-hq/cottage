@@ -467,9 +467,9 @@ test("the globe keeps its state while a toggle is pending", async () => {
     await pending;
   });
   expect(
-    renderer.root
-      .findByProps({ "data-testid": "m1-web-search-toggle" })
-      .findByType("button").props["aria-busy"]
+    renderer.root.findByProps({ "data-testid": "m1-web-search-toggle" }).findByType("button").props[
+      "aria-busy"
+    ]
   ).toBeUndefined();
 });
 

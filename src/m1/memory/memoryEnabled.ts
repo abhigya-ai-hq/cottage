@@ -70,10 +70,7 @@ export function writeMemoryEnabled(
   if (storage === null) return false;
 
   try {
-    storage.setItem(
-      MEMORY_ENABLED_STORAGE_KEY,
-      JSON.stringify({ schema: 1, enabled })
-    );
+    storage.setItem(MEMORY_ENABLED_STORAGE_KEY, JSON.stringify({ schema: 1, enabled }));
   } catch {
     return false;
   }

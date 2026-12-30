@@ -7,12 +7,7 @@ import {
   RemoteControlPromptError,
   sendRemotePrompt
 } from "./remotePrompt";
-import type {
-  ControlConfigureInput,
-  ControlPeerKey,
-  ControlPort,
-  ControlStatus
-} from "./types";
+import type { ControlConfigureInput, ControlPeerKey, ControlPort, ControlStatus } from "./types";
 import type { DeviceRow, M1Evolu } from "../evoluSchema";
 
 const LOCAL = "local-device";
@@ -40,9 +35,15 @@ function fakePort() {
   };
   let configured = false;
   let connected = false;
-  let online: readonly { deviceId: string; capabilities: { host: boolean; agent: boolean; ssh: boolean; push: boolean } }[] = [];
+  let online: readonly {
+    deviceId: string;
+    capabilities: { host: boolean; agent: boolean; ssh: boolean; push: boolean };
+  }[] = [];
   const statusListeners = new Set<(status: { connected: boolean; at: number }) => void>();
-  const handlers = new Map<string, (payload: Readonly<Record<string, unknown>>) => Promise<unknown> | unknown>();
+  const handlers = new Map<
+    string,
+    (payload: Readonly<Record<string, unknown>>) => Promise<unknown> | unknown
+  >();
 
   function scheduleConnected(): void {
     setTimeout(() => {
@@ -141,7 +142,10 @@ function fakePort() {
     setOnline(next: typeof online) {
       online = next;
     },
-    handle(kind: string, handler: (payload: Readonly<Record<string, unknown>>) => Promise<unknown> | unknown) {
+    handle(
+      kind: string,
+      handler: (payload: Readonly<Record<string, unknown>>) => Promise<unknown> | unknown
+    ) {
       handlers.set(kind, handler);
     }
   };
@@ -176,20 +180,22 @@ function fakeEvolu(options: { devices?: DeviceRow[]; withUpdate?: boolean } = {}
       return String(query).includes("device") ? devices : [];
     }
   };
-  const evolu = (
-    options.withUpdate === false
-      ? base
-      : {
-          ...base,
-          update(table: "conversation" | "device", values: Record<string, unknown>, opts?: { onSuccess?: () => void }) {
-            updates.push({ table, values });
-            const row = devices.find((entry) => entry.id === values.id);
-            if (row !== undefined) Object.assign(row, values);
-            opts?.onSuccess?.();
-            return { id: values.id };
-          }
+  const evolu = (options.withUpdate === false
+    ? base
+    : {
+        ...base,
+        update(
+          table: "conversation" | "device",
+          values: Record<string, unknown>,
+          opts?: { onSuccess?: () => void }
+        ) {
+          updates.push({ table, values });
+          const row = devices.find((entry) => entry.id === values.id);
+          if (row !== undefined) Object.assign(row, values);
+          opts?.onSuccess?.();
+          return { id: values.id };
         }
-  ) as unknown as Pick<M1Evolu, "loadQuery"> & Partial<Pick<M1Evolu, "update">>;
+      }) as unknown as Pick<M1Evolu, "loadQuery"> & Partial<Pick<M1Evolu, "update">>;
   return { evolu, devices, updates };
 }
 
@@ -225,9 +231,7 @@ test("prepareRemoteControl configures identity, synced peer keys, and connects",
   expect(prepared.publicKey).toBe(KEY);
   expect(prepared.peerKeys).toEqual([{ deviceId: PEER, controlKey: PEER_KEY }]);
   // Own public key is published on the existing local device row.
-  expect(updates).toEqual([
-    { table: "device", values: { id: `row-${LOCAL}`, controlKey: KEY } }
-  ]);
+  expect(updates).toEqual([{ table: "device", values: { id: `row-${LOCAL}`, controlKey: KEY } }]);
   expect(String(devices[0]?.controlKey)).toBe(KEY);
   expect(prepared.status?.connected).toBe(true);
 });
@@ -261,7 +265,11 @@ test("prepareRemoteControl configures before identity, waits for an async connec
   expect(calls.connect).toBe(1);
 
   // Rotated token: refreshed in place, not by tearing configuration down.
-  const third = await prepareRemoteControl({ ...base, token: "jwt-token-2", connectTimeoutMs: 500 });
+  const third = await prepareRemoteControl({
+    ...base,
+    token: "jwt-token-2",
+    connectTimeoutMs: 500
+  });
   expect(third.status?.connected).toBe(true);
   expect(calls.configure).toHaveLength(1);
   expect(calls.updateToken).toEqual(["jwt-token-2"]);

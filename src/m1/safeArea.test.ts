@@ -235,8 +235,7 @@ describe("the activity", () => {
     // Both values, and the density they are divided by, have to sit in the
     // insets listener; a token anywhere else in the file proves nothing.
     const listener =
-      /ViewCompat\.setOnApplyWindowInsetsListener[\s\S]*?\n        \}/.exec(ACTIVITY_SOURCE)?.[0] ??
-      "";
+      /ViewCompat\.setOnApplyWindowInsetsListener[\s\S]*?\n {8}\}/.exec(ACTIVITY_SOURCE)?.[0] ?? "";
     const readsViewDensity = listener.includes("view.resources.displayMetrics.density");
     const missing = ["cssPixels(bars.top, density)", "cssPixels(bars.bottom, density)"].filter(
       (token) => !listener.includes(token)
@@ -509,11 +508,7 @@ describe("the web surfaces", () => {
         "absolute inset-0 z-10 flex flex-col bg-m1-canvas pb-[var(--m1-safe-b)] pt-[var(--m1-safe-t)]",
         "the project-home slot"
       ],
-      [
-        SETTINGS,
-        "bg-m1-canvas pb-[var(--m1-safe-b)] focus:outline-none",
-        "the settings page"
-      ],
+      [SETTINGS, "bg-m1-canvas pb-[var(--m1-safe-b)] focus:outline-none", "the settings page"],
       [SETTINGS, "pt-[var(--m1-safe-t)]", "the settings inset wrapper"],
       [SETTINGS, "sticky top-0 z-20", "the settings header"],
       [APP, "pt-[calc(var(--m1-safe-t)+96px)]", "the owner page"],

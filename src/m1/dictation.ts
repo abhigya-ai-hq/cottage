@@ -1514,8 +1514,7 @@ export function createDictation(resolvePort: () => DictationPort | null): Dictat
 
   const start = (): Promise<void> => begin(false);
   const startStreaming = (by: DictationOwner = "composer"): Promise<void> => begin(true, by);
-  const startTalkOver = (by: DictationOwner = "composer"): Promise<void> =>
-    begin(true, by, true);
+  const startTalkOver = (by: DictationOwner = "composer"): Promise<void> => begin(true, by, true);
 
   /**
    * Releases the mode's one capture. Rust holds `slots.live` until

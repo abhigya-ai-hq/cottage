@@ -3827,9 +3827,7 @@ test("cancelling the approving screen sends nothing and keeps no partial state",
     expect(screenText(root)).toContain(
       pairInstructions({ role: "existing", mode: "present" }).line
     );
-    expect(screenText(root)).not.toContain(
-      "Do these words match?"
-    );
+    expect(screenText(root)).not.toContain("Do these words match?");
   } finally {
     root.unmount();
   }

@@ -32,7 +32,9 @@ test("corrupt JSON reads no thinking instead of hiding the reply", () => {
 
 test("parts without readable timestamps are refused as a payload", () => {
   expect(parseThinkingParts([{ text: "Half.", startedAt: STARTED_AT, endedAt: null }])).toBeNull();
-  expect(parseThinkingParts([{ text: "Half.", startedAt: "yesterday", endedAt: ENDED_AT }])).toBeNull();
+  expect(
+    parseThinkingParts([{ text: "Half.", startedAt: "yesterday", endedAt: ENDED_AT }])
+  ).toBeNull();
 });
 
 test("serialising drops blank parts and caps long text", () => {

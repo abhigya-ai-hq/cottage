@@ -130,7 +130,11 @@ export function ReadAloudVoiceControl({ engine, storage }: ReadAloudVoiceControl
         label="Voice"
         labelId="m1-settings-bundled-voice-label"
         hint={
-          <span id={VOICE_NOTE_ID} aria-live="polite" data-testid="m1-settings-bundled-voice-status">
+          <span
+            id={VOICE_NOTE_ID}
+            aria-live="polite"
+            data-testid="m1-settings-bundled-voice-status"
+          >
             {sentence}
           </span>
         }
@@ -221,7 +225,9 @@ export function ReadAloudVoiceControl({ engine, storage }: ReadAloudVoiceControl
         data-testid="m1-settings-bundled-voice"
         aria-labelledby="m1-settings-bundled-voice-label"
         aria-describedby={VOICE_NOTE_ID}
-        value={cloud ? CLOUD_VALUE : platform || presets.length === 0 ? PLATFORM_VALUE : String(current)}
+        value={
+          cloud ? CLOUD_VALUE : platform || presets.length === 0 ? PLATFORM_VALUE : String(current)
+        }
         onChange={(event) => {
           if (event.target.value === CLOUD_VALUE) {
             chooseCloud();

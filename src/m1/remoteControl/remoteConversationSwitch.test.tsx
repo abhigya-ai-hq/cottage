@@ -36,10 +36,7 @@ function fakeEvolu() {
       { id: CONV_A, executionDeviceId: DESKTOP, isDeleted: 0 },
       { id: CONV_B, executionDeviceId: DESKTOP, isDeleted: 0 }
     ],
-    device: [
-      deviceRow(LOCAL, "My laptop", KEY),
-      deviceRow(DESKTOP, "Studio Mac", DESKTOP_KEY)
-    ]
+    device: [deviceRow(LOCAL, "My laptop", KEY), deviceRow(DESKTOP, "Studio Mac", DESKTOP_KEY)]
   };
   function rowsFor(query: unknown) {
     const text = String(query);
@@ -272,8 +269,9 @@ function Harness({
       <span data-testid="live-text">{live.liveText}</span>
       <span data-testid="live-permission">{live.permission?.requestId ?? ""}</span>
       <span data-testid="pending">
-        {runtime?.controller.pendingApprovals.map((approval) => approval.approvalRequestId).join(",") ??
-          ""}
+        {runtime?.controller.pendingApprovals
+          .map((approval) => approval.approvalRequestId)
+          .join(",") ?? ""}
       </span>
       <span data-testid="status">{runtime?.controller.status ?? ""}</span>
     </div>
@@ -327,11 +325,7 @@ test("remote to remote conversation switch reattaches listeners and replays synt
   expect(text(tree, "pending")).toBe("apr-beta");
   expect(text(tree, "status")).toBe("needs_approval");
   expect(
-    calls.some(
-      (call) =>
-        call.kind === "session.snapshot" &&
-        call.payload.conversationId === CONV_B
-    )
+    calls.some((call) => call.kind === "session.snapshot" && call.payload.conversationId === CONV_B)
   ).toBe(true);
 
   // Switching back replays the first conversation cleanly too.

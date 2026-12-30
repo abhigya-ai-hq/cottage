@@ -84,11 +84,7 @@
         "type": "string",
         "required": true,
         "description": "Which app the message goes through.",
-        "values": [
-          "sms",
-          "whatsapp",
-          "telegram"
-        ]
+        "values": ["sms", "whatsapp", "telegram"]
       },
       {
         "name": "recipient",
@@ -218,11 +214,7 @@
         "name": "mode",
         "type": "string",
         "description": "How the user is travelling.",
-        "values": [
-          "drive",
-          "walk",
-          "transit"
-        ]
+        "values": ["drive", "walk", "transit"]
       }
     ]
   },

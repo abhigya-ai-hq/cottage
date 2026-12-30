@@ -25,7 +25,8 @@ import { describe, expect, test } from "bun:test";
 const M1 = import.meta.dir;
 const ROOT = resolve(M1, "..", "..");
 
-const PLUGIN = "src-tauri/plugins/tauri-plugin-phone-call/android/src/main/java/ai/cottage/app/phonecall";
+const PLUGIN =
+  "src-tauri/plugins/tauri-plugin-phone-call/android/src/main/java/ai/cottage/app/phonecall";
 const SERVICE = `${PLUGIN}/CallService.kt`;
 const PLUGIN_ENTRY = `${PLUGIN}/PhoneCallPlugin.kt`;
 const BRIDGE = "src-tauri/src/phone_call.rs";
@@ -62,9 +63,9 @@ describe("the call's capture thread", () => {
     expect(`${SERVICE}: the liveness flag is ${sharedFlag ? "shared" : "per session"}`).toBe(
       `${SERVICE}: the liveness flag is per session`
     );
-    expect(`${SERVICE}: the ${session ? "session class" : "recorder"} ${session ? "exists" : "is missing"}`).toBe(
-      `${SERVICE}: the session class exists`
-    );
+    expect(
+      `${SERVICE}: the ${session ? "session class" : "recorder"} ${session ? "exists" : "is missing"}`
+    ).toBe(`${SERVICE}: the session class exists`);
     expect(`${SERVICE}: the session ${ownFlag ? "carries" : "does not carry"} its own flag`).toBe(
       `${SERVICE}: the session carries its own flag`
     );
@@ -96,7 +97,7 @@ describe("the call's capture thread", () => {
   test("a failed read only ends the call that owns it", () => {
     // The old loop asked a flag the next session had already set back to true,
     // then reported a failure for a microphone that was fine.
-    const worker = /cottage-call-capture[\s\S]*?\n        \}/.exec(SERVICE_SOURCE)?.[0] ?? "";
+    const worker = /cottage-call-capture[\s\S]*?\n {8}\}/.exec(SERVICE_SOURCE)?.[0] ?? "";
     const gated = /if \(read < 0 && session\.alive\)/.test(worker);
     const pushesOnlyAlive = /if \(session\.alive\) CallBridge\.pushSamples/.test(worker);
 
@@ -138,8 +139,9 @@ describe("starting a call", () => {
     const resolved = gated.indexOf("invoke.resolve(refusal)");
     const service = gate === -1 ? start.indexOf("startForegroundService(intent)") : -1;
 
-    expect(`${PLUGIN_ENTRY}: start ${gate !== -1 ? "gates" : "does not gate"} on the notification`)
-      .toBe(`${PLUGIN_ENTRY}: start gates on the notification`);
+    expect(
+      `${PLUGIN_ENTRY}: start ${gate !== -1 ? "gates" : "does not gate"} on the notification`
+    ).toBe(`${PLUGIN_ENTRY}: start gates on the notification`);
     expect(
       `${PLUGIN_ENTRY}: it ${request !== -1 ? "asks" : "does not ask"} for the permission`
     ).toBe(`${PLUGIN_ENTRY}: it asks for the permission`);
@@ -198,8 +200,9 @@ describe("the recording thread", () => {
     const copies = /ring\.push\(&samples_f32\[\.\.samples\.len\(\)\]\)/.test(push);
     const reserved = /buffer: vec!\[0\.0; samples\.max\(1\)\]/.test(RING_SOURCE);
 
-    expect(`${BRIDGE}: push ${collects ? "allocates" : "does not allocate"} a block per frame`)
-      .toBe(`${BRIDGE}: push does not allocate a block per frame`);
+    expect(
+      `${BRIDGE}: push ${collects ? "allocates" : "does not allocate"} a block per frame`
+    ).toBe(`${BRIDGE}: push does not allocate a block per frame`);
     expect(`${BRIDGE}: push ${scratch ? "reuses" : "does not reuse"} one scratch buffer`).toBe(
       `${BRIDGE}: push reuses one scratch buffer`
     );

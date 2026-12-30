@@ -1753,8 +1753,7 @@ export function M1Composer({
             }}
             className={cn(
               "group md:h-9 md:w-9",
-              webSearchEnabled &&
-                "text-m1-on-signal hover:bg-transparent hover:text-m1-on-signal"
+              webSearchEnabled && "text-m1-on-signal hover:bg-transparent hover:text-m1-on-signal"
             )}
           >
             {/*

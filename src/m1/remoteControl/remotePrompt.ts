@@ -145,7 +145,9 @@ interface PortLifecycle {
 const portLifecycles = new WeakMap<ControlPort, PortLifecycle>();
 
 function isControlStatus(value: unknown): value is ControlStatus {
-  return isRecord(value) && typeof value.configured === "boolean" && typeof value.connected === "boolean";
+  return (
+    isRecord(value) && typeof value.configured === "boolean" && typeof value.connected === "boolean"
+  );
 }
 
 async function safeStatus(port: ControlPort): Promise<ControlStatus | null> {
@@ -279,7 +281,11 @@ async function tryPublishOwnKey(
 ): Promise<void> {
   if (typeof evolu.update !== "function") return;
   try {
-    await setOwnDeviceControlKey(evolu as Pick<M1Evolu, "loadQuery" | "update">, localDeviceId, publicKey);
+    await setOwnDeviceControlKey(
+      evolu as Pick<M1Evolu, "loadQuery" | "update">,
+      localDeviceId,
+      publicKey
+    );
   } catch (error) {
     // A missing device row or transient table failure must not stop a remote
     // turn: the handshake still uses the in-memory identity. Only the own-row
@@ -299,9 +305,7 @@ export function prepareRemoteControl(
   // cannot both observe "unconfigured" and abort each other's connection.
   const port = options.port;
   const previous = portPrepareQueue.get(port) ?? Promise.resolve();
-  const run = previous
-    .catch(() => {})
-    .then(() => prepareRemoteControlInner(options));
+  const run = previous.catch(() => {}).then(() => prepareRemoteControlInner(options));
   portPrepareQueue.set(port, run);
   return run.finally(() => {
     if (portPrepareQueue.get(port) === run) portPrepareQueue.delete(port);
@@ -328,11 +332,10 @@ async function prepareRemoteControlInner(
       return await resolveControlToken(options.token);
     } catch (error) {
       if (error instanceof RemoteControlPromptError) throw error;
-      throw new RemoteControlPromptError(
-        "configuration",
-        REMOTE_PROMPT_CONFIG_MESSAGE,
-        { stage: "prepare", causeCode: causeCode(error) ?? "token_unavailable" }
-      );
+      throw new RemoteControlPromptError("configuration", REMOTE_PROMPT_CONFIG_MESSAGE, {
+        stage: "prepare",
+        causeCode: causeCode(error) ?? "token_unavailable"
+      });
     }
   };
 
@@ -417,11 +420,10 @@ async function prepareRemoteControlInner(
     if (parsed === null) throw new Error("invalid_identity");
     publicKey = parsed;
   } catch (error) {
-    throw new RemoteControlPromptError(
-      "configuration",
-      REMOTE_PROMPT_CONFIG_MESSAGE,
-      { stage: "prepare", causeCode: causeCode(error) ?? "identity_unavailable" }
-    );
+    throw new RemoteControlPromptError("configuration", REMOTE_PROMPT_CONFIG_MESSAGE, {
+      stage: "prepare",
+      causeCode: causeCode(error) ?? "identity_unavailable"
+    });
   }
 
   if (options.publishOwnKey !== false) {
@@ -434,11 +436,10 @@ async function prepareRemoteControlInner(
       (key) => key.deviceId !== localDeviceId
     );
   } catch (error) {
-    throw new RemoteControlPromptError(
-      "configuration",
-      REMOTE_PROMPT_CONFIG_MESSAGE,
-      { stage: "prepare", causeCode: causeCode(error) ?? "peer_keys_unavailable" }
-    );
+    throw new RemoteControlPromptError("configuration", REMOTE_PROMPT_CONFIG_MESSAGE, {
+      stage: "prepare",
+      causeCode: causeCode(error) ?? "peer_keys_unavailable"
+    });
   }
 
   try {
@@ -513,7 +514,9 @@ export interface RemotePromptResult {
   readonly accepted: true;
 }
 
-function parseStartResult(raw: unknown): { hostKind: "local" | "ssh"; hostAlias: string | null } | null {
+function parseStartResult(
+  raw: unknown
+): { hostKind: "local" | "ssh"; hostAlias: string | null } | null {
   if (!isRecord(raw)) return null;
   if (raw.started !== true) return null;
   const hostKind = raw.hostKind === "ssh" ? "ssh" : raw.hostKind === "local" ? "local" : null;
@@ -634,12 +637,8 @@ export async function prepareAndSendRemotePrompt(
     ...(options.workspaceRoot === undefined ? {} : { workspaceRoot: options.workspaceRoot }),
     ...(options.instructions === undefined ? {} : { instructions: options.instructions }),
     ...(options.model === undefined ? {} : { model: options.model }),
-    ...(options.reasoningEffort === undefined
-      ? {}
-      : { reasoningEffort: options.reasoningEffort }),
-    ...(options.permissionMode === undefined
-      ? {}
-      : { permissionMode: options.permissionMode }),
+    ...(options.reasoningEffort === undefined ? {} : { reasoningEffort: options.reasoningEffort }),
+    ...(options.permissionMode === undefined ? {} : { permissionMode: options.permissionMode }),
     ...(options.webSearchEnabled === undefined
       ? {}
       : { webSearchEnabled: options.webSearchEnabled }),

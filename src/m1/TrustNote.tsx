@@ -73,28 +73,30 @@ export function TrustNote({
       <div className="flex flex-col gap-2 border-t border-m1-line pt-2.5">
         <p className="text-m1-sm leading-5 text-m1-ink-2">{body}</p>
 
-      {surface.compare !== null && !confirming ? (
-        <p className="m1-mono break-words text-m1-2xs leading-4 tracking-[0.04em] text-m1-ink-3">
-          Saved {shortenDigest(surface.compare.saved, 6, 4)} · Now{" "}
-          {shortenDigest(surface.compare.now, 6, 4)}
-        </p>
-      ) : null}
+        {surface.compare !== null && !confirming ? (
+          <p className="m1-mono break-words text-m1-2xs leading-4 tracking-[0.04em] text-m1-ink-3">
+            Saved {shortenDigest(surface.compare.saved, 6, 4)} · Now{" "}
+            {shortenDigest(surface.compare.now, 6, 4)}
+          </p>
+        ) : null}
 
-      {meta !== null ? (
-        <p className="text-m1-2xs leading-4 text-m1-ink-3">{meta}</p>
-      ) : null}
+        {meta !== null ? <p className="text-m1-2xs leading-4 text-m1-ink-3">{meta}</p> : null}
 
-      {surface.acceptFailed && !confirming ? (
-        <p role="alert" className="text-m1-sm leading-5 text-m1-danger">
-          The new fingerprint couldn&apos;t be saved. Free some space and try again.
-        </p>
-      ) : null}
+        {surface.acceptFailed && !confirming ? (
+          <p role="alert" className="text-m1-sm leading-5 text-m1-danger">
+            The new fingerprint couldn&apos;t be saved. Free some space and try again.
+          </p>
+        ) : null}
       </div>
 
       <div className="flex flex-wrap items-center gap-x-4 pt-2">
         {confirming ? (
           <>
-            <button type="button" className={cn(ACTION, QUIET)} onClick={() => setConfirming(false)}>
+            <button
+              type="button"
+              className={cn(ACTION, QUIET)}
+              onClick={() => setConfirming(false)}
+            >
               Cancel
             </button>
             <button

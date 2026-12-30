@@ -819,10 +819,7 @@ describe("Sessions", () => {
   test("removed device rows use the cached platform for their icon", async () => {
     const { port } = stubSessions(() => json({ sessions: [CURRENT] }));
     const devices = registry(REMOVED_DEVICE);
-    const cache = deviceCache(
-      [{ ...REMOVED_CACHE, platform: "android" }],
-      REMOVED_DEVICE.deviceId
-    );
+    const cache = deviceCache([{ ...REMOVED_CACHE, platform: "android" }], REMOVED_DEVICE.deviceId);
 
     const root = await renderSessions(
       fakeAuth(SESSION).port,

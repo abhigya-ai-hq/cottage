@@ -36,9 +36,9 @@ describe("remote targets on this device", () => {
   test("a chosen target round-trips under the versioned key", () => {
     const storage = new MemoryStorage();
 
-    expect(
-      setRemoteTarget(storage, "pilot", { alias: "studio", path: "/home/reader/pilot" })
-    ).toBe(true);
+    expect(setRemoteTarget(storage, "pilot", { alias: "studio", path: "/home/reader/pilot" })).toBe(
+      true
+    );
 
     expect(stored(storage)).toEqual({
       version: 1,

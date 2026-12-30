@@ -2,10 +2,7 @@ import { describe, expect, spyOn, test } from "bun:test";
 import type { BillingPort } from "@/ports/billing";
 import { createWebBillingClient, parseBillingOverviewBody } from "@/adapters/web/billing";
 import { createNativeBillingClient, type NativeBillingInvoke } from "./billing";
-import {
-  createDesktopBillingClient,
-  type DesktopBillingInvoke
-} from "./desktopBilling";
+import { createDesktopBillingClient, type DesktopBillingInvoke } from "./desktopBilling";
 import {
   createTeamBillingClient,
   TEAM_BILLING_COMMAND,
@@ -38,10 +35,12 @@ function reply(status: number, body: unknown) {
 
 function harness(handler: (request: Record<string, unknown>, index: number) => unknown) {
   const calls: Call[] = [];
-  const invoke = (async <T,>(command: string, args?: Record<string, unknown>): Promise<T> => {
+  const invoke = (async <T>(command: string, args?: Record<string, unknown>): Promise<T> => {
     calls.push({ command, args });
     const request =
-      args !== null && typeof args === "object" && args.request !== null &&
+      args !== null &&
+      typeof args === "object" &&
+      args.request !== null &&
       typeof args.request === "object"
         ? (args.request as Record<string, unknown>)
         : {};
@@ -53,7 +52,7 @@ function harness(handler: (request: Record<string, unknown>, index: number) => u
 }
 
 function teamThrowing(error: unknown): TeamClient {
-  const invoke = (async <T,>(): Promise<T> => {
+  const invoke = (async <T>(): Promise<T> => {
     throw error;
   }) as TeamBillingInvoke;
   return createTeamBillingClient(invoke);
@@ -194,8 +193,7 @@ function teamOperations(): Array<{
     },
     {
       name: "revoke",
-      call: (team) =>
-        team.revokeInvite({ workspaceId: TEAM_WORKSPACE_ID, inviteId: "inv_1" })
+      call: (team) => team.revokeInvite({ workspaceId: TEAM_WORKSPACE_ID, inviteId: "inv_1" })
     },
     { name: "preview", call: (team) => team.previewInvite(TEAM_INVITE_TOKEN) },
     { name: "accept", call: (team) => team.acceptInvite(TEAM_INVITE_TOKEN) },
@@ -210,14 +208,12 @@ function teamOperations(): Array<{
     },
     {
       name: "remove",
-      call: (team) =>
-        team.removeMember({ workspaceId: TEAM_WORKSPACE_ID, userId: "user_2" })
+      call: (team) => team.removeMember({ workspaceId: TEAM_WORKSPACE_ID, userId: "user_2" })
     },
     { name: "leave", call: (team) => team.leaveTeam(TEAM_WORKSPACE_ID) },
     {
       name: "transfer",
-      call: (team) =>
-        team.transferOwnership({ workspaceId: TEAM_WORKSPACE_ID, userId: "user_2" })
+      call: (team) => team.transferOwnership({ workspaceId: TEAM_WORKSPACE_ID, userId: "user_2" })
     },
     {
       name: "seats",
@@ -462,34 +458,203 @@ describe("native Team billing transport", () => {
       call: (team: TeamClient) => Promise<unknown>;
       expected: unknown;
     }> = [
-      { name: "switch bad id", call: (team) => team.switchWorkspace("bad id!"), expected: { kind: "invalid" } },
-      { name: "switch long id", call: (team) => team.switchWorkspace("x".repeat(129)), expected: { kind: "invalid" } },
-      { name: "checkout empty name", call: (team) => team.createCheckout({ name: " ", seats: 2, billingCycle: "monthly", currency: "USD" }), expected: { kind: "invalid" } },
-      { name: "checkout long name", call: (team) => team.createCheckout({ name: "x".repeat(81), seats: 2, billingCycle: "monthly", currency: "USD" }), expected: { kind: "invalid" } },
-      { name: "checkout control name", call: (team) => team.createCheckout({ name: "Acme\nCorp", seats: 2, billingCycle: "monthly", currency: "USD" }), expected: { kind: "invalid" } },
-      { name: "checkout seats low", call: (team) => team.createCheckout({ name: "Acme", seats: 1, billingCycle: "monthly", currency: "USD" }), expected: { kind: "invalid" } },
-      { name: "checkout seats high", call: (team) => team.createCheckout({ name: "Acme", seats: 51, billingCycle: "monthly", currency: "USD" }), expected: { kind: "invalid" } },
-      { name: "checkout seats fractional", call: (team) => team.createCheckout({ name: "Acme", seats: 2.5, billingCycle: "monthly", currency: "USD" }), expected: { kind: "invalid" } },
-      { name: "checkout cycle", call: (team) => team.createCheckout({ name: "Acme", seats: 2, billingCycle: "weekly" as never, currency: "USD" }), expected: { kind: "invalid" } },
-      { name: "checkout currency", call: (team) => team.createCheckout({ name: "Acme", seats: 2, billingCycle: "monthly", currency: "EUR" as never }), expected: { kind: "invalid" } },
-      { name: "detail bad id", call: (team) => team.getTeam("bad id!"), expected: { kind: "unknown" } },
-      { name: "invite bad email", call: (team) => team.inviteMember({ workspaceId: TEAM_WORKSPACE_ID, email: "not-an-email", role: "member" }), expected: { kind: "invalid" } },
-      { name: "invite bad domain", call: (team) => team.inviteMember({ workspaceId: TEAM_WORKSPACE_ID, email: "a@b", role: "member" }), expected: { kind: "invalid" } },
-      { name: "invite owner role", call: (team) => team.inviteMember({ workspaceId: TEAM_WORKSPACE_ID, email: "new@example.com", role: "owner" as never }), expected: { kind: "invalid" } },
-      { name: "revoke bad invite id", call: (team) => team.revokeInvite({ workspaceId: TEAM_WORKSPACE_ID, inviteId: "bad id" }), expected: { kind: "invalid" } },
-      { name: "preview short token", call: (team) => team.previewInvite("t".repeat(31)), expected: { kind: "invalid" } },
-      { name: "preview long token", call: (team) => team.previewInvite("t".repeat(129)), expected: { kind: "invalid" } },
-      { name: "preview bad token char", call: (team) => team.previewInvite(`${TEAM_INVITE_TOKEN}/`), expected: { kind: "invalid" } },
-      { name: "accept short token", call: (team) => team.acceptInvite("short"), expected: { kind: "invalid" } },
-      { name: "role bad user id", call: (team) => team.updateMemberRole({ workspaceId: TEAM_WORKSPACE_ID, userId: "bad id", role: "admin" }), expected: { kind: "invalid" } },
-      { name: "role owner target", call: (team) => team.updateMemberRole({ workspaceId: TEAM_WORKSPACE_ID, userId: "user_2", role: "owner" as never }), expected: { kind: "invalid" } },
-      { name: "remove bad user id", call: (team) => team.removeMember({ workspaceId: TEAM_WORKSPACE_ID, userId: "x".repeat(129) }), expected: { kind: "invalid" } },
+      {
+        name: "switch bad id",
+        call: (team) => team.switchWorkspace("bad id!"),
+        expected: { kind: "invalid" }
+      },
+      {
+        name: "switch long id",
+        call: (team) => team.switchWorkspace("x".repeat(129)),
+        expected: { kind: "invalid" }
+      },
+      {
+        name: "checkout empty name",
+        call: (team) =>
+          team.createCheckout({ name: " ", seats: 2, billingCycle: "monthly", currency: "USD" }),
+        expected: { kind: "invalid" }
+      },
+      {
+        name: "checkout long name",
+        call: (team) =>
+          team.createCheckout({
+            name: "x".repeat(81),
+            seats: 2,
+            billingCycle: "monthly",
+            currency: "USD"
+          }),
+        expected: { kind: "invalid" }
+      },
+      {
+        name: "checkout control name",
+        call: (team) =>
+          team.createCheckout({
+            name: "Acme\nCorp",
+            seats: 2,
+            billingCycle: "monthly",
+            currency: "USD"
+          }),
+        expected: { kind: "invalid" }
+      },
+      {
+        name: "checkout seats low",
+        call: (team) =>
+          team.createCheckout({ name: "Acme", seats: 1, billingCycle: "monthly", currency: "USD" }),
+        expected: { kind: "invalid" }
+      },
+      {
+        name: "checkout seats high",
+        call: (team) =>
+          team.createCheckout({
+            name: "Acme",
+            seats: 51,
+            billingCycle: "monthly",
+            currency: "USD"
+          }),
+        expected: { kind: "invalid" }
+      },
+      {
+        name: "checkout seats fractional",
+        call: (team) =>
+          team.createCheckout({
+            name: "Acme",
+            seats: 2.5,
+            billingCycle: "monthly",
+            currency: "USD"
+          }),
+        expected: { kind: "invalid" }
+      },
+      {
+        name: "checkout cycle",
+        call: (team) =>
+          team.createCheckout({
+            name: "Acme",
+            seats: 2,
+            billingCycle: "weekly" as never,
+            currency: "USD"
+          }),
+        expected: { kind: "invalid" }
+      },
+      {
+        name: "checkout currency",
+        call: (team) =>
+          team.createCheckout({
+            name: "Acme",
+            seats: 2,
+            billingCycle: "monthly",
+            currency: "EUR" as never
+          }),
+        expected: { kind: "invalid" }
+      },
+      {
+        name: "detail bad id",
+        call: (team) => team.getTeam("bad id!"),
+        expected: { kind: "unknown" }
+      },
+      {
+        name: "invite bad email",
+        call: (team) =>
+          team.inviteMember({
+            workspaceId: TEAM_WORKSPACE_ID,
+            email: "not-an-email",
+            role: "member"
+          }),
+        expected: { kind: "invalid" }
+      },
+      {
+        name: "invite bad domain",
+        call: (team) =>
+          team.inviteMember({ workspaceId: TEAM_WORKSPACE_ID, email: "a@b", role: "member" }),
+        expected: { kind: "invalid" }
+      },
+      {
+        name: "invite owner role",
+        call: (team) =>
+          team.inviteMember({
+            workspaceId: TEAM_WORKSPACE_ID,
+            email: "new@example.com",
+            role: "owner" as never
+          }),
+        expected: { kind: "invalid" }
+      },
+      {
+        name: "revoke bad invite id",
+        call: (team) => team.revokeInvite({ workspaceId: TEAM_WORKSPACE_ID, inviteId: "bad id" }),
+        expected: { kind: "invalid" }
+      },
+      {
+        name: "preview short token",
+        call: (team) => team.previewInvite("t".repeat(31)),
+        expected: { kind: "invalid" }
+      },
+      {
+        name: "preview long token",
+        call: (team) => team.previewInvite("t".repeat(129)),
+        expected: { kind: "invalid" }
+      },
+      {
+        name: "preview bad token char",
+        call: (team) => team.previewInvite(`${TEAM_INVITE_TOKEN}/`),
+        expected: { kind: "invalid" }
+      },
+      {
+        name: "accept short token",
+        call: (team) => team.acceptInvite("short"),
+        expected: { kind: "invalid" }
+      },
+      {
+        name: "role bad user id",
+        call: (team) =>
+          team.updateMemberRole({
+            workspaceId: TEAM_WORKSPACE_ID,
+            userId: "bad id",
+            role: "admin"
+          }),
+        expected: { kind: "invalid" }
+      },
+      {
+        name: "role owner target",
+        call: (team) =>
+          team.updateMemberRole({
+            workspaceId: TEAM_WORKSPACE_ID,
+            userId: "user_2",
+            role: "owner" as never
+          }),
+        expected: { kind: "invalid" }
+      },
+      {
+        name: "remove bad user id",
+        call: (team) =>
+          team.removeMember({ workspaceId: TEAM_WORKSPACE_ID, userId: "x".repeat(129) }),
+        expected: { kind: "invalid" }
+      },
       { name: "leave bad id", call: (team) => team.leaveTeam(""), expected: { kind: "invalid" } },
-      { name: "transfer bad user id", call: (team) => team.transferOwnership({ workspaceId: TEAM_WORKSPACE_ID, userId: "bad id" }), expected: { kind: "invalid" } },
-      { name: "seats low", call: (team) => team.updateSeats({ workspaceId: TEAM_WORKSPACE_ID, seats: 1 }), expected: { kind: "invalid" } },
-      { name: "seats high", call: (team) => team.updateSeats({ workspaceId: TEAM_WORKSPACE_ID, seats: 51 }), expected: { kind: "invalid" } },
-      { name: "seats fractional", call: (team) => team.updateSeats({ workspaceId: TEAM_WORKSPACE_ID, seats: 3.5 }), expected: { kind: "invalid" } },
-      { name: "cancel bad id", call: (team) => team.cancelTeam("bad id!"), expected: { kind: "invalid" } }
+      {
+        name: "transfer bad user id",
+        call: (team) =>
+          team.transferOwnership({ workspaceId: TEAM_WORKSPACE_ID, userId: "bad id" }),
+        expected: { kind: "invalid" }
+      },
+      {
+        name: "seats low",
+        call: (team) => team.updateSeats({ workspaceId: TEAM_WORKSPACE_ID, seats: 1 }),
+        expected: { kind: "invalid" }
+      },
+      {
+        name: "seats high",
+        call: (team) => team.updateSeats({ workspaceId: TEAM_WORKSPACE_ID, seats: 51 }),
+        expected: { kind: "invalid" }
+      },
+      {
+        name: "seats fractional",
+        call: (team) => team.updateSeats({ workspaceId: TEAM_WORKSPACE_ID, seats: 3.5 }),
+        expected: { kind: "invalid" }
+      },
+      {
+        name: "cancel bad id",
+        call: (team) => team.cancelTeam("bad id!"),
+        expected: { kind: "invalid" }
+      }
     ];
     for (const call of invalidCalls) {
       const { team, calls } = harness(() => failure("should-not-invoke"));
@@ -522,7 +687,7 @@ describe("native Team billing transport", () => {
 
     const desktopCalls: Call[] = [];
     let desktopOutcome: unknown = reply(200, fixture);
-    const desktopInvoke = (async <T,>(
+    const desktopInvoke = (async <T>(
       command: string,
       args?: Record<string, unknown>
     ): Promise<T> => {
@@ -533,7 +698,7 @@ describe("native Team billing transport", () => {
 
     const mobileCalls: Call[] = [];
     let mobileOutcome: unknown = reply(200, fixture);
-    const mobileInvoke = (async <T,>(
+    const mobileInvoke = (async <T>(
       command: string,
       args?: Record<string, unknown>
     ): Promise<T> => {

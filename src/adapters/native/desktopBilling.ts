@@ -125,7 +125,7 @@ function statusOnlyCheckoutFailure(status: number): FailureKind | null {
   return null;
 }
 
-const lazyDefaultInvoke: DesktopBillingInvoke = async <T,>(
+const lazyDefaultInvoke: DesktopBillingInvoke = async <T>(
   command: string,
   args?: Record<string, unknown>
 ): Promise<T> => (await defaultInvoke(command, args ?? {})) as T;
@@ -135,9 +135,7 @@ const lazyDefaultListen: DesktopBillingListen = async (event, handler) => {
   return api.listen(event, handler);
 };
 
-export function createDesktopBillingClient(
-  options: DesktopBillingClientOptions = {}
-): BillingPort {
+export function createDesktopBillingClient(options: DesktopBillingClientOptions = {}): BillingPort {
   const invoke: DesktopBillingInvoke = options.invoke ?? lazyDefaultInvoke;
   const listen: DesktopBillingListen = options.listen ?? lazyDefaultListen;
 

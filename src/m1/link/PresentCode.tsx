@@ -1,12 +1,7 @@
 import { useEffect, useRef } from "react";
 import { M1Button } from "../ui/M1Button";
 import { formatCountdown } from "./format";
-import {
-  QR_REVEAL_WARNING,
-  QR_SHOW_LABEL,
-  type PairMode,
-  type PairRole
-} from "./pairing";
+import { QR_REVEAL_WARNING, QR_SHOW_LABEL, type PairMode, type PairRole } from "./pairing";
 import { QrCode } from "./qr";
 
 const ACTION_CLASS =
@@ -90,12 +85,7 @@ export function PresentCode(props: PresentCodeProps) {
               </M1Button>
             ))
           : null}
-        <M1Button
-          variant="ghost"
-          size="default"
-          className={ACTION_CLASS}
-          onClick={props.onCancel}
-        >
+        <M1Button variant="ghost" size="default" className={ACTION_CLASS} onClick={props.onCancel}>
           Cancel
         </M1Button>
       </div>

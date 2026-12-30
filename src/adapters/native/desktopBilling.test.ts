@@ -10,7 +10,9 @@ import {
 
 type Call = { readonly command: string; readonly args: unknown };
 type Handler = (command: string, args: unknown, index: number) => unknown;
-type Failure = { readonly __failure: string | { readonly code?: string; readonly message?: string } };
+type Failure = {
+  readonly __failure: string | { readonly code?: string; readonly message?: string };
+};
 
 function failure(error: string | { readonly code?: string; readonly message?: string }): Failure {
   return { __failure: error };
@@ -72,7 +74,7 @@ function overviewBody() {
 
 function harness(handler: Handler) {
   const calls: Call[] = [];
-  const invoke = (async <T,>(command: string, args?: Record<string, unknown>): Promise<T> => {
+  const invoke = (async <T>(command: string, args?: Record<string, unknown>): Promise<T> => {
     calls.push({ command, args });
     const outcome = handler(command, args, calls.length - 1);
     if (isFailure(outcome)) throw outcome.__failure;
@@ -219,9 +221,10 @@ describe("desktop billing checkout", () => {
           razorpay
         })
       }));
-      expect(
-        await client.checkout({ plan: "pro", cycle: "monthly", currency: "USD" })
-      ).toEqual({ kind: "ok", checkoutUrl: "https://checkout.example.test/session/fallback" });
+      expect(await client.checkout({ plan: "pro", cycle: "monthly", currency: "USD" })).toEqual({
+        kind: "ok",
+        checkoutUrl: "https://checkout.example.test/session/fallback"
+      });
     }
 
     for (const checkoutUrl of ["javascript:alert(1)", "data:text/html,hi", "", null]) {
@@ -229,15 +232,19 @@ describe("desktop billing checkout", () => {
         status: 200,
         body: JSON.stringify({ checkoutUrl })
       }));
-      expect(
-        await client.checkout({ plan: "pro", cycle: "monthly", currency: "USD" })
-      ).toEqual({ kind: "unknown" });
+      expect(await client.checkout({ plan: "pro", cycle: "monthly", currency: "USD" })).toEqual({
+        kind: "unknown"
+      });
     }
   });
 
   test("maps HTTP and Rust error codes to fixed kinds without backend text", async () => {
     const cases: Array<[number, string, BillingCheckoutResult]> = [
-      [409, JSON.stringify({ error: "already_subscribed", detail: "secret" }), { kind: "already-subscribed" }],
+      [
+        409,
+        JSON.stringify({ error: "already_subscribed", detail: "secret" }),
+        { kind: "already-subscribed" }
+      ],
       [409, "{not json", { kind: "already-subscribed" }],
       [401, JSON.stringify({ error: "unauthorized" }), { kind: "unauthenticated" }],
       [400, JSON.stringify({ error: "invalid_request" }), { kind: "invalid" }],
@@ -263,9 +270,9 @@ describe("desktop billing checkout", () => {
       [{ code: "secret-code", message: "secret" }, "unknown"]
     ] as const) {
       const { client } = harness(() => failure(error));
-      expect(
-        await client.checkout({ plan: "pro", cycle: "monthly", currency: "USD" })
-      ).toEqual({ kind });
+      expect(await client.checkout({ plan: "pro", cycle: "monthly", currency: "USD" })).toEqual({
+        kind
+      });
     }
 
     expect(
@@ -303,7 +310,9 @@ describe("desktop billing checkout", () => {
 });
 
 describe("desktop billing openRazorpayCheckout", () => {
-  function openOptions(overrides: Partial<BillingRazorpayOpenOptions> = {}): BillingRazorpayOpenOptions {
+  function openOptions(
+    overrides: Partial<BillingRazorpayOpenOptions> = {}
+  ): BillingRazorpayOpenOptions {
     return {
       keyId: "rzp_test_checkout_123",
       subscriptionId: "sub_UF123abc",
@@ -322,7 +331,7 @@ describe("desktop billing openRazorpayCheckout", () => {
     let onSuccess = 0;
     let onDismiss = 0;
 
-    const invoke: DesktopBillingInvoke = async <T,>(
+    const invoke: DesktopBillingInvoke = async <T>(
       command: string,
       args?: Record<string, unknown>
     ): Promise<T> => {
@@ -385,7 +394,7 @@ describe("desktop billing openRazorpayCheckout", () => {
     let onSuccess = 0;
     let onDismiss = 0;
     const client = createDesktopBillingClient({
-      invoke: async <T,>(): Promise<T> => undefined as T,
+      invoke: async <T>(): Promise<T> => undefined as T,
       listen: async (_event, callback) => {
         state.handler = callback;
         return () => {
@@ -426,7 +435,7 @@ describe("desktop billing openRazorpayCheckout", () => {
     };
 
     const failingListen = createDesktopBillingClient({
-      invoke: async <T,>(): Promise<T> => undefined as T,
+      invoke: async <T>(): Promise<T> => undefined as T,
       listen: async () => {
         throw new Error("listen failed");
       }
@@ -437,7 +446,7 @@ describe("desktop billing openRazorpayCheckout", () => {
 
     let invokeCalled = false;
     const failingInvoke = createDesktopBillingClient({
-      invoke: async <T,>(): Promise<T> => {
+      invoke: async <T>(): Promise<T> => {
         invokeCalled = true;
         throw new Error("backend private text");
       },
@@ -455,7 +464,7 @@ describe("desktop billing openRazorpayCheckout", () => {
   test("rejects invalid ids before listening or invoking", async () => {
     let sideEffects = 0;
     const client = createDesktopBillingClient({
-      invoke: async <T,>(): Promise<T> => {
+      invoke: async <T>(): Promise<T> => {
         sideEffects += 1;
         return undefined as T;
       },
@@ -487,7 +496,7 @@ describe("desktop billing openRazorpayCheckout", () => {
       releaseListen = resolve;
     });
     const client = createDesktopBillingClient({
-      invoke: async <T,>(): Promise<T> => {
+      invoke: async <T>(): Promise<T> => {
         invokeCalls += 1;
         return undefined as T;
       },

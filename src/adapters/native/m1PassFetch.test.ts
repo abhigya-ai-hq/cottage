@@ -39,12 +39,10 @@ test("forwards the two pass paths and returns a real Response", async () => {
 
 test("rejects any other path, query, method, or non-text body", async () => {
   let called = 0;
-  const fetchImpl = createNativePassFetch(
-    (async () => {
-      called += 1;
-      return { status: 200, body: "{}" };
-    }) as unknown as NativeInvoke
-  );
+  const fetchImpl = createNativePassFetch((async () => {
+    called += 1;
+    return { status: 200, body: "{}" };
+  }) as unknown as NativeInvoke);
 
   await expect(fetchImpl("/api/auth/get-session")).rejects.toThrow();
   await expect(fetchImpl("/api/relay/pass?x=1")).rejects.toThrow();

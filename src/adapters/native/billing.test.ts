@@ -1,9 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { BillingPurchaseResult } from "@/ports/billing";
-import {
-  createNativeBillingClient,
-  type NativeBillingInvoke
-} from "./billing";
+import { createNativeBillingClient, type NativeBillingInvoke } from "./billing";
 
 type Call = { readonly command: string; readonly args: unknown };
 type Handler = (command: string, args: unknown, index: number) => unknown;
@@ -19,7 +16,7 @@ function isFailure(value: unknown): value is Failure {
 
 function harness(platform: "ios" | "android", handler: Handler) {
   const calls: Call[] = [];
-  const invoke = (async <T,>(command: string, args?: Record<string, unknown>): Promise<T> => {
+  const invoke = (async <T>(command: string, args?: Record<string, unknown>): Promise<T> => {
     calls.push({ command, args });
     const outcome = handler(command, args, calls.length - 1);
     if (isFailure(outcome)) throw outcome.__failure;
@@ -149,7 +146,9 @@ describe("createNativeBillingClient getOverview", () => {
 
     const second = await client.getOverview();
     expect(second.kind).toBe("ok");
-    expect(calls.filter((call) => call.command === "plugin:iap|get_signed_transactions")).toHaveLength(1);
+    expect(
+      calls.filter((call) => call.command === "plugin:iap|get_signed_transactions")
+    ).toHaveLength(1);
     expect(calls.filter((call) => call.command === "m1_billing_overview")).toHaveLength(2);
     expect(calls.filter((call) => call.command === "m1_billing_store_link")).toHaveLength(1);
   });
@@ -218,9 +217,9 @@ describe("createNativeBillingClient getOverview", () => {
       throw new Error(`unexpected ${command}`);
     });
     expect((await finishThrows.client.getOverview()).kind).toBe("ok");
-    expect(finishThrows.calls.some((call) => call.command === "plugin:iap|finish_transaction")).toBe(
-      true
-    );
+    expect(
+      finishThrows.calls.some((call) => call.command === "plugin:iap|finish_transaction")
+    ).toBe(true);
 
     const malformed = harness("ios", (command) => {
       if (command === "plugin:iap|get_signed_transactions") return { transactions: "nope" };
@@ -237,10 +236,22 @@ describe("createNativeBillingClient getOverview", () => {
         return {
           purchases: [
             { productId: "cottage_pro_monthly", purchaseToken: TOKEN, purchaseState: "purchased" },
-            { productId: "cottage_max_yearly", purchaseToken: "pending-token", purchaseState: "pending" },
-            { productId: "other.product", purchaseToken: "other-token", purchaseState: "purchased" },
+            {
+              productId: "cottage_max_yearly",
+              purchaseToken: "pending-token",
+              purchaseState: "pending"
+            },
+            {
+              productId: "other.product",
+              purchaseToken: "other-token",
+              purchaseState: "purchased"
+            },
             { productId: "cottage_ultra_yearly", purchaseToken: "", purchaseState: "purchased" },
-            { productId: "cottage_ultra_monthly", purchaseToken: "ultra-token", purchaseState: "purchased" }
+            {
+              productId: "cottage_ultra_monthly",
+              purchaseToken: "ultra-token",
+              purchaseState: "purchased"
+            }
           ]
         };
       }
@@ -269,7 +280,9 @@ describe("createNativeBillingClient getOverview", () => {
     expect(calls.some((call) => call.command.includes("finish"))).toBe(false);
 
     await client.getOverview();
-    expect(calls.filter((call) => call.command === "plugin:android-iap|query_purchases")).toHaveLength(1);
+    expect(
+      calls.filter((call) => call.command === "plugin:android-iap|query_purchases")
+    ).toHaveLength(1);
     expect(calls.filter((call) => call.command === "m1_billing_overview")).toHaveLength(2);
   });
 
@@ -281,13 +294,13 @@ describe("createNativeBillingClient getOverview", () => {
     });
     expect((await client.getOverview()).kind).toBe("ok");
     expect((await client.getOverview()).kind).toBe("ok");
-    expect(calls.filter((call) => call.command === "plugin:android-iap|query_purchases")).toHaveLength(1);
+    expect(
+      calls.filter((call) => call.command === "plugin:android-iap|query_purchases")
+    ).toHaveLength(1);
   });
 
   test("maps Rust overview bridge failures to fixed kinds", async () => {
-    const cases: ReadonlyArray<
-      readonly [unknown, "network" | "unauthenticated" | "unknown"]
-    > = [
+    const cases: ReadonlyArray<readonly [unknown, "network" | "unauthenticated" | "unknown"]> = [
       ["network", "network"],
       ["signed-out", "unauthenticated"],
       ["unauthorized", "unauthenticated"],
@@ -336,16 +349,18 @@ describe("createNativeBillingClient getOverview", () => {
     const { client, calls } = harness("ios", () => {
       throw new Error("no command expected");
     });
-    expect(
-      await client.checkout({ plan: "pro", cycle: "monthly", currency: "USD" })
-    ).toEqual({ kind: "unavailable" });
+    expect(await client.checkout({ plan: "pro", cycle: "monthly", currency: "USD" })).toEqual({
+      kind: "unavailable"
+    });
     expect(calls).toEqual([]);
   });
 });
 
 describe("createNativeBillingClient purchase", () => {
   test("iOS maps every plan and cycle to the Apple product id and sends a v4 UUID token", async () => {
-    const expected: ReadonlyArray<readonly [ "pro" | "max" | "ultra", "monthly" | "yearly", string]> = [
+    const expected: ReadonlyArray<
+      readonly ["pro" | "max" | "ultra", "monthly" | "yearly", string]
+    > = [
       ["pro", "monthly", "ai.cottage.app.pro.monthly"],
       ["pro", "yearly", "ai.cottage.app.pro.yearly"],
       ["max", "monthly", "ai.cottage.app.max.monthly"],
@@ -419,7 +434,9 @@ describe("createNativeBillingClient purchase", () => {
       if (command === "plugin:iap|finish_transaction") return {};
       throw new Error(`unexpected ${command}`);
     });
-    expect(await fallback.client.purchase?.({ plan: "pro", cycle: "yearly" })).toEqual({ kind: "ok" });
+    expect(await fallback.client.purchase?.({ plan: "pro", cycle: "yearly" })).toEqual({
+      kind: "ok"
+    });
     expect(fallback.calls[1]?.args).toEqual({
       request: {
         channel: "app_store",
@@ -475,7 +492,9 @@ describe("createNativeBillingClient purchase", () => {
         if (command === "m1_billing_store_link") return { status, body: "" };
         throw new Error(`unexpected ${command}`);
       });
-      expect(await client.purchase?.({ plan: "pro", cycle: "monthly" })).toEqual({ kind: expected });
+      expect(await client.purchase?.({ plan: "pro", cycle: "monthly" })).toEqual({
+        kind: expected
+      });
       expect(calls.some((call) => call.command === "plugin:iap|finish_transaction")).toBe(false);
     }
 
@@ -507,7 +526,9 @@ describe("createNativeBillingClient purchase", () => {
         if (command === "m1_billing_store_link") return failure(thrown as string);
         throw new Error(`unexpected ${command}`);
       });
-      expect(await client.purchase?.({ plan: "pro", cycle: "monthly" })).toEqual({ kind: expected });
+      expect(await client.purchase?.({ plan: "pro", cycle: "monthly" })).toEqual({
+        kind: expected
+      });
       expect(calls.some((call) => call.command === "plugin:iap|finish_transaction")).toBe(false);
     }
 
@@ -550,7 +571,9 @@ describe("createNativeBillingClient purchase", () => {
         if (command === "plugin:iap|finish_transaction") return {};
         throw new Error(`unexpected ${command}`);
       });
-      expect(await client.purchase?.({ plan: "pro", cycle: "monthly" })).toEqual({ kind: expected });
+      expect(await client.purchase?.({ plan: "pro", cycle: "monthly" })).toEqual({
+        kind: expected
+      });
       const linked = calls.some((call) => call.command === "m1_billing_store_link");
       const valid = expected === "ok";
       expect(linked).toBe(valid);
@@ -581,7 +604,9 @@ describe("createNativeBillingClient purchase", () => {
         if (command === "plugin:iap|purchase") return failure(thrown as string);
         throw new Error(`unexpected ${command}`);
       });
-      expect(await client.purchase?.({ plan: "pro", cycle: "monthly" })).toEqual({ kind: expected });
+      expect(await client.purchase?.({ plan: "pro", cycle: "monthly" })).toEqual({
+        kind: expected
+      });
       expect(calls).toHaveLength(1);
     }
   });
@@ -625,7 +650,9 @@ describe("createNativeBillingClient purchase", () => {
   });
 
   test("Android maps every plan and cycle to the Google product id and links the purchase token", async () => {
-    const expected: ReadonlyArray<readonly ["pro" | "max" | "ultra", "monthly" | "yearly", string]> = [
+    const expected: ReadonlyArray<
+      readonly ["pro" | "max" | "ultra", "monthly" | "yearly", string]
+    > = [
       ["pro", "monthly", "cottage_pro_monthly"],
       ["pro", "yearly", "cottage_pro_yearly"],
       ["max", "monthly", "cottage_max_monthly"],
@@ -697,8 +724,12 @@ describe("createNativeBillingClient purchase", () => {
         if (command === "m1_billing_store_link") return { status: 200, body: "{}" };
         throw new Error(`unexpected ${command}`);
       });
-      expect(await client.purchase?.({ plan: "max", cycle: "monthly" })).toEqual({ kind: expected });
-      expect(calls.some((call) => call.command === "m1_billing_store_link")).toBe(expected === "ok");
+      expect(await client.purchase?.({ plan: "max", cycle: "monthly" })).toEqual({
+        kind: expected
+      });
+      expect(calls.some((call) => call.command === "m1_billing_store_link")).toBe(
+        expected === "ok"
+      );
     }
 
     const linkStatuses: ReadonlyArray<readonly [number, BillingPurchaseResult["kind"]]> = [
@@ -717,7 +748,9 @@ describe("createNativeBillingClient purchase", () => {
         if (command === "m1_billing_store_link") return { status, body: "" };
         throw new Error(`unexpected ${command}`);
       });
-      expect(await client.purchase?.({ plan: "max", cycle: "monthly" })).toEqual({ kind: expected });
+      expect(await client.purchase?.({ plan: "max", cycle: "monthly" })).toEqual({
+        kind: expected
+      });
     }
 
     const errors: ReadonlyArray<readonly [unknown, BillingPurchaseResult["kind"]]> = [
@@ -739,7 +772,9 @@ describe("createNativeBillingClient purchase", () => {
         if (command === "plugin:android-iap|purchase") return failure(thrown as string);
         throw new Error(`unexpected ${command}`);
       });
-      expect(await client.purchase?.({ plan: "ultra", cycle: "yearly" })).toEqual({ kind: expected });
+      expect(await client.purchase?.({ plan: "ultra", cycle: "yearly" })).toEqual({
+        kind: expected
+      });
       expect(calls).toHaveLength(1);
     }
   });
@@ -805,7 +840,9 @@ describe("createNativeBillingClient purchase", () => {
       const overviewHarness = harness("android", (command) => {
         if (command === "plugin:android-iap|query_purchases") {
           return {
-            purchases: [{ productId: "cottage_pro_monthly", purchaseToken: TOKEN, purchaseState: "purchased" }]
+            purchases: [
+              { productId: "cottage_pro_monthly", purchaseToken: TOKEN, purchaseState: "purchased" }
+            ]
           };
         }
         if (command === "m1_billing_store_link") return { status: 200, body: "{}" };

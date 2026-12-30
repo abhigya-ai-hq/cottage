@@ -1,8 +1,5 @@
 import { expect, test } from "bun:test";
-import {
-  ControlIdentityError,
-  loadOrCreateWebControlIdentity
-} from "../control/identity";
+import { ControlIdentityError, loadOrCreateWebControlIdentity } from "../control/identity";
 import {
   WEB_CONTROL_IDENTITY_STORAGE_PREFIX,
   createWebControlIdentityStore,

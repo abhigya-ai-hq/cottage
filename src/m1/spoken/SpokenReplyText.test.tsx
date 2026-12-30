@@ -146,27 +146,19 @@ describe("MarkdownContent spoken wrapping", () => {
       "Done",
       "now."
     ]);
-    expect(spans.map((span) => span.props["data-spoken-word"])).toEqual([
-      "0",
-      "1",
-      "2",
-      "3",
-      "4"
-    ]);
+    expect(spans.map((span) => span.props["data-spoken-word"])).toEqual(["0", "1", "2", "3", "4"]);
     expect(
       spans.every((span) => String(span.props.className).includes("m1-spoken-word-pending"))
     ).toBe(true);
-    expect(affixSpans(renderer).map((span) => [span.props["data-spoken-affix"], textOf(span)])).toEqual(
-      [["3", "—"]]
-    );
+    expect(
+      affixSpans(renderer).map((span) => [span.props["data-spoken-affix"], textOf(span)])
+    ).toEqual([["3", "—"]]);
     const paragraph = renderer.root.findByType("p");
     expect(textOutsideRevealSpans(paragraph).trim()).toBe("");
   });
 
   test("keeps word splits and attached punctuation around markdown boundaries", () => {
-    const renderer = create(
-      <MarkdownContent content={"word—next foo/bar"} spoken spokenPending />
-    );
+    const renderer = create(<MarkdownContent content={"word—next foo/bar"} spoken spokenPending />);
     expect(wordSpans(renderer).map((span) => textOf(span))).toEqual([
       "word—",
       "next",
@@ -219,29 +211,25 @@ describe("MarkdownContent spoken wrapping", () => {
   });
 
   test("owns leading punctuation after an inline element to the previous word", () => {
-    const renderer = create(
-      <MarkdownContent content={"**bold**: rest"} spoken spokenPending />
-    );
+    const renderer = create(<MarkdownContent content={"**bold**: rest"} spoken spokenPending />);
     expect(wordSpans(renderer).map((span) => textOf(span))).toEqual(["bold", "rest"]);
     expect(wordSpans(renderer).map((span) => span.props["data-spoken-word"])).toEqual(["0", "1"]);
-    expect(affixSpans(renderer).map((span) => [span.props["data-spoken-affix"], textOf(span)])).toEqual(
-      [["0", ":"]]
-    );
+    expect(
+      affixSpans(renderer).map((span) => [span.props["data-spoken-affix"], textOf(span)])
+    ).toEqual([["0", ":"]]);
   });
 
   test("owns punctuation after whitespace to the next word and start punctuation to ordinal zero", () => {
-    const after = create(
-      <MarkdownContent content={"**bold** . next"} spoken spokenPending />
-    );
-    expect(affixSpans(after).map((span) => [span.props["data-spoken-affix"], textOf(span)])).toEqual(
-      [["1", "."]]
-    );
+    const after = create(<MarkdownContent content={"**bold** . next"} spoken spokenPending />);
+    expect(
+      affixSpans(after).map((span) => [span.props["data-spoken-affix"], textOf(span)])
+    ).toEqual([["1", "."]]);
     expect(wordSpans(after).map((span) => textOf(span))).toEqual(["bold", "next"]);
 
     const start = create(<MarkdownContent content={". **bold**"} spoken spokenPending />);
-    expect(affixSpans(start).map((span) => [span.props["data-spoken-affix"], textOf(span)])).toEqual(
-      [["0", "."]]
-    );
+    expect(
+      affixSpans(start).map((span) => [span.props["data-spoken-affix"], textOf(span)])
+    ).toEqual([["0", "."]]);
     expect(wordSpans(start).map((span) => textOf(span))).toEqual(["bold"]);
   });
 });
@@ -688,12 +676,12 @@ describe("SpokenReplyText", () => {
       "link",
       "text"
     ]);
-    expect(affixSpans(renderer).map((span) => [span.props["data-spoken-affix"], textOf(span)])).toEqual(
-      [
-        ["1", "."],
-        ["4", "."]
-      ]
-    );
+    expect(
+      affixSpans(renderer).map((span) => [span.props["data-spoken-affix"], textOf(span)])
+    ).toEqual([
+      ["1", "."],
+      ["4", "."]
+    ]);
     expect(fake.activeOrdinals()).toEqual(["0"]);
     expect(fake.pendingOrdinals()).toEqual(["1", "2", "3", "4"]);
     expect(fake.pendingAffixes()).toEqual([0, 1]);

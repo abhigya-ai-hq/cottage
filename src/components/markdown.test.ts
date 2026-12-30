@@ -566,9 +566,7 @@ describe("StreamingMarkdownContent", () => {
     ];
     for (const content of samples) {
       const normalize = (html: string) =>
-        html
-          .replace(/>\n</g, "><")
-          .replace(/<span class="m1-stream-word">([^<]*)<\/span>/g, "$1");
+        html.replace(/>\n</g, "><").replace(/<span class="m1-stream-word">([^<]*)<\/span>/g, "$1");
       const full = renderMarkdown(content);
       const streamed = renderToStaticMarkup(
         React.createElement(StreamingMarkdownContent, { content })

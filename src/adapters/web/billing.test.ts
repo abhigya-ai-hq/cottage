@@ -228,7 +228,12 @@ test("rejects a checkout request outside the public plan set before fetching", a
 });
 
 function teamCatalog() {
-  return { enabled: true as const, minSeats: 2, usageMultiplier: 20, prices: priceSet(2900, 29900) };
+  return {
+    enabled: true as const,
+    minSeats: 2,
+    usageMultiplier: 20,
+    prices: priceSet(2900, 29900)
+  };
 }
 
 function teamDetailExpected() {
@@ -354,8 +359,7 @@ function teamOps() {
     leave: (team: TeamClient) => team.leaveTeam(TEAM_WORKSPACE_ID),
     transfer: (team: TeamClient) =>
       team.transferOwnership({ workspaceId: TEAM_WORKSPACE_ID, userId: "user_2" }),
-    seats: (team: TeamClient) =>
-      team.updateSeats({ workspaceId: TEAM_WORKSPACE_ID, seats: 4 }),
+    seats: (team: TeamClient) => team.updateSeats({ workspaceId: TEAM_WORKSPACE_ID, seats: 4 }),
     cancel: (team: TeamClient) => team.cancelTeam(TEAM_WORKSPACE_ID)
   };
 }
@@ -706,89 +710,545 @@ test("maps web Team status and fixed error codes to fixed kinds without backend 
     call: (team: TeamClient) => Promise<unknown>;
     expected: unknown;
   }> = [
-    { name: "switch invalid", status: 400, body: err("invalid_request"), call: ops.switch, expected: { kind: "invalid" } },
-    { name: "switch not-found", status: 404, body: err("workspace_not_found"), call: ops.switch, expected: { kind: "not-found" } },
-    { name: "switch unauth", status: 401, body: err("unauthorized"), call: ops.switch, expected: { kind: "unauthenticated" } },
-    { name: "switch unknown code", status: 404, body: err("other_code"), call: ops.switch, expected: { kind: "unknown" } },
-    { name: "switch malformed success", status: 200, body: {}, call: ops.switch, expected: { kind: "unknown" } },
+    {
+      name: "switch invalid",
+      status: 400,
+      body: err("invalid_request"),
+      call: ops.switch,
+      expected: { kind: "invalid" }
+    },
+    {
+      name: "switch not-found",
+      status: 404,
+      body: err("workspace_not_found"),
+      call: ops.switch,
+      expected: { kind: "not-found" }
+    },
+    {
+      name: "switch unauth",
+      status: 401,
+      body: err("unauthorized"),
+      call: ops.switch,
+      expected: { kind: "unauthenticated" }
+    },
+    {
+      name: "switch unknown code",
+      status: 404,
+      body: err("other_code"),
+      call: ops.switch,
+      expected: { kind: "unknown" }
+    },
+    {
+      name: "switch malformed success",
+      status: 200,
+      body: {},
+      call: ops.switch,
+      expected: { kind: "unknown" }
+    },
     { name: "switch network", network: true, call: ops.switch, expected: { kind: "network" } },
-    { name: "checkout invalid", status: 400, body: err("invalid_request"), call: ops.checkout, expected: { kind: "invalid" } },
-    { name: "checkout already", status: 409, body: err("already_subscribed"), call: ops.checkout, expected: { kind: "already-subscribed" } },
-    { name: "checkout conflict", status: 409, body: err("conflict"), call: ops.checkout, expected: { kind: "already-subscribed" } },
-    { name: "checkout team unavailable", status: 503, body: err("team_unavailable"), call: ops.checkout, expected: { kind: "team-unavailable" } },
-    { name: "checkout billing unavailable", status: 503, body: err("billing_unavailable"), call: ops.checkout, expected: { kind: "unavailable" } },
-    { name: "checkout unauth", status: 401, body: err("unauthorized"), call: ops.checkout, expected: { kind: "unauthenticated" } },
-    { name: "checkout unknown", status: 503, body: err("other_code"), call: ops.checkout, expected: { kind: "unknown" } },
-    { name: "checkout malformed success", status: 200, body: { workspaceId: TEAM_WORKSPACE_ID, checkoutUrl: "javascript:alert(1)" }, call: ops.checkout, expected: { kind: "unknown" } },
+    {
+      name: "checkout invalid",
+      status: 400,
+      body: err("invalid_request"),
+      call: ops.checkout,
+      expected: { kind: "invalid" }
+    },
+    {
+      name: "checkout already",
+      status: 409,
+      body: err("already_subscribed"),
+      call: ops.checkout,
+      expected: { kind: "already-subscribed" }
+    },
+    {
+      name: "checkout conflict",
+      status: 409,
+      body: err("conflict"),
+      call: ops.checkout,
+      expected: { kind: "already-subscribed" }
+    },
+    {
+      name: "checkout team unavailable",
+      status: 503,
+      body: err("team_unavailable"),
+      call: ops.checkout,
+      expected: { kind: "team-unavailable" }
+    },
+    {
+      name: "checkout billing unavailable",
+      status: 503,
+      body: err("billing_unavailable"),
+      call: ops.checkout,
+      expected: { kind: "unavailable" }
+    },
+    {
+      name: "checkout unauth",
+      status: 401,
+      body: err("unauthorized"),
+      call: ops.checkout,
+      expected: { kind: "unauthenticated" }
+    },
+    {
+      name: "checkout unknown",
+      status: 503,
+      body: err("other_code"),
+      call: ops.checkout,
+      expected: { kind: "unknown" }
+    },
+    {
+      name: "checkout malformed success",
+      status: 200,
+      body: { workspaceId: TEAM_WORKSPACE_ID, checkoutUrl: "javascript:alert(1)" },
+      call: ops.checkout,
+      expected: { kind: "unknown" }
+    },
     { name: "checkout network", network: true, call: ops.checkout, expected: { kind: "network" } },
-    { name: "detail not-found", status: 404, body: err("workspace_not_found"), call: ops.detail, expected: { kind: "not-found" } },
-    { name: "detail unauth", status: 401, body: err("unauthorized"), call: ops.detail, expected: { kind: "unauthenticated" } },
-    { name: "detail 400 is unknown", status: 400, body: err("invalid_request"), call: ops.detail, expected: { kind: "unknown" } },
-    { name: "detail 503 is unknown", status: 503, body: err("team_unavailable"), call: ops.detail, expected: { kind: "unknown" } },
-    { name: "detail malformed success", status: 200, body: { workspace: {} }, call: ops.detail, expected: { kind: "unknown" } },
+    {
+      name: "detail not-found",
+      status: 404,
+      body: err("workspace_not_found"),
+      call: ops.detail,
+      expected: { kind: "not-found" }
+    },
+    {
+      name: "detail unauth",
+      status: 401,
+      body: err("unauthorized"),
+      call: ops.detail,
+      expected: { kind: "unauthenticated" }
+    },
+    {
+      name: "detail 400 is unknown",
+      status: 400,
+      body: err("invalid_request"),
+      call: ops.detail,
+      expected: { kind: "unknown" }
+    },
+    {
+      name: "detail 503 is unknown",
+      status: 503,
+      body: err("team_unavailable"),
+      call: ops.detail,
+      expected: { kind: "unknown" }
+    },
+    {
+      name: "detail malformed success",
+      status: 200,
+      body: { workspace: {} },
+      call: ops.detail,
+      expected: { kind: "unknown" }
+    },
     { name: "detail network", network: true, call: ops.detail, expected: { kind: "network" } },
-    { name: "invite forbidden", status: 403, body: err("forbidden"), call: ops.invite, expected: { kind: "forbidden" } },
-    { name: "invite member exists", status: 409, body: err("member_exists"), call: ops.invite, expected: { kind: "conflict" } },
-    { name: "invite exists", status: 409, body: err("invite_exists"), call: ops.invite, expected: { kind: "conflict" } },
-    { name: "invite team not active", status: 409, body: err("team_not_active"), call: ops.invite, expected: { kind: "conflict" } },
-    { name: "invite team full", status: 409, body: err("team_full"), call: ops.invite, expected: { kind: "conflict" } },
-    { name: "invite conflict", status: 409, body: err("conflict"), call: ops.invite, expected: { kind: "conflict" } },
-    { name: "invite not-found", status: 404, body: err("workspace_not_found"), call: ops.invite, expected: { kind: "not-found" } },
-    { name: "invite delivery failed", status: 503, body: err("invite_delivery_failed"), call: ops.invite, expected: { kind: "unavailable" } },
-    { name: "invite team unavailable", status: 503, body: err("team_unavailable"), call: ops.invite, expected: { kind: "unavailable" } },
-    { name: "invite invalid", status: 400, body: err("invalid_request"), call: ops.invite, expected: { kind: "invalid" } },
-    { name: "invite unauth", status: 401, body: err("unauthorized"), call: ops.invite, expected: { kind: "unauthenticated" } },
-    { name: "invite unknown code", status: 409, body: err("other_code"), call: ops.invite, expected: { kind: "unknown" } },
-    { name: "invite malformed success", status: 200, body: { invite: {} }, call: ops.invite, expected: { kind: "unknown" } },
+    {
+      name: "invite forbidden",
+      status: 403,
+      body: err("forbidden"),
+      call: ops.invite,
+      expected: { kind: "forbidden" }
+    },
+    {
+      name: "invite member exists",
+      status: 409,
+      body: err("member_exists"),
+      call: ops.invite,
+      expected: { kind: "conflict" }
+    },
+    {
+      name: "invite exists",
+      status: 409,
+      body: err("invite_exists"),
+      call: ops.invite,
+      expected: { kind: "conflict" }
+    },
+    {
+      name: "invite team not active",
+      status: 409,
+      body: err("team_not_active"),
+      call: ops.invite,
+      expected: { kind: "conflict" }
+    },
+    {
+      name: "invite team full",
+      status: 409,
+      body: err("team_full"),
+      call: ops.invite,
+      expected: { kind: "conflict" }
+    },
+    {
+      name: "invite conflict",
+      status: 409,
+      body: err("conflict"),
+      call: ops.invite,
+      expected: { kind: "conflict" }
+    },
+    {
+      name: "invite not-found",
+      status: 404,
+      body: err("workspace_not_found"),
+      call: ops.invite,
+      expected: { kind: "not-found" }
+    },
+    {
+      name: "invite delivery failed",
+      status: 503,
+      body: err("invite_delivery_failed"),
+      call: ops.invite,
+      expected: { kind: "unavailable" }
+    },
+    {
+      name: "invite team unavailable",
+      status: 503,
+      body: err("team_unavailable"),
+      call: ops.invite,
+      expected: { kind: "unavailable" }
+    },
+    {
+      name: "invite invalid",
+      status: 400,
+      body: err("invalid_request"),
+      call: ops.invite,
+      expected: { kind: "invalid" }
+    },
+    {
+      name: "invite unauth",
+      status: 401,
+      body: err("unauthorized"),
+      call: ops.invite,
+      expected: { kind: "unauthenticated" }
+    },
+    {
+      name: "invite unknown code",
+      status: 409,
+      body: err("other_code"),
+      call: ops.invite,
+      expected: { kind: "unknown" }
+    },
+    {
+      name: "invite malformed success",
+      status: 200,
+      body: { invite: {} },
+      call: ops.invite,
+      expected: { kind: "unknown" }
+    },
     { name: "invite network", network: true, call: ops.invite, expected: { kind: "network" } },
-    { name: "preview email unverified", status: 403, body: err("email_unverified"), call: ops.preview, expected: { kind: "email-unverified" } },
-    { name: "preview mismatch", status: 403, body: err("invite_email_mismatch"), call: ops.preview, expected: { kind: "forbidden" } },
-    { name: "preview forbidden", status: 403, body: err("forbidden"), call: ops.preview, expected: { kind: "forbidden" } },
-    { name: "preview not-found", status: 404, body: err("invite_not_found"), call: ops.preview, expected: { kind: "not-found" } },
-    { name: "preview expired", status: 410, body: err("invite_expired"), call: ops.preview, expected: { kind: "expired" } },
-    { name: "preview invalid", status: 400, body: err("invalid_request"), call: ops.preview, expected: { kind: "invalid" } },
-    { name: "preview unauth", status: 401, body: err("unauthorized"), call: ops.preview, expected: { kind: "unauthenticated" } },
-    { name: "preview unavailable", status: 503, body: err("team_unavailable"), call: ops.preview, expected: { kind: "unavailable" } },
-    { name: "preview unknown code", status: 403, body: err("other_code"), call: ops.preview, expected: { kind: "unknown" } },
-    { name: "preview malformed success", status: 200, body: {}, call: ops.preview, expected: { kind: "unknown" } },
+    {
+      name: "preview email unverified",
+      status: 403,
+      body: err("email_unverified"),
+      call: ops.preview,
+      expected: { kind: "email-unverified" }
+    },
+    {
+      name: "preview mismatch",
+      status: 403,
+      body: err("invite_email_mismatch"),
+      call: ops.preview,
+      expected: { kind: "forbidden" }
+    },
+    {
+      name: "preview forbidden",
+      status: 403,
+      body: err("forbidden"),
+      call: ops.preview,
+      expected: { kind: "forbidden" }
+    },
+    {
+      name: "preview not-found",
+      status: 404,
+      body: err("invite_not_found"),
+      call: ops.preview,
+      expected: { kind: "not-found" }
+    },
+    {
+      name: "preview expired",
+      status: 410,
+      body: err("invite_expired"),
+      call: ops.preview,
+      expected: { kind: "expired" }
+    },
+    {
+      name: "preview invalid",
+      status: 400,
+      body: err("invalid_request"),
+      call: ops.preview,
+      expected: { kind: "invalid" }
+    },
+    {
+      name: "preview unauth",
+      status: 401,
+      body: err("unauthorized"),
+      call: ops.preview,
+      expected: { kind: "unauthenticated" }
+    },
+    {
+      name: "preview unavailable",
+      status: 503,
+      body: err("team_unavailable"),
+      call: ops.preview,
+      expected: { kind: "unavailable" }
+    },
+    {
+      name: "preview unknown code",
+      status: 403,
+      body: err("other_code"),
+      call: ops.preview,
+      expected: { kind: "unknown" }
+    },
+    {
+      name: "preview malformed success",
+      status: 200,
+      body: {},
+      call: ops.preview,
+      expected: { kind: "unknown" }
+    },
     { name: "preview network", network: true, call: ops.preview, expected: { kind: "network" } },
-    { name: "accept team not active", status: 409, body: err("team_not_active"), call: ops.accept, expected: { kind: "conflict" } },
-    { name: "accept team full", status: 409, body: err("team_full"), call: ops.accept, expected: { kind: "conflict" } },
-    { name: "accept member exists", status: 409, body: err("member_exists"), call: ops.accept, expected: { kind: "conflict" } },
-    { name: "accept email unverified", status: 403, body: err("email_unverified"), call: ops.accept, expected: { kind: "email-unverified" } },
-    { name: "accept mismatch", status: 403, body: err("invite_email_mismatch"), call: ops.accept, expected: { kind: "forbidden" } },
-    { name: "accept not-found", status: 404, body: err("invite_not_found"), call: ops.accept, expected: { kind: "not-found" } },
-    { name: "accept expired", status: 410, body: err("invite_expired"), call: ops.accept, expected: { kind: "expired" } },
-    { name: "accept unauth", status: 401, body: err("unauthorized"), call: ops.accept, expected: { kind: "unauthenticated" } },
-    { name: "accept unavailable", status: 503, body: err("billing_unavailable"), call: ops.accept, expected: { kind: "unavailable" } },
-    { name: "accept malformed success", status: 200, body: { workspaceId: TEAM_WORKSPACE_ID, role: "owner" }, call: ops.accept, expected: { kind: "unknown" } },
+    {
+      name: "accept team not active",
+      status: 409,
+      body: err("team_not_active"),
+      call: ops.accept,
+      expected: { kind: "conflict" }
+    },
+    {
+      name: "accept team full",
+      status: 409,
+      body: err("team_full"),
+      call: ops.accept,
+      expected: { kind: "conflict" }
+    },
+    {
+      name: "accept member exists",
+      status: 409,
+      body: err("member_exists"),
+      call: ops.accept,
+      expected: { kind: "conflict" }
+    },
+    {
+      name: "accept email unverified",
+      status: 403,
+      body: err("email_unverified"),
+      call: ops.accept,
+      expected: { kind: "email-unverified" }
+    },
+    {
+      name: "accept mismatch",
+      status: 403,
+      body: err("invite_email_mismatch"),
+      call: ops.accept,
+      expected: { kind: "forbidden" }
+    },
+    {
+      name: "accept not-found",
+      status: 404,
+      body: err("invite_not_found"),
+      call: ops.accept,
+      expected: { kind: "not-found" }
+    },
+    {
+      name: "accept expired",
+      status: 410,
+      body: err("invite_expired"),
+      call: ops.accept,
+      expected: { kind: "expired" }
+    },
+    {
+      name: "accept unauth",
+      status: 401,
+      body: err("unauthorized"),
+      call: ops.accept,
+      expected: { kind: "unauthenticated" }
+    },
+    {
+      name: "accept unavailable",
+      status: 503,
+      body: err("billing_unavailable"),
+      call: ops.accept,
+      expected: { kind: "unavailable" }
+    },
+    {
+      name: "accept malformed success",
+      status: 200,
+      body: { workspaceId: TEAM_WORKSPACE_ID, role: "owner" },
+      call: ops.accept,
+      expected: { kind: "unknown" }
+    },
     { name: "accept network", network: true, call: ops.accept, expected: { kind: "network" } },
-    { name: "revoke ok", status: 200, body: { ok: true }, call: ops.revoke, expected: { kind: "ok" } },
-    { name: "revoke not-found", status: 404, body: err("invite_not_found"), call: ops.revoke, expected: { kind: "not-found" } },
-    { name: "revoke forbidden", status: 403, body: err("forbidden"), call: ops.revoke, expected: { kind: "forbidden" } },
-    { name: "revoke malformed success", status: 200, body: { ok: false }, call: ops.revoke, expected: { kind: "unknown" } },
-    { name: "role cannot change owner", status: 409, body: err("cannot_change_owner"), call: ops.role, expected: { kind: "conflict" } },
-    { name: "role conflict", status: 409, body: err("conflict"), call: ops.role, expected: { kind: "conflict" } },
-    { name: "role forbidden", status: 403, body: err("forbidden"), call: ops.role, expected: { kind: "forbidden" } },
-    { name: "role invalid", status: 400, body: err("invalid_request"), call: ops.role, expected: { kind: "invalid" } },
-    { name: "role unauth", status: 401, body: err("unauthorized"), call: ops.role, expected: { kind: "unauthenticated" } },
-    { name: "remove cannot remove owner", status: 409, body: err("cannot_remove_owner"), call: ops.remove, expected: { kind: "conflict" } },
-    { name: "remove forbidden", status: 403, body: err("forbidden"), call: ops.remove, expected: { kind: "forbidden" } },
-    { name: "leave owner must transfer", status: 409, body: err("owner_must_transfer"), call: ops.leave, expected: { kind: "conflict" } },
-    { name: "leave not-found", status: 404, body: err("workspace_not_found"), call: ops.leave, expected: { kind: "not-found" } },
-    { name: "transfer forbidden", status: 403, body: err("forbidden"), call: ops.transfer, expected: { kind: "forbidden" } },
-    { name: "transfer conflict", status: 409, body: err("conflict"), call: ops.transfer, expected: { kind: "conflict" } },
-    { name: "transfer unavailable", status: 503, body: err("team_unavailable"), call: ops.transfer, expected: { kind: "unavailable" } },
-    { name: "seats ok 202", status: 202, body: { ok: true }, call: ops.seats, expected: { kind: "ok" } },
-    { name: "seats below usage", status: 409, body: err("seats_below_usage"), call: ops.seats, expected: { kind: "conflict" } },
-    { name: "seats team not active", status: 409, body: err("team_not_active"), call: ops.seats, expected: { kind: "conflict" } },
-    { name: "seats billing unavailable", status: 503, body: err("billing_unavailable"), call: ops.seats, expected: { kind: "unavailable" } },
+    {
+      name: "revoke ok",
+      status: 200,
+      body: { ok: true },
+      call: ops.revoke,
+      expected: { kind: "ok" }
+    },
+    {
+      name: "revoke not-found",
+      status: 404,
+      body: err("invite_not_found"),
+      call: ops.revoke,
+      expected: { kind: "not-found" }
+    },
+    {
+      name: "revoke forbidden",
+      status: 403,
+      body: err("forbidden"),
+      call: ops.revoke,
+      expected: { kind: "forbidden" }
+    },
+    {
+      name: "revoke malformed success",
+      status: 200,
+      body: { ok: false },
+      call: ops.revoke,
+      expected: { kind: "unknown" }
+    },
+    {
+      name: "role cannot change owner",
+      status: 409,
+      body: err("cannot_change_owner"),
+      call: ops.role,
+      expected: { kind: "conflict" }
+    },
+    {
+      name: "role conflict",
+      status: 409,
+      body: err("conflict"),
+      call: ops.role,
+      expected: { kind: "conflict" }
+    },
+    {
+      name: "role forbidden",
+      status: 403,
+      body: err("forbidden"),
+      call: ops.role,
+      expected: { kind: "forbidden" }
+    },
+    {
+      name: "role invalid",
+      status: 400,
+      body: err("invalid_request"),
+      call: ops.role,
+      expected: { kind: "invalid" }
+    },
+    {
+      name: "role unauth",
+      status: 401,
+      body: err("unauthorized"),
+      call: ops.role,
+      expected: { kind: "unauthenticated" }
+    },
+    {
+      name: "remove cannot remove owner",
+      status: 409,
+      body: err("cannot_remove_owner"),
+      call: ops.remove,
+      expected: { kind: "conflict" }
+    },
+    {
+      name: "remove forbidden",
+      status: 403,
+      body: err("forbidden"),
+      call: ops.remove,
+      expected: { kind: "forbidden" }
+    },
+    {
+      name: "leave owner must transfer",
+      status: 409,
+      body: err("owner_must_transfer"),
+      call: ops.leave,
+      expected: { kind: "conflict" }
+    },
+    {
+      name: "leave not-found",
+      status: 404,
+      body: err("workspace_not_found"),
+      call: ops.leave,
+      expected: { kind: "not-found" }
+    },
+    {
+      name: "transfer forbidden",
+      status: 403,
+      body: err("forbidden"),
+      call: ops.transfer,
+      expected: { kind: "forbidden" }
+    },
+    {
+      name: "transfer conflict",
+      status: 409,
+      body: err("conflict"),
+      call: ops.transfer,
+      expected: { kind: "conflict" }
+    },
+    {
+      name: "transfer unavailable",
+      status: 503,
+      body: err("team_unavailable"),
+      call: ops.transfer,
+      expected: { kind: "unavailable" }
+    },
+    {
+      name: "seats ok 202",
+      status: 202,
+      body: { ok: true },
+      call: ops.seats,
+      expected: { kind: "ok" }
+    },
+    {
+      name: "seats below usage",
+      status: 409,
+      body: err("seats_below_usage"),
+      call: ops.seats,
+      expected: { kind: "conflict" }
+    },
+    {
+      name: "seats team not active",
+      status: 409,
+      body: err("team_not_active"),
+      call: ops.seats,
+      expected: { kind: "conflict" }
+    },
+    {
+      name: "seats billing unavailable",
+      status: 503,
+      body: err("billing_unavailable"),
+      call: ops.seats,
+      expected: { kind: "unavailable" }
+    },
     { name: "seats network", network: true, call: ops.seats, expected: { kind: "network" } },
-    { name: "cancel ok 202", status: 202, body: { ok: true }, call: ops.cancel, expected: { kind: "ok" } },
-    { name: "cancel team not active", status: 409, body: err("team_not_active"), call: ops.cancel, expected: { kind: "conflict" } },
-    { name: "cancel billing unavailable", status: 503, body: err("billing_unavailable"), call: ops.cancel, expected: { kind: "unavailable" } },
-    { name: "cancel unauth", status: 401, body: err("unauthorized"), call: ops.cancel, expected: { kind: "unauthenticated" } },
-    { name: "cancel unknown", status: 500, rawBody: "{not json", call: ops.cancel, expected: { kind: "unknown" } }
+    {
+      name: "cancel ok 202",
+      status: 202,
+      body: { ok: true },
+      call: ops.cancel,
+      expected: { kind: "ok" }
+    },
+    {
+      name: "cancel team not active",
+      status: 409,
+      body: err("team_not_active"),
+      call: ops.cancel,
+      expected: { kind: "conflict" }
+    },
+    {
+      name: "cancel billing unavailable",
+      status: 503,
+      body: err("billing_unavailable"),
+      call: ops.cancel,
+      expected: { kind: "unavailable" }
+    },
+    {
+      name: "cancel unauth",
+      status: 401,
+      body: err("unauthorized"),
+      call: ops.cancel,
+      expected: { kind: "unauthenticated" }
+    },
+    {
+      name: "cancel unknown",
+      status: 500,
+      rawBody: "{not json",
+      call: ops.cancel,
+      expected: { kind: "unknown" }
+    }
   ];
 
   for (const item of cases) {
@@ -809,35 +1269,193 @@ test("maps web Team status and fixed error codes to fixed kinds without backend 
 
 test("rejects invalid web Team inputs locally without fetching", async () => {
   const ops = teamOps();
-  const invalidCalls: Array<{ name: string; call: (team: TeamClient) => Promise<unknown>; expected: unknown }> = [
-    { name: "switch bad id", call: (team) => team.switchWorkspace("bad id!"), expected: { kind: "invalid" } },
-    { name: "switch long id", call: (team) => team.switchWorkspace("x".repeat(129)), expected: { kind: "invalid" } },
-    { name: "checkout empty name", call: (team) => team.createCheckout({ name: "   ", seats: 2, billingCycle: "monthly", currency: "USD" }), expected: { kind: "invalid" } },
-    { name: "checkout long name", call: (team) => team.createCheckout({ name: "x".repeat(81), seats: 2, billingCycle: "monthly", currency: "USD" }), expected: { kind: "invalid" } },
-    { name: "checkout control name", call: (team) => team.createCheckout({ name: "Acme\nCorp", seats: 2, billingCycle: "monthly", currency: "USD" }), expected: { kind: "invalid" } },
-    { name: "checkout seats low", call: (team) => team.createCheckout({ name: "Acme", seats: 1, billingCycle: "monthly", currency: "USD" }), expected: { kind: "invalid" } },
-    { name: "checkout seats high", call: (team) => team.createCheckout({ name: "Acme", seats: 51, billingCycle: "monthly", currency: "USD" }), expected: { kind: "invalid" } },
-    { name: "checkout seats fractional", call: (team) => team.createCheckout({ name: "Acme", seats: 2.5, billingCycle: "monthly", currency: "USD" }), expected: { kind: "invalid" } },
-    { name: "checkout cycle", call: (team) => team.createCheckout({ name: "Acme", seats: 2, billingCycle: "weekly" as never, currency: "USD" }), expected: { kind: "invalid" } },
-    { name: "checkout currency", call: (team) => team.createCheckout({ name: "Acme", seats: 2, billingCycle: "monthly", currency: "EUR" as never }), expected: { kind: "invalid" } },
-    { name: "detail bad id", call: (team) => team.getTeam("bad id!"), expected: { kind: "unknown" } },
-    { name: "invite bad email", call: (team) => team.inviteMember({ workspaceId: TEAM_WORKSPACE_ID, email: "not-an-email", role: "member" }), expected: { kind: "invalid" } },
-    { name: "invite bad domain", call: (team) => team.inviteMember({ workspaceId: TEAM_WORKSPACE_ID, email: "a@b", role: "member" }), expected: { kind: "invalid" } },
-    { name: "invite owner role", call: (team) => team.inviteMember({ workspaceId: TEAM_WORKSPACE_ID, email: "new@example.com", role: "owner" as never }), expected: { kind: "invalid" } },
-    { name: "revoke bad invite id", call: (team) => team.revokeInvite({ workspaceId: TEAM_WORKSPACE_ID, inviteId: "bad id" }), expected: { kind: "invalid" } },
-    { name: "preview short token", call: (team) => team.previewInvite("t".repeat(31)), expected: { kind: "invalid" } },
-    { name: "preview long token", call: (team) => team.previewInvite("t".repeat(129)), expected: { kind: "invalid" } },
-    { name: "preview bad token char", call: (team) => team.previewInvite(`${TEAM_INVITE_TOKEN}/`), expected: { kind: "invalid" } },
-    { name: "accept short token", call: (team) => team.acceptInvite("short"), expected: { kind: "invalid" } },
-    { name: "role bad user id", call: (team) => team.updateMemberRole({ workspaceId: TEAM_WORKSPACE_ID, userId: "bad id", role: "admin" }), expected: { kind: "invalid" } },
-    { name: "role owner target", call: (team) => team.updateMemberRole({ workspaceId: TEAM_WORKSPACE_ID, userId: "user_2", role: "owner" as never }), expected: { kind: "invalid" } },
-    { name: "remove bad user id", call: (team) => team.removeMember({ workspaceId: TEAM_WORKSPACE_ID, userId: "x".repeat(129) }), expected: { kind: "invalid" } },
+  const invalidCalls: Array<{
+    name: string;
+    call: (team: TeamClient) => Promise<unknown>;
+    expected: unknown;
+  }> = [
+    {
+      name: "switch bad id",
+      call: (team) => team.switchWorkspace("bad id!"),
+      expected: { kind: "invalid" }
+    },
+    {
+      name: "switch long id",
+      call: (team) => team.switchWorkspace("x".repeat(129)),
+      expected: { kind: "invalid" }
+    },
+    {
+      name: "checkout empty name",
+      call: (team) =>
+        team.createCheckout({ name: "   ", seats: 2, billingCycle: "monthly", currency: "USD" }),
+      expected: { kind: "invalid" }
+    },
+    {
+      name: "checkout long name",
+      call: (team) =>
+        team.createCheckout({
+          name: "x".repeat(81),
+          seats: 2,
+          billingCycle: "monthly",
+          currency: "USD"
+        }),
+      expected: { kind: "invalid" }
+    },
+    {
+      name: "checkout control name",
+      call: (team) =>
+        team.createCheckout({
+          name: "Acme\nCorp",
+          seats: 2,
+          billingCycle: "monthly",
+          currency: "USD"
+        }),
+      expected: { kind: "invalid" }
+    },
+    {
+      name: "checkout seats low",
+      call: (team) =>
+        team.createCheckout({ name: "Acme", seats: 1, billingCycle: "monthly", currency: "USD" }),
+      expected: { kind: "invalid" }
+    },
+    {
+      name: "checkout seats high",
+      call: (team) =>
+        team.createCheckout({ name: "Acme", seats: 51, billingCycle: "monthly", currency: "USD" }),
+      expected: { kind: "invalid" }
+    },
+    {
+      name: "checkout seats fractional",
+      call: (team) =>
+        team.createCheckout({ name: "Acme", seats: 2.5, billingCycle: "monthly", currency: "USD" }),
+      expected: { kind: "invalid" }
+    },
+    {
+      name: "checkout cycle",
+      call: (team) =>
+        team.createCheckout({
+          name: "Acme",
+          seats: 2,
+          billingCycle: "weekly" as never,
+          currency: "USD"
+        }),
+      expected: { kind: "invalid" }
+    },
+    {
+      name: "checkout currency",
+      call: (team) =>
+        team.createCheckout({
+          name: "Acme",
+          seats: 2,
+          billingCycle: "monthly",
+          currency: "EUR" as never
+        }),
+      expected: { kind: "invalid" }
+    },
+    {
+      name: "detail bad id",
+      call: (team) => team.getTeam("bad id!"),
+      expected: { kind: "unknown" }
+    },
+    {
+      name: "invite bad email",
+      call: (team) =>
+        team.inviteMember({
+          workspaceId: TEAM_WORKSPACE_ID,
+          email: "not-an-email",
+          role: "member"
+        }),
+      expected: { kind: "invalid" }
+    },
+    {
+      name: "invite bad domain",
+      call: (team) =>
+        team.inviteMember({ workspaceId: TEAM_WORKSPACE_ID, email: "a@b", role: "member" }),
+      expected: { kind: "invalid" }
+    },
+    {
+      name: "invite owner role",
+      call: (team) =>
+        team.inviteMember({
+          workspaceId: TEAM_WORKSPACE_ID,
+          email: "new@example.com",
+          role: "owner" as never
+        }),
+      expected: { kind: "invalid" }
+    },
+    {
+      name: "revoke bad invite id",
+      call: (team) => team.revokeInvite({ workspaceId: TEAM_WORKSPACE_ID, inviteId: "bad id" }),
+      expected: { kind: "invalid" }
+    },
+    {
+      name: "preview short token",
+      call: (team) => team.previewInvite("t".repeat(31)),
+      expected: { kind: "invalid" }
+    },
+    {
+      name: "preview long token",
+      call: (team) => team.previewInvite("t".repeat(129)),
+      expected: { kind: "invalid" }
+    },
+    {
+      name: "preview bad token char",
+      call: (team) => team.previewInvite(`${TEAM_INVITE_TOKEN}/`),
+      expected: { kind: "invalid" }
+    },
+    {
+      name: "accept short token",
+      call: (team) => team.acceptInvite("short"),
+      expected: { kind: "invalid" }
+    },
+    {
+      name: "role bad user id",
+      call: (team) =>
+        team.updateMemberRole({ workspaceId: TEAM_WORKSPACE_ID, userId: "bad id", role: "admin" }),
+      expected: { kind: "invalid" }
+    },
+    {
+      name: "role owner target",
+      call: (team) =>
+        team.updateMemberRole({
+          workspaceId: TEAM_WORKSPACE_ID,
+          userId: "user_2",
+          role: "owner" as never
+        }),
+      expected: { kind: "invalid" }
+    },
+    {
+      name: "remove bad user id",
+      call: (team) =>
+        team.removeMember({ workspaceId: TEAM_WORKSPACE_ID, userId: "x".repeat(129) }),
+      expected: { kind: "invalid" }
+    },
     { name: "leave bad id", call: (team) => team.leaveTeam(""), expected: { kind: "invalid" } },
-    { name: "transfer bad user id", call: (team) => team.transferOwnership({ workspaceId: TEAM_WORKSPACE_ID, userId: "bad id" }), expected: { kind: "invalid" } },
-    { name: "seats low", call: (team) => team.updateSeats({ workspaceId: TEAM_WORKSPACE_ID, seats: 1 }), expected: { kind: "invalid" } },
-    { name: "seats high", call: (team) => team.updateSeats({ workspaceId: TEAM_WORKSPACE_ID, seats: 51 }), expected: { kind: "invalid" } },
-    { name: "seats fractional", call: (team) => team.updateSeats({ workspaceId: TEAM_WORKSPACE_ID, seats: 3.5 }), expected: { kind: "invalid" } },
-    { name: "cancel bad id", call: (team) => team.cancelTeam("bad id!"), expected: { kind: "invalid" } }
+    {
+      name: "transfer bad user id",
+      call: (team) => team.transferOwnership({ workspaceId: TEAM_WORKSPACE_ID, userId: "bad id" }),
+      expected: { kind: "invalid" }
+    },
+    {
+      name: "seats low",
+      call: (team) => team.updateSeats({ workspaceId: TEAM_WORKSPACE_ID, seats: 1 }),
+      expected: { kind: "invalid" }
+    },
+    {
+      name: "seats high",
+      call: (team) => team.updateSeats({ workspaceId: TEAM_WORKSPACE_ID, seats: 51 }),
+      expected: { kind: "invalid" }
+    },
+    {
+      name: "seats fractional",
+      call: (team) => team.updateSeats({ workspaceId: TEAM_WORKSPACE_ID, seats: 3.5 }),
+      expected: { kind: "invalid" }
+    },
+    {
+      name: "cancel bad id",
+      call: (team) => team.cancelTeam("bad id!"),
+      expected: { kind: "invalid" }
+    }
   ];
   for (const entry of invalidCalls) {
     const { port, calls } = stub(() => json({ ok: true }));

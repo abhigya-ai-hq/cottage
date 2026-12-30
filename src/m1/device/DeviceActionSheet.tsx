@@ -14,7 +14,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AlertCircle, AlertTriangle, Ban, CheckCircle2, Lock, XCircle } from "lucide-react";
-import { DeviceActionError, type DeviceActionId, type DeviceActionsPort } from "@/ports/deviceActions";
+import {
+  DeviceActionError,
+  type DeviceActionId,
+  type DeviceActionsPort
+} from "@/ports/deviceActions";
 import type { DeviceToolSpec } from "@/ports/deviceActionTools";
 import type { Realm } from "@/platform/capabilities";
 import { cn } from "@/utils/utils";
@@ -176,7 +180,12 @@ export function DeviceActionSheet({
   const body = (() => {
     if (phase.kind === "running") {
       return (
-        <div className="flex flex-col gap-2" role="status" aria-live="polite" data-testid="m1-device-action-running">
+        <div
+          className="flex flex-col gap-2"
+          role="status"
+          aria-live="polite"
+          data-testid="m1-device-action-running"
+        >
           <p className="text-m1-body font-medium leading-6 text-m1-ink">Asking the phone…</p>
           <p className="text-m1-xs leading-5 text-m1-ink-3">
             {summary === "" ? "The action is with the phone." : summary}
@@ -296,13 +305,7 @@ export function DeviceActionSheet({
       const copy = deviceActionErrorCopy(phase.code);
       return (
         <div className="flex items-center justify-end gap-2">
-          <M1Button
-            ref={footerLeadRef}
-            type="button"
-            variant="secondary"
-            size="md"
-            onClick={close}
-          >
+          <M1Button ref={footerLeadRef} type="button" variant="secondary" size="md" onClick={close}>
             Close
           </M1Button>
           {copy.canRetry ? (

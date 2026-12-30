@@ -92,9 +92,7 @@ function parseStatusEvent(payload: unknown): ControlStatus | ControlClientStatus
   return parseControlStatus(payload);
 }
 
-export function createNativeControlPort(
-  bridge: Partial<NativeControlBridge> = {}
-): ControlPort {
+export function createNativeControlPort(bridge: Partial<NativeControlBridge> = {}): ControlPort {
   const resolved: NativeControlBridge = {
     invoke: bridge.invoke ?? createDefaultNativeControlBridge().invoke,
     listen: bridge.listen ?? createDefaultNativeControlBridge().listen
@@ -202,9 +200,13 @@ export function createNativeControlPort(
     async identity(): Promise<{ publicKey: string }> {
       try {
         const result = await resolved.invoke("control_identity", {});
-        const publicKey = isRecord(result) && typeof result.publicKey === "string" ? result.publicKey : null;
+        const publicKey =
+          isRecord(result) && typeof result.publicKey === "string" ? result.publicKey : null;
         if (publicKey === null || parseControlKey(publicKey) === null) {
-          throw wrapNativeError(new Error("The control identity did not contain a valid key."), "invalid_identity");
+          throw wrapNativeError(
+            new Error("The control identity did not contain a valid key."),
+            "invalid_identity"
+          );
         }
         return { publicKey };
       } catch (error) {

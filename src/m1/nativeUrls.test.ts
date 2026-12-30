@@ -9,10 +9,7 @@ import {
   resolveServiceUrls
 } from "./nativeUrls";
 import type { RelayTarget } from "./config";
-import {
-  loadProductionCsp,
-  parseConnectSrcTokens
-} from "../../scripts/validate-release-config";
+import { loadProductionCsp, parseConnectSrcTokens } from "../../scripts/validate-release-config";
 
 const ORIGIN = "https://app.cottage.ai";
 
@@ -112,9 +109,9 @@ test("service URL detection distinguishes schemes from paths", () => {
 test("native detection uses Tauri markers and webview origins only", () => {
   expect(isNativeWebview(undefined)).toBe(false);
   expect(isNativeWebview({})).toBe(false);
-  expect(
-    isNativeWebview({ location: { protocol: "https:", hostname: "app.cottage.ai" } })
-  ).toBe(false);
+  expect(isNativeWebview({ location: { protocol: "https:", hostname: "app.cottage.ai" } })).toBe(
+    false
+  );
   expect(isNativeWebview({ isTauri: true })).toBe(true);
   expect(isNativeWebview({ __TAURI_INTERNALS__: {} })).toBe(true);
   expect(isNativeWebview({ location: { protocol: "tauri:", hostname: "localhost" } })).toBe(true);
@@ -122,7 +119,6 @@ test("native detection uses Tauri markers and webview origins only", () => {
     true
   );
 });
-
 
 test("native brand origins resolve to exact production CSP connect tokens", () => {
   const tokens = parseConnectSrcTokens(loadProductionCsp());

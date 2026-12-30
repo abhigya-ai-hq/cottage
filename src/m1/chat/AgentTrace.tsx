@@ -482,9 +482,7 @@ export function AgentPermissionCard({
   const disabled = expired || busy;
   // The third answer names what it keeps: a shell command becomes one exact
   // user rule, a device tool becomes one device grant.
-  const alwaysLabel = deviceTool
-    ? "Always allow on this device"
-    : "Always allow this command";
+  const alwaysLabel = deviceTool ? "Always allow on this device" : "Always allow this command";
 
   return (
     <div

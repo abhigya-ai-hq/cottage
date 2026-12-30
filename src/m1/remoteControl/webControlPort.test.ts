@@ -5,10 +5,7 @@ import {
   type ControlRelayClientOptions
 } from "../control/client";
 import { FakeRelayHub, FakeTimers, flushMicrotasks } from "../control/testSupport";
-import {
-  createWebControlPort,
-  type WebControlClientLike
-} from "./webControlPort";
+import { createWebControlPort, type WebControlClientLike } from "./webControlPort";
 import type { ControlStatus } from "./types";
 
 const PEER_KEY = "b".repeat(42) + "_";
@@ -30,10 +27,18 @@ function fakeClient() {
   const calls = {
     connect: 0,
     disconnect: 0,
-    requests: [] as Array<{ deviceId: string; kind: string; payload: Record<string, unknown>; timeoutMs?: number }>
+    requests: [] as Array<{
+      deviceId: string;
+      kind: string;
+      payload: Record<string, unknown>;
+      timeoutMs?: number;
+    }>
   };
   let connected = false;
-  let online: readonly { deviceId: string; capabilities: { host: boolean; agent: boolean; ssh: boolean; push: boolean } }[] = [];
+  let online: readonly {
+    deviceId: string;
+    capabilities: { host: boolean; agent: boolean; ssh: boolean; push: boolean };
+  }[] = [];
   let options: ControlRelayClientOptions | null = null;
   const client: WebControlClientLike = {
     get isConnected() {
@@ -101,7 +106,12 @@ test("web control port loads account identity, configures client, and requests p
     deviceId: "local",
     userId: "user-1"
   })) as ControlStatus;
-  expect(status).toMatchObject({ configured: true, connected: false, userId: "user-1", deviceId: "local" });
+  expect(status).toMatchObject({
+    configured: true,
+    connected: false,
+    userId: "user-1",
+    deviceId: "local"
+  });
   const identity = await port.identity();
   expect(identity.publicKey).toHaveLength(43);
   expect(status.ownPublicKey).toBe(identity.publicKey);
@@ -154,7 +164,9 @@ test("web port forwards presence, status and event callbacks and rejects when di
   port.subscribeStatus((value) => statuses.push(value));
   port.subscribeEvents((value) => events.push(value));
 
-  await expect(port.request("peer", "session.start", {})).rejects.toMatchObject({ code: "disconnected" });
+  await expect(port.request("peer", "session.start", {})).rejects.toMatchObject({
+    code: "disconnected"
+  });
 
   await port.configure({
     relayUrl: "wss://relay.example.test/control/v1",
@@ -164,7 +176,9 @@ test("web port forwards presence, status and event callbacks and rejects when di
   });
   await port.connect();
   fake.options?.onPresence?.({
-    online: [{ deviceId: "peer", capabilities: { host: true, agent: true, ssh: true, push: false } }]
+    online: [
+      { deviceId: "peer", capabilities: { host: true, agent: true, ssh: true, push: false } }
+    ]
   });
   fake.options?.onEvent?.({
     deviceId: "peer",
@@ -182,7 +196,9 @@ test("web port forwards presence, status and event callbacks and rejects when di
     }
   ]);
   expect(events).toHaveLength(1);
-  expect(statuses.some((status) => (status as { connected: boolean }).connected === true)).toBe(true);
+  expect(statuses.some((status) => (status as { connected: boolean }).connected === true)).toBe(
+    true
+  );
 });
 
 test("web port clientFactory failures are normalized to ControlClientError", async () => {

@@ -303,7 +303,11 @@ function signWithTestKey(manifestRaw: string): string {
 }
 
 function signedTestPin(manifestRaw: string): NitroPinnedArtifacts {
-  return { manifestRaw, signatureRaw: signWithTestKey(manifestRaw), publicKeyHex: testPublicKeyHex };
+  return {
+    manifestRaw,
+    signatureRaw: signWithTestKey(manifestRaw),
+    publicKeyHex: testPublicKeyHex
+  };
 }
 
 function nitroResponse(): string {
@@ -503,7 +507,6 @@ test("Nitro attestation with the build-time placeholder manifest rejects before 
   ).rejects.toThrow(/placeholder/);
 });
 
-
 test("shared synthetic signed manifest fixture verifies and retains release bindings", () => {
   const policy = verifySignedNitroManifest(testPin);
   expect(policy.measurement).toBe("synthetic-test-release");
@@ -524,12 +527,12 @@ test("shared synthetic signed manifest fixture verifies and retains release bind
 });
 
 test("signed manifest verification rejects mutated bytes, wrong signature/key, and bad sidecar schema", () => {
-  expect(() => verifySignedNitroManifest({ ...testPin, manifestRaw: `${testManifestRaw} ` })).toThrow(
-    /digest|signature/
-  );
   expect(() =>
-    verifySignedNitroManifest({ ...testPin, publicKeyHex: "01".repeat(32) })
-  ).toThrow(/signature/);
+    verifySignedNitroManifest({ ...testPin, manifestRaw: `${testManifestRaw} ` })
+  ).toThrow(/digest|signature/);
+  expect(() => verifySignedNitroManifest({ ...testPin, publicKeyHex: "01".repeat(32) })).toThrow(
+    /signature/
+  );
   expect(() =>
     verifySignedNitroManifest({ ...testPin, publicKeyHex: testPublicKeyHex.toUpperCase() })
   ).toThrow(/public key/);
@@ -601,15 +604,12 @@ test("signed manifest verification rejects mutated bytes, wrong signature/key, a
   expect(() =>
     verifySignedNitroManifest({
       ...testPin,
-      signatureRaw: testSignatureRaw.replace(
-        '"version": 1,',
-        '"version": 1,\n  "version": 1,'
-      )
+      signatureRaw: testSignatureRaw.replace('"version": 1,', '"version": 1,\n  "version": 1,')
     })
   ).toThrow(/duplicate/);
-  expect(() =>
-    verifySignedNitroManifest({ ...testPin, signatureRaw: "{not json" })
-  ).toThrow(/signature/);
+  expect(() => verifySignedNitroManifest({ ...testPin, signatureRaw: "{not json" })).toThrow(
+    /signature/
+  );
 });
 
 test("a validly signed placeholder manifest is still refused", () => {
@@ -626,10 +626,7 @@ test("signed manifests reject unknown fields, duplicate keys, uppercase hex, and
   const unknownRaw = `${JSON.stringify({ ...parsed, extra: true }, null, 2)}\n`;
   expect(() => verifySignedNitroManifest(signedTestPin(unknownRaw))).toThrow(/unexpected/);
 
-  const duplicateRaw = testManifestRaw.replace(
-    '"version": 1,',
-    '"version": 1,\n  "version": 1,'
-  );
+  const duplicateRaw = testManifestRaw.replace('"version": 1,', '"version": 1,\n  "version": 1,');
   expect(() => verifySignedNitroManifest(signedTestPin(duplicateRaw))).toThrow(/duplicate/);
 
   const uppercaseRaw = `${JSON.stringify(

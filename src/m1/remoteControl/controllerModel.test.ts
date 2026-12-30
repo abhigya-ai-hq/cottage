@@ -49,7 +49,10 @@ function eventFrom(raw: Record<string, unknown>): RemoteControlEvent {
 function loadedState(overrides: Record<string, unknown> = {}): RemoteControllerState {
   const snap = parseSessionSnapshot(snapshot(overrides), CONV);
   if (snap === null) throw new Error("test snapshot did not parse");
-  return applyControllerSnapshot(beginControllerLoad(EMPTY_REMOTE_CONTROLLER_STATE, HOST, CONV), snap);
+  return applyControllerSnapshot(
+    beginControllerLoad(EMPTY_REMOTE_CONTROLLER_STATE, HOST, CONV),
+    snap
+  );
 }
 
 test("parses sessions list and snapshot strictly and rejects mismatches", () => {
@@ -85,7 +88,9 @@ test("parses sessions list and snapshot strictly and rejects mismatches", () => 
   expect(parseSessionSnapshot(snapshot({ status: "weird" }), CONV)).toBeNull();
   expect(
     parseSessionSnapshot(
-      snapshot({ pendingApprovals: [{ approvalRequestId: "a", tool: "bash", summary: "x", options: [1] }] }),
+      snapshot({
+        pendingApprovals: [{ approvalRequestId: "a", tool: "bash", summary: "x", options: [1] }]
+      }),
       CONV
     )
   ).toBeNull();
@@ -218,7 +223,9 @@ test("local resolution and terminal states clear pending approvals", () => {
   const stopped = applyControllerEvent(
     loadedState({
       status: "needs_approval",
-      pendingApprovals: [{ approvalRequestId: "apr-2", tool: "bash", summary: "x", options: ["once"] }]
+      pendingApprovals: [
+        { approvalRequestId: "apr-2", tool: "bash", summary: "x", options: ["once"] }
+      ]
     }),
     eventFrom({ kind: "session.state", status: "stopped" }),
     0
@@ -232,7 +239,9 @@ test("local resolution and terminal states clear pending approvals", () => {
 test("offline state drops pending approvals and clears sequence baseline", () => {
   const state = loadedState({
     status: "needs_approval",
-    pendingApprovals: [{ approvalRequestId: "apr-1", tool: "bash", summary: "x", options: ["once"] }]
+    pendingApprovals: [
+      { approvalRequestId: "apr-1", tool: "bash", summary: "x", options: ["once"] }
+    ]
   });
   const offline = markControllerOffline(state, HOST, CONV, "Host offline");
   expect(offline.online).toBe(false);

@@ -2111,9 +2111,7 @@ test("selecting No project on This device stays local", async () => {
   expectDevicePill(tree, "This device");
 
   await submitPrompt(tree, "Local stays local");
-  expect(calls.prompt).toEqual([
-    { conversationId: expect.any(String), text: "Local stays local" }
-  ]);
+  expect(calls.prompt).toEqual([{ conversationId: expect.any(String), text: "Local stays local" }]);
   expect(calls.start).toEqual([]);
   expect(fake.calls.requests.filter((call) => call.kind.startsWith("session."))).toEqual([]);
   expect(appended.map((entry) => entry.message.role)).toEqual(["user"]);

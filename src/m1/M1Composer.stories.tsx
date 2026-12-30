@@ -741,22 +741,14 @@ function withApprovalTray(
 export const ApprovalControls: Story = {
   name: "Approval controls",
   args: CAPABILITY_ARGS,
-  render: (args) => (
-    <Thread streaming={false}>
-      {withApprovalTray(<M1Composer {...args} />)}
-    </Thread>
-  )
+  render: (args) => <Thread streaming={false}>{withApprovalTray(<M1Composer {...args} />)}</Thread>
 };
 
 /** Web search on: the globe carries the signal icon color without a chip. */
 export const GlobeOn: Story = {
   name: "Web search on",
   args: { ...CAPABILITY_ARGS, webSearchEnabled: true },
-  render: (args) => (
-    <Thread streaming={false}>
-      {withApprovalTray(<M1Composer {...args} />)}
-    </Thread>
-  )
+  render: (args) => <Thread streaming={false}>{withApprovalTray(<M1Composer {...args} />)}</Thread>
 };
 
 /** The approval popover open with Ask selected and the shell switch off. */
@@ -814,11 +806,7 @@ export const PhoneApproval: Story = {
     agentAvailable: true,
     dictationFixture: "available"
   },
-  render: (args) => (
-    <Thread streaming={false}>
-      {withApprovalTray(<M1Composer {...args} />)}
-    </Thread>
-  )
+  render: (args) => <Thread streaming={false}>{withApprovalTray(<M1Composer {...args} />)}</Thread>
 };
 
 /** The phone popover open over the 390px composer. */

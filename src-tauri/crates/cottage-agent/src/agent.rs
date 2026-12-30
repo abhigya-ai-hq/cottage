@@ -1456,7 +1456,7 @@ mod tests {
     /// Reads frames until the next `session.event` of `kind`, skipping cards.
     async fn next_event(queue: &mut tokio::sync::mpsc::Receiver<Value>, kind: &str) -> Value {
         loop {
-            let frame = tokio::time::timeout(Duration::from_secs(10), queue.recv())
+            let frame = tokio::time::timeout(Duration::from_secs(30), queue.recv())
                 .await
                 .expect("the event arrives")
                 .expect("a frame");

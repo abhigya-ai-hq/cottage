@@ -16,7 +16,12 @@ test("model headlines only say All when the distinct catalog count is covered", 
 
 test("distinct model count unions overlapping and disjoint plan lists", () => {
   expect(countDistinctModels([["A"], ["A", "B"], ["B", "C"]])).toBe(3);
-  expect(countDistinctModels([["A", "B"], ["C", "D"]])).toBe(4);
+  expect(
+    countDistinctModels([
+      ["A", "B"],
+      ["C", "D"]
+    ])
+  ).toBe(4);
   expect(countDistinctModels([])).toBe(0);
 });
 

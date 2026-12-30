@@ -82,7 +82,10 @@ export function M1ThinkingBlock({ part, streaming }: M1ThinkingBlockProps) {
 }
 
 /** Every stretch of a reply, oldest first. Nothing to draw renders nothing. */
-export function M1Thinking({ thinking, streaming }: {
+export function M1Thinking({
+  thinking,
+  streaming
+}: {
   readonly thinking: readonly ThinkingPart[];
   readonly streaming: boolean;
 }) {
@@ -91,11 +94,7 @@ export function M1Thinking({ thinking, streaming }: {
   return (
     <div className="flex min-w-0 flex-col">
       {thinking.map((part, index) => (
-        <M1ThinkingBlock
-          key={`${part.startedAt}-${index}`}
-          part={part}
-          streaming={streaming}
-        />
+        <M1ThinkingBlock key={`${part.startedAt}-${index}`} part={part} streaming={streaming} />
       ))}
     </div>
   );

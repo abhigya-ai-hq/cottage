@@ -330,9 +330,7 @@ export function AddDeviceScreen(props: AddDeviceScreenProps) {
               <CheckCircle2 className="h-4 w-4 text-m1-success" aria-hidden="true" />
               Linked.
             </p>
-            <p className="text-m1-body leading-relaxed text-m1-ink-2">
-              Keep both devices online.
-            </p>
+            <p className="text-m1-body leading-relaxed text-m1-ink-2">Keep both devices online.</p>
           </div>
 
           {sentWords ? (
@@ -349,9 +347,7 @@ export function AddDeviceScreen(props: AddDeviceScreenProps) {
             </div>
           ) : null}
 
-          {props.onRevokeDevice !== undefined &&
-          baseline !== null &&
-          newDeviceIds.length > 0 ? (
+          {props.onRevokeDevice !== undefined && baseline !== null && newDeviceIds.length > 0 ? (
             <div className="flex flex-col gap-2">
               <M1Button
                 variant="ghost"
