@@ -21,6 +21,10 @@
 #     `bun run model:provide`, `scripts/provide-agent-helper.sh bundle`, and
 #     `src-tauri/scripts/provide-{macos,linux}-onnxruntime.sh`. Those leave the
 #     ignored directories in place for the next run.
+#   - `COTTAGE_RUST_TEST_STUB_AGENTS=1` stages temporary executable stubs when
+#     `src-tauri/resources/agent` is missing. Library tests only need the Tauri
+#     resource paths to exist; they never execute a bundled helper. This avoids
+#     cross-architecture Docker builds on hosted CI runners.
 #
 # The script works from a linked worktree and never writes to another checkout.
 # Bash 3.2 compatible (macOS default).
@@ -59,6 +63,7 @@ PREPARED_ONNX="${COTTAGE_RUST_ONNXRUNTIME_DIR:-${PREPARED_ROOT:+${PREPARED_ROOT}
 
 MODELS_LINKED=0
 AGENT_LINKED=0
+AGENT_STUBBED=0
 ONNX_LINKED=0
 
 cleanup() {
@@ -67,6 +72,9 @@ cleanup() {
     fi
     if [ "$AGENT_LINKED" = 1 ] && [ -L "$AGENT_DIR" ]; then
         rm -f "$AGENT_DIR"
+    fi
+    if [ "$AGENT_STUBBED" = 1 ] && [ -d "$AGENT_DIR" ]; then
+        rm -rf "$AGENT_DIR"
     fi
     if [ "$ONNX_LINKED" = 1 ] && [ -L "$ONNX_DIR" ]; then
         rm -f "$ONNX_DIR"
@@ -183,8 +191,18 @@ if ! agent_ready; then
                 "$AGENT_DIR" >&2
             exit 1
         fi
-        printf 'provisioning src-tauri/resources/agent...\n'
-        bash scripts/provide-agent-helper.sh bundle
+        if [ "${COTTAGE_RUST_TEST_STUB_AGENTS:-0}" = 1 ]; then
+            printf 'staging test-only helper placeholders in src-tauri/resources/agent...\n'
+            for target in $(agent_targets); do
+                mkdir -p "$AGENT_DIR/$target"
+                printf '#!/bin/sh\nexit 1\n' > "$AGENT_DIR/$target/cottage-agent"
+                chmod 755 "$AGENT_DIR/$target/cottage-agent"
+            done
+            AGENT_STUBBED=1
+        else
+            printf 'provisioning src-tauri/resources/agent...\n'
+            bash scripts/provide-agent-helper.sh bundle
+        fi
     fi
 fi
 agent_ready || {
