@@ -158,6 +158,7 @@ export function ConnectSheet({
   const [busy, setBusy] = useState(false);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const { state: copyState, copy } = useM1Copy();
+  const { state: setupCopyState, copy: copySetup } = useM1Copy();
 
   // The sheet opens on the chosen provider's first step. A tile with an API key
   // asks for the token instead of starting a browser round trip; a provider
@@ -184,11 +185,15 @@ export function ConnectSheet({
     setAppClientSecret("");
   }, [entry, open]);
 
-  // The Continue control is gone once the wait starts, so focus moves to the
-  // sheet's close control: the Tab trap must keep reaching the dialog.
+  const viewKind = view?.kind ?? null;
+
+  // A step transition unmounts the control that was pressed, so focus parks on
+  // the sheet's close control; the Tab trap always has a focusable node inside
+  // the dialog.
   useEffect(() => {
-    if (view?.kind === "waiting") closeButtonRef.current?.focus();
-  }, [view?.kind]);
+    if (viewKind === null || viewKind === "token") return;
+    closeButtonRef.current?.focus();
+  }, [viewKind]);
 
   const waitingAttemptId = view?.kind === "waiting" ? view.attemptId : null;
 
@@ -395,12 +400,12 @@ export function ConnectSheet({
                     type="button"
                     className={textAction}
                     data-testid="m1-connector-copy-callback"
-                    onClick={() => void copy(setup.callbackUrl)}
+                    onClick={() => void copySetup(setup.callbackUrl)}
                   >
-                    {copyState === "copied" ? "Copied" : "Copy"}
+                    {setupCopyState === "copied" ? "Copied" : "Copy"}
                   </button>
                 </div>
-                {copyState === "error" ? (
+                {setupCopyState === "error" ? (
                   <p role="alert" className="text-m1-xs leading-5 text-m1-danger">
                     Could not copy. Select the link instead.
                   </p>
@@ -480,25 +485,20 @@ export function ConnectSheet({
             </p>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <button type="button" className={textAction} onClick={close}>
-              Back
-            </button>
-            <div className="flex flex-wrap items-center justify-end gap-3">
-              <M1Button type="button" variant="secondary" size="md" onClick={close}>
-                Cancel
-              </M1Button>
-              <M1Button
-                type="button"
-                variant="primary"
-                size="md"
-                disabled={busy}
-                aria-busy={busy}
-                onClick={() => continueSetup(view.entry)}
-              >
-                Continue
-              </M1Button>
-            </div>
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            <M1Button type="button" variant="secondary" size="md" onClick={close}>
+              Cancel
+            </M1Button>
+            <M1Button
+              type="button"
+              variant="primary"
+              size="md"
+              disabled={busy}
+              aria-busy={busy}
+              onClick={() => continueSetup(view.entry)}
+            >
+              Continue
+            </M1Button>
           </div>
         </div>
       ) : null}

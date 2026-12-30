@@ -293,7 +293,9 @@ function parseSetup(value: unknown): ConnectorSetup | null | undefined {
   const row = record(value);
   if (row === null) return undefined;
   const callbackUrl = text(row.callbackUrl);
-  if (callbackUrl === null || !Array.isArray(row.scopes)) return undefined;
+  if (callbackUrl === null || !Array.isArray(row.scopes) || row.scopes.length === 0) {
+    return undefined;
+  }
   const scopes: string[] = [];
   for (const item of row.scopes) {
     const scope = text(item);

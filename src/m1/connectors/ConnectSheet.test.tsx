@@ -98,10 +98,30 @@ function spinners(root: ReactTestRenderer): ReactTestInstance[] {
 }
 
 async function render(
-  overrides: Partial<ConnectSheetProps> & { readonly port: ConnectorsPort }
+  overrides: Partial<ConnectSheetProps> & {
+    readonly port: ConnectorsPort;
+    readonly focused?: string[];
+  }
 ): Promise<ReactTestRenderer> {
   let root!: ReactTestRenderer;
-  const { port, ...rest } = overrides;
+  const { port, focused, ...rest } = overrides;
+  const createOptions =
+    focused === undefined
+      ? undefined
+      : {
+          createNodeMock: (element: {
+            readonly type?: unknown;
+            readonly props?: Record<string, unknown>;
+          }) => {
+            if (element.type !== "button") return null;
+            const label = element.props?.["aria-label"];
+            return {
+              focus: () => {
+                if (typeof label === "string") focused.push(label);
+              }
+            };
+          }
+        };
   await act(async () => {
     root = create(
       <ConnectSheet
@@ -114,7 +134,8 @@ async function render(
         apiKey={port.apiKey}
         onConnected={() => {}}
         {...rest}
-      />
+      />,
+      createOptions
     );
   });
   return root;
@@ -463,27 +484,56 @@ test("the secret leaves component state after a successful begin", async () => {
   root.unmount();
 });
 
-test("setup Back and Cancel leave the sheet without beginning and clear the secret", async () => {
-  for (const label of ["Back", "Cancel"]) {
-    const opened: boolean[] = [];
-    const port = fakePort({});
-    const root = await render({
-      port,
-      entry: setupEntry("slack"),
-      onOpenChange: (open) => opened.push(open)
-    });
+test("setup has one Cancel control that leaves without beginning and clears the secret", async () => {
+  const opened: boolean[] = [];
+  const port = fakePort({});
+  const root = await render({
+    port,
+    entry: setupEntry("slack"),
+    onOpenChange: (open) => opened.push(open)
+  });
 
-    await fillSetup(root);
-    await act(async () => button(root, label)?.props.onClick());
+  // The first step has no Back control; Back belongs to consent.
+  expect(button(root, "Back")).toBeUndefined();
+  await fillSetup(root);
+  await act(async () => button(root, "Cancel")?.props.onClick());
 
-    expect(opened).toEqual([false]);
-    expect(port.begins).toEqual([]);
-    expect(root.root.findByProps({ "data-testid": "m1-connector-client-secret" }).props.value).toBe(
-      ""
-    );
+  expect(opened).toEqual([false]);
+  expect(port.begins).toEqual([]);
+  expect(root.root.findByProps({ "data-testid": "m1-connector-client-secret" }).props.value).toBe(
+    ""
+  );
 
-    root.unmount();
-  }
+  root.unmount();
+});
+
+test("setup and consent step transitions park focus on the sheet close control", async () => {
+  const focused: string[] = [];
+  const port = fakePort({});
+  const root = await render({ port, entry: setupEntry("slack"), focused });
+
+  await fillSetup(root);
+  focused.length = 0;
+  await act(async () => button(root, "Continue")?.props.onClick());
+  expect(root.root.findByProps({ "data-testid": "m1-connector-consent-name" })).toBeDefined();
+  expect(focused).toContain("Close");
+
+  focused.length = 0;
+  await act(async () => button(root, "Back")?.props.onClick());
+  expect(root.root.findByProps({ "data-testid": "m1-connector-setup" })).toBeDefined();
+  expect(focused).toContain("Close");
+
+  focused.length = 0;
+  await act(async () => button(root, "Continue")?.props.onClick());
+  expect(root.root.findByProps({ "data-testid": "m1-connector-consent-name" })).toBeDefined();
+  expect(focused).toContain("Close");
+
+  focused.length = 0;
+  await act(async () => button(root, "Continue")?.props.onClick());
+  expect(root.root.findByProps({ "data-testid": "m1-connector-waiting" })).toBeDefined();
+  expect(focused).toContain("Close");
+
+  root.unmount();
 });
 
 test("consent Back returns to setup with the credentials kept, and consent Cancel closes", async () => {
@@ -574,6 +624,14 @@ test("the setup callback Copy control copies the exact callback URL", async () =
     expect(
       textContent(root.root.findByProps({ "data-testid": "m1-connector-copy-callback" }))
     ).toBe("Copied");
+
+    // Advancing to the waiting step starts with a fresh copy state.
+    await fillSetup(root);
+    await act(async () => button(root, "Continue")?.props.onClick());
+    await act(async () => button(root, "Continue")?.props.onClick());
+    expect(root.root.findByProps({ "data-testid": "m1-connector-waiting" })).toBeDefined();
+    expect(button(root, "Copy link")).toBeDefined();
+    expect(button(root, "Copied")).toBeUndefined();
     root.unmount();
   } finally {
     if (original === undefined) {

@@ -291,6 +291,19 @@ test("catalog parsing requires available and setup on every entry", async () => 
     kind: "unreadable",
     error: "Could not read the app list. Try again."
   });
+  // A setup step with an empty scope list is refused rather than drawn empty.
+  expect(
+    await port([
+      {
+        ...base,
+        setup: { callbackUrl: "http://127.0.0.1:53682/auth/callback", scopes: [] }
+      }
+    ])
+  ).toEqual({
+    ok: false,
+    kind: "unreadable",
+    error: "Could not read the app list. Try again."
+  });
   expect(
     await port([
       { ...base, setup: { callbackUrl: "http://127.0.0.1:53682/auth/callback", scopes: [1] } }

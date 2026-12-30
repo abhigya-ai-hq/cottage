@@ -1,10 +1,19 @@
 import { expect, test } from "bun:test";
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from "react-test-renderer";
 import {
+  siGooglecalendar,
+  siGooglecloud,
+  siGooglemeet,
+  siGooglesheets,
+  siLoom,
+  siZoom
+} from "simple-icons";
+import {
   ConnectorsPage,
   type ConnectorCallbackHandler,
   type ConnectorCallbackSubscribe
 } from "./ConnectorsPage";
+import { connectorMark } from "./connectorMarks";
 import {
   connectorKey,
   connectorFailureFor,
@@ -263,6 +272,59 @@ test("a provider with no published mark falls back to its monogram", async () =>
   expect(
     root.root.findAll((node) => node.props["data-testid"] === "m1-connector-monogram-github")
   ).toHaveLength(0);
+
+  root.unmount();
+});
+
+test("the new catalog ids draw their published mark or fall back to a monogram", async () => {
+  const marked: ReadonlyArray<
+    readonly [string, string, ConnectorCatalogEntry["category"], typeof siZoom]
+  > = [
+    ["google_calendar", "Google Calendar", "productivity", siGooglecalendar],
+    ["google_sheets", "Google Sheets", "productivity", siGooglesheets],
+    ["google_cloud", "Google Cloud", "developer", siGooglecloud],
+    ["google_meet", "Google Meet", "communication", siGooglemeet],
+    ["loom", "Loom", "communication", siLoom],
+    ["zoom", "Zoom", "communication", siZoom]
+  ];
+  const unmarked: ReadonlyArray<readonly [string, string, ConnectorCatalogEntry["category"]]> = [
+    ["onedrive", "OneDrive", "productivity"],
+    ["outlook", "Outlook", "communication"],
+    ["slack", "Slack", "communication"],
+    ["microsoft_teams", "Microsoft Teams", "communication"],
+    ["azure", "Azure", "developer"]
+  ];
+
+  for (const [id, , , icon] of marked) {
+    expect(connectorMark(id)).toBe(icon);
+  }
+  for (const [id] of unmarked) {
+    expect(connectorMark(id)).toBeNull();
+  }
+
+  const catalog: readonly ConnectorCatalogEntry[] = [
+    ...marked.map(([id, name, category]) => entry(id, name, category)),
+    ...unmarked.map(([id, name, category]) => entry(id, name, category))
+  ];
+  const root = await render(fakePort({ catalog }));
+
+  for (const [id, , , icon] of marked) {
+    expect(
+      root.root.findAll((node) => node.props["data-testid"] === `m1-connector-monogram-${id}`)
+    ).toHaveLength(0);
+    const tileNode = tile(root, id);
+    expect(tileNode).toBeDefined();
+    const svg = tileNode!.findAllByType("svg")[0];
+    expect(svg).toBeDefined();
+    expect(svg!.findAllByType("path")[0]?.props.d).toBe(icon.path);
+  }
+  for (const [id, name] of unmarked) {
+    const monogram = root.root.findByProps({ "data-testid": `m1-connector-monogram-${id}` });
+    expect(textContent(monogram)).toBe(name[0]!.toUpperCase());
+    expect(
+      tile(root, id)?.findAll((node) => node.props["data-testid"] === `m1-connector-monogram-${id}`)
+    ).toHaveLength(1);
+  }
 
   root.unmount();
 });

@@ -47,11 +47,3 @@ export function connectorGroups(
 export function providerName(provider: string, catalog: readonly ConnectorCatalogEntry[]): string {
   return catalog.find((entry) => entry.id === provider)?.name ?? provider;
 }
-
-/**
- * An entry that needs a user-supplied address cannot be started from this
- * build, so its tile says so instead of offering a Connect that cannot finish.
- */
-export function needsAddress(entry: ConnectorCatalogEntry): boolean {
-  return entry.kind === "address";
-}
