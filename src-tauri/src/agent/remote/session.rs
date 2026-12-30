@@ -2039,6 +2039,7 @@ pub(crate) mod tests {
     /// A scripted environment: no process starts and no socket opens.
     pub(crate) struct FakeEnv {
         pub(crate) hosts: Vec<SshHost>,
+        request_timeout: Duration,
         installs: StdMutex<VecDeque<Result<InstallOutcome, InstallError>>>,
         scripts: StdMutex<VecDeque<Vec<Step>>>,
         /// One drop flag per connection, in the order they were opened.
@@ -2053,6 +2054,7 @@ pub(crate) mod tests {
         pub(crate) fn new(hosts: Vec<SshHost>) -> Self {
             Self {
                 hosts,
+                request_timeout: Duration::from_secs(1),
                 installs: StdMutex::new(VecDeque::new()),
                 scripts: StdMutex::new(VecDeque::new()),
                 stream_drops: StdMutex::new(Vec::new()),
@@ -2060,6 +2062,11 @@ pub(crate) mod tests {
                 opened: AtomicUsize::new(0),
                 emitter: Arc::new(RecordingEmitter::new()),
             }
+        }
+
+        pub(crate) fn with_request_timeout(mut self, timeout: Duration) -> Self {
+            self.request_timeout = timeout;
+            self
         }
 
         pub(crate) fn push_connection(&self, steps: Vec<Step>) {
@@ -2126,7 +2133,7 @@ pub(crate) mod tests {
                 dropped,
             };
             tokio::spawn(serve(server, steps));
-            Ok(AttachClient::new(stream).with_limits(Duration::from_secs(1), 256 * 1024))
+            Ok(AttachClient::new(stream).with_limits(self.request_timeout, 256 * 1024))
         }
 
         fn model_host(
@@ -2147,12 +2154,19 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn environment() -> Arc<FakeEnv> {
-        Arc::new(FakeEnv::new(vec![SshHost {
-            alias: "host".into(),
-            hostname: Some("example.com".into()),
-            user: Some("me".into()),
-            port: 22,
-        }]))
+        environment_with_timeout(Duration::from_secs(1))
+    }
+
+    pub(crate) fn environment_with_timeout(timeout: Duration) -> Arc<FakeEnv> {
+        Arc::new(
+            FakeEnv::new(vec![SshHost {
+                alias: "host".into(),
+                hostname: Some("example.com".into()),
+                user: Some("me".into()),
+                port: 22,
+            }])
+            .with_request_timeout(timeout),
+        )
     }
 
     fn request() -> ConnectRequest {

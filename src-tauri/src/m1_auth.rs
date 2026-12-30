@@ -3880,13 +3880,23 @@ mod tests {
             .query_pairs()
             .map(|(key, value)| (key.into_owned(), value.into_owned()))
             .collect();
-        assert_eq!(params.len(), 3);
+        let has_redirect = OAUTH_LOOPBACK || cfg!(target_os = "ios");
+        assert_eq!(params.len(), if has_redirect { 4 } else { 3 });
         assert_eq!(params[0].0, "challenge");
         assert_eq!(params[1], ("client".to_string(), "cottage-app".to_string()));
         assert_eq!(
             params[2],
             ("platform".to_string(), OAUTH_PLATFORM.to_string())
         );
+        if has_redirect {
+            assert_eq!(params[3].0, "redirect");
+            if OAUTH_LOOPBACK {
+                assert!(params[3].1.starts_with("http://127.0.0.1:"));
+                assert!(params[3].1.ends_with("/auth/callback"));
+            } else {
+                assert_eq!(params[3].1, OAUTH_SESSION_RETURN);
+            }
+        }
 
         let verifier = service.oauth_verifier().await.unwrap();
         assert_eq!(verifier.len(), 43);
