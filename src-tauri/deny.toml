@@ -6,6 +6,10 @@ version = 2
 yanked = "deny"
 unsound = "all"
 unmaintained = "none"
+ignore = [
+    # Tauri's Linux GTK stack pins glib 0.18; VariantStrIter is not used by the client.
+    "RUSTSEC-2024-0429",
+]
 
 [licenses]
 version = 2

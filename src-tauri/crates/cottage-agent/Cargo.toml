@@ -16,12 +16,12 @@ name = "cottage-agent"
 path = "src/main.rs"
 
 [dependencies]
-cottage-runtime = { path = "../cottage-runtime" }
-cottage-security = { path = "../cottage-security" }
+cottage-runtime = { version = "0.1.0", path = "../cottage-runtime" }
+cottage-security = { version = "0.1.0", path = "../cottage-security" }
 # The agent loop, its file tools, and the message model the bridge speaks.
-pi-agent-core = { path = "../../vendor/pi/pi-agent-core" }
-pi-ai = { path = "../../vendor/pi/pi-ai", default-features = false }
-pi-coding-agent = { path = "../../vendor/pi/pi-coding-agent" }
+pi-agent-core = { version = "0.0.27", path = "../../vendor/pi/pi-agent-core" }
+pi-ai = { version = "0.0.27", path = "../../vendor/pi/pi-ai", default-features = false }
+pi-coding-agent = { version = "0.0.27", path = "../../vendor/pi/pi-coding-agent" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "io-std", "sync", "time", "fs", "signal"] }
