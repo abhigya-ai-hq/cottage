@@ -271,7 +271,11 @@ impl WebBridge {
             kind: kind.to_owned(),
             args,
         };
-        if self.outbound.try_send(protocol::web_request(&params)).is_err() {
+        if self
+            .outbound
+            .try_send(protocol::web_request(&params))
+            .is_err()
+        {
             self.take_pending(&id);
             return Err(WebFailure::Unavailable);
         }
@@ -362,7 +366,10 @@ fn parse_event(params: &Value, max_bytes: usize) -> Result<Value, WebFailure> {
         .get("event")
         .and_then(Value::as_object)
         .ok_or(WebFailure::Invalid)?;
-    let kind = event.get("type").and_then(Value::as_str).ok_or(WebFailure::Invalid)?;
+    let kind = event
+        .get("type")
+        .and_then(Value::as_str)
+        .ok_or(WebFailure::Invalid)?;
     match kind {
         "done" => {
             if event.len() != 2 || !event.contains_key("response") {
@@ -382,7 +389,10 @@ fn parse_event(params: &Value, max_bytes: usize) -> Result<Value, WebFailure> {
             if event.len() != 2 {
                 return Err(WebFailure::Invalid);
             }
-            let code = event.get("code").and_then(Value::as_str).ok_or(WebFailure::Invalid)?;
+            let code = event
+                .get("code")
+                .and_then(Value::as_str)
+                .ok_or(WebFailure::Invalid)?;
             Err(WebFailure::from_code(code).unwrap_or(WebFailure::Invalid))
         }
         _ => Err(WebFailure::Invalid),
@@ -443,11 +453,7 @@ impl WebBackend for RemoteWebBackend {
         cancel: &CancellationToken,
     ) -> Result<WebOpenResponse, WebFailure> {
         let value = self
-            .call(
-                "open",
-                json!({ "url": url, "purpose": purpose }),
-                cancel,
-            )
+            .call("open", json!({ "url": url, "purpose": purpose }), cancel)
             .await?;
         let response: WebOpenResponse =
             serde_json::from_value(value).map_err(|_| WebFailure::Invalid)?;
@@ -1140,7 +1146,10 @@ mod tests {
         }));
         let set = WebToolSet::new(backend.clone());
         let output = set
-            .search(json!({ "query": "  rust  ", "limit": 2 }), &CancellationToken::new())
+            .search(
+                json!({ "query": "  rust  ", "limit": 2 }),
+                &CancellationToken::new(),
+            )
             .await
             .expect("search renders");
         assert!(output.starts_with(UNTRUSTED_PREAMBLE));
@@ -1182,7 +1191,10 @@ mod tests {
         assert!(opened.contains("&lt;/UNTRUSTED_WEB_CONTENT&gt;"));
         assert_eq!(
             backend.opened(),
-            vec![("https://example.com/ok".to_owned(), "compare details".to_owned())]
+            vec![(
+                "https://example.com/ok".to_owned(),
+                "compare details".to_owned()
+            )]
         );
     }
 
@@ -1203,7 +1215,13 @@ mod tests {
                 .search(args, &CancellationToken::new())
                 .await
                 .expect_err("malformed search was accepted");
-            assert_eq!(failure.to_string(), format!("{WEB_SEARCH_TOOL} failed. {}", WebFailure::Invalid.message()));
+            assert_eq!(
+                failure.to_string(),
+                format!(
+                    "{WEB_SEARCH_TOOL} failed. {}",
+                    WebFailure::Invalid.message()
+                )
+            );
         }
         for args in [
             json!({ "url": "https://example.com", "purpose": "" }),
@@ -1330,13 +1348,21 @@ mod tests {
             let token = token.clone();
             async move {
                 bridge
-                    .request("session-1", "search", json!({ "query": "q", "limit": 5 }), &token)
+                    .request(
+                        "session-1",
+                        "search",
+                        json!({ "query": "q", "limit": 5 }),
+                        &token,
+                    )
                     .await
             }
         });
         let request = rx.recv().await.expect("outbound request");
         assert_eq!(request["method"], protocol::WEB_REQUEST);
-        let id = request["params"]["requestId"].as_str().expect("id").to_owned();
+        let id = request["params"]["requestId"]
+            .as_str()
+            .expect("id")
+            .to_owned();
         assert!(protocol::validate_web_request_id(&id).is_ok());
         assert_eq!(request["params"]["session"], "session-1");
         assert_eq!(request["params"]["kind"], "search");
@@ -1357,7 +1383,12 @@ mod tests {
             let bridge = bridge.clone();
             async move {
                 bridge
-                    .request("session-1", "open", json!({ "url": "https://example.com" }), &CancellationToken::new())
+                    .request(
+                        "session-1",
+                        "open",
+                        json!({ "url": "https://example.com" }),
+                        &CancellationToken::new(),
+                    )
                     .await
             }
         });
@@ -1367,10 +1398,7 @@ mod tests {
             protocol::WEB_EVENT,
             &json!({ "requestId": id, "event": { "type": "error", "code": "network" } })
         ));
-        assert_eq!(
-            waiting.await.expect("joins"),
-            Err(WebFailure::Network)
-        );
+        assert_eq!(waiting.await.expect("joins"), Err(WebFailure::Network));
         for bad in [
             json!({ "requestId": id }),
             json!({ "requestId": id, "event": { "type": "done", "response": "no" } }),
@@ -1381,7 +1409,12 @@ mod tests {
                 let bridge = bridge.clone();
                 async move {
                     bridge
-                        .request("session-1", "search", json!({ "query": "q" }), &CancellationToken::new())
+                        .request(
+                            "session-1",
+                            "search",
+                            json!({ "query": "q" }),
+                            &CancellationToken::new(),
+                        )
                         .await
                 }
             });
@@ -1398,7 +1431,12 @@ mod tests {
             let bridge = bridge.clone();
             async move {
                 bridge
-                    .request("session-1", "search", json!({ "query": "q" }), &CancellationToken::new())
+                    .request(
+                        "session-1",
+                        "search",
+                        json!({ "query": "q" }),
+                        &CancellationToken::new(),
+                    )
                     .await
             }
         });
@@ -1438,7 +1476,12 @@ mod tests {
             let bridge = bridge.clone();
             async move {
                 bridge
-                    .request("session-1", "search", json!({ "query": "q" }), &CancellationToken::new())
+                    .request(
+                        "session-1",
+                        "search",
+                        json!({ "query": "q" }),
+                        &CancellationToken::new(),
+                    )
                     .await
             }
         });
@@ -1455,7 +1498,12 @@ mod tests {
             let bridge = bridge.clone();
             async move {
                 bridge
-                    .request("session-1", "search", json!({ "query": "q" }), &CancellationToken::new())
+                    .request(
+                        "session-1",
+                        "search",
+                        json!({ "query": "q" }),
+                        &CancellationToken::new(),
+                    )
                     .await
             }
         });
@@ -1463,7 +1511,12 @@ mod tests {
         assert_eq!(request["method"], protocol::WEB_REQUEST);
         assert_eq!(
             bridge
-                .request("session-1", "search", json!({ "query": "q" }), &CancellationToken::new())
+                .request(
+                    "session-1",
+                    "search",
+                    json!({ "query": "q" }),
+                    &CancellationToken::new()
+                )
                 .await,
             Err(WebFailure::Busy)
         );
@@ -1473,7 +1526,12 @@ mod tests {
         assert_eq!(cancelled["method"], protocol::WEB_CANCEL);
         assert_eq!(
             bridge
-                .request("session-1", "search", json!({ "query": "q" }), &CancellationToken::new())
+                .request(
+                    "session-1",
+                    "search",
+                    json!({ "query": "q" }),
+                    &CancellationToken::new()
+                )
                 .await,
             Err(WebFailure::Unavailable)
         );
@@ -1520,11 +1578,7 @@ mod tests {
 
         let validating = tokio::spawn({
             let backend = RemoteWebBackend::new(Arc::clone(&link), "session-1".to_owned());
-            async move {
-                backend
-                    .search("q", 5, &CancellationToken::new())
-                    .await
-            }
+            async move { backend.search("q", 5, &CancellationToken::new()).await }
         });
         let request = receiver.recv().await.expect("notification");
         let id = request["params"]["requestId"].as_str().expect("id");
@@ -1546,8 +1600,7 @@ mod tests {
             ("open", "not_allowed", WebFailure::NotAllowed),
         ] {
             let validating = tokio::spawn({
-                let backend =
-                    RemoteWebBackend::new(Arc::clone(&link), "session-1".to_owned());
+                let backend = RemoteWebBackend::new(Arc::clone(&link), "session-1".to_owned());
                 let kind = kind.to_owned();
                 async move {
                     if kind == "search" {

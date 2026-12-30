@@ -248,8 +248,13 @@ fn credential_paths_are_denied_and_hidden() {
     let fs = WorkspaceFs::open(workspace.path()).expect("open workspace");
 
     for path in [".ssh/id_rsa", ".env"] {
-        let error = fs.open_read(Path::new(path)).expect_err("credential denied");
-        assert!(matches!(error, WorkspaceError::SensitivePath(_)), "{error:?}");
+        let error = fs
+            .open_read(Path::new(path))
+            .expect_err("credential denied");
+        assert!(
+            matches!(error, WorkspaceError::SensitivePath(_)),
+            "{error:?}"
+        );
     }
     assert!(matches!(
         fs.metadata(Path::new(".env")),
@@ -269,7 +274,9 @@ fn credential_paths_are_denied_and_hidden() {
 fn app_data_and_control_identity_files_are_denied() {
     let workspace = tempfile::tempdir().expect("workspace");
     write_file(&workspace.path().join("notes.txt"), b"hello");
-    let control = workspace.path().join("Library/Application Support/ai.cottage.app");
+    let control = workspace
+        .path()
+        .join("Library/Application Support/ai.cottage.app");
     std::fs::create_dir_all(&control).expect("app data");
     write_file(
         &control.join("control_identity_deadbeef.json"),
@@ -284,7 +291,10 @@ fn app_data_and_control_identity_files_are_denied() {
         "control_identity_other.json",
     ] {
         let error = fs.open_read(Path::new(path)).expect_err("denied");
-        assert!(matches!(error, WorkspaceError::SensitivePath(_)), "{path}: {error:?}");
+        assert!(
+            matches!(error, WorkspaceError::SensitivePath(_)),
+            "{path}: {error:?}"
+        );
     }
     assert_eq!(
         read_to_string(fs.open_read(Path::new("notes.txt")).expect("normal read")),
@@ -305,7 +315,11 @@ fn fake_daemon_and_app_data_parents_are_refused_as_workspace_roots() {
     let configured = WorkspaceFs::open_with_app_roots(&root, &[daemon_root.clone()])
         .expect("configured daemon workspace");
     assert_eq!(
-        read_to_string(configured.open_read(Path::new("notes.txt")).expect("normal read")),
+        read_to_string(
+            configured
+                .open_read(Path::new("notes.txt"))
+                .expect("normal read")
+        ),
         "hello"
     );
     assert!(matches!(
@@ -320,10 +334,12 @@ fn fake_daemon_and_app_data_parents_are_refused_as_workspace_roots() {
     std::fs::create_dir_all(&app_root).expect("app-data workspace root");
     write_file(&app_root.join("notes.txt"), b"hello");
     assert!(WorkspaceFs::open(&app_root).is_err());
-    assert!(WorkspaceFs::open_with_app_roots(&app_root, &[app_root_parent])
-        .expect("configured app-data workspace")
-        .open_read(Path::new("notes.txt"))
-        .is_ok());
+    assert!(
+        WorkspaceFs::open_with_app_roots(&app_root, &[app_root_parent])
+            .expect("configured app-data workspace")
+            .open_read(Path::new("notes.txt"))
+            .is_ok()
+    );
 
     let project = base.path().join("project");
     std::fs::create_dir_all(project.join(".ssh")).expect("project ssh dir");

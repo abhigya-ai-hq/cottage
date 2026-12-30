@@ -826,9 +826,7 @@ fn materialize_asset(relative: &str, expected: &str) -> Option<PathBuf> {
     drop(writer);
     let actual = format!("{:x}", hasher.finalize());
     if actual != expected {
-        log::warn!(
-            "Model asset {relative} hash {actual} does not match pinned {expected}"
-        );
+        log::warn!("Model asset {relative} hash {actual} does not match pinned {expected}");
         let _ = std::fs::remove_file(&temporary);
         return None;
     }
@@ -2236,13 +2234,7 @@ fn run_interruptible(
     let mut state = context
         .create_state()
         .map_err(|error| DictationError::new("decode-failed", format!("{error}")))?;
-    stream_loop(
-        &app,
-        &mut state,
-        &mut stream_vad,
-        &mut live,
-        &signal_rx,
-    )
+    stream_loop(&app, &mut state, &mut stream_vad, &mut live, &signal_rx)
 }
 
 #[cfg(any(desktop, target_os = "android"))]
@@ -2349,13 +2341,7 @@ fn run_stream(
         }
     };
     let _ = ready_tx.send(Ok(()));
-    stream_loop(
-        &app,
-        &mut state,
-        &mut vad,
-        &mut capture,
-        &signal_rx,
-    )
+    stream_loop(&app, &mut state, &mut vad, &mut capture, &signal_rx)
 }
 
 /// The session proper: VAD-gated windows, the LocalAgreement commit policy, and
@@ -2864,29 +2850,28 @@ fn live_loop(
             // The turn is copied out bounded by the resampler's 60 s cap, so
             // both the upload and the local fallback see the same slice.
             let samples: Vec<f32> = resampler.samples().to_vec();
-                let end = samples.len();
-                let start = window.start.max(end.saturating_sub(window_limit));
-                let mut words = window.committed.clone();
-                let mut endpoint_failed = false;
-                if end.saturating_sub(start) >= min_decode {
-                    match decode_window(state, &samples[start..end], DecodeRequest::FULL) {
-                        Ok(tail) => {
-                            let tail: Vec<String> =
-                                tail.into_iter().map(|word| word.text).collect();
-                            words = merge_final_tail(&window.committed, tail);
-                        }
-                        Err(error) => {
-                            // The tail failed to decode. The turn reports its
-                            // reason; the capture stays open for the next turn.
-                            let (event, payload) = live_turn_failure(&error);
-                            let _ = app.emit(event, payload);
-                            endpoint_failed = true;
-                        }
+            let end = samples.len();
+            let start = window.start.max(end.saturating_sub(window_limit));
+            let mut words = window.committed.clone();
+            let mut endpoint_failed = false;
+            if end.saturating_sub(start) >= min_decode {
+                match decode_window(state, &samples[start..end], DecodeRequest::FULL) {
+                    Ok(tail) => {
+                        let tail: Vec<String> = tail.into_iter().map(|word| word.text).collect();
+                        words = merge_final_tail(&window.committed, tail);
+                    }
+                    Err(error) => {
+                        // The tail failed to decode. The turn reports its
+                        // reason; the capture stays open for the next turn.
+                        let (event, payload) = live_turn_failure(&error);
+                        let _ = app.emit(event, payload);
+                        endpoint_failed = true;
                     }
                 }
-                if !endpoint_failed {
-                    let _ = app.emit(STREAM_EVENT, stream_event("final", &words, &[]));
-                }
+            }
+            if !endpoint_failed {
+                let _ = app.emit(STREAM_EVENT, stream_event("final", &words, &[]));
+            }
             resampler = IncrementalResampler::new(source.rate());
             begin_next_turn(&mut window);
             heard_speech = false;
@@ -3190,11 +3175,10 @@ pub async fn dictation_status(
     #[cfg(target_os = "android")]
     {
         let _ = (&state, &app);
-        let available = tauri::async_runtime::spawn_blocking(move || {
-            model_shipped(VAD_MODEL_RELATIVE)
-        })
-        .await
-        .unwrap_or(false);
+        let available =
+            tauri::async_runtime::spawn_blocking(move || model_shipped(VAD_MODEL_RELATIVE))
+                .await
+                .unwrap_or(false);
         return Ok(DictationStatus {
             available,
             code: (!available).then_some("unsupported"),
@@ -4062,7 +4046,9 @@ pub async fn speech_open_interruptible(
     #[cfg(target_os = "android")]
     {
         let speech = speech_state.inner().clone();
-        let voice = speech.choose(speaker, engine, proxy_url).map_err(voice_error)?;
+        let voice = speech
+            .choose(speaker, engine, proxy_url)
+            .map_err(voice_error)?;
         let stream = speech
             .open_stream(&app, &voice)
             .map_err(|error| DictationError::new("decode-failed", error))?;
@@ -4084,7 +4070,9 @@ pub async fn speech_open_interruptible(
     }
 
     let speech = speech_state.inner().clone();
-    let voice = speech.choose(speaker, engine, proxy_url).map_err(voice_error)?;
+    let voice = speech
+        .choose(speaker, engine, proxy_url)
+        .map_err(voice_error)?;
     target.barged.store(0, Ordering::SeqCst);
     target.level_enabled.store(false, Ordering::Release);
     let _ = target.signal.send(LiveSignal::ReplyStarted);
@@ -4253,7 +4241,8 @@ mod tests {
     }
 
     #[test]
-    fn the_phone_endpoint_rule_ends_within_half_a_second_of_confirmed_silence_at_every_tick_phase() {
+    fn the_phone_endpoint_rule_ends_within_half_a_second_of_confirmed_silence_at_every_tick_phase()
+    {
         // Pure-rule phase sweep: once `recent_speech` is already false (the
         // first quiet tick), the confirmed-silence countdown starts there and
         // is polled at the phone cadence, so every phase lands in 0.4 to 0.5 s.
@@ -5259,10 +5248,13 @@ mod tests {
             "100 s of speech settles as the 60 s cap"
         );
         let mut seen = 0;
-        let text = super::local_turn_words(&mut |slice: &[f32]| {
-            seen = slice.len();
-            Ok("local words".to_string())
-        }, &finished)
+        let text = super::local_turn_words(
+            &mut |slice: &[f32]| {
+                seen = slice.len();
+                Ok("local words".to_string())
+            },
+            &finished,
+        )
         .expect("the local decoder reads the bounded slice");
         assert_eq!(seen, super::MAX_TURN_SAMPLES);
         assert_eq!(text, words("local words"));

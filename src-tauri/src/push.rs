@@ -91,7 +91,8 @@ pub struct PushNotificationDecision {
 }
 
 fn valid_conversation_id_char(character: char) -> bool {
-    character.is_ascii_alphanumeric() || matches!(character, '.' | '_' | '~' | ':' | '+' | '=' | '-')
+    character.is_ascii_alphanumeric()
+        || matches!(character, '.' | '_' | '~' | ':' | '+' | '=' | '-')
 }
 
 /// Strict validation shared by deep links and notification payloads.

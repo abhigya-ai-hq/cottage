@@ -53,9 +53,7 @@ pub fn control_disconnect(
 
 /// Current control status.
 #[tauri::command]
-pub fn control_status(
-    service: State<'_, ControlService>,
-) -> Result<ControlStatus, ControlError> {
+pub fn control_status(service: State<'_, ControlService>) -> Result<ControlStatus, ControlError> {
     Ok(service.status())
 }
 

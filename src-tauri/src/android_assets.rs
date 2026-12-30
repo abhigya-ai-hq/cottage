@@ -60,13 +60,10 @@ impl Assets {
         // `jni` crates each declare their own JNI types, so the two raw
         // pointers are cast rather than converted.
         let pointer = unsafe {
-            ndk_sys::AAssetManager_fromJava(
-                env.get_raw().cast(),
-                manager.as_raw().cast(),
-            )
+            ndk_sys::AAssetManager_fromJava(env.get_raw().cast(), manager.as_raw().cast())
         };
-        let pointer = NonNull::new(pointer)
-            .ok_or_else(|| "the asset manager is unavailable".to_string())?;
+        let pointer =
+            NonNull::new(pointer).ok_or_else(|| "the asset manager is unavailable".to_string())?;
 
         Ok(Self {
             manager: unsafe { ndk::asset::AssetManager::from_ptr(pointer) },

@@ -1290,7 +1290,13 @@ async fn session_start_and_configure_forward_approval_and_web_controls_to_daemon
         .await
         .expect("session.start with controls");
     assert_eq!(started["hostKind"], "ssh");
-    let seen = fixture.backend.last_start.lock().unwrap().clone().expect("start");
+    let seen = fixture
+        .backend
+        .last_start
+        .lock()
+        .unwrap()
+        .clone()
+        .expect("start");
     assert_eq!(seen.permission_mode, Some(PermissionMode::Auto));
     assert_eq!(seen.web_search_enabled, Some(true));
 
@@ -1311,7 +1317,11 @@ async fn session_start_and_configure_forward_approval_and_web_controls_to_daemon
     assert_eq!(configured, json!({ "configured": true }));
     assert_eq!(
         fixture.backend.last_configure.lock().unwrap().clone(),
-        Some(("conv-controls".to_string(), Some(PermissionMode::Full), Some(false)))
+        Some((
+            "conv-controls".to_string(),
+            Some(PermissionMode::Full),
+            Some(false)
+        ))
     );
 }
 

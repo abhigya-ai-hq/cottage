@@ -236,9 +236,11 @@ async fn find_and_read_skip_sensitive_files_inside_a_workspace() {
     assert!(ReadOperations::read_file(&*operations, &root.join(".env"))
         .await
         .is_err());
-    assert!(GrepOperations::read_file(&*operations, &root.join(".ssh/id_rsa"))
-        .await
-        .is_err());
+    assert!(
+        GrepOperations::read_file(&*operations, &root.join(".ssh/id_rsa"))
+            .await
+            .is_err()
+    );
 }
 
 #[tokio::test]

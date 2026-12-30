@@ -105,8 +105,10 @@ fn wrong_key_bad_signature_bad_key_encoding_and_tampered_manifest_are_rejected()
     let sig = key.sign(MANIFEST.as_bytes());
     let mut bad_bytes = signature.clone();
     let hex_signature = STANDARD.encode(sig.to_bytes());
-    let replaced = if hex_signature.starts_with('A') {
-        format!("B{}", &hex_signature[1..])
+    let replaced = if let Some(rest) = hex_signature.strip_prefix('A') {
+        format!("B{rest}")
+    } else if let Some(rest) = hex_signature.strip_prefix('B') {
+        format!("A{rest}")
     } else {
         format!("A{}", &hex_signature[1..])
     };

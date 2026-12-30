@@ -240,9 +240,11 @@ mod tests {
             json!({ "requestId": "w-1", "session": "s", "kind": "search", "args": [] }),
         ] {
             let parsed: Result<WebRequest, _> = serde_json::from_value(bad);
-            assert!(
-                parsed.as_ref().map(|r| r.validate()).unwrap_or(Err("serde")).is_err()
-            );
+            assert!(parsed
+                .as_ref()
+                .map(|r| r.validate())
+                .unwrap_or(Err("serde"))
+                .is_err());
         }
         assert!(validate_web_request_id(&"a".repeat(128)).is_ok());
         assert!(validate_web_request_id(&"a".repeat(129)).is_err());
@@ -253,6 +255,9 @@ mod tests {
         assert_eq!(event["method"], WEB_EVENT);
         assert_eq!(event["params"]["requestId"], "w-1");
         assert_eq!(event["params"]["event"]["type"], "done");
-        assert_eq!(web_error_event("w-1", "network")["params"]["event"]["type"], "error");
+        assert_eq!(
+            web_error_event("w-1", "network")["params"]["event"]["type"],
+            "error"
+        );
     }
 }

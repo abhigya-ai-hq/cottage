@@ -748,12 +748,7 @@ async fn dispatch_method(
             };
             let session = state
                 .sessions
-                .create_with_settings(
-                    &workspace,
-                    history,
-                    permission_mode,
-                    web_search_enabled,
-                )
+                .create_with_settings(&workspace, history, permission_mode, web_search_enabled)
                 .map_err(create_error)?;
             Ok(session_result(&session))
         }
@@ -772,11 +767,11 @@ async fn dispatch_method(
                 .map_err(|error| RpcError::invalid_params(error.message()))?;
             let permission_mode = match params.permission_mode.as_deref() {
                 None => None,
-                Some(raw) => Some(
-                    cottage_security::PermissionMode::parse(raw).ok_or_else(|| {
+                Some(raw) => {
+                    Some(cottage_security::PermissionMode::parse(raw).ok_or_else(|| {
                         invalid_control("permissionMode must be ask, auto, or full")
-                    })?,
-                ),
+                    })?)
+                }
             };
             let session = session_by_id(state, &params.session)?;
             let configured = session.configure(permission_mode, params.web_search_enabled);
@@ -1490,9 +1485,15 @@ mod tests {
         assert!(defaults.get("result").is_some(), "{defaults}");
         let default_id = defaults["result"]["session"].as_str().expect("session id");
         let default = session_by_id(&harness.state, default_id).expect("session");
-        assert_eq!(default.permission_mode().get(), cottage_security::PermissionMode::Ask);
+        assert_eq!(
+            default.permission_mode().get(),
+            cottage_security::PermissionMode::Ask
+        );
         assert!(!default.web_search_enabled());
-        assert!(!default.desired_active_tools().iter().any(|name| name == "web_search"));
+        assert!(!default
+            .desired_active_tools()
+            .iter()
+            .any(|name| name == "web_search"));
 
         // Explicit create settings are stored before an agent exists.
         let created = harness
@@ -1506,11 +1507,20 @@ mod tests {
             )
             .await;
         assert!(created.get("result").is_some(), "{created}");
-        let id = created["result"]["session"].as_str().expect("session id").to_owned();
+        let id = created["result"]["session"]
+            .as_str()
+            .expect("session id")
+            .to_owned();
         let session = session_by_id(&harness.state, &id).expect("session");
-        assert_eq!(session.permission_mode().get(), cottage_security::PermissionMode::Auto);
+        assert_eq!(
+            session.permission_mode().get(),
+            cottage_security::PermissionMode::Auto
+        );
         assert!(session.web_search_enabled());
-        assert_eq!(session.desired_active_tools(), vec!["web_search", "open_url"]);
+        assert_eq!(
+            session.desired_active_tools(),
+            vec!["web_search", "open_url"]
+        );
 
         // Configure before build updates each setting independently.
         let configured = harness
@@ -1520,7 +1530,10 @@ mod tests {
             )
             .await;
         assert_eq!(configured["result"]["configured"], true, "{configured}");
-        assert_eq!(session.permission_mode().get(), cottage_security::PermissionMode::Full);
+        assert_eq!(
+            session.permission_mode().get(),
+            cottage_security::PermissionMode::Full
+        );
         assert!(session.web_search_enabled());
         let configured = harness
             .call(
@@ -1531,7 +1544,10 @@ mod tests {
         assert_eq!(configured["result"]["configured"], true, "{configured}");
         assert!(!session.web_search_enabled());
         assert!(session.desired_active_tools().is_empty());
-        assert_eq!(session.permission_mode().get(), cottage_security::PermissionMode::Full);
+        assert_eq!(
+            session.permission_mode().get(),
+            cottage_security::PermissionMode::Full
+        );
 
         // Build the real agent, then prove configure updates the active tools
         // live and leaves a pending approval card untouched.
@@ -1558,12 +1574,17 @@ mod tests {
             )
             .await;
         assert_eq!(configured["result"]["configured"], true, "{configured}");
-        assert_eq!(session.permission_mode().get(), cottage_security::PermissionMode::Ask);
+        assert_eq!(
+            session.permission_mode().get(),
+            cottage_security::PermissionMode::Ask
+        );
         let active = agent.active_tools();
         assert!(active.iter().any(|name| name == "web_search"));
         assert!(active.iter().any(|name| name == "open_url"));
         assert!(session.resolve_approval(&pending, true));
-        assert!(receiver.await.expect("the pending approval survives configure"));
+        assert!(receiver
+            .await
+            .expect("the pending approval survives configure"));
         assert_eq!(session.approvals().pending_len(), 0);
 
         let configured = harness
@@ -1584,7 +1605,13 @@ mod tests {
         let root = workspace();
         let mut harness = Harness::start(registry());
         harness.initialize().await;
-        for value in [json!("yolo"), json!("Ask"), json!(""), json!(1), json!(true)] {
+        for value in [
+            json!("yolo"),
+            json!("Ask"),
+            json!(""),
+            json!(1),
+            json!(true),
+        ] {
             let response = harness
                 .call(
                     "session.create",
@@ -1604,7 +1631,10 @@ mod tests {
         let created = harness
             .call("session.create", json!({ "workspace": root.path() }))
             .await;
-        let id = created["result"]["session"].as_str().expect("session id").to_owned();
+        let id = created["result"]["session"]
+            .as_str()
+            .expect("session id")
+            .to_owned();
         let bad_mode = harness
             .call(
                 "session.configure",
@@ -1851,9 +1881,8 @@ mod tests {
         let base = tempfile::tempdir().expect("base");
         std::fs::create_dir_all(base.path().join(".cottage")).expect("cottage dir");
         let app_root = base.path().join(".cottage/workspaces");
-        let mut harness = Harness::start_with(
-            State::new(registry()).with_app_workspaces(app_root.clone()),
-        );
+        let mut harness =
+            Harness::start_with(State::new(registry()).with_app_workspaces(app_root.clone()));
         harness.initialize().await;
         let response = harness
             .call("session.create", json!({"conversationId": "conv-daemon"}))

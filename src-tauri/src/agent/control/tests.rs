@@ -234,12 +234,7 @@ impl FakeHub {
             let Some(payload) = value.get("payload").and_then(Value::as_str) else {
                 return;
             };
-            (
-                from,
-                to.to_string(),
-                id.to_string(),
-                payload.to_string(),
-            )
+            (from, to.to_string(), id.to_string(), payload.to_string())
         };
         self.frames.lock().unwrap().push(json!({
             "from": from,
@@ -316,11 +311,8 @@ impl FakeHub {
                 });
             }
         }
-        let remaining: Vec<mpsc::UnboundedSender<RelayEvent>> = state
-            .conns
-            .values()
-            .map(|conn| conn.tx.clone())
-            .collect();
+        let remaining: Vec<mpsc::UnboundedSender<RelayEvent>> =
+            state.conns.values().map(|conn| conn.tx.clone()).collect();
         drop(state);
         let presence = json!({
             "type": "presence",
@@ -474,10 +466,7 @@ fn configure_input(device_id: &str, user_id: &str) -> ControlConfigureInput {
     }
 }
 
-fn service_with(
-    hub: &Arc<FakeHub>,
-    dir: Option<&Path>,
-) -> (ControlService, Arc<CaptureEvents>) {
+fn service_with(hub: &Arc<FakeHub>, dir: Option<&Path>) -> (ControlService, Arc<CaptureEvents>) {
     service_with_timeout(hub, dir, Duration::from_secs(10))
 }
 
@@ -528,10 +517,11 @@ impl HostAdapter for EchoAdapter {
         kind: &str,
         payload: Value,
     ) -> Result<Value, ControlError> {
-        self.seen
-            .lock()
-            .unwrap()
-            .push((ctx.controller_device_id.clone(), kind.to_string(), payload.clone()));
+        self.seen.lock().unwrap().push((
+            ctx.controller_device_id.clone(),
+            kind.to_string(),
+            payload.clone(),
+        ));
         let follow_up = self.follow_up.lock().unwrap().clone();
         if let Some(follow_up) = follow_up {
             follow_up(ctx, payload.clone());
@@ -563,10 +553,7 @@ async fn wait_until<F: Fn() -> bool>(timeout: Duration, condition: F) -> bool {
     condition()
 }
 
-fn peer_keys(
-    host: &ControlService,
-    controller: &ControlService,
-) -> Result<(), ControlError> {
+fn peer_keys(host: &ControlService, controller: &ControlService) -> Result<(), ControlError> {
     let host_key = host.identity()?.public_key;
     let controller_key = controller.identity()?.public_key;
     host.set_peer_keys(vec![PeerKeyInput {
@@ -644,7 +631,9 @@ fn identity_is_per_user_reloaded_and_private_on_unix() {
     let dir = tempfile::tempdir().unwrap();
     let hub = FakeHub::new();
     let (service, _events) = service_with(&hub, Some(dir.path()));
-    service.configure(configure_input("host", "user-a")).unwrap();
+    service
+        .configure(configure_input("host", "user-a"))
+        .unwrap();
     let first = service.identity().unwrap().public_key;
     assert_eq!(first.len(), 43);
 
@@ -667,12 +656,16 @@ fn identity_is_per_user_reloaded_and_private_on_unix() {
 
     // A second service with the same user loads the same key.
     let (reloaded, _events) = service_with(&hub, Some(dir.path()));
-    reloaded.configure(configure_input("host", "user-a")).unwrap();
+    reloaded
+        .configure(configure_input("host", "user-a"))
+        .unwrap();
     assert_eq!(reloaded.identity().unwrap().public_key, first);
 
     // A different account gets its own file and key.
     let (other_user, _events) = service_with(&hub, Some(dir.path()));
-    other_user.configure(configure_input("host", "user-b")).unwrap();
+    other_user
+        .configure(configure_input("host", "user-b"))
+        .unwrap();
     let second = other_user.identity().unwrap().public_key;
     assert_ne!(first, second);
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
@@ -692,7 +685,9 @@ fn peer_keys_are_snapshot_scoped_and_never_override_own_key() {
     let hub = FakeHub::new();
     let dir = tempfile::tempdir().unwrap();
     let (service, _events) = service_with(&hub, Some(dir.path()));
-    service.configure(configure_input("host", "user-a")).unwrap();
+    service
+        .configure(configure_input("host", "user-a"))
+        .unwrap();
     let own = service.identity().unwrap().public_key;
     let key = Identity::generate().public_key();
     let attacker = Identity::generate().public_key();
@@ -728,8 +723,14 @@ fn peer_keys_are_snapshot_scoped_and_never_override_own_key() {
         service.get_peer_key("host").unwrap().as_deref(),
         Some(own.as_str())
     );
-    assert_eq!(service.status().own_public_key.as_deref(), Some(own.as_str()));
-    assert_ne!(service.status().own_public_key.as_deref(), Some(attacker.as_str()));
+    assert_eq!(
+        service.status().own_public_key.as_deref(),
+        Some(own.as_str())
+    );
+    assert_ne!(
+        service.status().own_public_key.as_deref(),
+        Some(attacker.as_str())
+    );
 
     // The next snapshot replaces the map: absent peers are pruned.
     service.set_peer_keys(Vec::new()).unwrap();
@@ -746,14 +747,18 @@ fn peer_keys_are_snapshot_scoped_and_never_override_own_key() {
         }])
         .unwrap();
     // Reconfiguring the same account keeps the snapshot.
-    service.configure(configure_input("host", "user-a")).unwrap();
+    service
+        .configure(configure_input("host", "user-a"))
+        .unwrap();
     assert_eq!(
         service.get_peer_key("peer").unwrap().as_deref(),
         Some(key.as_str())
     );
 
     // Switching accounts clears peer trust and the previous identity cache.
-    service.configure(configure_input("host", "user-b")).unwrap();
+    service
+        .configure(configure_input("host", "user-b"))
+        .unwrap();
     assert!(service.get_peer_key("peer").unwrap().is_none());
     assert!(service.status().own_public_key.is_none());
 }
@@ -817,21 +822,24 @@ async fn handshake_request_reply_and_unsolicited_events_work_in_memory() {
 
     host.connect().await.unwrap();
     controller.connect().await.unwrap();
-    assert!(wait_until(Duration::from_secs(3), || {
-        host.status().connected
-            && controller.status().connected
-            && host
-                .status()
-                .online
-                .iter()
-                .any(|peer| peer.device_id == "controller")
-            && controller
-                .status()
-                .online
-                .iter()
-                .any(|peer| peer.device_id == "host")
-    })
-    .await, "both services connect and see presence");
+    assert!(
+        wait_until(Duration::from_secs(3), || {
+            host.status().connected
+                && controller.status().connected
+                && host
+                    .status()
+                    .online
+                    .iter()
+                    .any(|peer| peer.device_id == "controller")
+                && controller
+                    .status()
+                    .online
+                    .iter()
+                    .any(|peer| peer.device_id == "host")
+        })
+        .await,
+        "both services connect and see presence"
+    );
 
     // Hello advertises adapter capabilities.
     let host_hello = hub
@@ -846,7 +854,9 @@ async fn handshake_request_reply_and_unsolicited_events_work_in_memory() {
     assert!(host_hello.get("token").and_then(Value::as_str).is_some());
 
     // Presence event emitted.
-    let presence = controller_events.last(EVENT_PRESENCE).expect("presence event");
+    let presence = controller_events
+        .last(EVENT_PRESENCE)
+        .expect("presence event");
     let parsed: PresencePayload = serde_json::from_value(presence).unwrap();
     assert!(parsed
         .online
@@ -855,7 +865,8 @@ async fn handshake_request_reply_and_unsolicited_events_work_in_memory() {
     assert!(host_events
         .snapshot()
         .iter()
-        .any(|(name, value)| name == EVENT_STATUS && value.get("connected") == Some(&Value::Bool(true))));
+        .any(|(name, value)| name == EVENT_STATUS
+            && value.get("connected") == Some(&Value::Bool(true))));
 
     // Request/reply through a fresh handshake.
     let result = controller
@@ -869,14 +880,16 @@ async fn handshake_request_reply_and_unsolicited_events_work_in_memory() {
 
     // Unsolicited session.event reaches controller event channel with the
     // logical event sequence preserved as eventSeq.
-    assert!(wait_until(Duration::from_secs(2), || {
-        controller_events
-            .snapshot()
-            .iter()
-            .any(|(name, value)| name == EVENT_CONTROL_EVENT
-                && value.get("kind").and_then(Value::as_str) == Some("session.event"))
-    })
-    .await, "session.event emitted");
+    assert!(
+        wait_until(Duration::from_secs(2), || {
+            controller_events.snapshot().iter().any(|(name, value)| {
+                name == EVENT_CONTROL_EVENT
+                    && value.get("kind").and_then(Value::as_str) == Some("session.event")
+            })
+        })
+        .await,
+        "session.event emitted"
+    );
     let event = controller_events.last(EVENT_CONTROL_EVENT).unwrap();
     assert_eq!(event["deviceId"], "host");
     assert_eq!(event["conversationId"], "conv-1");
@@ -897,14 +910,16 @@ async fn handshake_request_reply_and_unsolicited_events_work_in_memory() {
     )
     .await
     .unwrap();
-    assert!(wait_until(Duration::from_secs(2), || {
-        controller_events
-            .snapshot()
-            .iter()
-            .any(|(name, value)| name == EVENT_CONTROL_EVENT
-                && value.get("conversationId").and_then(Value::as_str) == Some("conv-2"))
-    })
-    .await, "full inner session.event emitted");
+    assert!(
+        wait_until(Duration::from_secs(2), || {
+            controller_events.snapshot().iter().any(|(name, value)| {
+                name == EVENT_CONTROL_EVENT
+                    && value.get("conversationId").and_then(Value::as_str) == Some("conv-2")
+            })
+        })
+        .await,
+        "full inner session.event emitted"
+    );
     let full_event = controller_events.last(EVENT_CONTROL_EVENT).unwrap();
     assert_eq!(full_event["eventSeq"], 11);
     assert_eq!(full_event["kind"], "session.event");
@@ -925,14 +940,16 @@ async fn handshake_request_reply_and_unsolicited_events_work_in_memory() {
     )
     .await
     .unwrap();
-    assert!(wait_until(Duration::from_secs(2), || {
-        controller_events
-            .snapshot()
-            .iter()
-            .any(|(name, value)| name == EVENT_CONTROL_EVENT
-                && value.get("kind").and_then(Value::as_str) == Some("session.state"))
-    })
-    .await, "full inner session.state emitted");
+    assert!(
+        wait_until(Duration::from_secs(2), || {
+            controller_events.snapshot().iter().any(|(name, value)| {
+                name == EVENT_CONTROL_EVENT
+                    && value.get("kind").and_then(Value::as_str) == Some("session.state")
+            })
+        })
+        .await,
+        "full inner session.state emitted"
+    );
     let state_event = controller_events.last(EVENT_CONTROL_EVENT).unwrap();
     assert_eq!(state_event["status"], "idle");
     assert!(state_event.get("v").is_none());
@@ -960,7 +977,12 @@ async fn handshake_request_reply_and_unsolicited_events_work_in_memory() {
     // A second request reuses the session (no new handshake).
     let hello_count = hub.hello_messages().len();
     let echo = controller
-        .request("host", "session.prompt", json!({"conversationId": "conv-1", "text": "hi"}), Some(3000))
+        .request(
+            "host",
+            "session.prompt",
+            json!({"conversationId": "conv-1", "text": "hi"}),
+            Some(3000),
+        )
         .await
         .unwrap();
     assert_eq!(echo["echo"]["conversationId"], "conv-1");
@@ -997,14 +1019,16 @@ async fn request_rejects_unknown_peer_key_offline_peer_and_times_out() {
 
     host.connect().await.unwrap();
     controller.connect().await.unwrap();
-    assert!(wait_until(Duration::from_secs(3), || {
-        controller
-            .status()
-            .online
-            .iter()
-            .any(|peer| peer.device_id == "host")
-    })
-    .await);
+    assert!(
+        wait_until(Duration::from_secs(3), || {
+            controller
+                .status()
+                .online
+                .iter()
+                .any(|peer| peer.device_id == "host")
+        })
+        .await
+    );
 
     // No peer key set for host yet.
     let error = controller
@@ -1054,14 +1078,16 @@ async fn request_rejects_unknown_peer_key_offline_peer_and_times_out() {
 
     // Peer goes offline: presence fails future requests.
     hub.drop_device("host", None);
-    assert!(wait_until(Duration::from_secs(2), || {
-        !controller
-            .status()
-            .online
-            .iter()
-            .any(|peer| peer.device_id == "host")
-    })
-    .await);
+    assert!(
+        wait_until(Duration::from_secs(2), || {
+            !controller
+                .status()
+                .online
+                .iter()
+                .any(|peer| peer.device_id == "host")
+        })
+        .await
+    );
     let error = controller
         .request("host", "sessions.list", json!({}), Some(500))
         .await
@@ -1093,10 +1119,12 @@ async fn reconnect_after_token_or_retry_close_uses_a_new_session() {
 
     host.connect().await.unwrap();
     controller.connect().await.unwrap();
-    assert!(wait_until(Duration::from_secs(3), || {
-        host.status().connected && controller.status().connected
-    })
-    .await);
+    assert!(
+        wait_until(Duration::from_secs(3), || {
+            host.status().connected && controller.status().connected
+        })
+        .await
+    );
     let first = controller
         .request("host", "sessions.list", json!({}), Some(3000))
         .await
@@ -1107,16 +1135,18 @@ async fn reconnect_after_token_or_retry_close_uses_a_new_session() {
     // and reconnects with the current token.
     let before = hub.connection_count();
     hub.drop_device("controller", Some(4001));
-    assert!(wait_until(Duration::from_secs(5), || {
-        controller.status().connected
-            && hub.connection_count() >= before
-            && controller_events
-                .snapshot()
-                .iter()
-                .any(|(name, value)| name == EVENT_STATUS
-                    && value.get("reason").and_then(Value::as_str) == Some("token_expired"))
-    })
-    .await, "client reconnects after 4001");
+    assert!(
+        wait_until(Duration::from_secs(5), || {
+            controller.status().connected
+                && hub.connection_count() >= before
+                && controller_events.snapshot().iter().any(|(name, value)| {
+                    name == EVENT_STATUS
+                        && value.get("reason").and_then(Value::as_str) == Some("token_expired")
+                })
+        })
+        .await,
+        "client reconnects after 4001"
+    );
     let after = controller
         .request("host", "sessions.list", json!({}), Some(5000))
         .await
@@ -1124,11 +1154,11 @@ async fn reconnect_after_token_or_retry_close_uses_a_new_session() {
     assert_eq!(after["sessions"][0]["conversationId"], "conv-1");
 
     // Token refresh while connected triggers reconnect and new handshake.
-    controller.update_token("token-controller-2".into()).await.unwrap();
-    assert!(wait_until(Duration::from_secs(5), || {
-        controller.status().connected
-    })
-    .await);
+    controller
+        .update_token("token-controller-2".into())
+        .await
+        .unwrap();
+    assert!(wait_until(Duration::from_secs(5), || { controller.status().connected }).await);
     let refreshed = controller
         .request("host", "sessions.list", json!({}), Some(5000))
         .await
@@ -1194,22 +1224,27 @@ async fn token_provider_refreshes_on_4001_and_1013_reconnects() {
 
     host.connect().await.unwrap();
     controller.connect().await.unwrap();
-    assert!(wait_until(Duration::from_secs(3), || {
-        host.status().connected && controller.status().connected
-    })
-    .await);
+    assert!(
+        wait_until(Duration::from_secs(3), || {
+            host.status().connected && controller.status().connected
+        })
+        .await
+    );
 
     // 4001 close: the provider supplies a fresh token for the new hello.
     hub.drop_device("controller", Some(4001));
-    assert!(wait_until(Duration::from_secs(5), || {
-        controller.status().connected
-            && hub.hello_messages().iter().any(|hello| {
-                hello.get("deviceId").and_then(Value::as_str) == Some("controller")
-                    && hello.get("token").and_then(Value::as_str)
-                        == Some("fresh-controller-token")
-            })
-    })
-    .await, "fresh token hello after 4001");
+    assert!(
+        wait_until(Duration::from_secs(5), || {
+            controller.status().connected
+                && hub.hello_messages().iter().any(|hello| {
+                    hello.get("deviceId").and_then(Value::as_str) == Some("controller")
+                        && hello.get("token").and_then(Value::as_str)
+                            == Some("fresh-controller-token")
+                })
+        })
+        .await,
+        "fresh token hello after 4001"
+    );
     assert!(provider.calls.load(Ordering::SeqCst) >= 1);
 
     // 1013 close: reconnect still happens after the jittered backoff, not in
@@ -1221,15 +1256,18 @@ async fn token_provider_refreshes_on_4001_and_1013_reconnects() {
         .count();
     let started = tokio::time::Instant::now();
     hub.drop_device("controller", Some(1013));
-    assert!(wait_until(Duration::from_secs(12), || {
-        let hellos_after = hub
-            .hello_messages()
-            .iter()
-            .filter(|hello| hello.get("deviceId").and_then(Value::as_str) == Some("controller"))
-            .count();
-        controller.status().connected && hellos_after > hellos_before
-    })
-    .await, "reconnect after 1013");
+    assert!(
+        wait_until(Duration::from_secs(12), || {
+            let hellos_after = hub
+                .hello_messages()
+                .iter()
+                .filter(|hello| hello.get("deviceId").and_then(Value::as_str) == Some("controller"))
+                .count();
+            controller.status().connected && hellos_after > hellos_before
+        })
+        .await,
+        "reconnect after 1013"
+    );
     assert!(
         started.elapsed() >= Duration::from_millis(800),
         "1013 reconnect used backoff: {:?}",
@@ -1252,7 +1290,6 @@ fn reconnect_attempt_counter_resets_only_on_clean_welcomed_close() {
     assert_eq!(next_attempt_after_close(5, true, Some(1013)), 6);
     assert_eq!(next_attempt_after_close(u32::MAX, false, None), u32::MAX);
 }
-
 
 fn hellos_for(hub: &FakeHub, device_id: &str) -> usize {
     hub.hello_messages()
@@ -1327,10 +1364,7 @@ fn validate_urls_handles_ipv6_and_port_ranges() {
     }
     let mut bad_push = configure_input("host", "user-1");
     bad_push.push_url = Some("https://push.example.test:65536".into());
-    assert_eq!(
-        service.configure(bad_push).unwrap_err().code,
-        "invalid_url"
-    );
+    assert_eq!(service.configure(bad_push).unwrap_err().code, "invalid_url");
     for bad_push in [
         "https://push.example.test/push?token=1",
         "https://push.example.test/push#frag",
@@ -1374,14 +1408,16 @@ async fn handshake_timeout_fails_request_and_next_send_retries() {
 
     host.connect().await.unwrap();
     controller.connect().await.unwrap();
-    assert!(wait_until(Duration::from_secs(3), || {
-        controller
-            .status()
-            .online
-            .iter()
-            .any(|peer| peer.device_id == "host")
-    })
-    .await);
+    assert!(
+        wait_until(Duration::from_secs(3), || {
+            controller
+                .status()
+                .online
+                .iter()
+                .any(|peer| peer.device_id == "host")
+        })
+        .await
+    );
 
     hub.set_hold_frames(true);
     let started = tokio::time::Instant::now();
@@ -1409,11 +1445,8 @@ async fn unsolicited_handshake_timeout_clears_pending_and_retries() {
     let hub = FakeHub::new();
     let host_dir = tempfile::tempdir().unwrap();
     let controller_dir = tempfile::tempdir().unwrap();
-    let (host, _host_events) = service_with_timeout(
-        &hub,
-        Some(host_dir.path()),
-        Duration::from_millis(120),
-    );
+    let (host, _host_events) =
+        service_with_timeout(&hub, Some(host_dir.path()), Duration::from_millis(120));
     let (controller, controller_events) = service_with_timeout(
         &hub,
         Some(controller_dir.path()),
@@ -1433,16 +1466,18 @@ async fn unsolicited_handshake_timeout_clears_pending_and_retries() {
 
     host.connect().await.unwrap();
     controller.connect().await.unwrap();
-    assert!(wait_until(Duration::from_secs(3), || {
-        host.status().connected
-            && controller.status().connected
-            && host
-                .status()
-                .online
-                .iter()
-                .any(|peer| peer.device_id == "controller")
-    })
-    .await);
+    assert!(
+        wait_until(Duration::from_secs(3), || {
+            host.status().connected
+                && controller.status().connected
+                && host
+                    .status()
+                    .online
+                    .iter()
+                    .any(|peer| peer.device_id == "controller")
+        })
+        .await
+    );
 
     hub.set_hold_frames(true);
     host.send_unsolicited(
@@ -1463,14 +1498,16 @@ async fn unsolicited_handshake_timeout_clears_pending_and_retries() {
     )
     .await
     .unwrap();
-    assert!(wait_until(Duration::from_secs(2), || {
-        controller_events
-            .snapshot()
-            .iter()
-            .any(|(name, value)| name == EVENT_CONTROL_EVENT
-                && value.get("kind").and_then(Value::as_str) == Some("session.state"))
-    })
-    .await, "unsolicited message arrives after handshake retry");
+    assert!(
+        wait_until(Duration::from_secs(2), || {
+            controller_events.snapshot().iter().any(|(name, value)| {
+                name == EVENT_CONTROL_EVENT
+                    && value.get("kind").and_then(Value::as_str) == Some("session.state")
+            })
+        })
+        .await,
+        "unsolicited message arrives after handshake retry"
+    );
 
     controller.disconnect();
     host.disconnect();
@@ -1497,14 +1534,16 @@ async fn failed_send_resets_link_and_retries_fresh_handshake() {
 
     host.connect().await.unwrap();
     controller.connect().await.unwrap();
-    assert!(wait_until(Duration::from_secs(3), || {
-        controller
-            .status()
-            .online
-            .iter()
-            .any(|peer| peer.device_id == "host")
-    })
-    .await);
+    assert!(
+        wait_until(Duration::from_secs(3), || {
+            controller
+                .status()
+                .online
+                .iter()
+                .any(|peer| peer.device_id == "host")
+        })
+        .await
+    );
 
     // A failed hs1 send clears the pending initiator; the next send retries.
     hub.fail_next_sends(1);
@@ -1559,14 +1598,16 @@ async fn handshake_outbox_is_bounded_per_peer() {
     peer_keys(&host, &controller).unwrap();
     host.connect().await.unwrap();
     controller.connect().await.unwrap();
-    assert!(wait_until(Duration::from_secs(3), || {
-        controller
-            .status()
-            .online
-            .iter()
-            .any(|peer| peer.device_id == "host")
-    })
-    .await);
+    assert!(
+        wait_until(Duration::from_secs(3), || {
+            controller
+                .status()
+                .online
+                .iter()
+                .any(|peer| peer.device_id == "host")
+        })
+        .await
+    );
 
     hub.set_hold_frames(true);
     for index in 0..MAX_PEER_OUTBOX {
@@ -1614,10 +1655,12 @@ async fn inbound_hs1_is_rate_limited_per_peer() {
     }));
     host.connect().await.unwrap();
     controller.connect().await.unwrap();
-    assert!(wait_until(Duration::from_secs(3), || {
-        host.status().connected && controller.status().connected
-    })
-    .await);
+    assert!(
+        wait_until(Duration::from_secs(3), || {
+            host.status().connected && controller.status().connected
+        })
+        .await
+    );
 
     let hs1 = HandshakeMessage::encode(
         "hs1",
@@ -1628,10 +1671,13 @@ async fn inbound_hs1_is_rate_limited_per_peer() {
     .unwrap();
     let baseline = frames_between(&hub, "host", "controller");
     hub.inject_frame("controller", "host", &hs1);
-    assert!(wait_until(Duration::from_secs(2), || {
-        frames_between(&hub, "host", "controller") >= baseline + 2
-    })
-    .await, "first hs1 gets hs2 and ready");
+    assert!(
+        wait_until(Duration::from_secs(2), || {
+            frames_between(&hub, "host", "controller") >= baseline + 2
+        })
+        .await,
+        "first hs1 gets hs2 and ready"
+    );
     let after_first = frames_between(&hub, "host", "controller");
 
     hub.inject_frame("controller", "host", &hs1);
@@ -1688,14 +1734,16 @@ async fn inbound_hs1_does_not_replace_ready_session_with_pending_request() {
     host.register_host_adapter(Arc::new(DelayedAdapter));
     host.connect().await.unwrap();
     controller.connect().await.unwrap();
-    assert!(wait_until(Duration::from_secs(3), || {
-        controller
-            .status()
-            .online
-            .iter()
-            .any(|peer| peer.device_id == "host")
-    })
-    .await);
+    assert!(
+        wait_until(Duration::from_secs(3), || {
+            controller
+                .status()
+                .online
+                .iter()
+                .any(|peer| peer.device_id == "host")
+        })
+        .await
+    );
 
     // Establish a ready session with a fast request.
     controller
@@ -1716,10 +1764,13 @@ async fn inbound_hs1_does_not_replace_ready_session_with_pending_request() {
             )
             .await
     });
-    assert!(wait_until(Duration::from_secs(2), || {
-        frames_between(&hub, "controller", "host") > before
-    })
-    .await, "request frame sent while ready session pending");
+    assert!(
+        wait_until(Duration::from_secs(2), || {
+            frames_between(&hub, "controller", "host") > before
+        })
+        .await,
+        "request frame sent while ready session pending"
+    );
 
     let hs1 = HandshakeMessage::encode(
         "hs1",
@@ -1758,14 +1809,16 @@ async fn unknown_request_kind_replies_unsupported() {
     peer_keys(&host, &controller).unwrap();
     host.connect().await.unwrap();
     controller.connect().await.unwrap();
-    assert!(wait_until(Duration::from_secs(3), || {
-        controller
-            .status()
-            .online
-            .iter()
-            .any(|peer| peer.device_id == "host")
-    })
-    .await);
+    assert!(
+        wait_until(Duration::from_secs(3), || {
+            controller
+                .status()
+                .online
+                .iter()
+                .any(|peer| peer.device_id == "host")
+        })
+        .await
+    );
 
     let error = controller
         .request("host", "bogus.kind", json!({}), Some(2000))
@@ -1791,14 +1844,16 @@ async fn unsolicited_messages_from_non_host_peer_are_ignored() {
     peer_keys(&host, &controller).unwrap();
     host.connect().await.unwrap();
     controller.connect().await.unwrap();
-    assert!(wait_until(Duration::from_secs(3), || {
-        controller
-            .status()
-            .online
-            .iter()
-            .any(|peer| peer.device_id == "host")
-    })
-    .await);
+    assert!(
+        wait_until(Duration::from_secs(3), || {
+            controller
+                .status()
+                .online
+                .iter()
+                .any(|peer| peer.device_id == "host")
+        })
+        .await
+    );
 
     controller
         .send_unsolicited(
@@ -1808,10 +1863,13 @@ async fn unsolicited_messages_from_non_host_peer_are_ignored() {
         )
         .await
         .unwrap();
-    assert!(wait_until(Duration::from_secs(2), || {
-        frames_between(&hub, "controller", "host") >= 3
-    })
-    .await, "controller sends handshake and message");
+    assert!(
+        wait_until(Duration::from_secs(2), || {
+            frames_between(&hub, "controller", "host") >= 3
+        })
+        .await,
+        "controller sends handshake and message"
+    );
     tokio::time::sleep(Duration::from_millis(120)).await;
     assert!(host_events
         .snapshot()
@@ -1827,13 +1885,17 @@ async fn pre_welcome_server_frame_is_a_protocol_error() {
     let hub = FakeHub::new();
     let dir = tempfile::tempdir().unwrap();
     let (service, events) = service_with(&hub, Some(dir.path()));
-    service.configure(configure_input("controller", "user-1")).unwrap();
+    service
+        .configure(configure_input("controller", "user-1"))
+        .unwrap();
     hub.set_hold_hello(true);
     service.connect().await.unwrap();
-    assert!(wait_until(Duration::from_secs(2), || {
-        !hub.hello_messages().is_empty()
-    })
-    .await);
+    assert!(
+        wait_until(Duration::from_secs(2), || {
+            !hub.hello_messages().is_empty()
+        })
+        .await
+    );
     let presence = json!({
         "type": "presence",
         "deviceId": "host",
@@ -1841,12 +1903,16 @@ async fn pre_welcome_server_frame_is_a_protocol_error() {
         "capabilities": {}
     });
     assert_eq!(hub.send_raw("controller", presence.to_string()), 1);
-    assert!(wait_until(Duration::from_secs(2), || {
-        events.snapshot().iter().any(|(name, value)| {
-            name == EVENT_STATUS && value.get("reason").and_then(Value::as_str) == Some("protocol_error")
+    assert!(
+        wait_until(Duration::from_secs(2), || {
+            events.snapshot().iter().any(|(name, value)| {
+                name == EVENT_STATUS
+                    && value.get("reason").and_then(Value::as_str) == Some("protocol_error")
+            })
         })
-    })
-    .await, "frame before welcome is fatal");
+        .await,
+        "frame before welcome is fatal"
+    );
     assert!(!service.status().connected);
     service.disconnect();
 }
@@ -1871,14 +1937,16 @@ async fn fast_rejected_frame_ack_fails_request_immediately() {
     }));
     host.connect().await.unwrap();
     controller.connect().await.unwrap();
-    assert!(wait_until(Duration::from_secs(3), || {
-        controller
-            .status()
-            .online
-            .iter()
-            .any(|peer| peer.device_id == "host")
-    })
-    .await);
+    assert!(
+        wait_until(Duration::from_secs(3), || {
+            controller
+                .status()
+                .online
+                .iter()
+                .any(|peer| peer.device_id == "host")
+        })
+        .await
+    );
 
     // First request establishes the secure session.
     controller
@@ -1932,10 +2000,12 @@ async fn repeated_4001_and_1013_closes_grow_reconnect_backoff() {
 
     token_client.connect().await.unwrap();
     retry_client.connect().await.unwrap();
-    assert!(wait_until(Duration::from_secs(3), || {
-        token_client.status().connected && retry_client.status().connected
-    })
-    .await);
+    assert!(
+        wait_until(Duration::from_secs(3), || {
+            token_client.status().connected && retry_client.status().connected
+        })
+        .await
+    );
 
     // First close of each kind: both reconnect after the initial 1s..2s step.
     let token_target = hellos_for(&hub, "token-client") + 1;
@@ -1954,10 +2024,12 @@ async fn repeated_4001_and_1013_closes_grow_reconnect_backoff() {
         first_1013 >= Duration::from_millis(800),
         "first 1013 reconnect used backoff: {first_1013:?}"
     );
-    assert!(wait_until(Duration::from_secs(3), || {
-        token_client.status().connected && retry_client.status().connected
-    })
-    .await);
+    assert!(
+        wait_until(Duration::from_secs(3), || {
+            token_client.status().connected && retry_client.status().connected
+        })
+        .await
+    );
 
     // Second consecutive close: the attempt counter grew, so the delay moves
     // to the 4s..8s step instead of collapsing back to 1s.

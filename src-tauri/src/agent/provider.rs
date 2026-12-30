@@ -1264,11 +1264,8 @@ mod tests {
         .expect("compiled fallback is used");
         assert_eq!(resolved, "https://compiled.example/");
 
-        let absent = configured_proxy_url_with(
-            false,
-            || Some("https://runtime.example/".to_string()),
-            None,
-        );
+        let absent =
+            configured_proxy_url_with(false, || Some("https://runtime.example/".to_string()), None);
         assert_eq!(absent, Err(TRANSPORT_CONFIGURATION.to_string()));
 
         assert_eq!(

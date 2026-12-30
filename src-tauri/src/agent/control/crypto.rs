@@ -58,9 +58,13 @@ pub fn decode_key(value: &str) -> Result<[u8; KEY_LEN], ControlError> {
             "key must be 43 base64url characters",
         ));
     }
-    let bytes = b64url_decode(value).map_err(|_| ControlError::new("invalid_key", "invalid key encoding"))?;
+    let bytes = b64url_decode(value)
+        .map_err(|_| ControlError::new("invalid_key", "invalid key encoding"))?;
     if bytes.len() != KEY_LEN {
-        return Err(ControlError::new("invalid_key", "key must decode to 32 bytes"));
+        return Err(ControlError::new(
+            "invalid_key",
+            "key must decode to 32 bytes",
+        ));
     }
     let mut out = [0u8; KEY_LEN];
     out.copy_from_slice(&bytes);
@@ -122,7 +126,6 @@ impl Identity {
     fn secret(&self) -> &StaticSecret {
         &self.secret
     }
-
 }
 
 /// A fresh ephemeral X25519 key pair for one handshake.
@@ -235,14 +238,7 @@ pub fn derive_initiator_keys(
     let ss = dh(initiator_static.secret(), &responder_static)?;
     let ee = dh(&initiator_ephemeral.secret, &responder_ephemeral)?;
     let se = dh(initiator_static.secret(), &responder_ephemeral)?;
-    expand_keys(
-        es,
-        ss,
-        ee,
-        se,
-        initiator_device_id,
-        responder_device_id,
-    )
+    expand_keys(es, ss, ee, se, initiator_device_id, responder_device_id)
 }
 
 /// Derive the session keys on the responder side.
@@ -265,14 +261,7 @@ pub fn derive_responder_keys(
     let ss = dh(responder_static.secret(), &initiator_static)?;
     let ee = dh(&responder_ephemeral.secret, &initiator_ephemeral)?;
     let se = dh(&responder_ephemeral.secret, &initiator_static)?;
-    expand_keys(
-        es,
-        ss,
-        ee,
-        se,
-        initiator_device_id,
-        responder_device_id,
-    )
+    expand_keys(es, ss, ee, se, initiator_device_id, responder_device_id)
 }
 
 /// Which side of the handshake this device played.
@@ -359,7 +348,10 @@ impl SecureSession {
         fields: &serde_json::Map<String, serde_json::Value>,
     ) -> Result<String, ControlError> {
         if kind.is_empty() || kind.len() > 100 {
-            return Err(ControlError::new("invalid_kind", "message kind is empty or too long"));
+            return Err(ControlError::new(
+                "invalid_kind",
+                "message kind is empty or too long",
+            ));
         }
         for reserved in ["v", "seq", "kind"] {
             if fields.contains_key(reserved) {
@@ -491,8 +483,9 @@ impl SecureSession {
                 },
             )
             .map_err(|_| ControlError::new("decrypt_failed", "authentication failed"))?;
-        let message: InnerMessage = serde_json::from_slice(&plaintext)
-            .map_err(|_| ControlError::new("malformed_message", "inner message is not valid JSON"))?;
+        let message: InnerMessage = serde_json::from_slice(&plaintext).map_err(|_| {
+            ControlError::new("malformed_message", "inner message is not valid JSON")
+        })?;
         if message.v != PROTOCOL_VERSION {
             return Err(ControlError::new(
                 "unsupported_version",
@@ -500,7 +493,10 @@ impl SecureSession {
             ));
         }
         if message.seq <= self.recv_seq {
-            return Err(ControlError::new("replay_rejected", "sequence number was already accepted"));
+            return Err(ControlError::new(
+                "replay_rejected",
+                "sequence number was already accepted",
+            ));
         }
         if message.seq != candidate_seq {
             return Err(ControlError::new(
@@ -515,7 +511,10 @@ impl SecureSession {
             ));
         }
         if self.recv_seq > 0 && message.kind == "ready" {
-            return Err(ControlError::new("unexpected_ready", "duplicate ready message"));
+            return Err(ControlError::new(
+                "unexpected_ready",
+                "duplicate ready message",
+            ));
         }
         self.recv_seq = candidate_seq;
         Ok(message)
@@ -588,8 +587,18 @@ mod tests {
         )
         .unwrap();
         (
-            SecureSession::new(SessionRole::Initiator, initiator_id, responder_id, initiator_keys),
-            SecureSession::new(SessionRole::Responder, responder_id, initiator_id, responder_keys),
+            SecureSession::new(
+                SessionRole::Initiator,
+                initiator_id,
+                responder_id,
+                initiator_keys,
+            ),
+            SecureSession::new(
+                SessionRole::Responder,
+                responder_id,
+                initiator_id,
+                responder_keys,
+            ),
         )
     }
 
@@ -632,7 +641,10 @@ mod tests {
         assert_eq!(opened.fields.get("requestId").unwrap(), "r1");
 
         let reply = b
-            .seal("reply", &fields(json!({"requestId": "r1", "ok": true, "result": {"x": 1}})))
+            .seal(
+                "reply",
+                &fields(json!({"requestId": "r1", "ok": true, "result": {"x": 1}})),
+            )
             .unwrap();
         let opened = a.open(&reply).unwrap();
         assert_eq!(opened.kind, "reply");
@@ -646,7 +658,9 @@ mod tests {
         let _ = a.seal("ready", &fields(json!({}))).unwrap();
         let _ = b.seal("ready", &fields(json!({}))).unwrap();
 
-        let sealed = a.seal("session.prompt", &fields(json!({"text": "hi"}))).unwrap();
+        let sealed = a
+            .seal("session.prompt", &fields(json!({"text": "hi"})))
+            .unwrap();
         let mut decoded: serde_json::Value =
             serde_json::from_slice(&b64url_decode(&sealed).unwrap()).unwrap();
         let mut cipher = b64url_decode(decoded["c"].as_str().unwrap()).unwrap();
@@ -689,7 +703,9 @@ mod tests {
         let (initiator, responder) = pair();
         let (mut a, mut b) = handshake(&initiator, &responder, "controller", "host");
         assert_eq!(
-            a.seal("sessions.list", &fields(json!({}))).unwrap_err().code,
+            a.seal("sessions.list", &fields(json!({})))
+                .unwrap_err()
+                .code,
             "ready_required"
         );
         let ready_a = a.seal("ready", &fields(json!({}))).unwrap();
@@ -761,10 +777,7 @@ mod tests {
         let (initiator, responder) = pair();
         let (mut a, _) = handshake(&initiator, &responder, "controller", "host");
         let _ = a.seal("ready", &fields(json!({}))).unwrap();
-        let error = a
-            .seal("x", &fields(json!({"seq": 99})))
-            .err()
-            .unwrap();
+        let error = a.seal("x", &fields(json!({"seq": 99}))).err().unwrap();
         assert_eq!(error.code, "reserved_field");
         let big = "a".repeat(MAX_RELAY_PAYLOAD_CHARS);
         let error = a.seal("x", &fields(json!({"text": big}))).err().unwrap();
@@ -774,7 +787,9 @@ mod tests {
     #[test]
     fn handshake_messages_round_trip_and_validate_shape() {
         let ephemeral = Ephemeral::generate();
-        let payload = HandshakeMessage::encode("hs1", "controller", "host", &ephemeral.public_bytes()).unwrap();
+        let payload =
+            HandshakeMessage::encode("hs1", "controller", "host", &ephemeral.public_bytes())
+                .unwrap();
         let decoded = super::super::protocol::decode_relay_payload(&payload).unwrap();
         let message = HandshakeMessage::parse(&decoded).unwrap();
         assert_eq!(message.t, "hs1");

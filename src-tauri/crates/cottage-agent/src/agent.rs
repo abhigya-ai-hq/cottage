@@ -1695,21 +1695,22 @@ mod tests {
             .with_shared_rules(admin.shared())
             .with_temp_root_check(owner_only),
         );
-        let exec = |command: &'static str, root: std::path::PathBuf, ops: Arc<SandboxedBashOperations>| {
-            tokio::spawn(async move {
-                ops.exec(
-                    command,
-                    &root,
-                    ExecOptions {
-                        on_data: Arc::new(|_chunk: &[u8]| {}),
-                        cancel: CancellationToken::new(),
-                        timeout: Some(10.0),
-                        env: None,
-                    },
-                )
-                .await
-            })
-        };
+        let exec =
+            |command: &'static str, root: std::path::PathBuf, ops: Arc<SandboxedBashOperations>| {
+                tokio::spawn(async move {
+                    ops.exec(
+                        command,
+                        &root,
+                        ExecOptions {
+                            on_data: Arc::new(|_chunk: &[u8]| {}),
+                            cancel: CancellationToken::new(),
+                            timeout: Some(10.0),
+                            env: None,
+                        },
+                    )
+                    .await
+                })
+            };
 
         // Auto approves an ordinary command without a card.
         let running = exec("echo auto", root.clone(), Arc::clone(&operations));
@@ -1764,7 +1765,11 @@ mod tests {
 
         // Full never bypasses the sandbox: an escape attempt fails without
         // writing outside the workspace.
-        let running = exec("echo escape > ../escape.txt", root.clone(), Arc::clone(&operations));
+        let running = exec(
+            "echo escape > ../escape.txt",
+            root.clone(),
+            Arc::clone(&operations),
+        );
         let receipt = next_event(&mut queue, "receipt").await;
         assert_ne!(receipt["receipt"]["exitCode"], 0, "{receipt}");
         let _ = tokio::time::timeout(Duration::from_secs(30), running)

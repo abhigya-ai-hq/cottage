@@ -166,7 +166,11 @@ fn http_client() -> Result<reqwest::Client, ConnectorError> {
         .pool_max_idle_per_host(0)
         .redirect(redirect_policy());
     super::tls::configure_connector_tls(builder)
-        .and_then(|builder| builder.build().map_err(|_| "connector HTTP client".to_string()))
+        .and_then(|builder| {
+            builder
+                .build()
+                .map_err(|_| "connector HTTP client".to_string())
+        })
         .map_err(|_| ConnectorError::Transport("cannot build a session client".to_string()))
 }
 

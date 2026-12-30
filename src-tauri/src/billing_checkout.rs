@@ -281,8 +281,8 @@ pub async fn m1_billing_open_checkout(
         &subscription_id,
         &description,
     );
-    let listener = tokio::net::TcpListener::from_std(listener)
-        .map_err(|_| ERR_UNAVAILABLE.to_string())?;
+    let listener =
+        tokio::net::TcpListener::from_std(listener).map_err(|_| ERR_UNAVAILABLE.to_string())?;
     let deadline = tokio::time::Instant::now() + WATCH_TIMEOUT;
     let task = tokio::spawn(async move {
         let outcome = serve_checkout_return(listener, &nonce, deadline).await;
@@ -309,7 +309,10 @@ mod tests {
 
     #[test]
     fn validation_rejects_unbounded_or_unsafe_inputs() {
-        assert!(validate_checkout_open("rzp_test_123", "sub_UF123abc", "Pro plan, billed monthly").is_ok());
+        assert!(
+            validate_checkout_open("rzp_test_123", "sub_UF123abc", "Pro plan, billed monthly")
+                .is_ok()
+        );
         let long = "a".repeat(MAX_ID_BYTES + 1);
         let long_description = "d".repeat(MAX_DESCRIPTION_BYTES + 1);
         for (key, subscription, description) in [
@@ -364,16 +367,11 @@ mod tests {
         assert!(!url.contains(' '));
         assert!(!url.contains("nonce_abc-123&status"));
 
-        let dev = build_checkout_url(
-            "http://localhost:5173/",
-            4321,
-            "n",
-            "key",
-            "sub",
-            "Monthly",
-        );
+        let dev = build_checkout_url("http://localhost:5173/", 4321, "n", "key", "sub", "Monthly");
         assert!(dev.starts_with("http://localhost:5173/billing-checkout.html#"));
-        assert!(dev.contains("returnUrl=http%3A%2F%2F127.0.0.1%3A4321%2Fbilling%2Freturn%3Fnonce%3Dn"));
+        assert!(
+            dev.contains("returnUrl=http%3A%2F%2F127.0.0.1%3A4321%2Fbilling%2Freturn%3Fnonce%3Dn")
+        );
     }
 
     #[test]
@@ -446,9 +444,8 @@ mod tests {
         let listener = tokio::net::TcpListener::from_std(listener).unwrap();
         let nonce = "expected_nonce-123";
         let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
-        let watcher = tokio::spawn(async move {
-            serve_checkout_return(listener, nonce, deadline).await
-        });
+        let watcher =
+            tokio::spawn(async move { serve_checkout_return(listener, nonce, deadline).await });
 
         let bad = send(
             port,
@@ -497,9 +494,8 @@ mod tests {
         let port = listener.local_addr().unwrap().port();
         let listener = tokio::net::TcpListener::from_std(listener).unwrap();
         let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
-        let watcher = tokio::spawn(async move {
-            serve_checkout_return(listener, "nonce_1", deadline).await
-        });
+        let watcher =
+            tokio::spawn(async move { serve_checkout_return(listener, "nonce_1", deadline).await });
         let reply = send(
             port,
             "GET /billing/return?status=dismissed&nonce=nonce_1 HTTP/1.0\r\n\r\n",

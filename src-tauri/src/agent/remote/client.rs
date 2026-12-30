@@ -1133,9 +1133,7 @@ async fn on_web_request(
         } else if guard.web.len() >= MAX_ACTIVE_WEB_REQUESTS {
             Some("busy")
         } else {
-            guard
-                .web
-                .insert(request.request_id.clone(), token.clone());
+            guard.web.insert(request.request_id.clone(), token.clone());
             None
         }
     };
@@ -3211,11 +3209,8 @@ mod tests {
                 .await
                 .expect("invalid web request");
             let mut stray = [0u8; 16];
-            let read = tokio::time::timeout(
-                Duration::from_millis(50),
-                server.read(&mut stray),
-            )
-            .await;
+            let read =
+                tokio::time::timeout(Duration::from_millis(50), server.read(&mut stray)).await;
             assert!(read.is_err(), "an invalid web request id was answered");
         });
 

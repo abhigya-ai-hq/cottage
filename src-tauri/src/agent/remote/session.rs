@@ -2239,14 +2239,13 @@ pub(crate) mod tests {
             .await
             .expect("connect");
         assert!(registry
-            .configure(
-                "conversation",
-                Some(PermissionMode::Full),
-                Some(false),
-            )
+            .configure("conversation", Some(PermissionMode::Full), Some(false),)
             .await
             .expect("configure"));
-        registry.configure("missing", Some(PermissionMode::Ask), None).await.ok();
+        registry
+            .configure("missing", Some(PermissionMode::Ask), None)
+            .await
+            .ok();
     }
 
     #[tokio::test]

@@ -706,7 +706,9 @@ impl VoiceSource {
                         format!("runtime-missing: cannot build a voice session: {error}")
                     })?
                     .with_intra_threads(threads)
-                    .map_err(|error| format!("runtime-missing: cannot size the session: {error}"))?;
+                    .map_err(|error| {
+                        format!("runtime-missing: cannot size the session: {error}")
+                    })?;
                 builder
                     .commit_from_file(directory.join(MODEL_FILE))
                     .map_err(|error| format!("model-invalid: cannot load {MODEL_FILE}: {error}"))
@@ -2604,10 +2606,7 @@ impl Playback {
         }
     }
 
-    fn install_reopen(
-        &self,
-        reopen: impl Fn(u64, u64, u64) -> SpeechResult<()> + Send + 'static,
-    ) {
+    fn install_reopen(&self, reopen: impl Fn(u64, u64, u64) -> SpeechResult<()> + Send + 'static) {
         *self
             .reopen
             .lock()
@@ -2632,7 +2631,9 @@ impl Playback {
             .reopen
             .lock()
             .unwrap_or_else(|error| error.into_inner());
-        reopen.as_ref().map(|reopen| reopen(owner_epoch, consumer_epoch, token))
+        reopen
+            .as_ref()
+            .map(|reopen| reopen(owner_epoch, consumer_epoch, token))
     }
 
     /// Lease the initial stream opened by `start_playback`.
@@ -2890,13 +2891,7 @@ impl AudioSink {
     /// reply. `fresh` is a stream that died before it adopted the reply, so
     /// the replacement must adopt the ring afresh; otherwise the reply is
     /// already playing and the replacement resumes the queued frames.
-    fn recover(
-        &self,
-        ring: &Ring,
-        job: &Job,
-        fresh: bool,
-        waited: Duration,
-    ) -> SpeechResult<()> {
+    fn recover(&self, ring: &Ring, job: &Job, fresh: bool, waited: Duration) -> SpeechResult<()> {
         let fault = ring.fault();
         let revision = ring.fault_revision();
         let numbers = self.loss_numbers(ring, waited);
@@ -2920,7 +2915,10 @@ impl AudioSink {
         // retires this reply's own epoch and releases only its own lease
         // before returning, so a stream that finishes late stays muted and
         // cannot touch a later reply.
-        match self.playback.try_reopen(job.generation, consumer_epoch, token) {
+        match self
+            .playback
+            .try_reopen(job.generation, consumer_epoch, token)
+        {
             None => {
                 self.release_owned(ring, job.generation, token);
                 Err(fault)
@@ -2968,7 +2966,12 @@ impl AudioSink {
             if job.cancelled() || ring.epoch() != job.generation {
                 return Ok(false);
             }
-            self.recover(ring, job, !self.started.load(Ordering::Acquire), Duration::ZERO)?;
+            self.recover(
+                ring,
+                job,
+                !self.started.load(Ordering::Acquire),
+                Duration::ZERO,
+            )?;
         }
         loop {
             if job.cancelled() || ring.epoch() != job.generation {
@@ -3079,9 +3082,8 @@ impl PlaybackSink for AudioSink {
                 .stream
                 .lock()
                 .unwrap_or_else(|error| error.into_inner());
-            let resampler = slot.get_or_insert_with(|| {
-                StreamingResampler::new(MODEL_RATE, self.playback.rate)
-            });
+            let resampler =
+                slot.get_or_insert_with(|| StreamingResampler::new(MODEL_RATE, self.playback.rate));
             resampler.push(samples);
             resampler.drain_into(&mut pcm);
         }
@@ -4087,9 +4089,9 @@ impl SpeechState {
         let generation = self.inner.generation.fetch_add(1, Ordering::SeqCst) + 1;
         let job = Arc::new(Job::new_stream(generation));
         let defer = !previous_claimed
-            && slot.as_ref().is_some_and(|current| {
-                current.kind == JobKind::Batch && !current.cancelled()
-            });
+            && slot
+                .as_ref()
+                .is_some_and(|current| current.kind == JobKind::Batch && !current.cancelled());
         if !defer {
             if let Some(previous) = slot.replace(Arc::clone(&job)) {
                 if !Arc::ptr_eq(&previous, &job) {
@@ -4141,7 +4143,10 @@ impl SpeechState {
         // deferred reply whose text completed immediately must be allowed to
         // claim the ring while that join waits. A stop or a newer command
         // cancels this job or bumps the generation, which is what retires it.
-        if slot.as_ref().is_some_and(|current| Arc::ptr_eq(current, job)) {
+        if slot
+            .as_ref()
+            .is_some_and(|current| Arc::ptr_eq(current, job))
+        {
             return true;
         }
         if slot
@@ -4692,7 +4697,6 @@ impl SynthesisPool for ReplyPool {
             Self::Cloud(pool) => pool.synthesize_lead_streaming(text, speaker, emit),
         }
     }
-
 }
 
 /// The sealed voice service one reply sends to.
@@ -4847,11 +4851,7 @@ fn availability_voice(proxy_url: Option<String>) -> ReplyVoice {
 /// Whether this build can speak, and why not when it cannot. Resolves and caches
 /// the voice, so the first call is the expensive one and every later one is
 /// free.
-fn check_available(
-    state: &SpeechState,
-    app: &AppHandle,
-    voice: &ReplyVoice,
-) -> SpeechResult<()> {
+fn check_available(state: &SpeechState, app: &AppHandle, voice: &ReplyVoice) -> SpeechResult<()> {
     // A phone ships no voice. Its one engine is the sealed service, so the
     // question is whether that service can be reached, not whether a bundle is
     // present: there is no bundle to look for and no provider script to blame.
@@ -4870,7 +4870,8 @@ fn check_available(
         state.voice_source(app)?;
         // The voice cannot be loaded without a runtime, so a build that shipped
         // without one must say so here rather than at the first sentence.
-        crate::onnxruntime::ensure_initialized().map_err(|error| format!("runtime-missing: {error}"))
+        crate::onnxruntime::ensure_initialized()
+            .map_err(|error| format!("runtime-missing: {error}"))
     }
 }
 
@@ -5593,8 +5594,7 @@ where
                             // real output health in `poll_wait` while it
                             // waits, so a healthy network wait never looks
                             // like a lost device.
-                            queue.taken >= index
-                                && audible.load(Ordering::SeqCst) + 1 >= index
+                            queue.taken >= index && audible.load(Ordering::SeqCst) + 1 >= index
                         } else {
                             index < queue.taken + QUEUE_DEPTH
                         };
@@ -5698,10 +5698,7 @@ where
                 match sink.finish_stream(job) {
                     Ok(Some(target)) => {
                         if !queued_any {
-                            let start = sink
-                                .last_enqueued_start()
-                                .or(cursor)
-                                .unwrap_or(before);
+                            let start = sink.last_enqueued_start().or(cursor).unwrap_or(before);
                             log::info!(
                                 "Read-aloud first segment queued ({}), trailing frame(s)",
                                 job.generation
@@ -5805,9 +5802,8 @@ where
                     sink.begin_segment(index);
                     match sink.enqueue(&pcm, job) {
                         Ok(Some(target)) => {
-                            let start = cursor.unwrap_or_else(|| {
-                                sink.last_enqueued_start().unwrap_or(before)
-                            });
+                            let start = cursor
+                                .unwrap_or_else(|| sink.last_enqueued_start().unwrap_or(before));
                             timeline
                                 .lock()
                                 .unwrap_or_else(|error| error.into_inner())
@@ -6533,7 +6529,9 @@ mod tests {
             if job.cancelled() {
                 return Ok(None);
             }
-            let total = self.queued.fetch_add(samples.len() as u64, Ordering::SeqCst)
+            let total = self
+                .queued
+                .fetch_add(samples.len() as u64, Ordering::SeqCst)
                 + samples.len() as u64;
             self.events
                 .lock()
@@ -6566,7 +6564,8 @@ mod tests {
     }
 
     #[test]
-    fn a_cloud_worker_starts_the_next_sentence_before_the_first_plays_and_never_runs_a_queue_ahead() {
+    fn a_cloud_worker_starts_the_next_sentence_before_the_first_plays_and_never_runs_a_queue_ahead()
+    {
         let job = Arc::new(Job::new(1));
         let events = Arc::new(Mutex::new(Vec::<String>::new()));
         let sink = Arc::new(GateSink::new(Arc::clone(&events)));
@@ -6642,7 +6641,14 @@ mod tests {
 
         thread::scope(|scope| {
             let run = scope.spawn(|| {
-                speak_stream(&feed, &job, &pool, DEFAULT_SPEAKER, sink.as_ref(), |_, _| {})
+                speak_stream(
+                    &feed,
+                    &job,
+                    &pool,
+                    DEFAULT_SPEAKER,
+                    sink.as_ref(),
+                    |_, _| {},
+                )
             });
 
             // The first sentence goes out at once on the lead session.
@@ -6656,7 +6662,10 @@ mod tests {
                 .clone();
             assert!(snapshot.iter().any(|event| event == "lead One."));
             assert!(snapshot.iter().any(|event| event == "queue 1"));
-            let queued_one = snapshot.iter().position(|event| event == "queue 1").unwrap();
+            let queued_one = snapshot
+                .iter()
+                .position(|event| event == "queue 1")
+                .unwrap();
             let started_two = snapshot
                 .iter()
                 .position(|event| event == "start Two.")
@@ -6688,10 +6697,17 @@ mod tests {
                 if queued == 1 {
                     break;
                 }
-                assert!(Instant::now() < deadline, "the second sentence was never queued");
+                assert!(
+                    Instant::now() < deadline,
+                    "the second sentence was never queued"
+                );
                 thread::sleep(Duration::from_millis(2));
             }
-            assert_eq!(sink.played(), 0, "the second sentence played before the first");
+            assert_eq!(
+                sink.played(),
+                0,
+                "the second sentence played before the first"
+            );
             thread::sleep(Duration::from_millis(80));
             assert!(
                 three_started.try_recv().is_err(),
@@ -6705,7 +6721,10 @@ mod tests {
             three_started
                 .recv_timeout(Duration::from_secs(2))
                 .expect("the third request started once the first was audible");
-            assert!(sink.played() < 4, "the third request waited for the first to finish");
+            assert!(
+                sink.played() < 4,
+                "the third request waited for the first to finish"
+            );
             thread::sleep(Duration::from_millis(80));
             assert_eq!(
                 four_started.load(Ordering::SeqCst),
@@ -6720,8 +6739,14 @@ mod tests {
             assert_eq!(result, Ok(()), "a stopped reply is not a failure");
         });
 
-        let events = events.lock().unwrap_or_else(|error| error.into_inner()).clone();
-        let queues: Vec<&String> = events.iter().filter(|event| event.starts_with("queue")).collect();
+        let events = events
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone();
+        let queues: Vec<&String> = events
+            .iter()
+            .filter(|event| event.starts_with("queue"))
+            .collect();
         assert_eq!(
             queues,
             vec!["queue 1", "queue 2"],
@@ -6766,7 +6791,10 @@ mod tests {
             "waiting for the network on a dry healthy device was reported as a device failure"
         );
         assert_eq!(
-            started.lock().unwrap_or_else(|error| error.into_inner()).clone(),
+            started
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .clone(),
             vec!["One.", "Two.", "Three."],
             "not every sentence was requested and played"
         );
@@ -6815,7 +6843,10 @@ mod tests {
         feed.close();
         let result = speak_stream(&feed, &job, &pool, DEFAULT_SPEAKER, &sink, |_, _| {});
 
-        assert!(result.is_ok(), "a refused sentence failed the whole reply: {result:?}");
+        assert!(
+            result.is_ok(),
+            "a refused sentence failed the whole reply: {result:?}"
+        );
         let spoken = spoken
             .lock()
             .unwrap_or_else(|error| error.into_inner())
@@ -6899,7 +6930,10 @@ mod tests {
         )
         .unwrap();
 
-        let events = log.lock().unwrap_or_else(|error| error.into_inner()).clone();
+        let events = log
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone();
         assert_eq!(
             events,
             vec![
@@ -7192,10 +7226,20 @@ mod tests {
         let (reply, _feed, deferred) = state.begin_stream();
 
         // Opening the streaming reply must not cut the filler or take its ring.
-        assert!(!filler.cancelled(), "the filler keeps playing through the wait");
+        assert!(
+            !filler.cancelled(),
+            "the filler keeps playing through the wait"
+        );
         assert_eq!(playback.ring.epoch(), filler.generation);
-        assert!(deferred, "a stream over a batch filler waits for its first frame");
-        assert_eq!(playback.ring.queued(), 1, "queued filler audio is untouched");
+        assert!(
+            deferred,
+            "a stream over a batch filler waits for its first frame"
+        );
+        assert_eq!(
+            playback.ring.queued(),
+            1,
+            "queued filler audio is untouched"
+        );
         assert!(state.is_current(reply.generation));
         assert!(
             !state.is_current(filler.generation),
@@ -7214,7 +7258,10 @@ mod tests {
 
         // The instant the reply has its first frame ready, it replaces the filler.
         assert!(state.claim_stream(&reply));
-        assert!(filler.cancelled(), "the filler stops at the reply's first frame");
+        assert!(
+            filler.cancelled(),
+            "the filler stops at the reply's first frame"
+        );
         assert_eq!(playback.ring.epoch(), reply.generation);
         playback.ring.adopt(reply.generation);
         assert_eq!(
@@ -7231,13 +7278,13 @@ mod tests {
         let state = SpeechState::default();
         let (filler, playback) = filler_on_playback(&state);
         let (reply, _feed, deferred) = state.begin_stream();
-        assert!(!filler.cancelled(), "the filler is still audible while the reply waits");
-        assert!(deferred);
-        let sink = AudioSink::new_deferred(
-            Arc::clone(&playback),
-            state.clone(),
-            Arc::clone(&reply),
+        assert!(
+            !filler.cancelled(),
+            "the filler is still audible while the reply waits"
         );
+        assert!(deferred);
+        let sink =
+            AudioSink::new_deferred(Arc::clone(&playback), state.clone(), Arc::clone(&reply));
 
         // A resampler held back (one input sample at 24 kHz into 48 kHz) has no
         // output frame yet, so the filler is still untouched.
@@ -7286,7 +7333,10 @@ mod tests {
 
         assert_eq!(stopped.0, filler.generation);
         assert!(filler.cancelled(), "stop cuts the audible filler");
-        assert!(reply.cancelled(), "stop also retires the pending reply stream");
+        assert!(
+            reply.cancelled(),
+            "stop also retires the pending reply stream"
+        );
         assert!(feed.counts().1, "the pending stream feed is closed");
         assert!(
             state
@@ -7312,9 +7362,14 @@ mod tests {
         let (filler, playback) = filler_on_playback(&state);
         let (reply, feed, deferred) = state.begin_stream();
         assert!(deferred);
-        assert!(!filler.cancelled(), "opening the empty reply did not cut the filler");
+        assert!(
+            !filler.cancelled(),
+            "opening the empty reply did not cut the filler"
+        );
 
-        state.close_stream(reply.generation).expect("close the empty stream");
+        state
+            .close_stream(reply.generation)
+            .expect("close the empty stream");
 
         assert!(!filler.cancelled(), "an empty reply never cuts the filler");
         assert_eq!(playback.ring.epoch(), filler.generation);
@@ -7355,7 +7410,10 @@ mod tests {
         let (second, _second_feed, second_deferred) = state.begin_stream();
 
         assert!(!second_deferred);
-        assert!(first.cancelled(), "a new reply stream replaces the last one");
+        assert!(
+            first.cancelled(),
+            "a new reply stream replaces the last one"
+        );
         assert!(state.is_current(second.generation));
         assert!(!state.is_current(first.generation));
     }
@@ -7586,8 +7644,16 @@ mod tests {
         assert!(!interruptible_ready(&Ok(()), false, || {
             panic!("capability false must not probe the render reference")
         }));
-        assert!(!interruptible_ready(&Err("model-missing".into()), true, || false));
-        assert!(!interruptible_ready(&Err("service-unavailable".into()), true, || false));
+        assert!(!interruptible_ready(
+            &Err("model-missing".into()),
+            true,
+            || false
+        ));
+        assert!(!interruptible_ready(
+            &Err("service-unavailable".into()),
+            true,
+            || false
+        ));
     }
 
     #[test]
@@ -7612,7 +7678,11 @@ mod tests {
         );
 
         let desktop = speech_status_for(Platform::Desktop, Ok(()), false);
-        assert_eq!(desktop.voices.len(), 8, "a desktop payload has the shortlist");
+        assert_eq!(
+            desktop.voices.len(),
+            8,
+            "a desktop payload has the shortlist"
+        );
         assert_eq!(desktop.voices, reported_voices_for(Platform::Desktop));
         assert_eq!(desktop.default_speaker, DEFAULT_SPEAKER);
         assert_eq!(
@@ -7622,8 +7692,7 @@ mod tests {
 
         // A refusing build reports the same voices for its platform: the list is
         // what the shell can speak with, not what it can reach today.
-        let refused_phone =
-            speech_status_for(Platform::Phone, Err("model-missing".into()), true);
+        let refused_phone = speech_status_for(Platform::Phone, Err("model-missing".into()), true);
         assert_eq!(refused_phone.available, false);
         assert_eq!(refused_phone.interruptible, false);
         assert_eq!(refused_phone.voices.len(), 1);
@@ -7671,7 +7740,10 @@ mod tests {
         assert_eq!(voices.len(), 1, "a phone has one voice: {voices:?}");
         assert_eq!(voices[0].index, SERVICE_VOICE_INDEX);
         assert_eq!(voices[0].name, SERVICE_VOICE_NAME);
-        assert_eq!(voices[0].name, "Service voice", "named plainly, not a preset");
+        assert_eq!(
+            voices[0].name, "Service voice",
+            "named plainly, not a preset"
+        );
         assert_ne!(
             voices[0].name, CURATED_VOICE_NAMES[0],
             "the phone's voice is not the desktop default wearing its name"
@@ -7680,7 +7752,10 @@ mod tests {
 
     #[test]
     fn a_phone_refuses_a_preset_speaker_instead_of_speaking_index_zero() {
-        assert_eq!(resolve_speaker_for(Platform::Phone, None), Ok(SERVICE_VOICE_INDEX));
+        assert_eq!(
+            resolve_speaker_for(Platform::Phone, None),
+            Ok(SERVICE_VOICE_INDEX)
+        );
         assert_eq!(
             resolve_speaker_for(Platform::Phone, Some(SERVICE_VOICE_INDEX)),
             Ok(SERVICE_VOICE_INDEX)
@@ -8613,8 +8688,16 @@ mod tests {
         stop.store(true, Ordering::SeqCst);
         speaker.join().expect("the reply thread joined");
         consumer.join().expect("the consumer joins");
-        assert_eq!(result, Ok(()), "a healthy long predecessor failed the reply");
-        assert_eq!(opens.load(Ordering::SeqCst), 0, "nothing was lost or reopened");
+        assert_eq!(
+            result,
+            Ok(()),
+            "a healthy long predecessor failed the reply"
+        );
+        assert_eq!(
+            opens.load(Ordering::SeqCst),
+            0,
+            "nothing was lost or reopened"
+        );
     }
 
     #[test]
@@ -8725,7 +8808,10 @@ mod tests {
             token,
             cpal::Error::with_message(cpal::ErrorKind::DeviceNotAvailable, "Disconnected"),
         );
-        assert!(playback.ring.is_dead(), "a disconnected device fails the reply");
+        assert!(
+            playback.ring.is_dead(),
+            "a disconnected device fails the reply"
+        );
         assert_eq!(
             playback.ring.fault(),
             "no-output-device: Disconnected",
@@ -8769,13 +8855,7 @@ mod tests {
         );
         let mut heard = Vec::new();
         for _ in 0..8 {
-            heard.push(
-                playback
-                    .ring
-                    .pop()
-                    .expect("eight frames were queued")
-                    .0,
-            );
+            heard.push(playback.ring.pop().expect("eight frames were queued").0);
         }
         assert_eq!(
             heard,
@@ -8816,7 +8896,9 @@ mod tests {
             "committing keeps the adoption the fresh callback already made"
         );
         assert!(matches!(
-            playback.ring.await_adoption(job.generation, Duration::from_millis(20)),
+            playback
+                .ring
+                .await_adoption(job.generation, Duration::from_millis(20)),
             Adoption::Ready
         ));
         assert_eq!(playback.ring.push(0.5, job.generation), Push::Queued);
@@ -9102,10 +9184,7 @@ mod tests {
 
     #[test]
     fn a_stale_recover_finishing_does_not_mute_the_next_reply_that_reserved_between() {
-        let playback = Arc::new(Playback::new(
-            MODEL_RATE,
-            Duration::from_millis(200),
-        ));
+        let playback = Arc::new(Playback::new(MODEL_RATE, Duration::from_millis(200)));
         let (a_inside_tx, a_inside_rx) = mpsc::channel::<()>();
         let (release_a_tx, release_a_rx) = mpsc::channel::<()>();
         let calls = Arc::new(AtomicUsize::new(0));
@@ -9197,12 +9276,7 @@ mod tests {
         );
 
         // B's reopen now runs on its own still-live lease and B plays.
-        let mut consumer_b = StreamConsumer::new(
-            Arc::clone(&playback),
-            0,
-            token_b,
-            1,
-        );
+        let mut consumer_b = StreamConsumer::new(Arc::clone(&playback), 0, token_b, 1);
         let mut heard = Vec::new();
         let deadline = Instant::now() + Duration::from_secs(5);
         while heard.len() < 24 {
@@ -9255,7 +9329,10 @@ mod tests {
             .chain([2.0_f32; 8])
             .chain([3.0_f32; 8])
             .collect();
-        assert_eq!(heard, expected, "reply B heard every frame of its own reply");
+        assert_eq!(
+            heard, expected,
+            "reply B heard every frame of its own reply"
+        );
     }
 
     struct InvokingOutputDevice {
@@ -10437,7 +10514,10 @@ mod tests {
 
         speak_segments(segments(), &job, &pool, DEFAULT_SPEAKER, &sink, |_, _| {}).unwrap();
 
-        let events = log.lock().unwrap_or_else(|error| error.into_inner()).clone();
+        let events = log
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone();
         let enqueued: Vec<&String> = events
             .iter()
             .filter(|event| event.starts_with("enqueue"))
@@ -10612,7 +10692,8 @@ mod tests {
         }
         let (reply, _state_feed, deferred) = state.begin_stream();
         assert!(deferred);
-        let sink = AudioSink::new_deferred(Arc::clone(&playback), state.clone(), Arc::clone(&reply));
+        let sink =
+            AudioSink::new_deferred(Arc::clone(&playback), state.clone(), Arc::clone(&reply));
         let pool = SignalStreamPool {
             chunks: vec![vec![1.0; 4]],
         };
@@ -10648,7 +10729,10 @@ mod tests {
         consumer.begin_buffer();
         let deadline = Instant::now() + Duration::from_secs(2);
         while playback.ring.epoch() != reply.generation {
-            assert!(Instant::now() < deadline, "the reply never claimed the ring");
+            assert!(
+                Instant::now() < deadline,
+                "the reply never claimed the ring"
+            );
             thread::sleep(Duration::from_millis(1));
         }
         // Consume the filler tail in the in-flight callback buffer while the
@@ -10661,7 +10745,10 @@ mod tests {
 
         let deadline = Instant::now() + Duration::from_secs(1);
         while playback.ring.queued() < 4 {
-            assert!(Instant::now() < deadline, "the reply audio was never queued");
+            assert!(
+                Instant::now() < deadline,
+                "the reply audio was never queued"
+            );
             thread::sleep(Duration::from_millis(1));
         }
         // Give the monitor time to observe the played cursor while no reply
@@ -10716,7 +10803,8 @@ mod tests {
         }
         let (reply, _feed, deferred) = state.begin_stream();
         assert!(deferred);
-        let sink = AudioSink::new_deferred(Arc::clone(&playback), state.clone(), Arc::clone(&reply));
+        let sink =
+            AudioSink::new_deferred(Arc::clone(&playback), state.clone(), Arc::clone(&reply));
         let reply_job = Arc::clone(&reply);
         let speaker = thread::spawn(move || sink.enqueue(&[1.0; 16], &reply_job));
 

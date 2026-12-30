@@ -90,7 +90,10 @@ fn record(generation: u64, at_ms: u64) -> Option<BargeArm> {
     if marker.token == 0 || marker.at_ms.is_some() {
         return None;
     }
-    if marker.expected.is_some_and(|expected| expected != generation) {
+    if marker
+        .expected
+        .is_some_and(|expected| expected != generation)
+    {
         return None;
     }
     marker.at_ms = Some(at_ms);
@@ -117,9 +120,7 @@ pub fn outcome(arm: BargeArm, generation: Option<u64>) -> crate::dictation::Barg
 /// Reads and claims the outcome for a stream close. The returned arm is zero
 /// when a newer reply has already replaced the marker, so the stale close's
 /// [`clear`] is a no-op.
-pub fn outcome_stream(
-    generation: u64,
-) -> (crate::dictation::BargeInOutcome, BargeArm) {
+pub fn outcome_stream(generation: u64) -> (crate::dictation::BargeInOutcome, BargeArm) {
     let marker = MARKER.lock().unwrap_or_else(|error| error.into_inner());
     if marker.token == 0 || marker.expected != Some(generation) {
         return (barge_outcome(0), BargeArm(0));

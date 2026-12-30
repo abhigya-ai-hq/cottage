@@ -1217,9 +1217,8 @@ fn build_billing_team_call(mut request: BillingTeamRequest) -> Result<BillingTea
             }
         }
         "teamCheckout" => {
-            let name = billing_team_name(
-                &request.name.take().ok_or_else(|| ERR_INVALID.to_string())?,
-            )?;
+            let name =
+                billing_team_name(&request.name.take().ok_or_else(|| ERR_INVALID.to_string())?)?;
             let seats = billing_team_seats(
                 request
                     .seats
@@ -1265,12 +1264,13 @@ fn build_billing_team_call(mut request: BillingTeamRequest) -> Result<BillingTea
                 .take()
                 .ok_or_else(|| ERR_INVALID.to_string())?;
             billing_team_bounded_id(&workspace_id)?;
-            let email =
-                billing_team_email(&request.email.take().ok_or_else(|| ERR_INVALID.to_string())?)?;
-            let role = request
-                .role
-                .take()
-                .ok_or_else(|| ERR_INVALID.to_string())?;
+            let email = billing_team_email(
+                &request
+                    .email
+                    .take()
+                    .ok_or_else(|| ERR_INVALID.to_string())?,
+            )?;
+            let role = request.role.take().ok_or_else(|| ERR_INVALID.to_string())?;
             billing_team_choice(&role, &["admin", "member"])?;
             BillingTeamCall {
                 method: BillingTeamHttp::Post,
@@ -1327,10 +1327,7 @@ fn build_billing_team_call(mut request: BillingTeamRequest) -> Result<BillingTea
                 .user_id
                 .take()
                 .ok_or_else(|| ERR_INVALID.to_string())?;
-            let role = request
-                .role
-                .take()
-                .ok_or_else(|| ERR_INVALID.to_string())?;
+            let role = request.role.take().ok_or_else(|| ERR_INVALID.to_string())?;
             billing_team_bounded_id(&workspace_id)?;
             billing_team_bounded_id(&user_id)?;
             billing_team_choice(&role, &["admin", "member"])?;
@@ -3173,9 +3170,7 @@ struct ControlTokenProvider {
 
 #[async_trait::async_trait]
 impl crate::agent::control::service::TokenProvider for ControlTokenProvider {
-    async fn fresh_token(
-        &self,
-    ) -> Result<String, crate::agent::control::protocol::ControlError> {
+    async fn fresh_token(&self) -> Result<String, crate::agent::control::protocol::ControlError> {
         use crate::agent::control::protocol::ControlError;
         use tauri::Manager;
         let state = self.app.state::<M1AuthState>();
@@ -3191,7 +3186,9 @@ impl crate::agent::control::service::TokenProvider for ControlTokenProvider {
 pub(crate) fn install_control_token_provider(app: &tauri::AppHandle) {
     use tauri::Manager;
     let service = app.state::<crate::agent::control::ControlService>();
-    service.set_token_provider(std::sync::Arc::new(ControlTokenProvider { app: app.clone() }));
+    service.set_token_provider(std::sync::Arc::new(ControlTokenProvider {
+        app: app.clone(),
+    }));
 }
 
 #[cfg(test)]
@@ -4736,7 +4733,11 @@ mod tests {
         let store = FakeStore::default();
         *store.token.lock().unwrap() = Some("session-token".to_string());
         let service = M1AuthService::new(http, store);
-        let error = service.control_token().await.err().expect("402 is not entitled");
+        let error = service
+            .control_token()
+            .await
+            .err()
+            .expect("402 is not entitled");
         assert_eq!(error, ERR_NOT_ENTITLED);
         assert!(!error.contains("backend"));
 
@@ -4801,7 +4802,10 @@ mod tests {
         let http = FakeHttp::with(vec![]);
         let store = FakeStore::default();
         let service = M1AuthService::new(http, store);
-        assert_eq!(service.control_token().await.err(), Some(ERR_SIGNED_OUT.to_string()));
+        assert_eq!(
+            service.control_token().await.err(),
+            Some(ERR_SIGNED_OUT.to_string())
+        );
         assert!(service.http.gets.lock().unwrap().is_empty());
     }
 
@@ -5657,8 +5661,10 @@ mod tests {
             assert_eq!(service.tokens.token.lock().unwrap().as_deref(), Some(TOKEN));
         }
 
-        let detail =
-            signed_in_service(FakeHttp::with(vec![Reply::Json(200, json!({"workspace": {}}))]));
+        let detail = signed_in_service(FakeHttp::with(vec![Reply::Json(
+            200,
+            json!({"workspace": {}}),
+        )]));
         let reply = detail
             .billing_team_request(team_request(json!({
                 "op": "teamDetail",
@@ -5669,13 +5675,13 @@ mod tests {
         assert_eq!(reply.status, 200);
         assert_eq!(
             detail.http.gets.lock().unwrap().as_slice(),
-            [("/api/billing/team/ws-1".to_string(), Some(TOKEN.to_string()))]
+            [(
+                "/api/billing/team/ws-1".to_string(),
+                Some(TOKEN.to_string())
+            )]
         );
         assert!(detail.http.posts.lock().unwrap().is_empty());
-        assert_eq!(
-            detail.tokens.token.lock().unwrap().as_deref(),
-            Some(TOKEN)
-        );
+        assert_eq!(detail.tokens.token.lock().unwrap().as_deref(), Some(TOKEN));
     }
 
     #[tokio::test]

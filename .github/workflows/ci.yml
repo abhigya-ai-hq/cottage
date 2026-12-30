@@ -600,6 +600,9 @@ jobs:
         with:
           bun-version: 1.3.5
 
+      - name: Set up QEMU for cross-architecture helper builds
+        uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
+
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # 1.94.1
         with:

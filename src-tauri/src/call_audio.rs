@@ -267,7 +267,10 @@ mod tests {
         thread::sleep(Duration::from_millis(50));
         ring.close();
 
-        assert!(!reader.join().expect("the reader thread"), "a closed call has no audio to report");
+        assert!(
+            !reader.join().expect("the reader thread"),
+            "a closed call has no audio to report"
+        );
     }
 
     #[test]

@@ -81,7 +81,10 @@ fn sensitive_basename(name: &str) -> bool {
     if name.ends_with(".keychain") || name.ends_with(".keychain-db") {
         return true;
     }
-    if SENSITIVE_BASENAMES.iter().any(|candidate| *candidate == name) {
+    if SENSITIVE_BASENAMES
+        .iter()
+        .any(|candidate| *candidate == name)
+    {
         return true;
     }
     matches!(
@@ -107,10 +110,12 @@ pub fn is_sensitive_path(path: &Path) -> bool {
     }
     if !is_windows_temp(&components) {
         for sequence in SENSITIVE_SEQUENCES {
-            if components
-                .windows(sequence.len())
-                .any(|window| window.iter().zip(*sequence).all(|(left, right)| left == right))
-            {
+            if components.windows(sequence.len()).any(|window| {
+                window
+                    .iter()
+                    .zip(*sequence)
+                    .all(|(left, right)| left == right)
+            }) {
                 return true;
             }
         }

@@ -2,8 +2,6 @@ use tauri::Emitter;
 use tauri::Manager;
 use tauri_plugin_deep_link::DeepLinkExt;
 
-#[cfg(desktop)]
-mod billing_checkout;
 #[cfg(any(desktop, target_os = "android"))]
 mod aec;
 #[cfg(any(desktop, mobile))]
@@ -16,6 +14,8 @@ mod android_barge;
 mod android_save;
 #[cfg(any(desktop, target_os = "android"))]
 mod android_tts;
+#[cfg(desktop)]
+mod billing_checkout;
 // One call's audio between the recorder and the decoder. Compiles everywhere so
 // the queue's rules are covered by host tests; on a desktop shell nothing but
 // those tests reaches it.
@@ -23,8 +23,6 @@ mod android_tts;
 mod call_audio;
 mod connectors;
 mod core_proxy;
-#[cfg_attr(not(test), allow(dead_code))]
-mod release_config;
 #[cfg(desktop)]
 mod desktop_app_profile;
 mod device_identity;
@@ -37,12 +35,14 @@ mod ios_webview_background;
 mod m1_auth;
 mod oauth_loopback;
 mod onnxruntime;
-mod pdf_extractor;
 mod path_policy;
+mod pdf_extractor;
 mod pdf_ocr;
 #[cfg(target_os = "android")]
 mod phone_call;
 mod push;
+#[cfg_attr(not(test), allow(dead_code))]
+mod release_config;
 #[cfg(any(desktop, target_os = "android"))]
 mod sample_tap;
 #[cfg(target_os = "ios")]

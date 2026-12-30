@@ -1129,10 +1129,7 @@ fn optional_string(map: &Map<String, Value>, field: &str) -> Result<Option<Strin
     }
 }
 
-fn optional_bool(
-    map: &Map<String, Value>,
-    field: &str,
-) -> Result<Option<bool>, ControlError> {
+fn optional_bool(map: &Map<String, Value>, field: &str) -> Result<Option<bool>, ControlError> {
     match map.get(field) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::Bool(value)) => Ok(Some(*value)),

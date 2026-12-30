@@ -11,7 +11,10 @@ pub fn release_proxy_origin(raw: &str) -> Result<String, String> {
     if trimmed.is_empty() {
         return Err("the release proxy URL is empty".to_string());
     }
-    if trimmed.chars().any(|character| character.is_whitespace() || character.is_control()) {
+    if trimmed
+        .chars()
+        .any(|character| character.is_whitespace() || character.is_control())
+    {
         return Err("the release proxy URL must not contain whitespace".to_string());
     }
     let rest = trimmed
@@ -20,11 +23,7 @@ pub fn release_proxy_origin(raw: &str) -> Result<String, String> {
     if rest.is_empty() {
         return Err("the release proxy URL has no host".to_string());
     }
-    if rest.contains('?')
-        || rest.contains('#')
-        || rest.contains('@')
-        || rest.contains('\\')
-    {
+    if rest.contains('?') || rest.contains('#') || rest.contains('@') || rest.contains('\\') {
         return Err(
             "the release proxy URL must not contain credentials, query, or fragment".to_string(),
         );
@@ -40,46 +39,45 @@ pub fn release_proxy_origin(raw: &str) -> Result<String, String> {
         return Err("the release proxy URL has no host".to_string());
     }
 
-    let (host_part, host_for_loopback, port) = if let Some(after_bracket) = authority.strip_prefix('[')
-    {
-        let end = after_bracket
-            .find(']')
-            .ok_or_else(|| "the release proxy URL has an invalid IPv6 host".to_string())?;
-        let host = &after_bracket[..end];
-        if host.is_empty() {
-            return Err("the release proxy URL has no host".to_string());
-        }
-        let remainder = &after_bracket[end + 1..];
-        let port = if remainder.is_empty() {
-            None
+    let (host_part, host_for_loopback, port) =
+        if let Some(after_bracket) = authority.strip_prefix('[') {
+            let end = after_bracket
+                .find(']')
+                .ok_or_else(|| "the release proxy URL has an invalid IPv6 host".to_string())?;
+            let host = &after_bracket[..end];
+            if host.is_empty() {
+                return Err("the release proxy URL has no host".to_string());
+            }
+            let remainder = &after_bracket[end + 1..];
+            let port = if remainder.is_empty() {
+                None
+            } else {
+                let value = remainder
+                    .strip_prefix(':')
+                    .ok_or_else(|| "the release proxy URL has an invalid authority".to_string())?;
+                Some(parse_port(value)?)
+            };
+            let lowercase = host.to_ascii_lowercase();
+            (format!("[{lowercase}]"), lowercase, port)
         } else {
-            let value = remainder
-                .strip_prefix(':')
-                .ok_or_else(|| "the release proxy URL has an invalid authority".to_string())?;
-            Some(parse_port(value)?)
+            if authority.matches(':').count() > 1 {
+                return Err("the release proxy URL has an invalid host".to_string());
+            }
+            let (host, port) = match authority.split_once(':') {
+                Some((host, port)) => (host, Some(parse_port(port)?)),
+                None => (authority, None),
+            };
+            if host.is_empty() {
+                return Err("the release proxy URL has no host".to_string());
+            }
+            if !host.chars().all(|character| {
+                character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '_')
+            }) {
+                return Err("the release proxy URL has an invalid host".to_string());
+            }
+            let lowercase = host.to_ascii_lowercase();
+            (lowercase.clone(), lowercase, port)
         };
-        let lowercase = host.to_ascii_lowercase();
-        (format!("[{lowercase}]"), lowercase, port)
-    } else {
-        if authority.matches(':').count() > 1 {
-            return Err("the release proxy URL has an invalid host".to_string());
-        }
-        let (host, port) = match authority.split_once(':') {
-            Some((host, port)) => (host, Some(parse_port(port)?)),
-            None => (authority, None),
-        };
-        if host.is_empty() {
-            return Err("the release proxy URL has no host".to_string());
-        }
-        if !host
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '_'))
-        {
-            return Err("the release proxy URL has an invalid host".to_string());
-        }
-        let lowercase = host.to_ascii_lowercase();
-        (lowercase.clone(), lowercase, port)
-    };
 
     let normalized_host = host_for_loopback.trim_end_matches('.');
     if normalized_host == "localhost"
@@ -92,7 +90,9 @@ pub fn release_proxy_origin(raw: &str) -> Result<String, String> {
         || normalized_host.starts_with("::ffff:127.")
         || normalized_host.starts_with("::ffff:7f")
     {
-        return Err("the release proxy URL must not point at localhost or a loopback address".to_string());
+        return Err(
+            "the release proxy URL must not point at localhost or a loopback address".to_string(),
+        );
     }
 
     let port_part = match port {
@@ -158,8 +158,10 @@ pub fn validate_release_proxy_config(
     let vite = trimmed_nonempty(vite_proxy_url);
 
     if release {
-        let proxy = proxy.ok_or_else(|| "COTTAGE_PROXY_URL is required for a release build".to_string())?;
-        let vite = vite.ok_or_else(|| "VITE_PROXY_URL is required for a release build".to_string())?;
+        let proxy =
+            proxy.ok_or_else(|| "COTTAGE_PROXY_URL is required for a release build".to_string())?;
+        let vite =
+            vite.ok_or_else(|| "VITE_PROXY_URL is required for a release build".to_string())?;
         if proxy != vite {
             return Err(
                 "COTTAGE_PROXY_URL and VITE_PROXY_URL must be equal for a release build"
@@ -230,11 +232,7 @@ pub fn extract_production_csp(config: &str) -> Result<String, String> {
                     'n' => value.push('\n'),
                     'r' => value.push('\r'),
                     't' => value.push('\t'),
-                    other => {
-                        return Err(format!(
-                            "unsupported escape \\{other} in production CSP"
-                        ))
-                    }
+                    other => return Err(format!("unsupported escape \\{other} in production CSP")),
                 }
             }
             other => value.push(other),
@@ -301,14 +299,14 @@ mod tests {
         assert!(!csp_contains_exact_origin(CSP, "https://proxy.cottage.ai:443").unwrap());
         assert!(!csp_contains_exact_origin(CSP, "https://proxy.cottage.ai.evil.example").unwrap());
         assert!(!csp_contains_exact_origin(CSP, "https://proxy.cottage.ai/path").unwrap());
+        assert!(!csp_contains_exact_origin(
+            "default-src https://proxy.cottage.ai; connect-src 'self'",
+            "https://proxy.cottage.ai"
+        )
+        .unwrap());
         assert!(
-            !csp_contains_exact_origin(
-                "default-src https://proxy.cottage.ai; connect-src 'self'",
-                "https://proxy.cottage.ai"
-            )
-            .unwrap()
+            csp_contains_exact_origin("default-src 'self'", "https://proxy.cottage.ai").is_err()
         );
-        assert!(csp_contains_exact_origin("default-src 'self'", "https://proxy.cottage.ai").is_err());
     }
 
     #[test]
@@ -324,13 +322,10 @@ mod tests {
             Some("https://proxy.cottage.ai".to_string())
         );
         assert!(validate_release_proxy_config(true, None, None, CSP).is_err());
-        assert!(validate_release_proxy_config(
-            true,
-            Some("https://proxy.cottage.ai"),
-            None,
-            CSP
-        )
-        .is_err());
+        assert!(
+            validate_release_proxy_config(true, Some("https://proxy.cottage.ai"), None, CSP)
+                .is_err()
+        );
         assert!(validate_release_proxy_config(
             true,
             Some("https://proxy.cottage.ai"),

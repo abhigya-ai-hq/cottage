@@ -214,7 +214,9 @@ mod tests {
         assert!(user_root(conversation.to_str().unwrap()).is_err());
         assert!(user_root(conversation.join("nested").to_str().unwrap()).is_err());
 
-        let data = base.path().join("Library/Application Support/ai.cottage.app");
+        let data = base
+            .path()
+            .join("Library/Application Support/ai.cottage.app");
         let app_managed = data.join("agent-workspaces").join("conversation");
         std::fs::create_dir_all(&app_managed).unwrap();
         assert!(user_root(data.to_str().unwrap()).is_err());

@@ -306,7 +306,11 @@ impl WebToolSet {
         cancel: &CancellationToken,
     ) -> Result<String, WebToolFailure> {
         let response = self.open_response(args, cancel).await?;
-        Ok(render_open(&response.url, &response.content, response.truncated))
+        Ok(render_open(
+            &response.url,
+            &response.content,
+            response.truncated,
+        ))
     }
 
     /// Runs one validated page open and returns the structured response,

@@ -408,10 +408,9 @@ mod tests {
         models.register_api(&faux.model().api, Arc::new(faux.clone()));
         models.register_models([faux.model()]);
 
-        let workspace = std::fs::canonicalize(
-            workspace_override.unwrap_or_else(|| dir.path().to_path_buf()),
-        )
-        .expect("the workspace exists");
+        let workspace =
+            std::fs::canonicalize(workspace_override.unwrap_or_else(|| dir.path().to_path_buf()))
+                .expect("the workspace exists");
         let permission = Arc::new(PermissionModeCell::new(mode));
         let rules = rules.unwrap_or_else(|| Arc::new(RuleAdmin::in_memory()));
         let mut options = AgentSessionOptions::new(
@@ -686,7 +685,11 @@ mod tests {
                 .expect("the gate answers")
                 .expect("a block");
                 assert!(decision.block);
-                assert_eq!(decision.reason.as_deref(), Some(SENSITIVE_PATH), "{tool} {path}");
+                assert_eq!(
+                    decision.reason.as_deref(),
+                    Some(SENSITIVE_PATH),
+                    "{tool} {path}"
+                );
             }
         }
         let normal = decide_with(
@@ -950,20 +953,18 @@ mod tests {
                 file_rule("ask-deny", "deny.md", Effect::Deny),
             ])
             .expect("rules store");
-        let mut fixture = fixture_with(
-            WINDOW,
-            PermissionMode::Auto,
-            Some(Arc::clone(&admin)),
-            None,
-        )
-        .await;
+        let mut fixture =
+            fixture_with(WINDOW, PermissionMode::Auto, Some(Arc::clone(&admin)), None).await;
 
         finish(fixture.write_prompt("auto.md", "auto mode")).await;
         assert_eq!(
             std::fs::read_to_string(fixture.path("auto.md")).expect("the file"),
             "auto mode"
         );
-        assert!(fixture.queue.try_recv().is_err(), "Auto asked for a plain write");
+        assert!(
+            fixture.queue.try_recv().is_err(),
+            "Auto asked for a plain write"
+        );
 
         // A user Ask rule still asks even in Auto.
         let handle = fixture.write_prompt("ask.md", "must ask");
@@ -1020,7 +1021,11 @@ mod tests {
             .await
             .expect("the gate answers")
             .expect("a block");
-            assert_eq!(outside.reason.as_deref(), Some(OUTSIDE_WORKSPACE), "{mode:?}");
+            assert_eq!(
+                outside.reason.as_deref(),
+                Some(OUTSIDE_WORKSPACE),
+                "{mode:?}"
+            );
 
             let oversized = "x".repeat(MAX_WRITE_BYTES + 1);
             let large = decide_with(

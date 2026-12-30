@@ -40,10 +40,17 @@ fn configure_release_proxy() {
         .expect("CARGO_MANIFEST_DIR is set by cargo for build scripts");
     let config_path = std::path::Path::new(&manifest_dir).join("tauri.conf.json");
     let config = std::fs::read_to_string(&config_path).unwrap_or_else(|error| {
-        panic!("failed to read {} for release CSP validation: {error}", config_path.display())
+        panic!(
+            "failed to read {} for release CSP validation: {error}",
+            config_path.display()
+        )
     });
-    let csp = release_config::extract_production_csp(&config)
-        .unwrap_or_else(|error| panic!("invalid production CSP in {}: {error}", config_path.display()));
+    let csp = release_config::extract_production_csp(&config).unwrap_or_else(|error| {
+        panic!(
+            "invalid production CSP in {}: {error}",
+            config_path.display()
+        )
+    });
 
     match release_config::validate_release_proxy_config(
         release,

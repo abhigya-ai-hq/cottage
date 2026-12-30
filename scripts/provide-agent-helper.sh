@@ -144,6 +144,37 @@ require_docker() {
     return 0
 }
 
+# Resolves the pinned multi-arch index digest to the manifest digest for one
+# platform. The legacy Docker graph driver cannot pull the same index digest
+# twice for different platforms ("cannot overwrite digest"), so each helper
+# build uses its platform-specific digest from the same pinned index.
+platform_image_for() {
+    platform=$1
+    case "$platform" in
+        linux/amd64)
+            arch="amd64"
+            ;;
+        linux/arm64)
+            arch="arm64"
+            ;;
+        *)
+            fail "unknown platform '$platform'"
+            ;;
+    esac
+    if ! resolved=$(docker buildx imagetools inspect "$DOCKER_IMAGE" --format \
+        "{{range .Manifest.Manifests}}{{if and (eq .Platform.OS \"linux\") (eq .Platform.Architecture \"$arch\")}}{{.Digest}}{{end}}{{end}}" 2>/dev/null); then
+        resolved=""
+    fi
+    case "$resolved" in
+        sha256:*) ;;
+        *)
+            fail "could not resolve the $platform manifest digest from $DOCKER_IMAGE (docker buildx is required)"
+            ;;
+    esac
+    repository=${DOCKER_IMAGE%%:*}
+    printf '%s@%s\n' "$repository" "$resolved"
+}
+
 require_toolchain() {
     if ! cargo "+$RUST_TOOLCHAIN" --version >/dev/null 2>&1; then
         printf 'error: the macOS helper needs Rust %s, matching the Linux containers and CI\n' \
@@ -203,6 +234,8 @@ build_linux_target() {
         exit 1
     fi
 
+    image=$(platform_image_for "$platform")
+
     # The target directory and the cargo cache live inside the repository so
     # the container writes where the host can copy from, and so a Linux host
     # does not end up with root-owned output: the container runs as the caller.
@@ -212,8 +245,8 @@ build_linux_target() {
         "$CARGO_MANIFEST_DIR/target/agent-helper/cargo-home" \
         "$CARGO_MANIFEST_DIR/target/agent-helper/home"
 
-    command="docker run --rm --platform $platform --user $(id -u):$(id -g) -v $ROOT:/repo -w /repo/src-tauri -e CARGO_TARGET_DIR=$cargo_target_dir -e CARGO_HOME=$helper_root/cargo-home -e HOME=$helper_root/home $DOCKER_IMAGE cargo build --release -p cottage-agent --target $target"
-    info "building $target: docker run --platform $platform -e CARGO_TARGET_DIR=$cargo_target_dir $DOCKER_IMAGE cargo build --release -p cottage-agent --target $target"
+    command="docker run --rm --platform $platform --user $(id -u):$(id -g) -v $ROOT:/repo -w /repo/src-tauri -e CARGO_TARGET_DIR=$cargo_target_dir -e CARGO_HOME=$helper_root/cargo-home -e HOME=$helper_root/home $image cargo build --release -p cottage-agent --target $target"
+    info "building $target: docker run --platform $platform -e CARGO_TARGET_DIR=$cargo_target_dir $image cargo build --release -p cottage-agent --target $target"
     if ! docker run --rm \
         --platform "$platform" \
         --user "$(id -u):$(id -g)" \
@@ -223,7 +256,7 @@ build_linux_target() {
         -e CARGO_HOME="$helper_root/cargo-home" \
         -e HOME="$helper_root/home" \
         -e CARGO_TERM_COLOR=never \
-        "$DOCKER_IMAGE" \
+        "$image" \
         cargo build --release -p cottage-agent --target "$target"; then
         fail_target "$target" "$command"
     fi

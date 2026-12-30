@@ -890,8 +890,9 @@ mod tests {
     fn a_voice_clear_of_the_echo_baseline_cuts_after_the_hold() {
         let mut gate = AdaptiveEchoGate::new();
         feed_echo(&mut gate, 0.0535, 1.0);
-        let actions: Vec<CaptureAction> =
-            (0..10).map(|_| gate.next(0.3, 1.0, true, true, 20)).collect();
+        let actions: Vec<CaptureAction> = (0..10)
+            .map(|_| gate.next(0.3, 1.0, true, true, 20))
+            .collect();
         assert!(
             actions[..6]
                 .iter()
@@ -910,10 +911,7 @@ mod tests {
         let mut gate = AdaptiveEchoGate::new();
         feed_echo(&mut gate, 0.0535, 1.0);
         for _ in 0..20 {
-            assert_eq!(
-                gate.next(0.3, 1.0, true, false, 20),
-                CaptureAction::Ignore
-            );
+            assert_eq!(gate.next(0.3, 1.0, true, false, 20), CaptureAction::Ignore);
         }
         assert_eq!(gate.held_ms(), 0);
         assert_eq!(
@@ -949,10 +947,13 @@ mod tests {
             let mut gate = AdaptiveEchoGate::new();
             feed_echo(&mut gate, 0.0535, 1.0);
             for _ in 0..15 {
-                assert_ne!(gate.next(0.0535, 1.0, true, true, 20), CaptureAction::BargeIn);
+                assert_ne!(
+                    gate.next(0.0535, 1.0, true, true, 20),
+                    CaptureAction::BargeIn
+                );
             }
-            let cut = (0..12)
-                .find(|_| gate.next(voice, 1.0, true, true, 20) == CaptureAction::BargeIn);
+            let cut =
+                (0..12).find(|_| gate.next(voice, 1.0, true, true, 20) == CaptureAction::BargeIn);
             assert!(
                 cut.is_some(),
                 "voice {voice} did not cut within hold+100 ms"
@@ -965,13 +966,15 @@ mod tests {
         let mut gate = AdaptiveEchoGate::new();
         feed_echo(&mut gate, 0.0535, 1.0);
         for _ in 0..15 {
-            assert_ne!(gate.next(0.0535, 1.0, true, true, 20), CaptureAction::BargeIn);
+            assert_ne!(
+                gate.next(0.0535, 1.0, true, true, 20),
+                CaptureAction::BargeIn
+            );
         }
         for _ in 0..5 {
             assert_ne!(gate.next(0.3, 1.0, true, true, 20), CaptureAction::BargeIn);
         }
-        let cut = (0..12)
-            .find(|_| gate.next(0.12, 1.0, true, true, 20) == CaptureAction::BargeIn);
+        let cut = (0..12).find(|_| gate.next(0.12, 1.0, true, true, 20) == CaptureAction::BargeIn);
         assert!(cut.is_some(), "a 100 ms 0.3 syllable then 0.12 did not cut");
     }
 
@@ -1005,8 +1008,8 @@ mod tests {
     fn review_trace_voice_onset_from_tick_zero_cuts() {
         for voice in [0.10_f32, 0.12, 0.15] {
             let mut gate = AdaptiveEchoGate::new();
-            let cut = (0..12)
-                .find(|_| gate.next(voice, 1.0, true, true, 20) == CaptureAction::BargeIn);
+            let cut =
+                (0..12).find(|_| gate.next(voice, 1.0, true, true, 20) == CaptureAction::BargeIn);
             assert!(
                 cut.is_some(),
                 "voice {voice} starting at tick 0 did not cut within hold+100 ms"
@@ -1020,8 +1023,7 @@ mod tests {
         for _ in 0..5 {
             gate.next(0.10, 1.0, true, true, 20);
         }
-        let cut = (0..12)
-            .find(|_| gate.next(0.12, 1.0, true, true, 20) == CaptureAction::BargeIn);
+        let cut = (0..12).find(|_| gate.next(0.12, 1.0, true, true, 20) == CaptureAction::BargeIn);
         assert!(
             cut.is_some(),
             "onset 0.10 then steady 0.12 did not cut within hold+100 ms"
@@ -1065,8 +1067,7 @@ mod tests {
         // from its first tick instead of inheriting the previous hold.
         feed_echo(&mut gate, 0.0535, 1.0);
         assert!((gate.baseline_ratio() - ECHO_BASELINE_RATIO_FLOOR).abs() < 0.0001);
-        let cut = (0..12)
-            .find(|_| gate.next(0.10, 1.0, true, true, 20) == CaptureAction::BargeIn);
+        let cut = (0..12).find(|_| gate.next(0.10, 1.0, true, true, 20) == CaptureAction::BargeIn);
         assert!(cut.is_some(), "the new reply kept the previous hold");
     }
 

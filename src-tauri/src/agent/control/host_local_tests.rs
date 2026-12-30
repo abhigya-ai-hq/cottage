@@ -336,7 +336,14 @@ async fn start_prompt_and_cancel_map_request_fields_and_replies() {
 async fn controller_workspace_root_is_rejected_and_blank_is_ignored() {
     let (adapter, runtime, _notifier) = setup();
     let ctx = context("controller-a");
-    for root in ["/tmp/work", "/", "/etc", "/home/me", "relative", "../escape"] {
+    for root in [
+        "/tmp/work",
+        "/",
+        "/etc",
+        "/home/me",
+        "relative",
+        "../escape",
+    ] {
         let error = adapter
             .handle_request(
                 ctx.clone(),

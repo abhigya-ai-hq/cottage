@@ -591,10 +591,13 @@ async fn plan_begin<S: EndpointSource>(
     now_ms: u64,
 ) -> Result<(String, Attempt), &'static str> {
     check_entry(entry)?;
-    let endpoints = source.endpoints(entry, redirect_uri).await.map_err(|error| {
-        log::warn!("Could not start sign-in for {}: {}", entry.id, error);
-        failure(&error)
-    })?;
+    let endpoints = source
+        .endpoints(entry, redirect_uri)
+        .await
+        .map_err(|error| {
+            log::warn!("Could not start sign-in for {}: {}", entry.id, error);
+            failure(&error)
+        })?;
     let pkce = PkcePair::generate();
     let state = random_hex(16);
     let config = AuthConfig {

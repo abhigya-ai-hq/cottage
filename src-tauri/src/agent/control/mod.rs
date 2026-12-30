@@ -18,9 +18,8 @@ mod tests;
 
 #[allow(unused_imports)]
 pub use commands::{
-    control_configure, control_connect, control_disconnect, control_get_peer_key,
-    control_identity, control_request, control_set_peer_keys, control_status,
-    control_update_token,
+    control_configure, control_connect, control_disconnect, control_get_peer_key, control_identity,
+    control_request, control_set_peer_keys, control_status, control_update_token,
 };
 #[allow(unused_imports)]
 pub use protocol::{

@@ -299,7 +299,11 @@ mod tests {
         std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(mode)).unwrap();
 
         assert!(result.is_err(), "a save without a writable directory fails");
-        assert_eq!(std::fs::read(&path).unwrap(), previous, "the value is unchanged");
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            previous,
+            "the value is unchanged"
+        );
         assert!(load_from(&path), "the old value still reads back");
     }
 

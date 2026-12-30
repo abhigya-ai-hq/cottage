@@ -59,9 +59,7 @@ pub async fn get_or_prepare_engine(app: &AppHandle) -> Result<Arc<OcrEngine>, St
         .await
         .map_err(|e| {
             log::error!("The OCR setup task stopped unexpectedly: {e}");
-            format!(
-                "Cottage's on-device OCR engine stopped unexpectedly. Try the PDF again. ({e})"
-            )
+            format!("Cottage's on-device OCR engine stopped unexpectedly. Try the PDF again. ({e})")
         })??;
 
     // Another task cannot race this initialization because OCR_SETUP_LOCK is held.
@@ -162,8 +160,12 @@ fn materialize_android_model(directory: &Path, model: &ModelFile) -> Result<(), 
     }
     let _ = fs::remove_file(&target);
 
-    let assets = crate::android_assets::Assets::connect()
-        .map_err(|e| format!("Cottage couldn't read its bundled OCR model {}: {e}", model.name))?;
+    let assets = crate::android_assets::Assets::connect().map_err(|e| {
+        format!(
+            "Cottage couldn't read its bundled OCR model {}: {e}",
+            model.name
+        )
+    })?;
     let asset_path = format!("{OCR_MODEL_DIR}/{}", model.name);
     let mut asset = assets.open(&asset_path).map_err(|e| {
         format!(
@@ -194,10 +196,7 @@ fn materialize_android_model(directory: &Path, model: &ModelFile) -> Result<(), 
             hasher.update(&buffer[..read]);
         }
         if written != model.size {
-            return Err(format!(
-                "expected {} bytes, got {written}",
-                model.size
-            ));
+            return Err(format!("expected {} bytes, got {written}", model.size));
         }
         let actual = format!("{:x}", hasher.finalize());
         if actual != model.sha256 {

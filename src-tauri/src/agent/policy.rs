@@ -1068,7 +1068,9 @@ mod tests {
             ] {
                 let decision = decide(&root, true, tool, &json!({ "path": path }));
                 match decision {
-                    Decision::Block { reason } => assert_eq!(reason, SENSITIVE_PATH_REASON, "{tool} {path}"),
+                    Decision::Block { reason } => {
+                        assert_eq!(reason, SENSITIVE_PATH_REASON, "{tool} {path}")
+                    }
                     other => panic!("expected sensitive block for {tool} {path}, got {other:?}"),
                 }
             }

@@ -303,7 +303,8 @@ fn app_managed_roots_for(home: Option<&Path>) -> Vec<PathBuf> {
 fn same_path(left: &Path, right: &Path) -> bool {
     #[cfg(windows)]
     {
-        normalize_windows_path(&left.to_string_lossy()) == normalize_windows_path(&right.to_string_lossy())
+        normalize_windows_path(&left.to_string_lossy())
+            == normalize_windows_path(&right.to_string_lossy())
     }
     #[cfg(not(windows))]
     {
@@ -435,9 +436,14 @@ mod windows_policy_tests {
     #[test]
     fn app_managed_roots_require_real_root_and_safe_leaf() {
         let base = tempfile::tempdir().expect("base");
-        let home = base.path().canonicalize().expect("canonical base").join("home");
+        let home = base
+            .path()
+            .canonicalize()
+            .expect("canonical base")
+            .join("home");
         let workspace = home.join(".cottage/workspaces");
-        let app_workspace = home.join("Library/Application Support/ai.cottage.app/agent-workspaces");
+        let app_workspace =
+            home.join("Library/Application Support/ai.cottage.app/agent-workspaces");
         for root in [&workspace, &app_workspace] {
             std::fs::create_dir_all(root.join("conv-1")).expect("app workspace");
             let canonical = root.join("conv-1").canonicalize().expect("canonical");
@@ -461,9 +467,7 @@ mod windows_policy_tests {
                 );
             }
         }
-        let arbitrary = base
-            .path()
-            .join("project/.cottage/workspaces/conv-1");
+        let arbitrary = base.path().join("project/.cottage/workspaces/conv-1");
         std::fs::create_dir_all(&arbitrary).expect("arbitrary base");
         assert!(!is_app_managed_workspace_root_in(
             &arbitrary.canonicalize().unwrap(),
@@ -525,10 +529,7 @@ fn forbidden_system_root(canonical: &Path) -> bool {
             "/var/root",
             "/private/var/root",
         ];
-        if SYSTEM_EXACT
-            .iter()
-            .any(|root| canonical == Path::new(root))
-        {
+        if SYSTEM_EXACT.iter().any(|root| canonical == Path::new(root)) {
             return true;
         }
         if SYSTEM_TREES
@@ -560,11 +561,7 @@ fn forbidden_system_root(canonical: &Path) -> bool {
             let resolved = home.canonicalize().unwrap_or(home);
             resolved.to_string_lossy().into_owned()
         });
-        if windows_path_is_forbidden_path(
-            &canonical.to_string_lossy(),
-            home.as_deref(),
-            &refs,
-        ) {
+        if windows_path_is_forbidden_path(&canonical.to_string_lossy(), home.as_deref(), &refs) {
             return true;
         }
     }
@@ -714,10 +711,7 @@ impl WorkspaceFs {
 
     /// Opens `root` with explicit app-managed workspace parents configured by
     /// the caller.
-    pub fn open_with_app_roots(
-        root: &Path,
-        app_roots: &[PathBuf],
-    ) -> Result<Self, WorkspaceError> {
+    pub fn open_with_app_roots(root: &Path, app_roots: &[PathBuf]) -> Result<Self, WorkspaceError> {
         let canonical = validate_workspace_root_with_app_roots(root, app_roots)?;
         let dir =
             Dir::open_ambient_dir(&canonical, cap_std::ambient_authority()).map_err(|source| {

@@ -405,24 +405,33 @@ pub fn parse_server_message(text: &str) -> Result<ServerMessage, ControlError> {
     match kind {
         "welcome" => {
             if value.get("v").and_then(Value::as_u64) != Some(PROTOCOL_VERSION as u64) {
-                return Err(ControlError::new("unsupported_version", "unsupported welcome version"));
+                return Err(ControlError::new(
+                    "unsupported_version",
+                    "unsupported welcome version",
+                ));
             }
             let device_id = value
                 .get("deviceId")
                 .and_then(Value::as_str)
-                .ok_or_else(|| ControlError::new("malformed_message", "welcome is missing deviceId"))?
+                .ok_or_else(|| {
+                    ControlError::new("malformed_message", "welcome is missing deviceId")
+                })?
                 .to_string();
             validate_device_id(&device_id)?;
             let online_value = value
                 .get("online")
                 .and_then(Value::as_array)
-                .ok_or_else(|| ControlError::new("malformed_message", "welcome is missing online"))?;
+                .ok_or_else(|| {
+                    ControlError::new("malformed_message", "welcome is missing online")
+                })?;
             let mut online = Vec::with_capacity(online_value.len());
             for entry in online_value {
                 let id = entry
                     .get("deviceId")
                     .and_then(Value::as_str)
-                    .ok_or_else(|| ControlError::new("malformed_message", "online entry is missing deviceId"))?
+                    .ok_or_else(|| {
+                        ControlError::new("malformed_message", "online entry is missing deviceId")
+                    })?
                     .to_string();
                 validate_device_id(&id)?;
                 online.push(PeerPresence {
@@ -436,13 +445,17 @@ pub fn parse_server_message(text: &str) -> Result<ServerMessage, ControlError> {
             let device_id = value
                 .get("deviceId")
                 .and_then(Value::as_str)
-                .ok_or_else(|| ControlError::new("malformed_message", "presence is missing deviceId"))?
+                .ok_or_else(|| {
+                    ControlError::new("malformed_message", "presence is missing deviceId")
+                })?
                 .to_string();
             validate_device_id(&device_id)?;
             let online = value
                 .get("online")
                 .and_then(Value::as_bool)
-                .ok_or_else(|| ControlError::new("malformed_message", "presence is missing online"))?;
+                .ok_or_else(|| {
+                    ControlError::new("malformed_message", "presence is missing online")
+                })?;
             let capabilities = parse_capabilities(value.get("capabilities"))?;
             Ok(ServerMessage::Presence {
                 device_id,
@@ -464,7 +477,9 @@ pub fn parse_server_message(text: &str) -> Result<ServerMessage, ControlError> {
             let payload = value
                 .get("payload")
                 .and_then(Value::as_str)
-                .ok_or_else(|| ControlError::new("malformed_message", "frame is missing payload"))?;
+                .ok_or_else(|| {
+                    ControlError::new("malformed_message", "frame is missing payload")
+                })?;
             validate_device_id(&from)?;
             validate_id(&id, "frame id")?;
             if payload.chars().count() > MAX_RELAY_PAYLOAD_CHARS {
@@ -558,11 +573,7 @@ pub fn hello_message(
 }
 
 /// Build a client `frame` message, enforcing id, payload and frame limits.
-pub fn client_frame_message(
-    id: &str,
-    to: &str,
-    payload: &str,
-) -> Result<String, ControlError> {
+pub fn client_frame_message(id: &str, to: &str, payload: &str) -> Result<String, ControlError> {
     validate_id(id, "frame id")?;
     validate_device_id(to)?;
     if payload.is_empty() || payload.chars().count() > MAX_RELAY_PAYLOAD_CHARS {
@@ -681,8 +692,15 @@ mod tests {
             }
         );
 
-        let error = parse_server_message(&json!({"type": "error", "code": "bad_message"}).to_string()).unwrap();
-        assert_eq!(error, ServerMessage::Error { code: "bad_message".into() });
+        let error =
+            parse_server_message(&json!({"type": "error", "code": "bad_message"}).to_string())
+                .unwrap();
+        assert_eq!(
+            error,
+            ServerMessage::Error {
+                code: "bad_message".into()
+            }
+        );
     }
 
     #[test]
@@ -714,34 +732,62 @@ mod tests {
     #[test]
     fn frame_payload_and_size_limits_are_enforced() {
         let big_payload = "A".repeat(MAX_RELAY_PAYLOAD_CHARS + 1);
-        let frame = json!({"type": "frame", "from": "a", "id": "1", "payload": big_payload}).to_string();
-        assert_eq!(parse_server_message(&frame).unwrap_err().code, "payload_too_large");
+        let frame =
+            json!({"type": "frame", "from": "a", "id": "1", "payload": big_payload}).to_string();
+        assert_eq!(
+            parse_server_message(&frame).unwrap_err().code,
+            "payload_too_large"
+        );
 
         let huge = "x".repeat(MAX_RELAY_FRAME_BYTES + 1);
-        assert_eq!(parse_server_message(&huge).unwrap_err().code, "frame_too_large");
+        assert_eq!(
+            parse_server_message(&huge).unwrap_err().code,
+            "frame_too_large"
+        );
 
-        let bad = json!({"type": "frame", "from": "a", "id": "1", "payload": "not base64!"}).to_string();
-        assert_eq!(parse_server_message(&bad).unwrap_err().code, "malformed_message");
+        let bad =
+            json!({"type": "frame", "from": "a", "id": "1", "payload": "not base64!"}).to_string();
+        assert_eq!(
+            parse_server_message(&bad).unwrap_err().code,
+            "malformed_message"
+        );
 
-        let error = client_frame_message("id", "peer", &"a".repeat(MAX_RELAY_PAYLOAD_CHARS + 1)).err().unwrap();
+        let error = client_frame_message("id", "peer", &"a".repeat(MAX_RELAY_PAYLOAD_CHARS + 1))
+            .err()
+            .unwrap();
         assert_eq!(error.code, "payload_too_large");
     }
 
     #[test]
     fn handshake_payload_validation_rejects_bad_keys_and_versions() {
         let good_eph = super::super::crypto::Ephemeral::generate().public_key();
-        let good = super::super::crypto::HandshakeMessage::encode("hs1", "a", "b", &super::super::crypto::Ephemeral::generate().public_bytes()).unwrap();
+        let good = super::super::crypto::HandshakeMessage::encode(
+            "hs1",
+            "a",
+            "b",
+            &super::super::crypto::Ephemeral::generate().public_bytes(),
+        )
+        .unwrap();
         assert!(decode_relay_payload(&good).is_ok());
 
         let bad = super::super::crypto::b64url_encode(
-            &serde_json::to_vec(&json!({"t": "hs1", "v": 1, "from": "a", "to": "b", "ephemeral": "short"})).unwrap(),
+            &serde_json::to_vec(
+                &json!({"t": "hs1", "v": 1, "from": "a", "to": "b", "ephemeral": "short"}),
+            )
+            .unwrap(),
         );
         assert_eq!(decode_relay_payload(&bad).unwrap_err().code, "invalid_key");
 
         let bad_version = super::super::crypto::b64url_encode(
-            &serde_json::to_vec(&json!({"t": "hs1", "v": 2, "from": "a", "to": "b", "ephemeral": good_eph})).unwrap(),
+            &serde_json::to_vec(
+                &json!({"t": "hs1", "v": 2, "from": "a", "to": "b", "ephemeral": good_eph}),
+            )
+            .unwrap(),
         );
-        assert_eq!(decode_relay_payload(&bad_version).unwrap_err().code, "unsupported_version");
+        assert_eq!(
+            decode_relay_payload(&bad_version).unwrap_err().code,
+            "unsupported_version"
+        );
     }
 
     #[test]
@@ -754,7 +800,10 @@ mod tests {
             own_public_key: None,
             online: vec![PeerPresence {
                 device_id: "p".into(),
-                capabilities: HostCapabilities { host: true, ..Default::default() },
+                capabilities: HostCapabilities {
+                    host: true,
+                    ..Default::default()
+                },
             }],
             reason: None,
         };

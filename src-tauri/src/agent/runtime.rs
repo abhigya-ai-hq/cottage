@@ -57,9 +57,9 @@ use crate::agent::ui::{BridgeExtensionUi, PendingPermissions};
 use crate::agent::web::{self, WebToolSet};
 use crate::agent::workspace::{self, ApprovedRoots, WorkspaceEntry};
 use crate::agent::workspaces::{self, Workspaces};
-use crate::path_policy::PickedUriRegistry;
 use crate::connectors::connector::ConnectorRegistry;
 use crate::connectors::state::ConnectorState;
+use crate::path_policy::PickedUriRegistry;
 use cottage_security::{PermissionMode, PermissionModeCell};
 
 // The remote commands live beside their registry, but the shell registers every
@@ -3761,12 +3761,7 @@ mod tests {
         let home = cottage_security::account_home().expect("the account has a home");
         let _preference = crate::agent::bash_settings::test_support::PreferenceGuard::set(true);
 
-        let error = match crate::agent::tests::try_harness_at_with_roots(
-            &home,
-            Vec::new(),
-        )
-        .await
-        {
+        let error = match crate::agent::tests::try_harness_at_with_roots(&home, Vec::new()).await {
             Ok(_) => panic!("a refused workspace must not start a session"),
             Err(error) => error,
         };

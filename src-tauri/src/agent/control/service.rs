@@ -373,7 +373,10 @@ impl ControlService {
     pub fn configure(&self, input: ControlConfigureInput) -> Result<ControlStatus, ControlError> {
         validate_relay_url(&input.relay_url)?;
         if input.token.trim().is_empty() {
-            return Err(ControlError::new("invalid_token", "token must not be empty"));
+            return Err(ControlError::new(
+                "invalid_token",
+                "token must not be empty",
+            ));
         }
         validate_device_id(&input.device_id)?;
         if input.user_id.trim().is_empty() || input.user_id.chars().count() > 200 {
@@ -425,9 +428,10 @@ impl ControlService {
             (old_pending, was_active, state.status(None))
         };
         for pending in old_pending {
-            let _ = pending
-                .reply_tx
-                .send(Err(ControlError::new("disconnected", "control configuration changed")));
+            let _ = pending.reply_tx.send(Err(ControlError::new(
+                "disconnected",
+                "control configuration changed",
+            )));
         }
         if was_active {
             self.emit_presence(Vec::new());
@@ -439,18 +443,20 @@ impl ControlService {
     /// Replace the in-memory token and reconnect when a connection is active.
     pub async fn update_token(&self, token: String) -> Result<ControlStatus, ControlError> {
         if token.trim().is_empty() {
-            return Err(ControlError::new("invalid_token", "token must not be empty"));
+            return Err(ControlError::new(
+                "invalid_token",
+                "token must not be empty",
+            ));
         }
         let (restart, old_pending, status) = {
             let mut state = self.lock();
             if state.config.is_none() {
-                return Err(ControlError::new("not_configured", "control is not configured"));
+                return Err(ControlError::new(
+                    "not_configured",
+                    "control is not configured",
+                ));
             }
-            state
-                .config
-                .as_mut()
-                .expect("checked config")
-                .token = token;
+            state.config.as_mut().expect("checked config").token = token;
             let restart = state.desired;
             let old_pending = if restart {
                 if let Some(manager) = state.manager.take() {
@@ -469,9 +475,10 @@ impl ControlService {
             (restart, old_pending, state.status(None))
         };
         for pending in old_pending {
-            let _ = pending
-                .reply_tx
-                .send(Err(ControlError::new("token_updated", "control token was refreshed")));
+            let _ = pending.reply_tx.send(Err(ControlError::new(
+                "token_updated",
+                "control token was refreshed",
+            )));
         }
         if restart {
             self.emit_presence(Vec::new());
@@ -486,7 +493,10 @@ impl ControlService {
         {
             let state = self.lock();
             if state.config.is_none() {
-                return Err(ControlError::new("not_configured", "control is not configured"));
+                return Err(ControlError::new(
+                    "not_configured",
+                    "control is not configured",
+                ));
             }
             if state.desired && state.manager.is_some() {
                 return Ok(state.status(None));
@@ -513,9 +523,10 @@ impl ControlService {
             (old_pending, state.status(None))
         };
         for pending in old_pending {
-            let _ = pending
-                .reply_tx
-                .send(Err(ControlError::new("disconnected", "control disconnected")));
+            let _ = pending.reply_tx.send(Err(ControlError::new(
+                "disconnected",
+                "control disconnected",
+            )));
         }
         self.emit_presence(Vec::new());
         self.emit_status(Some("disconnected".into()));
@@ -531,7 +542,10 @@ impl ControlService {
         let (generation, status) = {
             let mut state = self.lock();
             if state.config.is_none() {
-                return Err(ControlError::new("not_configured", "control is not configured"));
+                return Err(ControlError::new(
+                    "not_configured",
+                    "control is not configured",
+                ));
             }
             if let Some(manager) = state.manager.take() {
                 manager.abort.abort();
@@ -675,10 +689,16 @@ impl ControlService {
                 .clone()
                 .ok_or_else(|| ControlError::new("not_configured", "control is not configured"))?;
             if device_id == config.device_id {
-                return Err(ControlError::new("invalid_peer", "cannot send a request to self"));
+                return Err(ControlError::new(
+                    "invalid_peer",
+                    "cannot send a request to self",
+                ));
             }
             if !state.connected {
-                return Err(ControlError::new("not_connected", "control is not connected"));
+                return Err(ControlError::new(
+                    "not_connected",
+                    "control is not connected",
+                ));
             }
             if !state.online.iter().any(|peer| peer.device_id == device_id) {
                 return Err(ControlError::new("offline", "peer is offline"));
@@ -808,9 +828,7 @@ impl ControlService {
                 .collect()
         };
         for pending in failed {
-            let _ = pending
-                .reply_tx
-                .send(Err(ControlError::new(code, message)));
+            let _ = pending.reply_tx.send(Err(ControlError::new(code, message)));
         }
     }
 
@@ -865,11 +883,17 @@ impl ControlService {
                 return Err(ControlError::new("invalid_peer", "cannot send to self"));
             }
             if !state.connected {
-                return Err(ControlError::new("not_connected", "control is not connected"));
+                return Err(ControlError::new(
+                    "not_connected",
+                    "control is not connected",
+                ));
             }
             sender = state.sender.clone();
             if sender.is_none() {
-                return Err(ControlError::new("not_connected", "control is not connected"));
+                return Err(ControlError::new(
+                    "not_connected",
+                    "control is not connected",
+                ));
             }
             if !state.online.iter().any(|peer| peer.device_id == device_id) {
                 return Err(ControlError::new("offline", "peer is offline"));
@@ -883,20 +907,14 @@ impl ControlService {
                 .unwrap_or(false);
 
             if ready {
-                let link = state
-                    .links
-                    .get_mut(device_id)
-                    .expect("ready link exists");
+                let link = state.links.get_mut(device_id).expect("ready link exists");
                 let session = link.session.as_mut().expect("ready session exists");
                 ready_payload = Some(session.seal(kind, &fields)?);
             } else {
                 let link = state.links.entry(device_id.to_string()).or_default();
                 let needs_handshake = link.pending_initiator.is_none() && link.session.is_none();
                 if needs_handshake && peer_key.is_none() {
-                    return Err(ControlError::new(
-                        "unknown_peer_key",
-                        "peer key is unknown",
-                    ));
+                    return Err(ControlError::new("unknown_peer_key", "peer key is unknown"));
                 }
                 if link.outbox.len() >= MAX_PEER_OUTBOX {
                     return Err(ControlError::new(
@@ -943,12 +961,7 @@ impl ControlService {
         }
         if let Some(payload) = ready_payload {
             if let Err(error) = self
-                .send_frame(
-                    &sender,
-                    device_id,
-                    payload,
-                    request_id.as_deref(),
-                )
+                .send_frame(&sender, device_id, payload, request_id.as_deref())
                 .await
             {
                 self.fail_peer(device_id, &error.code, &error.message);
@@ -987,10 +1000,7 @@ impl ControlService {
                         continue;
                     }
                 }
-                let link = state
-                    .links
-                    .get_mut(device_id)
-                    .expect("link still exists");
+                let link = state.links.get_mut(device_id).expect("link still exists");
                 let session = link.session.as_mut().expect("ready session exists");
                 match session.seal(&item.kind, &item.fields) {
                     Ok(payload) => Outcome::Sealed {
@@ -1019,12 +1029,7 @@ impl ControlService {
                         return;
                     };
                     if let Err(error) = self
-                        .send_frame(
-                            &sender,
-                            device_id,
-                            payload,
-                            request_id.as_deref(),
-                        )
+                        .send_frame(&sender, device_id, payload, request_id.as_deref())
                         .await
                     {
                         // A send failure leaves the sealed sequence number
@@ -1034,10 +1039,7 @@ impl ControlService {
                         return;
                     }
                 }
-                Outcome::Failed {
-                    request_id,
-                    error,
-                } => {
+                Outcome::Failed { request_id, error } => {
                     if let Some(request_id) = request_id {
                         self.fail_request(&request_id, error);
                     }
@@ -1052,30 +1054,33 @@ impl ControlService {
         kind: &str,
         fields: Map<String, Value>,
     ) -> Result<(), ControlError> {
-        let (payload, sender) = {
-            let mut state = self.lock();
-            if !state.connected {
-                return Err(ControlError::new("not_connected", "control is not connected"));
-            }
-            let sender = state
-                .sender
-                .clone()
-                .ok_or_else(|| ControlError::new("not_connected", "control is not connected"))?;
-            let link = state.links.get_mut(device_id).ok_or_else(|| {
-                ControlError::new("no_session", "no secure session with peer")
-            })?;
-            let session = link.session.as_mut().ok_or_else(|| {
-                ControlError::new("no_session", "no secure session with peer")
-            })?;
-            if !(session.ready_sent() && session.ready_received()) {
-                return Err(ControlError::new(
-                    "session_not_ready",
-                    "secure session is not ready",
-                ));
-            }
-            let payload = session.seal(kind, &fields)?;
-            (payload, sender)
-        };
+        let (payload, sender) =
+            {
+                let mut state = self.lock();
+                if !state.connected {
+                    return Err(ControlError::new(
+                        "not_connected",
+                        "control is not connected",
+                    ));
+                }
+                let sender = state.sender.clone().ok_or_else(|| {
+                    ControlError::new("not_connected", "control is not connected")
+                })?;
+                let link = state.links.get_mut(device_id).ok_or_else(|| {
+                    ControlError::new("no_session", "no secure session with peer")
+                })?;
+                let session = link.session.as_mut().ok_or_else(|| {
+                    ControlError::new("no_session", "no secure session with peer")
+                })?;
+                if !(session.ready_sent() && session.ready_received()) {
+                    return Err(ControlError::new(
+                        "session_not_ready",
+                        "secure session is not ready",
+                    ));
+                }
+                let payload = session.seal(kind, &fields)?;
+                (payload, sender)
+            };
         if let Err(error) = self.send_frame(&sender, device_id, payload, None).await {
             self.fail_peer(device_id, &error.code, &error.message);
             return Err(error);
@@ -1218,9 +1223,10 @@ impl ControlService {
             (failed, state.events.clone())
         };
         for pending in failed {
-            let _ = pending
-                .reply_tx
-                .send(Err(ControlError::new("disconnected", "control disconnected")));
+            let _ = pending.reply_tx.send(Err(ControlError::new(
+                "disconnected",
+                "control disconnected",
+            )));
         }
         let payload = PresencePayload { online: Vec::new() };
         if let Ok(value) = serde_json::to_value(&payload) {
@@ -1266,7 +1272,8 @@ impl ControlService {
         let hello = match hello_message(&config.device_id, &config.token, capabilities) {
             Ok(hello) => hello,
             Err(error) => {
-                self.cleanup_connection(Some(generation), Some(error.code)).await;
+                self.cleanup_connection(Some(generation), Some(error.code))
+                    .await;
                 return ConnectionOutcome::Closed {
                     code: None,
                     welcomed: false,
@@ -1457,7 +1464,11 @@ impl ControlService {
                 }
                 false
             }
-            ServerMessage::Frame { from, id: _, payload } => {
+            ServerMessage::Frame {
+                from,
+                id: _,
+                payload,
+            } => {
                 self.handle_frame(generation, config, sender, &from, &payload)
                     .await;
                 false
@@ -1477,10 +1488,9 @@ impl ControlService {
                         let code = reason
                             .filter(|reason| !reason.is_empty())
                             .unwrap_or_else(|| "frame_rejected".to_string());
-                        let _ = pending.reply_tx.send(Err(ControlError::new(
-                            code,
-                            "relay rejected the frame",
-                        )));
+                        let _ = pending
+                            .reply_tx
+                            .send(Err(ControlError::new(code, "relay rejected the frame")));
                     }
                 }
                 false
@@ -1642,17 +1652,11 @@ impl ControlService {
             )));
         }
 
-        if let Err(error) = self
-            .send_frame(sender, from, hs2_payload, None)
-            .await
-        {
+        if let Err(error) = self.send_frame(sender, from, hs2_payload, None).await {
             self.fail_peer(from, &error.code, &error.message);
             return;
         }
-        if let Err(error) = self
-            .send_frame(sender, from, ready_payload, None)
-            .await
-        {
+        if let Err(error) = self.send_frame(sender, from, ready_payload, None).await {
             self.fail_peer(from, &error.code, &error.message);
         }
     }
@@ -1725,10 +1729,7 @@ impl ControlService {
                 link.handshake_started = Some(Instant::now());
             }
         }
-        if let Err(error) = self
-            .send_frame(sender, from, ready_payload, None)
-            .await
-        {
+        if let Err(error) = self.send_frame(sender, from, ready_payload, None).await {
             self.fail_peer(from, &error.code, &error.message);
         }
     }
@@ -1805,7 +1806,11 @@ impl ControlService {
                 let kind = kind.to_string();
                 tokio::spawn(async move {
                     let result = service
-                        .dispatch_host_request(controller.clone(), kind.clone(), Value::Object(payload))
+                        .dispatch_host_request(
+                            controller.clone(),
+                            kind.clone(),
+                            Value::Object(payload),
+                        )
                         .await;
                     let fields: Map<String, Value> = match result {
                         Ok(result) => {
@@ -1864,10 +1869,7 @@ impl ControlService {
         let Some(request_id) = fields.get("requestId").and_then(Value::as_str) else {
             return;
         };
-        let ok = fields
-            .get("ok")
-            .and_then(Value::as_bool)
-            .unwrap_or(false);
+        let ok = fields.get("ok").and_then(Value::as_bool).unwrap_or(false);
         let result: Result<Value, ControlError> = if ok {
             Ok(fields.get("result").cloned().unwrap_or(Value::Null))
         } else {
@@ -2054,11 +2056,7 @@ impl ControlService {
     }
 }
 
-fn replace_link(
-    link: &mut PeerLink,
-    session: SecureSession,
-    started: Instant,
-) -> Vec<QueueItem> {
+fn replace_link(link: &mut PeerLink, session: SecureSession, started: Instant) -> Vec<QueueItem> {
     link.session = Some(session);
     link.pending_initiator = None;
     link.handshake_started = Some(started);
@@ -2128,11 +2126,7 @@ async fn manager_loop(service: ControlService, generation: u64) {
 /// socket, so both keep growing the 1s..30s backoff until a fresh token from
 /// `control_update_token` (or a wired `TokenProvider`) or a clean session
 /// succeeds.
-pub(super) fn next_attempt_after_close(
-    attempt: u32,
-    welcomed: bool,
-    code: Option<u16>,
-) -> u32 {
+pub(super) fn next_attempt_after_close(attempt: u32, welcomed: bool, code: Option<u16>) -> u32 {
     let clean_welcomed_close = welcomed && !matches!(code, Some(4001) | Some(1013));
     if clean_welcomed_close {
         0
@@ -2165,11 +2159,7 @@ async fn refresh_token(service: &ControlService, generation: u64) {
     }
 }
 
-async fn wait_for_retry(
-    service: &ControlService,
-    generation: u64,
-    attempt: &mut u32,
-) -> bool {
+async fn wait_for_retry(service: &ControlService, generation: u64, attempt: &mut u32) -> bool {
     let delay = backoff_delay(*attempt);
     *attempt = attempt.saturating_add(1);
     tokio::time::sleep(delay).await;
@@ -2245,9 +2235,9 @@ fn validate_port(port: &str, field: &str) -> Result<(), ControlError> {
             format!("{field} has an invalid port"),
         ));
     }
-    let value: u32 = port.parse().map_err(|_| {
-        ControlError::new("invalid_url", format!("{field} has an invalid port"))
-    })?;
+    let value: u32 = port
+        .parse()
+        .map_err(|_| ControlError::new("invalid_url", format!("{field} has an invalid port")))?;
     if value == 0 || value > 65_535 {
         return Err(ControlError::new(
             "invalid_url",
@@ -2376,10 +2366,10 @@ fn load_identity_file(path: &Path) -> Result<Identity, ControlError> {
     );
     let stored: StoredIdentity = serde_json::from_slice(&bytes)
         .map_err(|_| ControlError::new("identity_corrupt", "identity file is not valid JSON"))?;
-    let raw = Zeroizing::new(
-        decode_key(&stored.private_key)
-            .map_err(|_| ControlError::new("identity_corrupt", "identity private key is invalid"))?,
-    );
+    let raw =
+        Zeroizing::new(decode_key(&stored.private_key).map_err(|_| {
+            ControlError::new("identity_corrupt", "identity private key is invalid")
+        })?);
     let identity = Identity::from_bytes(*raw);
     if let Some(public_key) = stored.public_key {
         if public_key != identity.public_key() {
@@ -2404,9 +2394,9 @@ fn write_identity_file(path: &Path, bytes: &[u8]) -> Result<bool, ControlError> 
     let temp = identity_temp_path(path);
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create_new(true).mode(0o600);
-    let mut file = options.open(&temp).map_err(|_| {
-        ControlError::new("identity_io", "could not create identity temp file")
-    })?;
+    let mut file = options
+        .open(&temp)
+        .map_err(|_| ControlError::new("identity_io", "could not create identity temp file"))?;
     let write_result = (|| -> Result<(), ControlError> {
         file.write_all(bytes)
             .map_err(|_| ControlError::new("identity_io", "could not write identity file"))?;
@@ -2478,9 +2468,9 @@ fn write_identity_file(path: &Path, bytes: &[u8]) -> Result<bool, ControlError> 
     let temp = identity_temp_path(path);
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create_new(true);
-    let mut file = options.open(&temp).map_err(|_| {
-        ControlError::new("identity_io", "could not create identity temp file")
-    })?;
+    let mut file = options
+        .open(&temp)
+        .map_err(|_| ControlError::new("identity_io", "could not create identity temp file"))?;
     let write_result = (|| -> Result<(), ControlError> {
         file.write_all(bytes)
             .map_err(|_| ControlError::new("identity_io", "could not write identity file"))?;

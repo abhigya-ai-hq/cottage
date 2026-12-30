@@ -14,7 +14,9 @@ use tokio::net::TcpStream;
 use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tokio_tungstenite::tungstenite::Message;
-use tokio_tungstenite::{connect_async_tls_with_config, Connector, MaybeTlsStream, WebSocketStream};
+use tokio_tungstenite::{
+    connect_async_tls_with_config, Connector, MaybeTlsStream, WebSocketStream,
+};
 
 use super::protocol::{ControlError, MAX_RELAY_FRAME_BYTES};
 
@@ -201,7 +203,9 @@ impl RelayTransport for WsTransport {
         config.max_frame_size = Some(MAX_RELAY_FRAME_BYTES);
         let (socket, _) = connect_async_tls_with_config(url, Some(config), true, connector)
             .await
-            .map_err(|_| ControlError::new("connect_failed", "could not reach the control relay"))?;
+            .map_err(|_| {
+                ControlError::new("connect_failed", "could not reach the control relay")
+            })?;
         let (out_tx, out_rx) = mpsc::channel::<Outbound>(64);
         let (in_tx, in_rx) = mpsc::channel::<RelayEvent>(64);
         tokio::spawn(drive_socket(socket, out_rx, in_tx));
@@ -216,12 +220,7 @@ impl RelayTransport for WsTransport {
 /// `[min_ms, max_ms]`. `jitter` is a caller-supplied fraction in `[0, 1]`;
 /// tests pass a fixed value. The delay grows from `min_ms` toward `max_ms` as
 /// `attempt` increases and is spread across the upper half of the base delay.
-pub fn backoff_delay_ms_with(
-    min_ms: u64,
-    max_ms: u64,
-    attempt: u32,
-    jitter: f64,
-) -> u64 {
+pub fn backoff_delay_ms_with(min_ms: u64, max_ms: u64, attempt: u32, jitter: f64) -> u64 {
     let exponent = attempt.min(31);
     let base = min_ms
         .saturating_mul(1u64 << exponent.min(20))
@@ -264,7 +263,10 @@ mod tests {
         for attempt in 0..12 {
             for jitter in [0.0, 0.25, 0.5, 0.75, 1.0] {
                 let delay = backoff_delay_ms_with(min, max, attempt, jitter);
-                assert!((1_000..=30_000).contains(&delay), "attempt {attempt} jitter {jitter} -> {delay}");
+                assert!(
+                    (1_000..=30_000).contains(&delay),
+                    "attempt {attempt} jitter {jitter} -> {delay}"
+                );
             }
         }
     }

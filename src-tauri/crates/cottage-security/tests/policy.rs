@@ -44,7 +44,9 @@ fn app_managed_workspace_names_do_not_authorize_an_arbitrary_base() {
     std::fs::create_dir(&nested).expect("nested");
     assert!(validate_workspace_root(&nested).is_err());
 
-    let data = base.path().join("Library/Application Support/ai.cottage.app");
+    let data = base
+        .path()
+        .join("Library/Application Support/ai.cottage.app");
     let app_managed = data.join("agent-workspaces").join("conv-1");
     std::fs::create_dir_all(&app_managed).expect("fake app workspace");
     assert!(validate_workspace_root(&data).is_err());
@@ -85,7 +87,9 @@ fn generic_app_data_is_forbidden_but_windows_temp_is_allowed() {
 #[test]
 fn configured_app_roots_allow_custom_and_mobile_workspaces() {
     let base = tempfile::tempdir().expect("base");
-    let mobile_root = base.path().join("mobile/ai.cottage.app/files/agent-workspaces");
+    let mobile_root = base
+        .path()
+        .join("mobile/ai.cottage.app/files/agent-workspaces");
     let mobile_workspace = mobile_root.join("conv-1");
     std::fs::create_dir_all(&mobile_workspace).expect("mobile workspace");
     assert!(validate_workspace_root(&mobile_workspace).is_err());
