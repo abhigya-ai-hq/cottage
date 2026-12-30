@@ -22,14 +22,14 @@ the comment and in the `ARG` default so a reader knows which release the digest
 came from. To verify or refresh a pin:
 
 ```bash
-docker buildx imagetools inspect golang:1.27.4-trixie
+docker buildx imagetools inspect golang:1.27.5-trixie
 docker buildx imagetools inspect rust:1.94.1-bookworm
 docker buildx imagetools inspect debian:bookworm-slim
 ```
 
 | Build arg | Pinned image | Why |
 | --- | --- | --- |
-| `GO_IMAGE` | `golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28` | Matches `go 1.27.4` in `go.mod`. |
+| `GO_IMAGE` | `golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50` | Matches `go 1.27.5` in `go.mod`. |
 | `RUST_IMAGE` | `rust:1.94.1-bookworm@sha256:6ae102bdbf528294bc79ad6e1fae682f6f7c2a6e6621506ba959f9685b308a55` | Matches the Rust 1.94.1 toolchain pinned in `.github/workflows/ci.yml`; builds `Cargo.lock` v4 with `--locked`. |
 | runtime | `debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e` | Minimal runtime; the CA bundle is copied from the digest-pinned build image. |
 

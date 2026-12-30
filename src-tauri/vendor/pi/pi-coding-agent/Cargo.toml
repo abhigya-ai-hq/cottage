@@ -6,8 +6,8 @@ version = "0.0.27"
 license = "MIT"
 
 [dependencies]
-pi-ai = { path = "../pi-ai", default-features = false }
-pi-agent-core = { path = "../pi-agent-core" }
+pi-ai = { version = "0.0.27", path = "../pi-ai", default-features = false }
+pi-agent-core = { version = "0.0.27", path = "../pi-agent-core" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0", features = ["preserve_order", "raw_value"] }
 serde_yaml = "0.9"
