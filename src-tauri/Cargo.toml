@@ -211,6 +211,9 @@ tauri-plugin-android-tts = { version = "0.1.0", path = "plugins/tauri-plugin-and
 tauri-plugin-android-iap = { version = "0.1.0", path = "plugins/tauri-plugin-android-iap" }
 
 [patch.crates-io]
+# gtk 0.18 cannot move to glib 0.20 yet. Backport the VariantStrIter fix
+# (RUSTSEC-2024-0429, gtk-rs/gtk-rs-core#1343) onto glib 0.18.5.
+glib = { path = "patches/glib-0.18.5" }
 # nitro_attest 0.2.0 publishes a vulnerable zip 2.6.1 build dependency. The
 # shared vendored copy pins zip 9 and is also used by the core proxy.
 nitro_attest = { path = "../services/core-proxy/third_party/nitro_attest" }
