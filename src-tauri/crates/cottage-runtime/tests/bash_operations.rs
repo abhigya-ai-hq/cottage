@@ -118,6 +118,14 @@ struct Run {
     output: String,
 }
 
+/// The host backend with its network confinement on, so mode approval tests
+/// run on hosts whose real fallback confines only the file system.
+fn network_off_detect() -> SandboxCapability {
+    let mut capability = cottage_security::detect();
+    capability.no_network = true;
+    capability
+}
+
 fn rule(id: &str, pattern: &[&str], effect: Effect) -> Rule {
     Rule {
         id: id.to_string(),
@@ -152,15 +160,18 @@ fn harness(rules: &[(&str, &[&str], Effect)], allow: bool) -> Harness {
     });
     let receipts = Arc::new(RecordingSink::default());
     let mode = Arc::new(PermissionModeCell::new(PermissionMode::Ask));
-    let operations = Arc::new(SandboxedBashOperations::new(
-        fs,
-        temp_root.clone(),
-        Arc::new(store),
-        approver.clone(),
-        receipts.clone(),
-        mode.clone(),
-        true,
-    ));
+    let operations = Arc::new(
+        SandboxedBashOperations::new(
+            fs,
+            temp_root.clone(),
+            Arc::new(store),
+            approver.clone(),
+            receipts.clone(),
+            mode.clone(),
+            true,
+        )
+        .with_detector(network_off_detect),
+    );
     Harness {
         _directory: directory,
         _temp: temp,
