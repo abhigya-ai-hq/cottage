@@ -25,6 +25,7 @@ use tauri_plugin_opener::OpenerExt;
 
 use super::auth::{self, AuthConfig, HttpClient, PkcePair, ReqwestClient};
 use super::catalog::CatalogEntry;
+use super::config::{self, AuthProfile};
 use super::connector::Connector;
 use super::mcpc::{McpClient, McpConnection};
 use super::native::github::GithubConnector;
@@ -34,7 +35,7 @@ use super::state::ConnectorState;
 use super::types::{
     ActionEffect, AuthKind, ConnectorAction, ConnectorError, ConnectorKind, ExecCtx, Registration,
 };
-use super::vault::{ToolCacheState, VaultEntry};
+use super::vault::{AppCredentials, ToolCacheState, VaultEntry};
 
 /// How long one attempt may wait for its callback. Same window as the loopback
 /// listener: when the port stops answering, the attempt stops being offered.
@@ -80,6 +81,19 @@ const MSG_LIST: &str = "list: The connection list could not be read.";
 const MSG_DISCONNECT: &str = "remove: That connection could not be removed.";
 const MSG_API_KEY_ONLY: &str = "apiKeyOnly: That app does not connect with an API key.";
 const MSG_API_KEY_REJECTED: &str = "token: That token was not accepted by GitHub.";
+const MSG_PORT: &str =
+    "port: The sign-in callback port is already in use. Close the app using it and try again.";
+const MSG_APP_CREDENTIALS: &str = "appCredentials: Add this app's client ID and secret to connect.";
+
+/// Setup details shown for providers that require user-supplied app credentials.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetupView {
+    /// Callback URL the user registers on their OAuth app.
+    pub callback_url: String,
+    /// Scopes the OAuth app must request.
+    pub scopes: Vec<String>,
+}
 
 /// One catalog entry as the picker reads it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -97,6 +111,11 @@ pub struct CatalogView {
     pub kind: String,
     /// Credential mechanism the app uses.
     pub auth: String,
+    /// Whether this build can start sign-in for the app now.
+    pub available: bool,
+    /// Registration details for providers that need user-supplied credentials.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub setup: Option<SetupView>,
 }
 
 /// What the renderer needs to finish or replay the sign-in.
@@ -147,6 +166,7 @@ pub trait EndpointSource: Send + Sync {
         &'a self,
         entry: &'static CatalogEntry,
         redirect_uri: &'a str,
+        app_credentials: Option<&'a AppCredentials>,
     ) -> Pin<Box<dyn Future<Output = Result<Endpoints, ConnectorError>> + Send + 'a>>;
 }
 
@@ -158,8 +178,9 @@ impl EndpointSource for LiveEndpoints {
         &'a self,
         entry: &'static CatalogEntry,
         redirect_uri: &'a str,
+        app_credentials: Option<&'a AppCredentials>,
     ) -> Pin<Box<dyn Future<Output = Result<Endpoints, ConnectorError>> + Send + 'a>> {
-        Box::pin(discover(entry, redirect_uri))
+        Box::pin(live_endpoints(entry, redirect_uri, app_credentials))
     }
 }
 
@@ -179,6 +200,10 @@ struct Attempt {
     account_id: String,
     /// URL the browser opens, kept so it can be opened again.
     authorize_url: String,
+    /// OAuth profile for the provider, when it has fixed OAuth.
+    profile: Option<AuthProfile>,
+    /// User-supplied app credentials held until sign-in succeeds.
+    app_credentials: Option<AppCredentials>,
     /// Everything the exchange needs.
     config: AuthConfig,
     /// When the attempt was started.
@@ -347,10 +372,23 @@ impl ConnectorAttempts {
 /// that cannot act, so the list the picker reads never contains one.
 #[tauri::command]
 pub fn connectors_catalog() -> Vec<CatalogView> {
+    catalog_views(
+        option_env!("COTTAGE_GOOGLE_CLIENT_ID"),
+        option_env!("COTTAGE_MICROSOFT_CLIENT_ID"),
+    )
+}
+
+/// Builds the visible picker list for supplied build configuration.
+///
+/// A pure helper so tests can exercise availability without process globals.
+pub fn catalog_views(
+    google_client_id: Option<&str>,
+    microsoft_client_id: Option<&str>,
+) -> Vec<CatalogView> {
     registry::list()
         .iter()
         .filter(|entry| entry.kind != ConnectorKind::Address && entry.auth != AuthKind::None)
-        .map(catalog_view)
+        .map(|entry| catalog_view(entry, google_client_id, microsoft_client_id))
         .collect()
 }
 
@@ -370,13 +408,46 @@ pub async fn connectors_list(
 pub async fn connectors_begin(
     app: tauri::AppHandle,
     attempts: State<'_, ConnectorAttempts>,
+    state: State<'_, ConnectorState>,
     provider: String,
+    app_client_id: Option<String>,
+    app_client_secret: Option<String>,
 ) -> Result<BeginResult, String> {
     let entry = entry_for(&provider).map_err(str::to_string)?;
     // Checked before the listener binds, so a refused app never opens a port.
     check_entry(entry).map_err(str::to_string)?;
+    if !config::is_available(
+        entry,
+        option_env!("COTTAGE_GOOGLE_CLIENT_ID"),
+        option_env!("COTTAGE_MICROSOFT_CLIENT_ID"),
+    ) {
+        return Err(MSG_NOT_CONFIGURED.to_string());
+    }
+
+    let needs_app_credentials =
+        config::profile(entry).is_some_and(AuthProfile::needs_app_credentials);
+    let supplied_id_present = app_client_id
+        .as_deref()
+        .is_some_and(|value| !value.trim().is_empty());
+    let supplied_secret_present = app_client_secret
+        .as_deref()
+        .is_some_and(|value| !value.trim().is_empty());
+    let stored_credentials =
+        if needs_app_credentials && !supplied_id_present && !supplied_secret_present {
+            state.load_app_credentials(entry.id).unwrap_or(None)
+        } else {
+            None
+        };
+    let app_credentials = resolve_app_credentials(
+        entry,
+        app_client_id.as_deref(),
+        app_client_secret.as_deref(),
+        stored_credentials,
+    )
+    .map_err(str::to_string)?;
 
     let attempt_id = random_hex(16);
+    let fixed_port = config::profile(entry).and_then(AuthProfile::fixed_port);
     let loopback = if CONNECT_LOOPBACK {
         let callback_attempt = attempt_id.clone();
         let handle = app.clone();
@@ -388,9 +459,10 @@ pub async fn connectors_begin(
             })
         };
         Some(
-            crate::oauth_loopback::start_at(
+            crate::oauth_loopback::start_at_port(
                 crate::oauth_loopback::Callback::Connector,
-                super::config::loopback_path(entry),
+                config::loopback_path(entry),
+                fixed_port,
                 accept,
                 move |callback_url| {
                     let payload = CallbackEvent {
@@ -402,7 +474,7 @@ pub async fn connectors_begin(
                     }
                 },
             )
-            .map_err(|_| MSG_UNAVAILABLE.to_string())?,
+            .map_err(|error| loopback_failure(&error, fixed_port))?,
         )
     } else {
         None
@@ -419,6 +491,7 @@ pub async fn connectors_begin(
         &redirect_uri,
         attempt_id.clone(),
         started_ms,
+        app_credentials,
     )
     .await
     .map_err(str::to_string)?;
@@ -589,10 +662,12 @@ async fn plan_begin<S: EndpointSource>(
     redirect_uri: &str,
     attempt_id: String,
     now_ms: u64,
+    app_credentials: Option<AppCredentials>,
 ) -> Result<(String, Attempt), &'static str> {
     check_entry(entry)?;
+    let profile = config::profile(entry);
     let endpoints = source
-        .endpoints(entry, redirect_uri)
+        .endpoints(entry, redirect_uri, app_credentials.as_ref())
         .await
         .map_err(|error| {
             log::warn!("Could not start sign-in for {}: {}", entry.id, error);
@@ -603,25 +678,39 @@ async fn plan_begin<S: EndpointSource>(
     let config = AuthConfig {
         authorize_url: endpoints.authorize_url.clone(),
         token_url: endpoints.token_url,
+        refresh_url: profile
+            .filter(|profile| profile.refresh_url() != profile.token_url())
+            .map(|profile| profile.refresh_url().to_string()),
         registration_url: None,
         client_id: endpoints.client_id,
         client_secret: endpoints.client_secret,
         redirect_uri: redirect_uri.to_string(),
         scopes: endpoints.scopes,
+        scope_param: profile
+            .map(|profile| profile.scope_param().to_string())
+            .unwrap_or_else(|| "scope".to_string()),
+        scope_separator: profile
+            .map(|profile| profile.scope_separator())
+            .unwrap_or(' '),
+        client_auth: profile
+            .map(|profile| profile.client_auth())
+            .unwrap_or_default(),
+        token_format: profile
+            .map(|profile| profile.token_format())
+            .unwrap_or_default(),
         resource: endpoints
             .resource
-            .or_else(|| {
-                (entry.auth == AuthKind::OAuth2).then(|| entry.url.unwrap_or_default().to_string())
-            })
+            .or_else(|| profile.and_then(|profile| profile.resource_for(entry)))
             .filter(|resource| !resource.is_empty()),
-        extra_params: if super::config::is_google(entry) {
-            vec![
-                ("access_type".to_string(), "offline".to_string()),
-                ("prompt".to_string(), "consent".to_string()),
-            ]
-        } else {
-            Vec::new()
-        },
+        extra_params: profile
+            .map(|profile| {
+                profile
+                    .extra_authorize_params()
+                    .iter()
+                    .map(|(name, value)| (name.to_string(), value.to_string()))
+                    .collect()
+            })
+            .unwrap_or_default(),
     };
     let authorize_url = auth::authorize_url(&config, &state, &pkce);
     let attempt = Attempt {
@@ -632,12 +721,68 @@ async fn plan_begin<S: EndpointSource>(
         state,
         account_id: attempt_id,
         authorize_url: authorize_url.clone(),
+        profile,
+        app_credentials,
         config,
         created_ms: now_ms,
         loopback: None,
     };
 
     Ok((authorize_url, attempt))
+}
+
+/// Resolves app credentials for providers where the user supplies the OAuth app.
+///
+/// A complete supplied pair wins. A partial pair is refused rather than mixed
+/// with stored credentials. With neither supplied, the stored pair is used;
+/// when that is also absent the specific app-credentials refusal is returned.
+fn resolve_app_credentials(
+    entry: &CatalogEntry,
+    app_client_id: Option<&str>,
+    app_client_secret: Option<&str>,
+    stored: Option<AppCredentials>,
+) -> Result<Option<AppCredentials>, &'static str> {
+    let Some(profile) = config::profile(entry) else {
+        return Ok(None);
+    };
+    if !profile.needs_app_credentials() {
+        return Ok(None);
+    }
+
+    let client_id = app_client_id
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    let client_secret = app_client_secret
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    match (client_id, client_secret) {
+        (Some(client_id), Some(client_secret)) => Ok(Some(AppCredentials {
+            client_id: client_id.to_string(),
+            client_secret: client_secret.to_string(),
+        })),
+        (Some(_), None) | (None, Some(_)) => Err(MSG_APP_CREDENTIALS),
+        (None, None) => stored.map(Some).ok_or(MSG_APP_CREDENTIALS),
+    }
+}
+
+/// Maps a loopback bind failure to its user-facing refusal.
+fn loopback_failure(error: &std::io::Error, fixed_port: Option<u16>) -> &'static str {
+    if fixed_port.is_some() && error.kind() == std::io::ErrorKind::AddrInUse {
+        MSG_PORT
+    } else {
+        MSG_UNAVAILABLE
+    }
+}
+
+/// Future returned by the native token verifier.
+type VerifyFuture = Pin<Box<dyn Future<Output = Result<String, ConnectorError>> + Send>>;
+
+/// Native verifier used by the production connect flow.
+type NativeVerifier = dyn Fn(&'static str, &str) -> VerifyFuture + Send + Sync;
+
+fn verify_with_native(provider: &'static str, token: &str) -> VerifyFuture {
+    let token = token.to_string();
+    Box::pin(async move { super::native::verify(provider, &token).await })
 }
 
 /// Completes one attempt over a supplied HTTP client.
@@ -649,7 +794,29 @@ async fn complete_with<H: HttpClient>(
     callback_url: &str,
     now_ms: u64,
 ) -> Result<ConnectorStatus, &'static str> {
-    complete_with_take(
+    complete_with_verify(
+        state,
+        attempts,
+        http,
+        attempt_id,
+        callback_url,
+        now_ms,
+        &verify_with_native,
+    )
+    .await
+}
+
+/// Completes one attempt with an explicit native verifier, for tests.
+async fn complete_with_verify<H: HttpClient>(
+    state: &ConnectorState,
+    attempts: &ConnectorAttempts,
+    http: &H,
+    attempt_id: &str,
+    callback_url: &str,
+    now_ms: u64,
+    verify: &NativeVerifier,
+) -> Result<ConnectorStatus, &'static str> {
+    complete_with_take_verify(
         state,
         attempts,
         http,
@@ -657,6 +824,7 @@ async fn complete_with<H: HttpClient>(
         callback_url,
         now_ms,
         |attempt_id, now_ms| attempts.take(attempt_id, now_ms),
+        verify,
     )
     .await
 }
@@ -675,6 +843,32 @@ async fn complete_with_take<H: HttpClient, T>(
 where
     T: Fn(&str, u64) -> Option<Attempt>,
 {
+    complete_with_take_verify(
+        state,
+        attempts,
+        http,
+        attempt_id,
+        callback_url,
+        now_ms,
+        take,
+        &verify_with_native,
+    )
+    .await
+}
+
+async fn complete_with_take_verify<H: HttpClient, T>(
+    state: &ConnectorState,
+    attempts: &ConnectorAttempts,
+    http: &H,
+    attempt_id: &str,
+    callback_url: &str,
+    now_ms: u64,
+    take: T,
+    verify: &NativeVerifier,
+) -> Result<ConnectorStatus, &'static str>
+where
+    T: Fn(&str, u64) -> Option<Attempt>,
+{
     // Taking the attempt is what makes it single use. Look first so a replay
     // names the state it is in: in flight, stored, failed, or expired.
     match attempts.lookup(attempt_id, now_ms) {
@@ -689,7 +883,7 @@ where
     // completion, not expiry.
     let attempt = take(attempt_id, now_ms).ok_or(MSG_ALREADY_USED)?;
     let created_ms = attempt.created_ms;
-    let outcome = finish_complete(state, http, attempt, callback_url, now_ms).await;
+    let outcome = finish_complete(state, http, attempt, callback_url, now_ms, verify).await;
     // A consumed attempt is only "used" when the account was actually stored.
     // A forged state, a refused exchange or a failed write is a failure, not a
     // completed connection.
@@ -705,6 +899,7 @@ async fn finish_complete<H: HttpClient>(
     attempt: Attempt,
     callback_url: &str,
     now_ms: u64,
+    verify: &NativeVerifier,
 ) -> Result<ConnectorStatus, &'static str> {
     let callback = Callback::parse(callback_url)
         .and_then(|callback| {
@@ -727,12 +922,40 @@ async fn finish_complete<H: HttpClient>(
     // The token response is not an identity: no provider here names the account
     // in it, so the attempt id is the stable name for the saved account.
     let account_id = attempt.account_id.clone();
-    let stored = {
-        let mut entry = tokens.to_vault(now_ms, None);
-        entry.token_url = Some(attempt.config.token_url.clone());
-        entry.client_id = Some(attempt.config.client_id.clone());
-        entry
-    };
+    let mut stored = tokens.to_vault(now_ms, None);
+    let native_oauth = registry::find(attempt.provider)
+        .is_some_and(|entry| entry.kind == ConnectorKind::Native && entry.auth == AuthKind::OAuth2);
+    if native_oauth {
+        match verify(attempt.provider, &tokens.access_token).await {
+            Ok(label) => {
+                let label = label.trim();
+                if !label.is_empty() {
+                    stored.account_label = Some(label.to_string());
+                }
+            }
+            Err(error) => {
+                log::warn!(
+                    "Connector token verification failed for {}: {}",
+                    attempt.provider,
+                    error
+                );
+                return Err(MSG_VERIFY);
+            }
+        }
+    }
+    stored.token_url = Some(
+        attempt
+            .config
+            .refresh_url
+            .clone()
+            .unwrap_or_else(|| attempt.config.token_url.clone()),
+    );
+    stored.client_id = Some(attempt.config.client_id.clone());
+    if let Some(credentials) = &attempt.app_credentials {
+        state
+            .store_app_credentials(attempt.provider, credentials)
+            .map_err(|_| MSG_STORE)?;
+    }
     state
         .store(attempt.provider, &account_id, &stored)
         .map_err(|_| MSG_STORE)?;
@@ -910,8 +1133,8 @@ fn check_entry(entry: &CatalogEntry) -> Result<(), &'static str> {
     match entry.auth {
         AuthKind::ApiKey => Err(MSG_API_KEY_PROVIDER),
         AuthKind::None => Err(MSG_NOT_SIGN_IN),
-        AuthKind::OAuth2 | AuthKind::McpDcr => match entry.kind {
-            ConnectorKind::RemoteMcp => Ok(()),
+        AuthKind::OAuth2 | AuthKind::McpDcr => match (entry.kind, entry.auth) {
+            (ConnectorKind::RemoteMcp, _) | (ConnectorKind::Native, AuthKind::OAuth2) => Ok(()),
             _ => Err(MSG_NOT_CONFIGURED),
         },
     }
@@ -963,13 +1186,24 @@ fn status_for(
 }
 
 /// One catalog entry as the picker reads it.
-fn catalog_view(entry: &CatalogEntry) -> CatalogView {
+fn catalog_view(
+    entry: &CatalogEntry,
+    google_client_id: Option<&str>,
+    microsoft_client_id: Option<&str>,
+) -> CatalogView {
+    let setup = config::profile(entry)
+        .filter(|profile| profile.needs_app_credentials())
+        .map(|_| SetupView {
+            callback_url: config::setup_callback_url(),
+            scopes: entry.scopes.iter().map(|scope| scope.to_string()).collect(),
+        });
     CatalogView {
         id: entry.id.to_string(),
         name: entry.name.to_string(),
         summary: entry.summary.to_string(),
         category: match entry.category {
             super::catalog::Category::Productivity => "productivity",
+            super::catalog::Category::Communication => "communication",
             super::catalog::Category::Teams => "teams",
             super::catalog::Category::Business => "business",
             super::catalog::Category::Developer => "developer",
@@ -988,6 +1222,8 @@ fn catalog_view(entry: &CatalogEntry) -> CatalogView {
             AuthKind::None => "none",
         }
         .to_string(),
+        available: config::is_available(entry, google_client_id, microsoft_client_id),
+        setup,
     }
 }
 
@@ -1082,6 +1318,61 @@ fn tool_cache(actions: &[ConnectorAction]) -> Value {
     )
 }
 
+/// Resolves endpoints for one entry: fixed profile, or live discovery.
+async fn live_endpoints(
+    entry: &'static CatalogEntry,
+    redirect_uri: &str,
+    app_credentials: Option<&AppCredentials>,
+) -> Result<Endpoints, ConnectorError> {
+    if let Some(profile) = config::profile(entry) {
+        return profile_endpoints(entry, profile, app_credentials);
+    }
+    discover(entry, redirect_uri).await
+}
+
+/// Builds the fixed endpoints and identity for a profiled provider.
+fn profile_endpoints(
+    entry: &'static CatalogEntry,
+    profile: AuthProfile,
+    app_credentials: Option<&AppCredentials>,
+) -> Result<Endpoints, ConnectorError> {
+    let (client_id, client_secret) = if profile.needs_app_credentials() {
+        let credentials = app_credentials.ok_or_else(|| {
+            ConnectorError::Unsupported("this provider needs app credentials".to_string())
+        })?;
+        (
+            credentials.client_id.clone(),
+            Some(credentials.client_secret.clone()),
+        )
+    } else if profile == AuthProfile::Google {
+        (
+            config::fixed_identity(
+                entry,
+                option_env!("COTTAGE_GOOGLE_CLIENT_ID"),
+                option_env!("COTTAGE_MICROSOFT_CLIENT_ID"),
+            )?,
+            config::fixed_client_secret(entry, option_env!("COTTAGE_GOOGLE_CLIENT_SECRET")),
+        )
+    } else {
+        (
+            config::fixed_identity(
+                entry,
+                option_env!("COTTAGE_GOOGLE_CLIENT_ID"),
+                option_env!("COTTAGE_MICROSOFT_CLIENT_ID"),
+            )?,
+            None,
+        )
+    };
+    Ok(Endpoints {
+        authorize_url: profile.authorize_url().to_string(),
+        token_url: profile.token_url().to_string(),
+        client_id,
+        client_secret,
+        scopes: entry.scopes.iter().map(|scope| scope.to_string()).collect(),
+        resource: profile.resource_for(entry),
+    })
+}
+
 /// Discovers the authorization endpoints of one remote entry.
 ///
 /// The resource names its authorization server; the server publishes the two
@@ -1124,16 +1415,18 @@ async fn discover(
             let http = ReqwestClient::new()?;
             auth::register_client(&http, &registration_url, redirect_uri, &[], USER_AGENT).await?
         }
-        Registration::Fixed | Registration::NotApplicable => {
-            super::config::fixed_identity(entry, option_env!("COTTAGE_GOOGLE_CLIENT_ID"))?
-        }
+        Registration::Fixed | Registration::NotApplicable => config::fixed_identity(
+            entry,
+            option_env!("COTTAGE_GOOGLE_CLIENT_ID"),
+            option_env!("COTTAGE_MICROSOFT_CLIENT_ID"),
+        )?,
     };
 
     Ok(Endpoints {
         authorize_url: published.authorize_url,
         token_url: published.token_url,
         client_id,
-        client_secret: super::config::fixed_client_secret(
+        client_secret: config::fixed_client_secret(
             entry,
             option_env!("COTTAGE_GOOGLE_CLIENT_SECRET"),
         ),
@@ -1308,13 +1601,21 @@ mod tests {
             &'a self,
             entry: &'static CatalogEntry,
             _redirect_uri: &'a str,
+            app_credentials: Option<&'a AppCredentials>,
         ) -> Pin<Box<dyn Future<Output = Result<Endpoints, ConnectorError>> + Send + 'a>> {
             Box::pin(async move {
+                let (client_id, client_secret) = match app_credentials {
+                    Some(credentials) => (
+                        credentials.client_id.clone(),
+                        Some(credentials.client_secret.clone()),
+                    ),
+                    None => ("client-123".to_string(), None),
+                };
                 Ok(Endpoints {
                     authorize_url: "https://provider.example/authorize".to_string(),
                     token_url: "https://provider.example/token".to_string(),
-                    client_id: "client-123".to_string(),
-                    client_secret: None,
+                    client_id,
+                    client_secret,
                     scopes: entry.scopes.iter().map(|scope| scope.to_string()).collect(),
                     resource: None,
                 })
@@ -1326,6 +1627,8 @@ mod tests {
     struct FakeHttp {
         body: String,
         forms: RefCell<usize>,
+        urls: RefCell<Vec<String>>,
+        basic: RefCell<Vec<(String, String, String, Vec<(String, String)>)>>,
     }
 
     impl FakeHttp {
@@ -1333,6 +1636,17 @@ mod tests {
             Self {
                 body: format!(r#"{{"access_token":"{SECRET}"}}"#),
                 forms: RefCell::new(0),
+                urls: RefCell::new(Vec::new()),
+                basic: RefCell::new(Vec::new()),
+            }
+        }
+
+        fn with_body(body: &str) -> Self {
+            Self {
+                body: body.to_string(),
+                forms: RefCell::new(0),
+                urls: RefCell::new(Vec::new()),
+                basic: RefCell::new(Vec::new()),
             }
         }
     }
@@ -1340,10 +1654,30 @@ mod tests {
     impl HttpClient for FakeHttp {
         fn post_form<'a>(
             &'a self,
-            _url: &'a str,
+            url: &'a str,
             _form: &'a [(String, String)],
         ) -> auth::HttpResponse<'a> {
             *self.forms.borrow_mut() += 1;
+            self.urls.borrow_mut().push(url.to_string());
+            let body = self.body.clone();
+            Box::pin(async move { Ok((200, body)) })
+        }
+
+        fn post_form_basic<'a>(
+            &'a self,
+            url: &'a str,
+            client_id: &'a str,
+            client_secret: &'a str,
+            form: &'a [(String, String)],
+        ) -> auth::HttpResponse<'a> {
+            *self.forms.borrow_mut() += 1;
+            self.urls.borrow_mut().push(url.to_string());
+            self.basic.borrow_mut().push((
+                url.to_string(),
+                client_id.to_string(),
+                client_secret.to_string(),
+                form.to_vec(),
+            ));
             let body = self.body.clone();
             Box::pin(async move { Ok((200, body)) })
         }
@@ -1386,6 +1720,7 @@ mod tests {
             scopes: Vec::new(),
             resource: None,
             extra_params: Vec::new(),
+            ..Default::default()
         }
     }
 
@@ -1401,6 +1736,8 @@ mod tests {
             state: "state-value".to_string(),
             account_id: "attempt-1".to_string(),
             authorize_url: "https://provider.example/authorize?state=state-value".to_string(),
+            profile: None,
+            app_credentials: None,
             config: config(),
             created_ms: now_ms,
             loopback: None,
@@ -1439,6 +1776,7 @@ mod tests {
             REDIRECT,
             "attempt-google".to_string(),
             1_000,
+            None,
         )
         .await
         .expect("plan failed");
@@ -1464,6 +1802,7 @@ mod tests {
             REDIRECT,
             "attempt-1".to_string(),
             1_000,
+            None,
         )
         .await
         .expect("plan failed");
@@ -1829,6 +2168,7 @@ mod tests {
             REDIRECT,
             "old-attempt".to_string(),
             1_000,
+            None,
         )
         .await
         .expect("plan failed");
@@ -1841,6 +2181,7 @@ mod tests {
             REDIRECT,
             "new-attempt".to_string(),
             later,
+            None,
         )
         .await
         .expect("plan failed");
@@ -1984,9 +2325,9 @@ mod tests {
     fn the_catalog_lists_every_connectable_entry_in_order_with_the_picker_fields() {
         let views = connectors_catalog();
 
-        // 30 catalog entries, less the two address-only ones this build cannot
+        // 41 catalog entries, less the two address-only ones this build cannot
         // start: nothing in the picker can fail at `begin`.
-        assert_eq!(views.len(), 28);
+        assert_eq!(views.len(), 39);
         assert_eq!(views[0].id, "github");
         assert_eq!(views[1].id, "notion");
         assert_eq!(views[views.len() - 1].id, "sentry");
@@ -1999,8 +2340,99 @@ mod tests {
     }
 
     #[test]
+    fn catalog_availability_follows_build_configuration() {
+        let unconfigured = catalog_views(None, None);
+        let find = |views: &[CatalogView], id: &str| {
+            views
+                .iter()
+                .find(|view| view.id == id)
+                .unwrap_or_else(|| panic!("{id} missing"))
+                .clone()
+        };
+
+        assert!(find(&unconfigured, "github").available);
+        assert!(find(&unconfigured, "notion").available);
+        assert!(find(&unconfigured, "loom").available);
+        assert!(find(&unconfigured, "slack").available);
+        assert!(find(&unconfigured, "zoom").available);
+        assert!(!find(&unconfigured, "gmail").available);
+        assert!(!find(&unconfigured, "google_meet").available);
+        assert!(!find(&unconfigured, "google_cloud").available);
+        assert!(!find(&unconfigured, "onedrive").available);
+        assert!(!find(&unconfigured, "outlook").available);
+        assert!(!find(&unconfigured, "azure").available);
+        assert!(!find(&unconfigured, "airtable").available);
+        assert!(!find(&unconfigured, "monday").available);
+        assert!(!find(&unconfigured, "stripe").available);
+        assert!(!find(&unconfigured, "cloudflare").available);
+        assert!(!find(&unconfigured, "supabase").available);
+
+        let google = catalog_views(Some("google-id"), None);
+        assert!(find(&google, "gmail").available);
+        assert!(find(&google, "google_meet").available);
+        assert!(find(&google, "google_cloud").available);
+        assert!(!find(&google, "outlook").available);
+
+        let microsoft = catalog_views(None, Some("microsoft-id"));
+        assert!(find(&microsoft, "onedrive").available);
+        assert!(find(&microsoft, "outlook").available);
+        assert!(find(&microsoft, "microsoft_teams").available);
+        assert!(find(&microsoft, "azure").available);
+        assert!(!find(&microsoft, "gmail").available);
+
+        let both = catalog_views(Some("google-id"), Some("microsoft-id"));
+        assert!(find(&both, "gmail").available);
+        assert!(find(&both, "outlook").available);
+        assert!(!find(&both, "airtable").available);
+    }
+
+    #[test]
+    fn only_slack_and_zoom_expose_setup_details() {
+        let views = catalog_views(None, None);
+        let slack = views
+            .iter()
+            .find(|view| view.id == "slack")
+            .expect("slack missing");
+        assert_eq!(slack.category, "communication");
+        let setup = slack.setup.as_ref().expect("slack setup missing");
+        assert_eq!(setup.callback_url, "http://127.0.0.1:53682/auth/callback");
+        assert_eq!(
+            setup.scopes,
+            registry::find("slack")
+                .expect("slack")
+                .scopes
+                .iter()
+                .map(|scope| scope.to_string())
+                .collect::<Vec<_>>()
+        );
+
+        let zoom = views
+            .iter()
+            .find(|view| view.id == "zoom")
+            .expect("zoom missing");
+        let setup = zoom.setup.as_ref().expect("zoom setup missing");
+        assert_eq!(setup.callback_url, "http://127.0.0.1:53682/auth/callback");
+        assert!(!setup.scopes.is_empty());
+
+        let slack_json = serde_json::to_value(slack).expect("encode failed");
+        assert_eq!(slack_json["available"], json!(true));
+        assert_eq!(slack_json["category"], json!("communication"));
+        assert_eq!(
+            slack_json["setup"]["callbackUrl"],
+            json!("http://127.0.0.1:53682/auth/callback")
+        );
+        assert!(slack_json["setup"]["scopes"].is_array());
+
+        for view in views {
+            if view.id != "slack" && view.id != "zoom" {
+                assert!(view.setup.is_none(), "{} exposed setup", view.id);
+            }
+        }
+    }
+
+    #[test]
     fn a_catalog_view_serializes_camel_case() {
-        let views = connectors_catalog();
+        let views = catalog_views(Some("google-id"), Some("microsoft-id"));
         let github = serde_json::to_value(&views[0]).expect("encode failed");
         let notion = serde_json::to_value(&views[1]).expect("encode failed");
 
@@ -2013,11 +2445,14 @@ mod tests {
                 "category": "developer",
                 "kind": "native",
                 "auth": "apiKey",
+                "available": true,
             })
         );
         assert_eq!(notion["kind"], json!("remoteMcp"));
         assert_eq!(notion["auth"], json!("mcpDcr"));
         assert_eq!(notion["category"], json!("productivity"));
+        assert_eq!(notion["available"], json!(true));
+        assert!(notion.get("setup").is_none(), "{notion}");
     }
 
     #[test]
@@ -2191,6 +2626,8 @@ mod tests {
             (MSG_DISCONNECT, "remove:"),
             (MSG_API_KEY_ONLY, "apiKeyOnly:"),
             (MSG_API_KEY_REJECTED, "token:"),
+            (MSG_PORT, "port:"),
+            (MSG_APP_CREDENTIALS, "appCredentials:"),
         ] {
             assert!(message.starts_with(token), "{message}");
         }
@@ -2383,5 +2820,509 @@ mod tests {
             "registration_endpoint": "http://a.example/register",
         }))
         .is_none());
+    }
+
+    #[test]
+    fn native_oauth_entries_are_accepted_by_begin_checks() {
+        for id in [
+            "onedrive",
+            "outlook",
+            "microsoft_teams",
+            "google_meet",
+            "azure",
+        ] {
+            let entry = registry::find(id).expect(id);
+            assert_eq!(check_entry(entry), Ok(()), "{id}");
+        }
+        assert_eq!(
+            check_entry(registry::find("github").expect("github")),
+            Err(MSG_API_KEY_PROVIDER)
+        );
+        assert_eq!(
+            check_entry(registry::find("vana").expect("vana")),
+            Err(MSG_NOT_SIGN_IN)
+        );
+    }
+
+    #[test]
+    fn app_credentials_resolve_for_slack_and_zoom_only() {
+        let slack = registry::find("slack").expect("slack");
+        let stored = AppCredentials {
+            client_id: "stored-id".to_string(),
+            client_secret: "stored-secret".to_string(),
+        };
+
+        assert_eq!(
+            resolve_app_credentials(
+                slack,
+                Some("  supplied-id  "),
+                Some(" supplied-secret "),
+                Some(stored.clone())
+            ),
+            Ok(Some(AppCredentials {
+                client_id: "supplied-id".to_string(),
+                client_secret: "supplied-secret".to_string(),
+            }))
+        );
+        assert_eq!(
+            resolve_app_credentials(slack, None, None, Some(stored.clone())),
+            Ok(Some(stored.clone()))
+        );
+        assert_eq!(
+            resolve_app_credentials(slack, Some(""), Some("   "), Some(stored.clone())),
+            Ok(Some(stored))
+        );
+        assert_eq!(
+            resolve_app_credentials(slack, None, None, None),
+            Err(MSG_APP_CREDENTIALS)
+        );
+        assert_eq!(
+            resolve_app_credentials(slack, Some("only-id"), None, None),
+            Err(MSG_APP_CREDENTIALS)
+        );
+        assert_eq!(
+            resolve_app_credentials(slack, Some("only-id"), Some(""), None),
+            Err(MSG_APP_CREDENTIALS)
+        );
+        assert_eq!(
+            resolve_app_credentials(slack, None, Some("only-secret"), None),
+            Err(MSG_APP_CREDENTIALS)
+        );
+
+        let zoom = registry::find("zoom").expect("zoom");
+        assert!(resolve_app_credentials(zoom, Some("id"), Some("secret"), None).is_ok());
+
+        let gmail = registry::find("gmail").expect("gmail");
+        assert_eq!(
+            resolve_app_credentials(gmail, Some("id"), Some("secret"), None),
+            Ok(None)
+        );
+    }
+
+    #[test]
+    fn a_port_in_use_maps_to_the_port_refusal() {
+        let in_use = std::io::Error::new(std::io::ErrorKind::AddrInUse, "in use");
+        assert_eq!(loopback_failure(&in_use, Some(53682)), MSG_PORT);
+        assert_eq!(loopback_failure(&in_use, None), MSG_UNAVAILABLE);
+        let other = std::io::Error::other("denied");
+        assert_eq!(loopback_failure(&other, Some(53682)), MSG_UNAVAILABLE);
+    }
+
+    #[test]
+    fn profile_endpoints_use_fixed_provider_urls_and_supplied_app_credentials() {
+        let slack = registry::find("slack").expect("slack");
+        let credentials = AppCredentials {
+            client_id: "slack-app-id".to_string(),
+            client_secret: "slack-app-secret".to_string(),
+        };
+        let endpoints =
+            profile_endpoints(slack, AuthProfile::Slack, Some(&credentials)).expect("endpoints");
+        assert_eq!(
+            endpoints.authorize_url,
+            "https://slack.com/oauth/v2_user/authorize"
+        );
+        assert_eq!(
+            endpoints.token_url,
+            "https://slack.com/api/oauth.v2.user.access"
+        );
+        assert_eq!(endpoints.client_id, "slack-app-id");
+        assert_eq!(endpoints.client_secret.as_deref(), Some("slack-app-secret"));
+        assert_eq!(endpoints.resource, None);
+        assert!(matches!(
+            profile_endpoints(slack, AuthProfile::Slack, None),
+            Err(ConnectorError::Unsupported(_))
+        ));
+
+        let zoom = registry::find("zoom").expect("zoom");
+        let endpoints =
+            profile_endpoints(zoom, AuthProfile::Zoom, Some(&credentials)).expect("endpoints");
+        assert_eq!(endpoints.authorize_url, "https://zoom.us/oauth/authorize");
+        assert_eq!(endpoints.token_url, "https://zoom.us/oauth/token");
+        assert_eq!(endpoints.client_id, "slack-app-id");
+        assert_eq!(endpoints.resource, None);
+    }
+
+    #[tokio::test]
+    async fn slack_plan_uses_user_scope_and_refresh_endpoint() {
+        let slack = registry::find("slack").expect("slack");
+        let credentials = AppCredentials {
+            client_id: "slack-app-id".to_string(),
+            client_secret: "slack-app-secret".to_string(),
+        };
+        let (url, attempt) = plan_begin(
+            slack,
+            &FixedEndpoints,
+            REDIRECT,
+            "attempt-slack".to_string(),
+            1_000,
+            Some(credentials.clone()),
+        )
+        .await
+        .expect("plan failed");
+
+        let parsed = reqwest::Url::parse(&url).expect("authorize url");
+        let pairs: Vec<(String, String)> = parsed
+            .query_pairs()
+            .map(|(key, value)| (key.into_owned(), value.into_owned()))
+            .collect();
+        assert!(
+            pairs
+                .iter()
+                .any(|(key, value)| key == "user_scope" && value.contains(',')),
+            "{url}"
+        );
+        assert!(!pairs.iter().any(|(key, _)| key == "scope"), "{url}");
+        assert!(!url.contains("access_type=offline"), "{url}");
+
+        assert_eq!(attempt.profile, Some(AuthProfile::Slack));
+        assert_eq!(attempt.app_credentials, Some(credentials));
+        assert_eq!(attempt.config.scope_param, "user_scope");
+        assert_eq!(attempt.config.scope_separator, ',');
+        assert_eq!(attempt.config.client_auth, auth::ClientAuth::Post);
+        assert_eq!(attempt.config.token_format, auth::TokenFormat::Slack);
+        assert_eq!(
+            attempt.config.refresh_url.as_deref(),
+            Some("https://slack.com/api/oauth.v2.access")
+        );
+        assert_eq!(attempt.config.resource, None);
+        assert_eq!(attempt.config.client_id, "slack-app-id");
+        assert_eq!(
+            attempt.config.client_secret.as_deref(),
+            Some("slack-app-secret")
+        );
+    }
+
+    #[tokio::test]
+    async fn zoom_plan_uses_basic_auth_and_the_zoom_endpoints() {
+        let zoom = registry::find("zoom").expect("zoom");
+        let credentials = AppCredentials {
+            client_id: "zoom-app-id".to_string(),
+            client_secret: "zoom-app-secret".to_string(),
+        };
+        let (_, attempt) = plan_begin(
+            zoom,
+            &FixedEndpoints,
+            REDIRECT,
+            "attempt-zoom".to_string(),
+            1_000,
+            Some(credentials),
+        )
+        .await
+        .expect("plan failed");
+
+        assert_eq!(attempt.profile, Some(AuthProfile::Zoom));
+        assert_eq!(attempt.config.scope_param, "scope");
+        assert_eq!(attempt.config.scope_separator, ' ');
+        assert_eq!(attempt.config.client_auth, auth::ClientAuth::Basic);
+        assert_eq!(attempt.config.token_format, auth::TokenFormat::Standard);
+        assert_eq!(attempt.config.refresh_url, None);
+        assert_eq!(attempt.config.resource, None);
+        assert_eq!(attempt.config.client_id, "zoom-app-id");
+        assert_eq!(
+            attempt.config.client_secret.as_deref(),
+            Some("zoom-app-secret")
+        );
+    }
+
+    #[tokio::test]
+    async fn google_cloud_and_native_google_do_not_bind_a_resource() {
+        for id in ["google_cloud", "google_meet"] {
+            let entry = registry::find(id).expect(id);
+            let (_, attempt) = plan_begin(
+                entry,
+                &FixedEndpoints,
+                REDIRECT,
+                format!("attempt-{id}"),
+                1_000,
+                None,
+            )
+            .await
+            .expect("plan failed");
+            assert_eq!(attempt.config.resource, None, "{id}");
+            assert_eq!(attempt.config.refresh_url, None, "{id}");
+            assert!(attempt
+                .config
+                .extra_params
+                .contains(&("access_type".to_string(), "offline".to_string())));
+            assert!(attempt
+                .config
+                .extra_params
+                .contains(&("prompt".to_string(), "consent".to_string())));
+        }
+    }
+
+    #[tokio::test]
+    async fn slack_completion_persists_supplied_app_credentials_only_after_success() {
+        let state = empty_state();
+        let attempts = ConnectorAttempts::new();
+        let slack = registry::find("slack").expect("slack");
+        let credentials = AppCredentials {
+            client_id: "slack-app-id".to_string(),
+            client_secret: "slack-app-secret".to_string(),
+        };
+        let (_, mut planned) = plan_begin(
+            slack,
+            &FixedEndpoints,
+            REDIRECT,
+            "attempt-slack".to_string(),
+            1_000,
+            Some(credentials.clone()),
+        )
+        .await
+        .expect("plan failed");
+        planned.state = "state-value".to_string();
+        planned.tool_url = None;
+        attempts.insert("attempt-1".to_string(), planned, 1_000);
+        assert_eq!(
+            state.load_app_credentials("slack").expect("load creds"),
+            None
+        );
+
+        let failing = FakeHttp::with_body(r#"{"ok":false,"error":"invalid_auth"}"#);
+        let result = complete_with(
+            &state,
+            &attempts,
+            &failing,
+            "attempt-1",
+            &callback("code-value", "state-value"),
+            1_000,
+        )
+        .await;
+        assert_eq!(result, Err(MSG_EXCHANGE));
+        assert_eq!(
+            state.load_app_credentials("slack").expect("load creds"),
+            None
+        );
+
+        let (_, mut planned) = plan_begin(
+            slack,
+            &FixedEndpoints,
+            REDIRECT,
+            "attempt-slack-2".to_string(),
+            1_000,
+            Some(credentials.clone()),
+        )
+        .await
+        .expect("plan failed");
+        planned.state = "state-value".to_string();
+        planned.tool_url = None;
+        attempts.insert("attempt-2".to_string(), planned, 1_000);
+        let http = FakeHttp::with_body(
+            r#"{"ok":true,"access_token":"xoxp","refresh_token":"xoxe","scope":"channels:read,chat:write"}"#,
+        );
+        let status = complete_with(
+            &state,
+            &attempts,
+            &http,
+            "attempt-2",
+            &callback("code-value", "state-value"),
+            1_000,
+        )
+        .await
+        .expect("complete failed");
+
+        assert!(
+            matches!(status, ConnectorStatus::Ready { ref provider, .. } if provider == "slack"),
+            "{status:?}"
+        );
+        assert_eq!(
+            state.load_app_credentials("slack").expect("load creds"),
+            Some(credentials)
+        );
+        assert!(http.basic.borrow().is_empty());
+        assert_eq!(*http.forms.borrow(), 1);
+    }
+
+    #[tokio::test]
+    async fn zoom_completion_uses_basic_auth_and_stores_the_account() {
+        let state = empty_state();
+        let attempts = ConnectorAttempts::new();
+        let zoom = registry::find("zoom").expect("zoom");
+        let credentials = AppCredentials {
+            client_id: "zoom-app-id".to_string(),
+            client_secret: "zoom-app-secret".to_string(),
+        };
+        let (_, mut planned) = plan_begin(
+            zoom,
+            &FixedEndpoints,
+            REDIRECT,
+            "attempt-zoom".to_string(),
+            1_000,
+            Some(credentials.clone()),
+        )
+        .await
+        .expect("plan failed");
+        planned.state = "state-value".to_string();
+        planned.tool_url = None;
+        attempts.insert("attempt-1".to_string(), planned, 1_000);
+        let http =
+            FakeHttp::with_body(r#"{"access_token":"zoom-token","refresh_token":"zoom-refresh"}"#);
+
+        let status = complete_with(
+            &state,
+            &attempts,
+            &http,
+            "attempt-1",
+            &callback("code-value", "state-value"),
+            1_000,
+        )
+        .await
+        .expect("complete failed");
+
+        assert!(
+            matches!(status, ConnectorStatus::Ready { ref provider, .. } if provider == "zoom"),
+            "{status:?}"
+        );
+        let basic = http.basic.borrow();
+        assert_eq!(basic.len(), 1);
+        assert_eq!(basic[0].1, "zoom-app-id");
+        assert_eq!(basic[0].2, "zoom-app-secret");
+        assert!(!basic[0].3.iter().any(|(name, _)| name == "client_id"));
+        assert!(!basic[0].3.iter().any(|(name, _)| name == "client_secret"));
+        assert_eq!(
+            state.load_app_credentials("zoom").expect("load creds"),
+            Some(credentials)
+        );
+    }
+
+    fn native_oauth_attempt(provider: &'static str, now_ms: u64) -> Attempt {
+        let entry = registry::find(provider).expect(provider);
+        let mut attempt = attempt(now_ms);
+        attempt.provider = entry.id;
+        attempt.kind = entry.kind;
+        attempt.tool_url = entry.url;
+        attempt.profile = config::profile(entry);
+        attempt
+    }
+
+    #[tokio::test]
+    async fn native_oauth_verification_failure_refuses_and_stores_nothing() {
+        let state = empty_state();
+        let attempts = ConnectorAttempts::new();
+        let http = FakeHttp::ok();
+        attempts.insert(
+            "attempt-1".to_string(),
+            native_oauth_attempt("outlook", 1_000),
+            1_000,
+        );
+        let calls = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let recorded = calls.clone();
+        let verify = move |provider: &'static str, token: &str| -> VerifyFuture {
+            recorded
+                .lock()
+                .expect("calls")
+                .push((provider, token.to_string()));
+            Box::pin(async {
+                Err(ConnectorError::Unsupported(
+                    "verification unavailable".to_string(),
+                ))
+            })
+        };
+
+        let result = complete_with_verify(
+            &state,
+            &attempts,
+            &http,
+            "attempt-1",
+            &callback("code-value", "state-value"),
+            1_000,
+            &verify,
+        )
+        .await;
+
+        assert_eq!(result, Err(MSG_VERIFY));
+        assert_eq!(
+            *calls.lock().expect("calls"),
+            vec![("outlook", SECRET.to_string())]
+        );
+        assert_eq!(state.refresh().expect("refresh failed").len(), 0);
+        assert_eq!(attempts.lookup("attempt-1", 1_000), AttemptLookup::Failed);
+    }
+
+    #[tokio::test]
+    async fn native_oauth_verification_success_stores_the_account() {
+        let state = empty_state();
+        let attempts = ConnectorAttempts::new();
+        let http = FakeHttp::ok();
+        attempts.insert(
+            "attempt-1".to_string(),
+            native_oauth_attempt("outlook", 1_000),
+            1_000,
+        );
+        let calls = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let recorded = calls.clone();
+        let verify = move |provider: &'static str, token: &str| -> VerifyFuture {
+            recorded
+                .lock()
+                .expect("calls")
+                .push((provider, token.to_string()));
+            Box::pin(async { Ok("Verified Person".to_string()) })
+        };
+
+        let result = complete_with_verify(
+            &state,
+            &attempts,
+            &http,
+            "attempt-1",
+            &callback("code-value", "state-value"),
+            1_000,
+            &verify,
+        )
+        .await;
+
+        // The token verified and the account stored; the native action module
+        // is a stub in this build, so refresh reports Unsupported.
+        assert!(
+            matches!(result, Ok(ConnectorStatus::Unsupported { ref provider, .. }) if provider == "outlook"),
+            "{result:?}"
+        );
+        assert_eq!(
+            *calls.lock().expect("calls"),
+            vec![("outlook", SECRET.to_string())]
+        );
+        assert_eq!(state.refresh().expect("refresh failed").len(), 1);
+        assert_eq!(attempts.lookup("attempt-1", 1_000), AttemptLookup::Used);
+    }
+
+    #[tokio::test]
+    async fn remote_oauth_never_calls_the_native_verifier() {
+        let state = empty_state();
+        let attempts = ConnectorAttempts::new();
+        let http = FakeHttp::ok();
+        let notion = registry::find("notion").expect("notion");
+        let (_, mut planned) = plan_begin(
+            notion,
+            &FixedEndpoints,
+            REDIRECT,
+            "attempt-1".to_string(),
+            1_000,
+            None,
+        )
+        .await
+        .expect("plan failed");
+        planned.state = "state-value".to_string();
+        planned.account_id = "attempt-1".to_string();
+        planned.tool_url = None;
+        attempts.insert("attempt-1".to_string(), planned, 1_000);
+        let calls = std::sync::Arc::new(std::sync::Mutex::new(0usize));
+        let recorded = calls.clone();
+        let verify = move |_provider: &'static str, _token: &str| -> VerifyFuture {
+            *recorded.lock().expect("calls") += 1;
+            Box::pin(async { Ok("unexpected".to_string()) })
+        };
+
+        complete_with_verify(
+            &state,
+            &attempts,
+            &http,
+            "attempt-1",
+            &callback("code-value", "state-value"),
+            1_000,
+            &verify,
+        )
+        .await
+        .expect("complete failed");
+
+        assert_eq!(*calls.lock().expect("calls"), 0);
     }
 }

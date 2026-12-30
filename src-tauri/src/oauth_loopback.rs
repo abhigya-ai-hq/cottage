@@ -17,6 +17,8 @@ use tokio::task::JoinHandle;
 
 /// The only path the service is allowed to send a grant to.
 pub(crate) const LOOPBACK_PATH: &str = "/auth/callback";
+/// Fixed loopback port providers like Slack and Zoom register as a callback.
+pub(crate) const FIXED_PORT: u16 = 53682;
 /// A request head carries one short line; anything larger is not ours.
 const MAX_REQUEST_BYTES: usize = 8 * 1024;
 /// One target may carry a provider code plus state and a few extra parameters.
@@ -70,7 +72,24 @@ pub(crate) fn start_at(
     accept: impl Fn(&str) -> bool + Send + 'static,
     dispatch: impl Fn(String) + Send + 'static,
 ) -> std::io::Result<LoopbackReturn> {
-    let listener = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))?;
+    start_at_port(callback, path, None, accept, dispatch)
+}
+
+/// Binds loopback on a caller-chosen path and optional fixed port.
+///
+/// `None` asks the OS for an ephemeral port; providers whose OAuth app
+/// registers a fixed redirect port pass `Some(port)`.
+pub(crate) fn start_at_port(
+    callback: Callback,
+    path: &'static str,
+    fixed_port: Option<u16>,
+    accept: impl Fn(&str) -> bool + Send + 'static,
+    dispatch: impl Fn(String) + Send + 'static,
+) -> std::io::Result<LoopbackReturn> {
+    let listener = TcpListener::bind(SocketAddr::from((
+        Ipv4Addr::LOCALHOST,
+        fixed_port.unwrap_or(0),
+    )))?;
     listener.set_nonblocking(true)?;
     let port = listener.local_addr()?.port();
     let url = format!("http://127.0.0.1:{port}{path}");
@@ -462,6 +481,43 @@ mod tests {
             rx.try_recv().unwrap(),
             format!("http://{authority}/auth/callback?code=abc&state=expected")
         );
+    }
+
+    #[tokio::test]
+    async fn a_fixed_port_binds_the_requested_port() {
+        let probe = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0))).unwrap();
+        let port = probe.local_addr().unwrap().port();
+        drop(probe);
+
+        let returner = start_at_port(
+            Callback::Connector,
+            LOOPBACK_PATH,
+            Some(port),
+            |_| true,
+            |_| {},
+        )
+        .unwrap();
+        assert_eq!(
+            returner.url,
+            format!("http://127.0.0.1:{port}{LOOPBACK_PATH}")
+        );
+    }
+
+    #[test]
+    fn an_in_use_fixed_port_reports_addr_in_use() {
+        let held = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0))).unwrap();
+        let port = held.local_addr().unwrap().port();
+
+        let error = start_at_port(
+            Callback::Connector,
+            LOOPBACK_PATH,
+            Some(port),
+            |_| true,
+            |_| {},
+        )
+        .err()
+        .expect("port should be in use");
+        assert_eq!(error.kind(), std::io::ErrorKind::AddrInUse);
     }
 
     #[test]

@@ -15,12 +15,15 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use super::auth;
+use super::catalog::CatalogEntry;
+use super::config::{self, AuthProfile};
 use super::connector::{Connector, ConnectorFuture, ConnectorRegistry};
-use super::mcpc::{McpClient, McpConnection};
-use super::native::github::GithubConnector;
+use super::mcpc::{self, McpClient, McpConnection};
 use super::registry as catalog;
-use super::types::{ActionEffect, ConnectorAction, ConnectorError, ConnectorKind, ExecCtx};
-use super::vault::{self, AccountKey, SecretBackend, Vault, VaultEntry};
+use super::types::{
+    ActionEffect, AuthKind, ConnectorAction, ConnectorError, ConnectorKind, ExecCtx,
+};
+use super::vault::{self, AccountKey, AppCredentials, SecretBackend, Vault, VaultEntry};
 
 /// Longest one remote call may run when the caller sets no deadline.
 const DEFAULT_CALL_TIMEOUT_MS: u64 = 30_000;
@@ -119,6 +122,13 @@ impl ConnectorSession {
 
             match entry.kind {
                 ConnectorKind::Native => {
+                    if entry.auth == AuthKind::OAuth2 && self.vault.is_expired(&stored, now_ms) {
+                        statuses.push(ConnectorStatus::Expired {
+                            provider,
+                            account_id,
+                        });
+                        continue;
+                    }
                     match native_connector(entry.id, &stored.access_token) {
                         Some(connector) => {
                             let actions = connector.actions().len();
@@ -174,23 +184,9 @@ impl ConnectorSession {
                     )
                     .with_expiry(stored.expires_at_ms)
                     .with_vault(self.vault.clone(), key.clone());
-                    let connector = match (
-                        stored.refresh_token.clone(),
-                        stored.token_url.clone(),
-                        stored.client_id.clone(),
-                    ) {
-                        (Some(refresh_token), Some(token_url), Some(client_id)) => connector
-                            .with_refresh(RefreshGrant {
-                                token_url,
-                                client_id,
-                                client_secret: super::config::fixed_client_secret(
-                                    entry,
-                                    option_env!("COTTAGE_GOOGLE_CLIENT_SECRET"),
-                                ),
-                                refresh_token,
-                                resource: entry.url.map(str::to_string),
-                            }),
-                        _ => connector,
+                    let connector = match self.refresh_grant(entry, &stored) {
+                        Some(grant) => connector.with_refresh(grant),
+                        None => connector,
                     };
                     let actions = actions_known.then(|| connector.actions().len());
                     refreshed.insert(Arc::new(connector));
@@ -255,25 +251,20 @@ impl ConnectorSession {
             let Some(entry) = catalog::find(&key.provider) else {
                 continue;
             };
-            if entry.kind != ConnectorKind::RemoteMcp {
+            if !matches!(entry.kind, ConnectorKind::RemoteMcp | ConnectorKind::Native)
+                || entry.auth != AuthKind::OAuth2
+            {
                 continue;
             }
-            let (Some(_), Some(token_url), Some(client_id)) = (
+            let (Some(_), Some(_), Some(_)) = (
                 stored.refresh_token.as_ref(),
-                stored.token_url.clone(),
-                stored.client_id.clone(),
+                stored.token_url.as_ref(),
+                stored.client_id.as_ref(),
             ) else {
                 continue;
             };
-            let config = auth::AuthConfig {
-                token_url,
-                client_id,
-                client_secret: super::config::fixed_client_secret(
-                    entry,
-                    option_env!("COTTAGE_GOOGLE_CLIENT_SECRET"),
-                ),
-                resource: entry.url.map(str::to_string),
-                ..auth::AuthConfig::default()
+            let Some(config) = self.refresh_config(entry, &stored) else {
+                continue;
             };
             accounts.push(ExpiredAccount {
                 key,
@@ -361,10 +352,35 @@ impl ConnectorSession {
     /// identifies what to remove.
     pub fn disconnect(&mut self, provider: &str, account_id: &str) -> Result<(), ConnectorError> {
         self.registry.remove(provider);
-        self.vault.remove_key(&AccountKey {
+        let removed_account = self.vault.remove_key(&AccountKey {
             provider: provider.to_string(),
             account_id: account_id.to_string(),
-        })
+        });
+        let removed_credentials = self.vault.remove_app_credentials(provider);
+        removed_account?;
+        removed_credentials
+    }
+
+    /// Reads the stored OAuth app credentials for a provider.
+    pub fn load_app_credentials(
+        &self,
+        provider: &str,
+    ) -> Result<Option<AppCredentials>, ConnectorError> {
+        self.vault.load_app_credentials(provider)
+    }
+
+    /// Stores user-supplied OAuth app credentials for a provider.
+    pub fn store_app_credentials(
+        &self,
+        provider: &str,
+        credentials: &AppCredentials,
+    ) -> Result<(), ConnectorError> {
+        self.vault.store_app_credentials(provider, credentials)
+    }
+
+    /// Removes stored OAuth app credentials for a provider.
+    pub fn remove_app_credentials(&self, provider: &str) -> Result<(), ConnectorError> {
+        self.vault.remove_app_credentials(provider)
     }
 
     /// Every account saved on this device, in provider then account order.
@@ -381,6 +397,61 @@ impl ConnectorSession {
         self.vault.remove_key(&AccountKey {
             provider: provider.to_string(),
             account_id: account_id.to_string(),
+        })
+    }
+
+    /// Builds the token-refresh config for one stored account.
+    ///
+    /// Google and Microsoft client identities come from the build profile;
+    /// Slack and Zoom read the user's stored app credentials. A missing app
+    /// credential pair means the account cannot be refreshed and is skipped.
+    fn refresh_config(
+        &self,
+        entry: &CatalogEntry,
+        stored: &VaultEntry,
+    ) -> Option<auth::AuthConfig> {
+        let token_url = stored.token_url.clone()?;
+        let mut client_id = stored.client_id.clone()?;
+        let profile = config::profile(entry);
+        let client_secret = match profile {
+            Some(AuthProfile::Google) => {
+                config::fixed_client_secret(entry, option_env!("COTTAGE_GOOGLE_CLIENT_SECRET"))
+            }
+            Some(AuthProfile::Slack | AuthProfile::Zoom) => {
+                let credentials = self.vault.load_app_credentials(entry.id).ok().flatten()?;
+                client_id = credentials.client_id;
+                Some(credentials.client_secret)
+            }
+            Some(AuthProfile::Microsoft) | None => None,
+        };
+        let mut config = auth::AuthConfig {
+            token_url,
+            client_id,
+            client_secret,
+            resource: profile.and_then(|profile| profile.resource_for(entry)),
+            ..auth::AuthConfig::default()
+        };
+        if let Some(profile) = profile {
+            config.scope_param = profile.scope_param().to_string();
+            config.scope_separator = profile.scope_separator();
+            config.client_auth = profile.client_auth();
+            config.token_format = profile.token_format();
+        }
+        Some(config)
+    }
+
+    /// Builds the in-memory refresh grant for one connected account.
+    fn refresh_grant(&self, entry: &CatalogEntry, stored: &VaultEntry) -> Option<RefreshGrant> {
+        let refresh_token = stored.refresh_token.clone()?;
+        let _client_id = stored.client_id.clone()?;
+        let config = self.refresh_config(entry, stored)?;
+        Some(RefreshGrant {
+            token_url: config.token_url,
+            client_id: config.client_id,
+            client_secret: config.client_secret,
+            refresh_token,
+            resource: config.resource,
+            profile: config::profile(entry),
         })
     }
 
@@ -408,10 +479,7 @@ impl ConnectorSession {
 /// as [`ConnectorKind::Native`], so a native row that arrives ahead of its code
 /// is reported instead of silently dropped.
 fn native_connector(provider: &'static str, access_token: &str) -> Option<Arc<dyn Connector>> {
-    match provider {
-        "github" => Some(Arc::new(GithubConnector::new(access_token.to_string()))),
-        _ => None,
-    }
+    super::native::connector(provider, access_token)
 }
 
 /// Refresh material for one connected account.
@@ -430,6 +498,8 @@ pub struct RefreshGrant {
     pub refresh_token: String,
     /// RFC 8707 resource the token is bound to, when the provider requires it.
     pub resource: Option<String>,
+    /// OAuth profile that describes token request shape and encoding.
+    pub profile: Option<AuthProfile>,
 }
 
 impl std::fmt::Debug for RefreshGrant {
@@ -444,6 +514,7 @@ impl std::fmt::Debug for RefreshGrant {
             )
             .field("refresh_token", &"REDACTED")
             .field("resource", &self.resource)
+            .field("profile", &self.profile)
             .finish()
     }
 }
@@ -491,7 +562,7 @@ impl McpConnector {
                 grant: None,
             }),
             refresh_lock: tokio::sync::Mutex::new(()),
-            actions: cached_actions(tool_cache),
+            actions: cached_actions(provider, tool_cache),
             vault: None,
             account: None,
             #[cfg(test)]
@@ -571,26 +642,45 @@ impl McpConnector {
         }
         .ok_or(ConnectorError::AuthRequired)?;
 
-        let config = auth::AuthConfig {
+        let mut config = auth::AuthConfig {
             token_url: grant.token_url,
             client_id: grant.client_id,
             client_secret: grant.client_secret,
             resource: grant.resource,
             ..auth::AuthConfig::default()
         };
+        if let Some(profile) = grant.profile {
+            config.scope_param = profile.scope_param().to_string();
+            config.scope_separator = profile.scope_separator();
+            config.client_auth = profile.client_auth();
+            config.token_format = profile.token_format();
+        }
         let http = self.http()?;
-        let tokens = auth::refresh(http.as_ref(), &config, &grant.refresh_token).await?;
+        let tokens = match auth::refresh(http.as_ref(), &config, &grant.refresh_token).await {
+            Ok(tokens) => tokens,
+            Err(ConnectorError::AuthExpired) => {
+                self.token.lock().await.grant = None;
+                self.clear_refresh_token();
+                return Err(ConnectorError::AuthExpired);
+            }
+            Err(error) => return Err(error),
+        };
+        let auth::TokenSet {
+            access_token,
+            refresh_token,
+            expires_in,
+            scope,
+        } = tokens;
         let mut state = self.token.lock().await;
-        state.access_token = tokens.access_token.clone();
-        if let Some(seconds) = tokens.expires_in {
+        state.access_token = access_token.clone();
+        if let Some(seconds) = expires_in {
             state.expires_at_ms = Some(now_ms().saturating_add(seconds.saturating_mul(1_000)));
         }
-        if let Some(refresh_token) = tokens.refresh_token {
+        if let Some(refresh_token) = refresh_token {
             if let Some(grant) = state.grant.as_mut() {
                 grant.refresh_token = refresh_token;
             }
         }
-        let access_token = state.access_token.clone();
         let refresh_token = state
             .grant
             .as_ref()
@@ -598,7 +688,7 @@ impl McpConnector {
         let expires_at_ms = state.expires_at_ms;
         drop(state);
 
-        self.persist_tokens(&access_token, refresh_token, expires_at_ms);
+        self.persist_tokens(&access_token, refresh_token, expires_at_ms, scope);
         Ok(access_token)
     }
 
@@ -609,6 +699,7 @@ impl McpConnector {
         access_token: &str,
         refresh_token: Option<String>,
         expires_at_ms: Option<u64>,
+        scope: Option<String>,
     ) {
         let (Some(vault), Some(account)) = (&self.vault, &self.account) else {
             return;
@@ -621,8 +712,32 @@ impl McpConnector {
             stored.refresh_token = refresh_token;
         }
         stored.expires_at_ms = expires_at_ms;
+        if let Some(scope) = scope {
+            stored.scopes = scope
+                .split_whitespace()
+                .map(str::to_string)
+                .collect::<Vec<_>>();
+        }
         if let Err(error) = vault.store(account, &stored) {
             log::warn!("Could not write renewed connector credentials: {error}");
+        }
+    }
+
+    /// Clears a withdrawn refresh grant from the vault, when this connector has
+    /// one. A failed write is logged: the caller still reports AuthExpired.
+    fn clear_refresh_token(&self) {
+        let (Some(vault), Some(account)) = (&self.vault, &self.account) else {
+            return;
+        };
+        let Ok(Some(mut stored)) = vault.load(account) else {
+            return;
+        };
+        if stored.refresh_token.is_none() {
+            return;
+        }
+        stored.refresh_token = None;
+        if let Err(error) = vault.store(account, &stored) {
+            log::warn!("Could not clear renewed connector credentials: {error}");
         }
     }
 
@@ -683,6 +798,14 @@ impl Connector for McpConnector {
         let timeout_ms = remaining(context.deadline_ms);
 
         Box::pin(async move {
+            if self.provider == "loom" && !mcpc::is_loom_action(action) {
+                return Err(ConnectorError::NotAllowed(
+                    "only Loom tools are available on this connection".to_string(),
+                ));
+            }
+            if self.provider == "google_cloud" {
+                mcpc::google_cloud_route(action)?;
+            }
             // The MCP client takes no request id, so it is logged here to keep a
             // call traceable from the agent to the transport.
             log::debug!(
@@ -732,7 +855,7 @@ struct CachedAction {
 /// The cache is a JSON array of `{name, description, inputSchema, effect}`, as
 /// written by the connect flow. A row without a name cannot be called, so it is
 /// skipped on its own rather than failing the account.
-fn cached_actions(tool_cache: Option<&Value>) -> Vec<ConnectorAction> {
+fn cached_actions(provider: &str, tool_cache: Option<&Value>) -> Vec<ConnectorAction> {
     let Some(values) = tool_cache.and_then(Value::as_array) else {
         return Vec::new();
     };
@@ -741,6 +864,7 @@ fn cached_actions(tool_cache: Option<&Value>) -> Vec<ConnectorAction> {
         .iter()
         .filter_map(|value| serde_json::from_value::<CachedAction>(value.clone()).ok())
         .filter(|row| !row.name.is_empty())
+        .filter(|row| provider != "loom" || mcpc::is_loom_action(&row.name))
         .map(|row| ConnectorAction {
             name: row.name,
             description: row.description,
@@ -791,6 +915,8 @@ mod tests {
     struct FakeHttp {
         response: Result<(u16, String), ConnectorError>,
         forms: RefCell<Vec<Vec<(String, String)>>>,
+        urls: RefCell<Vec<String>>,
+        basic: RefCell<Vec<(String, String, String, Vec<(String, String)>)>>,
     }
 
     impl FakeHttp {
@@ -798,6 +924,8 @@ mod tests {
             Self {
                 response: Ok((200, body.to_string())),
                 forms: RefCell::new(Vec::new()),
+                urls: RefCell::new(Vec::new()),
+                basic: RefCell::new(Vec::new()),
             }
         }
 
@@ -805,6 +933,8 @@ mod tests {
             Self {
                 response: Ok((status, body.to_string())),
                 forms: RefCell::new(Vec::new()),
+                urls: RefCell::new(Vec::new()),
+                basic: RefCell::new(Vec::new()),
             }
         }
 
@@ -812,17 +942,33 @@ mod tests {
             Self {
                 response: Err(ConnectorError::Transport("offline".to_string())),
                 forms: RefCell::new(Vec::new()),
+                urls: RefCell::new(Vec::new()),
+                basic: RefCell::new(Vec::new()),
             }
         }
     }
 
     impl HttpClient for FakeHttp {
-        fn post_form<'a>(
+        fn post_form<'a>(&'a self, url: &'a str, form: &'a [(String, String)]) -> HttpResponse<'a> {
+            self.urls.borrow_mut().push(url.to_string());
+            self.forms.borrow_mut().push(form.to_vec());
+            let response = self.response.clone();
+            Box::pin(async move { response })
+        }
+
+        fn post_form_basic<'a>(
             &'a self,
-            _url: &'a str,
+            url: &'a str,
+            client_id: &'a str,
+            client_secret: &'a str,
             form: &'a [(String, String)],
         ) -> HttpResponse<'a> {
-            self.forms.borrow_mut().push(form.to_vec());
+            self.basic.borrow_mut().push((
+                url.to_string(),
+                client_id.to_string(),
+                client_secret.to_string(),
+                form.to_vec(),
+            ));
             let response = self.response.clone();
             Box::pin(async move { response })
         }
@@ -1303,6 +1449,8 @@ mod tests {
         status: u16,
         body: String,
         slow: bool,
+        requests: std::sync::Mutex<Vec<(String, Vec<(String, String)>)>>,
+        basic_requests: std::sync::Mutex<Vec<(String, String, String, Vec<(String, String)>)>>,
     }
 
     impl CountingHttp {
@@ -1312,6 +1460,8 @@ mod tests {
                 status: 200,
                 body: r#"{"access_token":"new-token","expires_in":3600}"#.to_string(),
                 slow: false,
+                requests: std::sync::Mutex::new(Vec::new()),
+                basic_requests: std::sync::Mutex::new(Vec::new()),
             }
         }
 
@@ -1321,17 +1471,44 @@ mod tests {
                 status: 400,
                 body: r#"{"error":"invalid_grant"}"#.to_string(),
                 slow: false,
+                requests: std::sync::Mutex::new(Vec::new()),
+                basic_requests: std::sync::Mutex::new(Vec::new()),
             }
         }
     }
 
     impl HttpClient for CountingHttp {
-        fn post_form<'a>(
+        fn post_form<'a>(&'a self, url: &'a str, form: &'a [(String, String)]) -> HttpResponse<'a> {
+            self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            self.requests
+                .lock()
+                .expect("requests lock")
+                .push((url.to_string(), form.to_vec()));
+            let status = self.status;
+            let body = self.body.clone();
+            let slow = self.slow;
+            Box::pin(async move {
+                if slow {
+                    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                }
+                Ok((status, body))
+            })
+        }
+
+        fn post_form_basic<'a>(
             &'a self,
-            _url: &'a str,
-            _form: &'a [(String, String)],
+            url: &'a str,
+            client_id: &'a str,
+            client_secret: &'a str,
+            form: &'a [(String, String)],
         ) -> HttpResponse<'a> {
             self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            self.basic_requests.lock().expect("basic lock").push((
+                url.to_string(),
+                client_id.to_string(),
+                client_secret.to_string(),
+                form.to_vec(),
+            ));
             let status = self.status;
             let body = self.body.clone();
             let slow = self.slow;
@@ -1355,6 +1532,7 @@ mod tests {
             client_secret: Some("client-secret".to_string()),
             refresh_token: "refresh-token".to_string(),
             resource: Some("https://gmailmcp.googleapis.com/mcp/v1self".to_string()),
+            profile: Some(AuthProfile::Google),
         }
     }
 
@@ -1479,5 +1657,312 @@ mod tests {
         let rendered = format!("{:?}", google_grant());
         assert!(!rendered.contains("refresh-token"), "{rendered}");
         assert!(rendered.contains("REDACTED"), "{rendered}");
+    }
+
+    fn stored_refresh_entry(token_url: &str) -> VaultEntry {
+        let mut stored = entry(Some(tool_cache()));
+        stored.access_token = "old-token".to_string();
+        stored.refresh_token = Some("refresh-token".to_string());
+        stored.expires_at_ms = Some(1);
+        stored.token_url = Some(token_url.to_string());
+        stored.client_id = Some("stored-client-id".to_string());
+        stored
+    }
+
+    #[tokio::test]
+    async fn slack_refresh_reads_app_credentials_and_uses_the_refresh_endpoint() {
+        let mut session = session();
+        let key = key("slack", "acct-1");
+        session
+            .vault
+            .store(
+                &key,
+                &stored_refresh_entry("https://slack.com/api/oauth.v2.access"),
+            )
+            .expect("store failed");
+        session
+            .store_app_credentials(
+                "slack",
+                &AppCredentials {
+                    client_id: "slack-app-id".to_string(),
+                    client_secret: "slack-app-secret".to_string(),
+                },
+            )
+            .expect("store creds");
+        let http = FakeHttp::ok(
+            r#"{"ok":true,"access_token":"new-token","refresh_token":"rotated","expires_in":3600,"scope":"channels:read,chat:write"}"#,
+        );
+
+        let accounts = session.expired_accounts().expect("expired accounts");
+        assert_eq!(accounts.len(), 1);
+        assert_eq!(
+            accounts[0].config.token_url,
+            "https://slack.com/api/oauth.v2.access"
+        );
+        assert_eq!(accounts[0].config.client_id, "slack-app-id");
+        assert_eq!(
+            accounts[0].config.client_secret.as_deref(),
+            Some("slack-app-secret")
+        );
+
+        session
+            .refresh_expired_with(&http)
+            .await
+            .expect("pass failed");
+
+        let stored = session
+            .vault
+            .load(&key)
+            .expect("load failed")
+            .expect("entry");
+        assert_eq!(stored.access_token, "new-token");
+        assert_eq!(stored.refresh_token.as_deref(), Some("rotated"));
+        assert_eq!(stored.scopes, vec!["channels:read", "chat:write"]);
+        assert_eq!(
+            http.urls.borrow().as_slice(),
+            ["https://slack.com/api/oauth.v2.access"]
+        );
+        let forms = http.forms.borrow();
+        assert_eq!(forms.len(), 1);
+        assert!(forms[0].contains(&("client_id".to_string(), "slack-app-id".to_string())));
+        assert!(forms[0].contains(&("client_secret".to_string(), "slack-app-secret".to_string())));
+        assert!(forms[0].contains(&("grant_type".to_string(), "refresh_token".to_string())));
+    }
+
+    #[tokio::test]
+    async fn zoom_refresh_uses_basic_auth_from_stored_app_credentials() {
+        let mut session = session();
+        let key = key("zoom", "acct-1");
+        session
+            .vault
+            .store(&key, &stored_refresh_entry("https://zoom.us/oauth/token"))
+            .expect("store failed");
+        session
+            .store_app_credentials(
+                "zoom",
+                &AppCredentials {
+                    client_id: "zoom-app-id".to_string(),
+                    client_secret: "zoom-app-secret".to_string(),
+                },
+            )
+            .expect("store creds");
+        let http = FakeHttp::ok(r#"{"access_token":"new-token","expires_in":3600}"#);
+
+        session
+            .refresh_expired_with(&http)
+            .await
+            .expect("pass failed");
+
+        let stored = session
+            .vault
+            .load(&key)
+            .expect("load failed")
+            .expect("entry");
+        assert_eq!(stored.access_token, "new-token");
+        assert!(http.forms.borrow().is_empty());
+        let basic = http.basic.borrow();
+        assert_eq!(basic.len(), 1);
+        assert_eq!(basic[0].0, "https://zoom.us/oauth/token");
+        assert_eq!(basic[0].1, "zoom-app-id");
+        assert_eq!(basic[0].2, "zoom-app-secret");
+        assert!(!basic[0].3.iter().any(|(name, _)| name == "client_id"));
+        assert!(!basic[0].3.iter().any(|(name, _)| name == "client_secret"));
+    }
+
+    #[test]
+    fn slack_without_stored_app_credentials_is_not_refreshable() {
+        let mut session = session();
+        let key = key("slack", "acct-1");
+        session
+            .vault
+            .store(
+                &key,
+                &stored_refresh_entry("https://slack.com/api/oauth.v2.access"),
+            )
+            .expect("store failed");
+
+        assert!(session.expired_accounts().expect("accounts").is_empty());
+        let statuses = session.refresh().expect("refresh failed");
+        assert_eq!(
+            statuses,
+            vec![ConnectorStatus::Expired {
+                provider: "slack".to_string(),
+                account_id: "acct-1".to_string(),
+            }]
+        );
+    }
+
+    #[tokio::test]
+    async fn native_oauth_expiry_is_reported_and_renewable() {
+        let mut session = session();
+        let key = key("outlook", "acct-1");
+        let mut stored = entry(None);
+        stored.expires_at_ms = Some(1);
+        stored.refresh_token = Some("refresh-token".to_string());
+        stored.token_url =
+            Some("https://login.microsoftonline.com/common/oauth2/v2.0/token".to_string());
+        stored.client_id = Some("microsoft-client-id".to_string());
+        session.vault.store(&key, &stored).expect("store failed");
+
+        assert_eq!(
+            session.refresh().expect("refresh failed"),
+            vec![ConnectorStatus::Expired {
+                provider: "outlook".to_string(),
+                account_id: "acct-1".to_string(),
+            }]
+        );
+        let accounts = session.expired_accounts().expect("expired accounts");
+        assert_eq!(accounts.len(), 1);
+        assert_eq!(accounts[0].key.provider, "outlook");
+        assert_eq!(accounts[0].config.client_secret, None);
+        assert_eq!(accounts[0].config.resource, None);
+
+        let http = FakeHttp::ok(r#"{"access_token":"new-token","expires_in":3600}"#);
+        session
+            .refresh_expired_with(&http)
+            .await
+            .expect("pass failed");
+        let stored = session
+            .vault
+            .load(&key)
+            .expect("load failed")
+            .expect("entry");
+        assert_eq!(stored.access_token, "new-token");
+        assert!(stored.expires_at_ms.expect("expiry") > now_ms());
+
+        // The native action module is still a stub in this build, so a fresh
+        // native OAuth account reports Unsupported instead of Expired.
+        let statuses = session.refresh().expect("refresh failed");
+        assert!(matches!(
+            statuses.as_slice(),
+            [ConnectorStatus::Unsupported { provider, .. }] if provider == "outlook"
+        ));
+    }
+
+    #[tokio::test]
+    async fn an_inline_slack_refresh_uses_slack_token_shape_and_endpoint() {
+        let http = Arc::new(CountingHttp {
+            body: r#"{"ok":true,"access_token":"new-token","expires_in":3600,"scope":"a,b"}"#
+                .to_string(),
+            ..CountingHttp::ok()
+        });
+        let connector = McpConnector::new("slack", "https://mcp.slack.com/mcp", "old", None)
+            .with_expiry(Some(1))
+            .with_refresh(RefreshGrant {
+                token_url: "https://slack.com/api/oauth.v2.access".to_string(),
+                client_id: "slack-app-id".to_string(),
+                client_secret: Some("slack-app-secret".to_string()),
+                refresh_token: "refresh-token".to_string(),
+                resource: None,
+                profile: Some(AuthProfile::Slack),
+            })
+            .with_http(http.clone());
+
+        assert_eq!(connector.current_token().await.expect("renew"), "new-token");
+        let requests = http.requests.lock().expect("requests");
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].0, "https://slack.com/api/oauth.v2.access");
+        assert!(requests[0]
+            .1
+            .contains(&("client_id".to_string(), "slack-app-id".to_string())));
+        assert!(requests[0]
+            .1
+            .contains(&("client_secret".to_string(), "slack-app-secret".to_string())));
+        assert!(http.basic_requests.lock().expect("basic").is_empty());
+    }
+
+    #[tokio::test]
+    async fn an_inline_zoom_refresh_uses_basic_auth() {
+        let http = Arc::new(CountingHttp::ok());
+        let connector = McpConnector::new(
+            "zoom",
+            "https://mcp.zoom.us/mcp/zoom/streamable",
+            "old",
+            None,
+        )
+        .with_expiry(Some(1))
+        .with_refresh(RefreshGrant {
+            token_url: "https://zoom.us/oauth/token".to_string(),
+            client_id: "zoom-app-id".to_string(),
+            client_secret: Some("zoom-app-secret".to_string()),
+            refresh_token: "refresh-token".to_string(),
+            resource: None,
+            profile: Some(AuthProfile::Zoom),
+        })
+        .with_http(http.clone());
+
+        assert_eq!(connector.current_token().await.expect("renew"), "new-token");
+        assert!(http.requests.lock().expect("requests").is_empty());
+        let basic = http.basic_requests.lock().expect("basic");
+        assert_eq!(basic.len(), 1);
+        assert_eq!(basic[0].0, "https://zoom.us/oauth/token");
+        assert_eq!(basic[0].1, "zoom-app-id");
+        assert_eq!(basic[0].2, "zoom-app-secret");
+        assert!(!basic[0].3.iter().any(|(name, _)| name == "client_id"));
+        assert!(!basic[0].3.iter().any(|(name, _)| name == "client_secret"));
+    }
+
+    #[tokio::test]
+    async fn an_inline_dead_grant_clears_the_stored_refresh_token() {
+        let vault = Arc::new(Vault::new(
+            Box::new(MemoryBackend::new()) as Box<dyn SecretBackend>
+        ));
+        let key = key("gmail", "acct-1");
+        vault.store(&key, &expiring_entry()).expect("store failed");
+        let http = Arc::new(CountingHttp::dead_grant());
+        let connector = McpConnector::new("gmail", NOTION_URL, "old-token", None)
+            .with_expiry(Some(1))
+            .with_refresh(google_grant())
+            .with_vault(vault.clone(), key.clone())
+            .with_http(http);
+
+        let result = connector.current_token().await;
+        assert_eq!(result, Err(ConnectorError::AuthExpired));
+        let stored = vault.load(&key).expect("load failed").expect("entry");
+        assert_eq!(stored.refresh_token, None);
+        assert!(connector.token.lock().await.grant.is_none());
+    }
+
+    #[test]
+    fn cached_loom_actions_drop_non_loom_tools() {
+        let cache = json!([
+            { "name": "loom_list_loom_objects", "effect": "read" },
+            { "name": "loom_search", "effect": "read" },
+            { "name": "atlassian_search", "effect": "read" }
+        ]);
+        let connector = McpConnector::new(
+            "loom",
+            "https://mcp.atlassian.com/v2/mcp?tools=all",
+            "token",
+            Some(&cache),
+        );
+        let actions = connector.actions();
+        assert_eq!(actions.len(), 1);
+        assert_eq!(actions[0].name, "loom_list_loom_objects");
+    }
+
+    #[test]
+    fn disconnect_removes_stored_app_credentials_too() {
+        let mut session = session();
+        let credentials = AppCredentials {
+            client_id: "slack-app-id".to_string(),
+            client_secret: "slack-app-secret".to_string(),
+        };
+        session
+            .store_app_credentials("slack", &credentials)
+            .expect("store creds");
+        assert_eq!(
+            session.load_app_credentials("slack").expect("load creds"),
+            Some(credentials)
+        );
+
+        session
+            .disconnect("slack", "acct-1")
+            .expect("disconnect failed");
+
+        assert_eq!(
+            session.load_app_credentials("slack").expect("load creds"),
+            None
+        );
     }
 }
