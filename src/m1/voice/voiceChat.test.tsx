@@ -150,6 +150,37 @@ function tick(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
+async function waitFor(predicate: () => boolean, timeoutMs = 4000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!predicate()) {
+    if (Date.now() >= deadline) throw new Error("timed out waiting for condition");
+    await act(async () => {
+      await tick();
+    });
+    if (!predicate()) await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
+async function finishSpeechUntil(
+  speech: ReturnType<typeof fakeSpeech>,
+  tree: ReactTestRenderer,
+  state: VoiceLoopState,
+  latest = false
+): Promise<void> {
+  const deadline = Date.now() + 4000;
+  while (surfaceState(tree) !== state) {
+    if (Date.now() >= deadline) break;
+    await act(async () => {
+      if (speech.speech.isSpeaking()) {
+        if (latest) speech.finishLatest();
+        else speech.finish();
+      }
+      await tick();
+    });
+    if (surfaceState(tree) !== state) await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
 function fakeDictation() {
   const calls: string[] = [];
   let answer = "";
@@ -530,12 +561,11 @@ describe("a hands-free turn in the chat", () => {
     await act(async () => {
       stream.calls[0]?.done();
       await tick();
-      speech.finish();
-      await tick();
-      await tick();
     });
+    await finishSpeechUntil(speech, tree, "listening");
 
     expect(surfaceState(tree)).toBe("listening");
+    expect(speech.spoken).toEqual([["The Riverside has a table at seven."]]);
     expect(dictation.calls.filter((call) => call === "startStream")).toHaveLength(1);
 
     // The stop control ends the mode and closes the microphone.
@@ -1515,9 +1545,8 @@ describe("a second spoken turn", () => {
     await act(async () => {
       stream.calls[0]?.done();
       await tick();
-      await tick();
-      await tick();
     });
+    await waitFor(() => stream.calls.length === 2);
     expect(stream.calls).toHaveLength(2);
     expect(stream.calls[1]?.text).toBe("Second question.");
 
@@ -1531,10 +1560,8 @@ describe("a second spoken turn", () => {
     await act(async () => {
       stream.calls[1]?.done();
       await tick();
-      speech.finishLatest();
-      await tick();
-      await tick();
     });
+    await finishSpeechUntil(speech, tree, "listening", true);
     expect(surfaceState(tree)).toBe("listening");
 
     await act(async () => {
