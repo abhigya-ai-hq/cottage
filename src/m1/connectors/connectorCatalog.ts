@@ -2,7 +2,7 @@
  * The reading order of the closed catalog.
  *
  * The native side publishes categories, not sections: a category keeps its
- * catalog order, and the four categories always read in this order so the page
+ * catalog order, and the five categories always read in this order so the page
  * does not reshuffle when an entry is added. Provider names are text; the mark
  * beside them comes from `connectorMarks.ts`.
  */
@@ -11,6 +11,7 @@ import type { ConnectorCatalogEntry, ConnectorCategory } from "./useConnectors";
 
 export const CATEGORY_ORDER: readonly ConnectorCategory[] = [
   "productivity",
+  "communication",
   "teams",
   "business",
   "developer"
@@ -18,6 +19,7 @@ export const CATEGORY_ORDER: readonly ConnectorCategory[] = [
 
 export const CATEGORY_HEADINGS: Readonly<Record<ConnectorCategory, string>> = {
   productivity: "Productivity",
+  communication: "Communication",
   teams: "Teams",
   business: "Business",
   developer: "Developer"

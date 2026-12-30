@@ -16,11 +16,22 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { defaultInvoke, type Invoke } from "@/platform/invoke";
 import { hasTauriRuntime } from "@/utils/platform";
 
-export type ConnectorCategory = "productivity" | "teams" | "business" | "developer";
+export type ConnectorCategory =
+  | "productivity"
+  | "communication"
+  | "teams"
+  | "business"
+  | "developer";
 
 export type ConnectorKind = "native" | "remoteMcp" | "address";
 
 export type ConnectorAuth = "oauth2" | "mcpDcr" | "apiKey" | "none";
+
+/** How a user-supplied OAuth app is registered at the provider (Slack, Zoom). */
+export interface ConnectorSetup {
+  readonly callbackUrl: string;
+  readonly scopes: readonly string[];
+}
 
 /** One row of the closed catalog. */
 export interface ConnectorCatalogEntry {
@@ -30,6 +41,10 @@ export interface ConnectorCatalogEntry {
   readonly category: ConnectorCategory;
   readonly kind: ConnectorKind;
   readonly auth: ConnectorAuth;
+  /** False when this build lacks credentials for the provider. */
+  readonly available: boolean;
+  /** Present only for providers that need a user-supplied OAuth app. */
+  readonly setup: ConnectorSetup | null;
 }
 
 /** What a refresh found for one saved account. */
@@ -45,7 +60,7 @@ export type ConnectorStatus =
   | { readonly kind: "unsupported"; readonly provider: string; readonly reason: string };
 
 /** The state word a tile writes. Never a pill, never a colour alone. */
-export type ConnectorState = "Connected" | "Reconnect needed" | "Not available yet";
+export type ConnectorState = "Connected" | "Reconnect needed" | "Not available on this build";
 
 export type ConnectorFailureKind =
   | "offline"
@@ -72,6 +87,8 @@ export type ConnectorFailureKind =
   | "remove"
   | "token"
   | "unreadable"
+  | "appCredentials"
+  | "port"
   | "unknown";
 
 /** A refusal, named by kind so no caller branches on display copy. */
@@ -90,10 +107,16 @@ export interface ConnectorBegin {
   readonly opened: boolean;
 }
 
+/** Credentials for a user-supplied OAuth app. Held in memory, never stored here. */
+export interface ConnectorAppCredentials {
+  readonly clientId: string;
+  readonly clientSecret: string;
+}
+
 export interface ConnectorsPort {
   catalog(): Promise<ConnectorResult<readonly ConnectorCatalogEntry[]>>;
   list(): Promise<ConnectorResult<readonly ConnectorStatus[]>>;
-  begin(provider: string): Promise<ConnectorResult<ConnectorBegin>>;
+  begin(provider: string, app?: ConnectorAppCredentials): Promise<ConnectorResult<ConnectorBegin>>;
   reopen(attemptId: string): Promise<ConnectorResult<void>>;
   complete(attemptId: string, callbackUrl: string): Promise<ConnectorResult<ConnectorStatus>>;
   cancel(attemptId: string): Promise<ConnectorResult<void>>;
@@ -127,6 +150,8 @@ const FAILURE_COPY: Readonly<Record<ConnectorFailureKind, string>> = {
   remove: "That connection could not be removed.",
   token: "GitHub refused that token. Check it and try again.",
   unreadable: "Could not read the app list. Try again.",
+  appCredentials: "Add this app's client ID and secret to connect.",
+  port: "The local sign-in port is in use. Close the other sign-in and try again.",
   unknown: "Something went wrong. Try again."
 };
 
@@ -157,6 +182,8 @@ const TOKEN_KINDS: Readonly<Record<string, ConnectorFailureKind>> = {
   list: "unreadable",
   token: "token",
   unreadable: "unreadable",
+  appcredentials: "appCredentials",
+  port: "port",
   unknown: "unknown"
 };
 
@@ -227,8 +254,13 @@ export function statusState(status: ConnectorStatus): ConnectorState {
     case "expired":
       return "Reconnect needed";
     case "unsupported":
-      return "Not available yet";
+      return "Not available on this build";
   }
+}
+
+/** A catalog tile's written state, or null when it can be connected. */
+export function catalogEntryState(entry: ConnectorCatalogEntry): ConnectorState | null {
+  return entry.available && entry.kind !== "address" ? null : "Not available on this build";
 }
 
 /** The account the status belongs to. An unsupported build names none. */
@@ -246,9 +278,30 @@ function text(value: unknown): string | null {
   return typeof value === "string" && value.trim() !== "" ? value : null;
 }
 
-const CATEGORIES: ReadonlySet<string> = new Set(["productivity", "teams", "business", "developer"]);
+const CATEGORIES: ReadonlySet<string> = new Set([
+  "productivity",
+  "communication",
+  "teams",
+  "business",
+  "developer"
+]);
 const KINDS: ReadonlySet<string> = new Set(["native", "remoteMcp", "address"]);
 const AUTHS: ReadonlySet<string> = new Set(["oauth2", "mcpDcr", "apiKey", "none"]);
+
+function parseSetup(value: unknown): ConnectorSetup | null | undefined {
+  if (value === null) return null;
+  const row = record(value);
+  if (row === null) return undefined;
+  const callbackUrl = text(row.callbackUrl);
+  if (callbackUrl === null || !Array.isArray(row.scopes)) return undefined;
+  const scopes: string[] = [];
+  for (const item of row.scopes) {
+    const scope = text(item);
+    if (scope === null) return undefined;
+    scopes.push(scope);
+  }
+  return { callbackUrl, scopes };
+}
 
 function catalogEntries(value: unknown): ConnectorCatalogEntry[] | null {
   if (!Array.isArray(value)) return null;
@@ -263,6 +316,8 @@ function catalogEntries(value: unknown): ConnectorCatalogEntry[] | null {
     const category = text(row.category);
     const kind = text(row.kind);
     const auth = text(row.auth);
+    const available = typeof row.available === "boolean" ? row.available : null;
+    const setup = parseSetup(row.setup);
     if (
       id === null ||
       name === null ||
@@ -270,6 +325,8 @@ function catalogEntries(value: unknown): ConnectorCatalogEntry[] | null {
       category === null ||
       kind === null ||
       auth === null ||
+      available === null ||
+      setup === undefined ||
       !CATEGORIES.has(category) ||
       !KINDS.has(kind) ||
       !AUTHS.has(auth)
@@ -282,7 +339,9 @@ function catalogEntries(value: unknown): ConnectorCatalogEntry[] | null {
       summary,
       category: category as ConnectorCategory,
       kind: kind as ConnectorKind,
-      auth: auth as ConnectorAuth
+      auth: auth as ConnectorAuth,
+      available,
+      setup
     });
   }
   return entries;
@@ -382,9 +441,15 @@ export function createConnectorsPort(options: ConnectorsPortOptions = {}): Conne
       }
     },
 
-    async begin(provider) {
+    async begin(provider, app) {
       try {
-        const result = beginResult(await invoke("connectors_begin", { provider }));
+        const result = beginResult(
+          await invoke("connectors_begin", {
+            provider,
+            appClientId: app?.clientId ?? null,
+            appClientSecret: app?.clientSecret ?? null
+          })
+        );
         return result === null ? failureOf("unknown") : { ok: true, value: result };
       } catch (error) {
         return failure(error);
@@ -500,7 +565,7 @@ export function useConnectors(options: { readonly port?: ConnectorsPort } = {}):
   }, []);
 
   const begin = useCallback<ConnectorsPort["begin"]>(
-    async (provider) => port.begin(provider),
+    async (provider, app) => port.begin(provider, app),
     [port]
   );
 

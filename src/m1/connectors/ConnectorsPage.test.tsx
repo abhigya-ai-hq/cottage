@@ -27,6 +27,8 @@ function entry(
     category,
     kind: "remoteMcp",
     auth: "mcpDcr",
+    available: true,
+    setup: null,
     ...overrides
   };
 }
@@ -35,6 +37,7 @@ const CATALOG: readonly ConnectorCatalogEntry[] = [
   entry("notion", "Notion", "productivity"),
   entry("todoist", "Todoist", "productivity"),
   entry("monday", "Monday", "productivity"),
+  entry("gmail", "Gmail", "communication"),
   entry("linear", "Linear", "teams"),
   entry("stripe", "Stripe", "business"),
   entry("github", "GitHub", "developer", { kind: "native", auth: "apiKey" })
@@ -197,13 +200,15 @@ test("the catalog groups by category in reading order and keeps catalog order", 
     .findAllByType("h2")
     .map((node) => textContent(node))
     .filter((text) => text !== "");
-  expect(headings).toEqual(["Productivity", "Teams", "Business", "Developer"]);
+  expect(headings).toEqual(["Productivity", "Communication", "Teams", "Business", "Developer"]);
 
   // The catalog order is preserved: every Provider keeps its native order.
   const page = allText(root);
   expect(page).not.toContain("Apps Cottage can use for you on this device.");
   expect(page.indexOf("Notion")).toBeLessThan(page.indexOf("Todoist"));
   expect(page.indexOf("Todoist")).toBeLessThan(page.indexOf("Monday"));
+  expect(page.indexOf("Monday")).toBeLessThan(page.indexOf("Gmail"));
+  expect(page.indexOf("Gmail")).toBeLessThan(page.indexOf("Linear"));
 
   root.unmount();
 });
@@ -284,7 +289,7 @@ test("a tile writes its state and never relies on hover", async () => {
   expect(todoist).toContain("Disconnect");
 
   const monday = textContent(tile(root, "monday:")!);
-  expect(monday).toContain("Not available yet");
+  expect(monday).toContain("Not available on this build");
   expect(monday).not.toContain("Disconnect");
 
   // A connected provider is not offered a second time in the catalog.
@@ -318,9 +323,34 @@ test("an address-only entry says it is unavailable instead of offering Connect",
 
   const unavailable = tile(root, "home-assistant");
   expect(unavailable).toBeDefined();
-  expect(textContent(unavailable!)).toContain("Not available yet");
+  expect(textContent(unavailable!)).toContain("Not available on this build");
   expect(textContent(unavailable!)).not.toContain("Connect");
   expect(unavailable?.type).toBe("div");
+
+  root.unmount();
+});
+
+test("a catalog entry unavailable on this build is inert and writes the state", async () => {
+  const catalog = [
+    entry("notion", "Notion", "productivity"),
+    entry("slack", "Slack", "communication", { available: false }),
+    entry("stripe", "Stripe", "business")
+  ];
+  const root = await render(fakePort({ catalog }));
+
+  const slack = tile(root, "slack");
+  expect(slack).toBeDefined();
+  expect(slack?.type).toBe("div");
+  expect(slack?.props.onClick).toBeUndefined();
+  expect(slack?.props["aria-haspopup"]).toBeUndefined();
+  const face = textContent(slack!);
+  expect(face).toContain("Not available on this build");
+  // The summary is replaced by the written state.
+  expect(face).not.toContain("Notes about slack.");
+  expect(face).not.toContain("Connect");
+  expect(root.root.findAllByProps({ "data-testid": "m1-connector-disconnect-slack" })).toHaveLength(
+    0
+  );
 
   root.unmount();
 });
