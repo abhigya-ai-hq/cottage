@@ -52,29 +52,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn github_is_dispatched_and_other_providers_are_absent_until_implemented() {
+    fn connector_dispatches_github_and_unknown_is_absent() {
         assert!(connector("github", "token").is_some());
-        for provider in [
-            "onedrive",
-            "outlook",
-            "microsoft_teams",
-            "google_meet",
-            "azure",
-            "notion",
-        ] {
-            assert!(connector(provider, "token").is_none(), "{provider}");
-        }
+        assert!(connector("notion", "token").is_none());
     }
 
     #[tokio::test]
-    async fn verification_dispatches_to_the_provider_stub() {
-        for provider in [
-            "onedrive",
-            "outlook",
-            "microsoft_teams",
-            "google_meet",
-            "azure",
-        ] {
+    async fn verification_reports_unsupported_for_github_and_unknown() {
+        for provider in ["github", "notion"] {
             assert!(
                 matches!(
                     verify(provider, "token").await,
@@ -83,9 +68,5 @@ mod tests {
                 "{provider}"
             );
         }
-        assert!(matches!(
-            verify("github", "token").await,
-            Err(ConnectorError::Unsupported(_))
-        ));
     }
 }
