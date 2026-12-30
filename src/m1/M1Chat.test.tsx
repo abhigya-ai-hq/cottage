@@ -4632,11 +4632,15 @@ test("Escape leaves the settings page for the chat", async () => {
 
     expect(root.root.findAllByProps({ "data-testid": "m1-settings-page" })).toHaveLength(0);
   } finally {
-    if (previous === undefined) delete globals.document;
-    else globals.document = previous;
+    try {
+      // Unmount while the stub document still exists so effect cleanups that
+      // remove listeners do not throw on an undefined document.
+      root.unmount();
+    } finally {
+      if (previous === undefined) delete globals.document;
+      else globals.document = previous;
+    }
   }
-
-  root.unmount();
 });
 
 test("security details opens above the page and leaves it in place", async () => {
