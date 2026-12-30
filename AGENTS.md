@@ -1,56 +1,58 @@
 # AGENTS.md
 
-Repository rules for contributors working on Cottage. This is a public monorepo for the Cottage client and the open-source attested proxy under `services/core-proxy/`.
+Cottage is a public monorepo for the client and the open-source attested proxy at `services/core-proxy/`.
 
 ## Boundaries
 
-- **The proxy is the only server code.** Allowed work is the web UI, the Tauri native shell, shared assets, tests, repository tooling, and `services/core-proxy/`. Do not add backend, authentication, billing, control-plane, database, migration, queue, KMS, or deployment source anywhere else. The proxy may verify tokens and API keys locally and must remain reproducible without proprietary code or secrets.
-- **No local proxy in the client.** The client talks to the proxy protocol directly. The standalone local proxy is `services/core-proxy/local-proxy`.
-- **No updater.** Do not add the Tauri updater plugin, update endpoints, update preferences, or an in-app update checker. Releases are handled outside.
-- **No remote feature flags.** Do not add a flag service, flag fetch, or remote configuration endpoint. Behavior is local and build-time.
-- **No upstream endpoints or trust anchors.** Do not add upstream hosts, deployment URLs, or update URLs. The only attestation trust anchors allowed are the proxy root and release measurement manifest, pinned at build time and never fetched at runtime. A dev root is allowed only in a dev build and must never ship in a release. The transitional transport stays fail-closed and must never be presented as verified E2EE.
-- **No credentials in Git.** Never commit secrets, tokens, private keys, `.env` values, signing certificates, provisioning profiles, keystores, service account files, or other platform credentials.
+- The proxy is the only server code. Never add backend, auth, billing, control-plane, database, migration, queue, KMS, or deployment source elsewhere. The proxy may verify tokens and API keys locally and must stay reproducible without proprietary code or secrets.
+- No local proxy in the client. The standalone local proxy is `services/core-proxy/local-proxy`.
+- No updater plugin, endpoints, preferences, or in-app update checker.
+- No remote feature flags or runtime flag fetches; behavior is local and build-time.
+- No upstream hosts, deployment URLs, update URLs, or runtime-fetched trust anchors. Only the proxy root and pinned release measurement manifest may be trust anchors. A dev root is allowed only in dev builds and must never ship in a release.
+- The transitional transport stays fail-closed and must never be presented as verified E2EE.
+- Never commit secrets, tokens, private keys, `.env` values, signing certificates, provisioning profiles, keystores, service-account files, or platform credentials.
 
-## Public repository hygiene
+## Public repo hygiene
 
 Assume every commit, branch, and issue is public and permanent. No secrets, recovery codes, private hostnames, internal URLs, account IDs, customer or personal data, personal notes, scratch files, debug leftovers, dead code, or generated build output. Keep `bun.lock` committed. Do not alter third-party notices to make a check pass.
 
 ## Protocol constants
 
-Some upstream and protocol names are wire-format identifiers, not branding. **Never rename these or other HKDF/AAD labels and domain-separation constants:** `confide/core/v1`, `confide/core/v1:measurement:*`, `X-Confide-Session`, `X-Confide-Enc`, `application/x-confide-envelope`, `application/x-confide-frames`, `confide-core-v1`, `confide/account-secret-wrap/v1`, `confide/tinfoil-cache-secret/v1`, `confide-control-v1`, `confide-control/session/v1`, `x-maple-client-app`, `maple.remote.registration.v1`, and `@mapleai/sdk` while present.
+Never rename these wire-format identifiers:
 
-Frozen Lane E protocol labels are also wire-format constants and must not be renamed: `application/vnd.confide.key.x25519-session.v1`, the verifier `confide-core-proxy`, `confide-device-machine-v1`, `CONFIDE_MODEL_ID`, and `CONFIDE_PROVIDER="confide"`.
+`confide/core/v1`, `confide/core/v1:measurement:*`, `X-Confide-Session`, `X-Confide-Enc`, `application/x-confide-envelope`, `application/x-confide-frames`, `confide-core-v1`, `confide/account-secret-wrap/v1`, `confide/tinfoil-cache-secret/v1`, `confide-control-v1`, `confide-control/session/v1`, `x-maple-client-app`, `maple.remote.registration.v1`, `@mapleai/sdk`.
 
-Rename user-facing strings, not protocol constants. Do not add new upstream protocol headers or identifiers without reviewed design.
+Frozen Lane E identifiers: `application/vnd.confide.key.x25519-session.v1`, `confide-core-proxy`, `confide-device-machine-v1`, `CONFIDE_MODEL_ID`, `CONFIDE_PROVIDER="confide"`.
+
+Rename user-facing strings, not protocol constants. Do not add protocol headers or identifiers without reviewed design.
 
 ## Layout
 
-Allowed top-level directories: `src/`, `public/`, `src-tauri/`, `scripts/`, `.github/`, `.storybook/`, `docs/`, and `services/core-proxy/`. Root files are limited to project configuration and documentation. Forbidden directories include `server/`, `backend/`, `proxy/`, `deploy/`, `infra/`, `migrations/`, `db/`, `k8s/`, `terraform/`, and `docker/`; paths under `services/` outside `services/core-proxy/` are forbidden.
+Allowed top-level dirs: `src/`, `public/`, `src-tauri/`, `scripts/`, `.github/`, `.storybook/`, `docs/`, and `services/core-proxy/`. Root files are project config and docs only. Forbidden: `server/`, `backend/`, `proxy/`, `deploy/`, `infra/`, `migrations/`, `db/`, `k8s/`, `terraform/`, `docker/`, and paths under `services/` outside `services/core-proxy/`.
 
-`scripts/check-boundaries.sh` enforces layout, forbidden files, secrets, and private-endpoint patterns. Do not weaken it or add a broad exception; fix the underlying file.
+`scripts/check-boundaries.sh` enforces layout, forbidden files, secrets, and private-endpoint patterns. Fix the underlying file; never weaken the check or add a broad exception.
 
-## Licensing and assets
+## Licensing
 
-- Source code is MIT-licensed. Preserve upstream license and copyright notices, and licenses under `src-tauri/patches/`, `src-tauri/plugins/`, and `src-tauri/vendor/`.
-- Bundled fonts are under the SIL Open Font License 1.1. The Cottage wordmark, app icons, and other brand assets are owned by the project and excluded from the MIT license unless explicitly licensed.
-- New dependencies need a compatible license, a lockfile update, and required attribution in `THIRD_PARTY_NOTICES.md`. Add only assets that are project-owned or carry a compatible license and attribution, with source and license recorded in `THIRD_PARTY_NOTICES.md`.
+Code is MIT. Preserve upstream copyrights and licenses under `src-tauri/patches/`, `src-tauri/plugins/`, and `src-tauri/vendor/`. Fonts are SIL OFL 1.1. The Cottage wordmark, app icons, and brand assets are project-owned and excluded from MIT unless explicitly licensed.
 
-## Style and pull requests
+New dependencies need a compatible license, lockfile update, and `THIRD_PARTY_NOTICES.md` attribution. Only add project-owned or compatibly licensed assets, with source and license recorded in `THIRD_PARTY_NOTICES.md`.
 
-- Keep one concern per branch and one logical change per pull request. Do not mix a rebrand with a refactor or dependency upgrade.
-- Do not commit directly to `main` and do not force-push shared branches. Keep diffs focused; do not reformat or rename unrelated code.
-- Commit messages are short, imperative, and scoped, for example `fix: reject unverified transport session`.
-- Open a pull request describing what changed and why, user-visible impact and security implications, commands run and results, screenshots for UI changes, and licensing notes. Address review with new commits.
+## Style and PRs
 
-## UI work
+One concern per branch and PR; never mix a rebrand with a refactor or dependency upgrade. Do not commit to `main` or force-push shared branches. Keep diffs focused; do not reformat or rename unrelated code. Use short, imperative, scoped commit messages, e.g. `fix: reject unverified transport session`.
 
-`DESIGN.md` is the locked visual contract; `docs/design/design-full.md` holds the full detail. Read `DESIGN.md` before changing a surface. Compose from the primitives in `src/m1/ui/`, `src/m1/chat/`, and `src/components/ui/`; update the inventory in `docs/design/agent-ui-composition.md` when adding a primitive, and add any UI dependency to `THIRD_PARTY_NOTICES.md`.
+PRs state what changed and why, user-visible impact, security implications, commands run and results, licensing notes, and screenshots for UI changes. Address review with new commits.
 
-A UI change is done only after rendering it and looking at 1280 and 390 in light and dark against `docs/design/reference/`. Reference screenshots use fixture data only. If `DESIGN.md` and the code disagree, `DESIGN.md` is correct.
+## UI
 
-## Verification and releases
+`DESIGN.md` is the locked visual contract; `docs/design/design-full.md` holds full detail. Read `DESIGN.md` before changing a UI surface. Compose from `src/m1/ui/`, `src/m1/chat/`, and `src/components/ui/`; update `docs/design/agent-ui-composition.md` when adding a primitive, and record UI dependencies in `THIRD_PARTY_NOTICES.md`.
 
-Run before opening a pull request:
+A UI change is done only after rendering 1280 and 390 in light and dark against `docs/design/reference/`. Reference screenshots use fixture data only. If `DESIGN.md` and code disagree, `DESIGN.md` wins.
+
+## Checks
+
+Client, before a PR:
 
 ```bash
 bash scripts/check-boundaries.sh
@@ -66,9 +68,9 @@ bun run ui:hit
 bun run lint && bun run format:check
 ```
 
-CI also runs `bun run ui:fresh -- --base origin/<base>`, Playwright `geometry.pw.ts`, and `shell.pw.ts --grep "the rail resizes"` on pull requests. Pull request CI is gated on an exact `/ci <40-hex-sha>` comment by the repository owner or a `CI_ADMIN_USERS` login matching the current pull request head; pushes to `main` run without approval. `bun run ui:test` is local only because snapshots are platform-specific; `parity-advisory` in `ci.yml` runs `bun run parity:check --report --fail-on-new` as advisory. Run `cargo check` and a desktop build when touching Rust or Tauri code, and state what you could not verify.
+CI also runs `bun run ui:fresh -- --base origin/<base>`, Playwright `geometry.pw.ts`, and `shell.pw.ts --grep "the rail resizes"`. PR CI is gated on an exact `/ci <40-hex-sha>` comment by the repository owner or a `CI_ADMIN_USERS` login matching the PR head; `main` pushes run without approval. `bun run ui:test` is local only; `ci.yml` runs `bun run parity:check --report --fail-on-new` as advisory. Run `cargo check` and a desktop build for Rust or Tauri changes, and state what you could not verify.
 
-For proxy changes, run from `services/core-proxy/`:
+Proxy, from `services/core-proxy/`:
 
 ```bash
 cargo fmt --all -- --check
@@ -89,4 +91,4 @@ go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
 docker compose -f build/compose.yaml --env-file build/.env.example config >/dev/null
 ```
 
-Client and proxy releases are independent. Proxy tags use `core-proxy-v<version>`. A proxy release publishes reproducible build inputs and the measurement manifest for verification; changing a pinned manifest or trust anchor requires review. Direct client builds are currently unsigned: macOS Developer ID signing and notarization and Windows Authenticode signing are not configured. Signing is planned, not done. Bundled models are verified against pinned SHA-256 hashes, not signed by the app. Do not claim an in-app updater exists.
+Client and proxy releases are independent; proxy tags are `core-proxy-v<version>`. Proxy releases publish reproducible build inputs and the measurement manifest; changing a pinned manifest or trust anchor requires review. Client builds are unsigned: macOS notarization and Windows Authenticode are not configured. Bundled models are verified against pinned SHA-256 hashes, not signed. Never claim an in-app updater exists.
