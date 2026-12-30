@@ -1391,6 +1391,7 @@ export const Interrupted: Story = {
                   }
                   interrupted
                   actionsInFlow
+                  revealed
                   onRetry={() => {}}
                 />
               </div>

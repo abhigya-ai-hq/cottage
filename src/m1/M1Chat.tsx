@@ -6610,14 +6610,15 @@ export function M1Chat({
 
   useEffect(() => {
     if (!compact || !drawerOpen || typeof document === "undefined") return;
+    const doc = document;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         drawerCloseFocusRef.current = "trigger";
         setDrawerOpen(false);
       }
     };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
+    doc.addEventListener("keydown", onKeyDown);
+    return () => doc.removeEventListener("keydown", onKeyDown);
   }, [compact, drawerOpen]);
 
   // A cold load at /settings needs a chat entry beneath it so Back returns to
@@ -8765,6 +8766,7 @@ export function M1Chat({
     const deadline = new Date(expiresAt).getTime();
     if (!Number.isFinite(deadline)) return;
 
+    const doc = document;
     const recheck = () => {
       // A background reply keeps its connection; re-verifying would remount
       // the panels and cancel the run.
@@ -8774,13 +8776,13 @@ export function M1Chat({
     const timer = window.setTimeout(recheck, Math.max(0, deadline - Date.now()) + 1000);
     window.addEventListener("online", recheck);
     const onVisibility = () => {
-      if (document.visibilityState === "visible") recheck();
+      if (doc.visibilityState === "visible") recheck();
     };
-    document.addEventListener("visibilitychange", onVisibility);
+    doc.addEventListener("visibilitychange", onVisibility);
     return () => {
       window.clearTimeout(timer);
       window.removeEventListener("online", recheck);
-      document.removeEventListener("visibilitychange", onVisibility);
+      doc.removeEventListener("visibilitychange", onVisibility);
     };
   }, [trust.status, trust.summary?.freshness.expiresAt, anyBusy, verify]);
 
