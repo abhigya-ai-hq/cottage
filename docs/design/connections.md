@@ -148,12 +148,13 @@ field instead of a browser round trip.
    required scopes, crisp numbered steps, and Client ID and Client Secret
    fields; the secret field is a password input. The scope list is the
    connector's setup scopes: Slack's 34 user token scopes and Zoom's 22 setup
-   scopes, as listed in [`connectors-setup.md`](../connectors-setup.md). Back
-   and Cancel close the sheet; Continue moves to Consent with the credentials
-   held only in component state. The trust line appears once. The client never
-   writes the credentials to URL, storage, or logs. They are saved in the system
-   keychain only after a successful sign-in and removed on disconnect. Leaving
-   the sheet or entering Waiting after a successful start clears the secret.
+   scopes, as listed in [`connectors-setup.md`](../connectors-setup.md). Setup
+   has Cancel and Continue only. Cancel closes the sheet; Continue moves to
+   Consent with the credentials held only in component state. The trust line
+   appears once. The client never writes the credentials to URL, storage, or
+   logs. They are saved in the system keychain only after a successful sign-in
+   and removed on disconnect. Leaving the sheet or entering Waiting after a
+   successful start clears the secret.
 
    Slack steps:
    1. Open `https://api.slack.com/apps` and create or open an internal app for
@@ -188,9 +189,11 @@ field instead of a browser round trip.
    can use Notion for workspace pages, databases, and search." Then one line
    naming where the sign-in happens: "Sign-in happens in your browser on
    Notion's site." Then the trust line, once. Where the provider has a
-   requirement below, one factual sentence appears on consent. The only coral
-   action is "Continue". No sentence restates the button, and the provider is
-   named once as the site that receives the sign-in.
+   requirement below, one factual sentence appears on consent. Consent has
+   Cancel and Continue; for setup entries (Slack and Zoom), Back also appears
+   and returns to Setup. The only coral action is "Continue". No sentence
+   restates the button, and the provider is named once as the site that
+   receives the sign-in.
 
    Requirement notes on consent state one fact per provider:
    - **Microsoft Teams:** requires a work or school account, and some
