@@ -1,0 +1,9 @@
+{
+  "nonce_utf8": "cc6b95ef-a0d7-477d-90f2-36cc088d2449",
+  "timestamp_ms": 1730141656206,
+  "pcr0": "dce041872408e890aafd7c0185cdfc4f6802c1073816c7e32f6d5b4784511da4aadf06e3f3fb3c26d3b036ac2d0726d0",
+  "pcr1": "3b4a7e1b5f13c5a1000b3ed32ef8995ee13e9876329f9bc72650b918329ef9cf4e2e4d1e1e37375dab0ba56ba0974d03",
+  "pcr2": "162e6b6aaf2c16ac824ed456b2ed65fef805b0741ffc8507d4ceaab99917413c0e2118fa3c9a1792b1d227ab19dd3d27",
+  "nonce_b64url": "Y2M2Yjk1ZWYtYTBkNy00NzdkLTkwZjItMzZjYzA4OGQyNDQ5",
+  "public_key_b64url": "9YqylY1x998rz0ddiBzYgLjEZ9wFSoEgngR04OSu5Q8"
+}

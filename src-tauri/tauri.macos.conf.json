@@ -1,0 +1,48 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "app": {
+    "windows": [
+      {
+        "title": "Cottage",
+        "width": 1200,
+        "height": 800,
+        "minWidth": 800,
+        "minHeight": 600,
+        "resizable": true,
+        "fullscreen": false,
+        "center": false,
+        "visible": false,
+        "backgroundThrottling": "disabled"
+      }
+    ]
+  },
+  "bundle": {
+    "resources": {
+      "resources/onnxruntime/LICENSE": "resources/onnxruntime/LICENSE",
+      "models/ggml-base-q5_1.bin": "models/ggml-base-q5_1.bin",
+      "models/LICENSE.whisper.cpp": "models/LICENSE.whisper.cpp",
+      "models/LICENSE.openai-whisper": "models/LICENSE.openai-whisper",
+      "models/ggml-silero-v5.1.2.bin": "models/ggml-silero-v5.1.2.bin",
+      "models/LICENSE.silero-vad": "models/LICENSE.silero-vad",
+      "models/ocr/det.onnx": "models/ocr/det.onnx",
+      "models/ocr/rec.onnx": "models/ocr/rec.onnx",
+      "models/ocr/en_dict.txt": "models/ocr/en_dict.txt",
+      "models/ocr/LICENSE.rapidocr": "models/ocr/LICENSE.rapidocr",
+      "models/ocr/LICENSE.paddleocr": "models/ocr/LICENSE.paddleocr",
+      "models/kokoro/model.onnx": "models/kokoro/model.onnx",
+      "models/kokoro/voices.bin": "models/kokoro/voices.bin",
+      "models/kokoro/tokens.txt": "models/kokoro/tokens.txt",
+      "models/kokoro/lexicon-us-en.txt": "models/kokoro/lexicon-us-en.txt",
+      "models/kokoro/LICENSE.sherpa-onnx-model": "models/kokoro/LICENSE.sherpa-onnx-model",
+      "models/kokoro/LICENSE.kokoro": "models/kokoro/LICENSE.kokoro",
+      "resources/agent/aarch64-apple-darwin/cottage-agent": "resources/agent/aarch64-apple-darwin/cottage-agent",
+      "resources/agent/x86_64-unknown-linux-gnu/cottage-agent": "resources/agent/x86_64-unknown-linux-gnu/cottage-agent",
+      "resources/agent/aarch64-unknown-linux-gnu/cottage-agent": "resources/agent/aarch64-unknown-linux-gnu/cottage-agent",
+      "../LICENSE": "legal/LICENSE",
+      "../NOTICE": "legal/NOTICE",
+      "../THIRD_PARTY_NOTICES.md": "legal/THIRD_PARTY_NOTICES.md",
+      "../UPSTREAM.md": "legal/UPSTREAM.md",
+      "../docs/data-flows.md": "legal/data-flows.md"
+    }
+  }
+}

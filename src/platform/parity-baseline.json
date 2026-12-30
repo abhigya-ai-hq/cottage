@@ -1,0 +1,348 @@
+{
+  "_warning": "Capability baseline (hand-maintained, hard test): the full matrix is the contract. Change capabilities.ts and this file together; never regenerate.",
+  "realms": ["web", "desktop", "ios", "android"],
+  "features": [
+    "chat",
+    "history",
+    "search",
+    "model.select",
+    "settings",
+    "connections",
+    "trust",
+    "auth.signIn",
+    "export",
+    "recoveryKey.save",
+    "attachments.documentPreview",
+    "attachments.documentSend",
+    "speech.readAloud",
+    "speech.voiceChat",
+    "devices.manage",
+    "canManageDevices",
+    "sessions.manage",
+    "device.remind",
+    "device.reach",
+    "device.agenda",
+    "device.navigate",
+    "device.share",
+    "device.control",
+    "device.status",
+    "device.location",
+    "device.pay",
+    "agent"
+  ],
+  "cells": {
+    "web": {
+      "chat": "baseline",
+      "history": "baseline",
+      "search": "baseline",
+      "model.select": "baseline",
+      "settings": "baseline",
+      "connections": "absent",
+      "trust": "baseline",
+      "auth.signIn": "baseline",
+      "export": "baseline",
+      "recoveryKey.save": "baseline",
+      "attachments.documentPreview": "baseline",
+      "attachments.documentSend": "baseline",
+      "speech.readAloud": "baseline",
+      "speech.voiceChat": "absent",
+      "devices.manage": "baseline",
+      "canManageDevices": "baseline",
+      "sessions.manage": "baseline",
+      "device.remind": "absent",
+      "device.reach": "absent",
+      "device.agenda": "absent",
+      "device.navigate": "absent",
+      "device.share": "absent",
+      "device.control": "absent",
+      "device.status": "absent",
+      "device.location": "absent",
+      "device.pay": "absent",
+      "agent": "absent"
+    },
+    "desktop": {
+      "chat": "baseline",
+      "history": "baseline",
+      "search": "baseline",
+      "model.select": "baseline",
+      "settings": "baseline",
+      "connections": "baseline",
+      "trust": "baseline",
+      "auth.signIn": "baseline",
+      "export": "baseline",
+      "recoveryKey.save": "baseline",
+      "attachments.documentPreview": "baseline",
+      "attachments.documentSend": "baseline",
+      "speech.readAloud": "baseline",
+      "speech.voiceChat": "limited",
+      "devices.manage": "absent",
+      "canManageDevices": "absent",
+      "sessions.manage": "baseline",
+      "device.remind": "absent",
+      "device.reach": "absent",
+      "device.agenda": "absent",
+      "device.navigate": "absent",
+      "device.share": "absent",
+      "device.control": "absent",
+      "device.status": "absent",
+      "device.location": "absent",
+      "device.pay": "absent",
+      "agent": "baseline"
+    },
+    "ios": {
+      "chat": "baseline",
+      "history": "baseline",
+      "search": "baseline",
+      "model.select": "baseline",
+      "settings": "baseline",
+      "connections": "baseline",
+      "trust": "baseline",
+      "auth.signIn": "baseline",
+      "export": "baseline",
+      "recoveryKey.save": "baseline",
+      "attachments.documentPreview": "baseline",
+      "attachments.documentSend": "baseline",
+      "speech.readAloud": "baseline",
+      "speech.voiceChat": "limited",
+      "devices.manage": "absent",
+      "canManageDevices": "absent",
+      "sessions.manage": "baseline",
+      "device.remind": "limited",
+      "device.reach": "limited",
+      "device.agenda": "baseline",
+      "device.navigate": "baseline",
+      "device.share": "baseline",
+      "device.control": "limited",
+      "device.status": "baseline",
+      "device.location": "absent",
+      "device.pay": "absent",
+      "agent": "baseline"
+    },
+    "android": {
+      "chat": "baseline",
+      "history": "baseline",
+      "search": "baseline",
+      "model.select": "baseline",
+      "settings": "baseline",
+      "connections": "baseline",
+      "trust": "baseline",
+      "auth.signIn": "baseline",
+      "export": "baseline",
+      "recoveryKey.save": "baseline",
+      "attachments.documentPreview": "baseline",
+      "attachments.documentSend": "baseline",
+      "speech.readAloud": "baseline",
+      "speech.voiceChat": "limited",
+      "devices.manage": "absent",
+      "canManageDevices": "absent",
+      "sessions.manage": "baseline",
+      "device.remind": "baseline",
+      "device.reach": "limited",
+      "device.agenda": "baseline",
+      "device.navigate": "baseline",
+      "device.share": "baseline",
+      "device.control": "limited",
+      "device.status": "baseline",
+      "device.location": "limited",
+      "device.pay": "limited",
+      "agent": "baseline"
+    }
+  },
+  "gaps": [
+    {
+      "scope": "web",
+      "feature": "device.remind",
+      "kind": "absent"
+    },
+    {
+      "scope": "web",
+      "feature": "device.reach",
+      "kind": "absent"
+    },
+    {
+      "scope": "web",
+      "feature": "device.agenda",
+      "kind": "absent"
+    },
+    {
+      "scope": "web",
+      "feature": "device.navigate",
+      "kind": "absent"
+    },
+    {
+      "scope": "web",
+      "feature": "device.share",
+      "kind": "absent"
+    },
+    {
+      "scope": "web",
+      "feature": "device.control",
+      "kind": "absent"
+    },
+    {
+      "scope": "web",
+      "feature": "device.status",
+      "kind": "absent"
+    },
+    {
+      "scope": "web",
+      "feature": "device.location",
+      "kind": "absent"
+    },
+    {
+      "scope": "web",
+      "feature": "device.pay",
+      "kind": "absent"
+    },
+    {
+      "scope": "web",
+      "feature": "connections",
+      "kind": "absent"
+    },
+    {
+      "scope": "web",
+      "feature": "agent",
+      "kind": "absent"
+    },
+    {
+      "scope": "web",
+      "feature": "speech.voiceChat",
+      "kind": "absent"
+    },
+    {
+      "scope": "desktop",
+      "feature": "device.remind",
+      "kind": "absent"
+    },
+    {
+      "scope": "desktop",
+      "feature": "device.reach",
+      "kind": "absent"
+    },
+    {
+      "scope": "desktop",
+      "feature": "device.agenda",
+      "kind": "absent"
+    },
+    {
+      "scope": "desktop",
+      "feature": "device.navigate",
+      "kind": "absent"
+    },
+    {
+      "scope": "desktop",
+      "feature": "device.share",
+      "kind": "absent"
+    },
+    {
+      "scope": "desktop",
+      "feature": "device.control",
+      "kind": "absent"
+    },
+    {
+      "scope": "desktop",
+      "feature": "device.status",
+      "kind": "absent"
+    },
+    {
+      "scope": "desktop",
+      "feature": "device.location",
+      "kind": "absent"
+    },
+    {
+      "scope": "desktop",
+      "feature": "device.pay",
+      "kind": "absent"
+    },
+    {
+      "scope": "desktop",
+      "feature": "devices.manage",
+      "kind": "absent"
+    },
+    {
+      "scope": "desktop",
+      "feature": "canManageDevices",
+      "kind": "absent"
+    },
+    {
+      "scope": "desktop",
+      "feature": "speech.voiceChat",
+      "kind": "limited"
+    },
+    {
+      "scope": "ios",
+      "feature": "devices.manage",
+      "kind": "absent"
+    },
+    {
+      "scope": "ios",
+      "feature": "canManageDevices",
+      "kind": "absent"
+    },
+    {
+      "scope": "ios",
+      "feature": "device.remind",
+      "kind": "limited"
+    },
+    {
+      "scope": "ios",
+      "feature": "device.reach",
+      "kind": "limited"
+    },
+    {
+      "scope": "ios",
+      "feature": "device.control",
+      "kind": "limited"
+    },
+    {
+      "scope": "ios",
+      "feature": "device.location",
+      "kind": "absent"
+    },
+    {
+      "scope": "ios",
+      "feature": "device.pay",
+      "kind": "absent"
+    },
+    {
+      "scope": "ios",
+      "feature": "speech.voiceChat",
+      "kind": "limited"
+    },
+    {
+      "scope": "android",
+      "feature": "devices.manage",
+      "kind": "absent"
+    },
+    {
+      "scope": "android",
+      "feature": "canManageDevices",
+      "kind": "absent"
+    },
+    {
+      "scope": "android",
+      "feature": "device.reach",
+      "kind": "limited"
+    },
+    {
+      "scope": "android",
+      "feature": "device.control",
+      "kind": "limited"
+    },
+    {
+      "scope": "android",
+      "feature": "device.location",
+      "kind": "limited"
+    },
+    {
+      "scope": "android",
+      "feature": "device.pay",
+      "kind": "limited"
+    },
+    {
+      "scope": "android",
+      "feature": "speech.voiceChat",
+      "kind": "limited"
+    }
+  ]
+}

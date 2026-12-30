@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- The browser chrome above the page is part of the page. Both values are
+         `--m1-canvas` in the theme they belong to (DESIGN.md, Surfaces); the
+         bundled theme bootstrap swaps them when the stored theme disagrees with
+         the operating system, which a `prefers-color-scheme` media query cannot
+         see. Light is the default so a dark first paint never flashes a light
+         toolbar. Keeping this out of an inline script lets production
+         `script-src` omit inline-script allowances. -->
+    <meta name="theme-color" content="#FBFBFA" />
+    <!-- `interactive-widget=resizes-content` makes the on-screen keyboard
+         shrink the layout viewport instead of only the visual one, so the
+         composer moves up with the keyboard rather than being covered by it.
+         `viewport-fit=cover` lets the page draw under the status and navigation
+         bars. The activity publishes their heights as `--m1-safe-top` and
+         `--m1-safe-bottom`, so the header and the composer stay clear of what
+         the system draws on top of the page. -->
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <!-- Adding to the Home Screen is the iOS install this build has. There is
+         no `apple-mobile-web-app-status-bar-style`: the value is read once at
+         launch, cannot follow the theme, and `default` would draw the light bar
+         even in dark. Leaving it out keeps iOS's default bar rather than
+         claiming a Paper Desk colour the meta cannot honour; `theme-color`
+         still paints the browser chrome the app does control. The manifest's
+         `display: standalone` is the install mode. -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <title>Cottage</title>
+    <meta
+      name="description"
+      content="Cottage is a client-only workspace interface. This build is a neutral placeholder."
+    />
+    <meta name="robots" content="noindex, follow" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="application-name" content="Cottage" />
+    <meta name="keywords" content="Cottage, AI workspace, client shell" />
+    <meta name="creator" content="Cottage" />
+    <meta name="category" content="Tools" />
+    <meta name="classification" content="Web Application" />
+    <!-- Open Graph -->
+    <meta property="og:title" content="Cottage" />
+    <meta
+      property="og:description"
+      content="Cottage is a client-only workspace interface. This build is a neutral placeholder."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://app.cottage.ai/" />
+    <meta property="og:site_name" content="Cottage" />
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Cottage" />
+    <meta
+      name="twitter:description"
+      content="Cottage is a client-only workspace interface. This build is a neutral placeholder."
+    />
+    <!-- Icons -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/android-chrome-192x192.png" />
+    <link rel="manifest" href="/manifest.json" />
+    <!-- The only requests the document starts on its own. They must match the
+         `@font-face` blocks in `src/index.css` byte for byte, `as` must be
+         `font`, and `crossorigin` must be present: a font is fetched in CORS
+         mode, and a preload without it is fetched twice under two keys. The
+         stylesheets that name the faces are loaded by the entry chunk, so these
+         hints are what let the TTFs travel alongside them instead of after
+         them. `src/documentShell.test.ts` holds the preloads and the faces in
+         step. -->
+    <link
+      rel="preload"
+      href="/fonts/Archivo-VariableFont_wght.ttf"
+      as="font"
+      type="font/ttf"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="/fonts/BricolageGrotesque-VariableFont.ttf"
+      as="font"
+      type="font/ttf"
+      crossorigin
+    />
+  </head>
+  <body>
+    <div id="root" class="h-full"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,1618 @@
+import { expect, test } from "bun:test";
+import { act, create, type ReactTestInstance, type ReactTestRenderer } from "react-test-renderer";
+import { TRUST_PIN_KEY_PREFIX } from "../trustPin";
+import type { ConversationRecord } from "../conversationStore";
+import { M1ExportSourceContext, exportText, type ExportFile } from "../export";
+import type { FileSaveOutcome } from "@/ports/file";
+import { M1_INSTRUCTIONS_MAX, M1_INSTRUCTIONS_STORAGE_KEY } from "../instructions";
+import {
+  M1_PREFERENCES_STORAGE_KEY,
+  type M1PreferenceRoot,
+  type M1PreferenceStorage
+} from "../preferences";
+import {
+  M1SettingsPage,
+  type DeviceGrantsPort,
+  type M1SettingsPageProps,
+  type M1SettingsTheme
+} from "./M1SettingsPage";
+import {
+  SETTINGS_TABS,
+  SETTINGS_TAB_LABELS,
+  settingsTabFromAnchor,
+  type SettingsTab
+} from "./settingsTabs";
+import type { MemoryRepository } from "../evoluMemory";
+import { MEMORY_ENABLED_STORAGE_KEY, type MemoryEnabledStorage } from "../memory/memoryEnabled";
+import type { MemoryRecord } from "../memory/types";
+import { registerSyncRegistrationOpener } from "../syncRegistrationEntry";
+
+function props(overrides: Partial<M1SettingsPageProps> = {}): M1SettingsPageProps {
+  return {
+    onBack: () => {},
+    email: "person@example.test",
+    historyMode: "local",
+    theme: "system",
+    onThemeChange: () => {},
+    conversationCount: 3,
+    storageLabel: "Saved on this device",
+    ...overrides
+  };
+}
+
+function renderSettings(
+  overrides: Partial<M1SettingsPageProps> = {},
+  conversations: readonly ConversationRecord[] | null = null
+): ReactTestRenderer {
+  const page = <M1SettingsPage {...props(overrides)} />;
+  let root!: ReactTestRenderer;
+  act(() => {
+    root = create(
+      conversations === null ? (
+        page
+      ) : (
+        <M1ExportSourceContext.Provider
+          value={{ signedIn: true, authMode: "native", conversations }}
+        >
+          {page}
+        </M1ExportSourceContext.Provider>
+      )
+    );
+  });
+  return root;
+}
+
+function textContent(node: ReactTestInstance): string {
+  return node.children
+    .map((child) => (typeof child === "string" ? child : textContent(child)))
+    .join("");
+}
+
+function button(root: ReactTestRenderer, label: string): ReactTestInstance | undefined {
+  return root.root.findAllByType("button").find((node) => textContent(node).trim() === label);
+}
+
+function buttonContaining(root: ReactTestRenderer, label: string): ReactTestInstance | undefined {
+  return root.root.findAllByType("button").find((node) => textContent(node).includes(label));
+}
+
+function sectionHeadings(root: ReactTestRenderer): string[] {
+  return root.root.findAllByType("h2").map((node) => textContent(node));
+}
+
+interface MemoryPreferenceStorage extends M1PreferenceStorage {
+  readonly values: Map<string, string>;
+}
+
+function memoryPreferenceStorage(initial: Record<string, string> = {}): MemoryPreferenceStorage {
+  const values = new Map<string, string>(Object.entries(initial));
+  return {
+    values,
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => {
+      values.set(key, value);
+    }
+  };
+}
+
+interface MemoryPreferenceRoot extends M1PreferenceRoot {
+  readonly style: { fontSize: string };
+}
+
+function memoryPreferenceRoot(): MemoryPreferenceRoot {
+  return {
+    style: { fontSize: "" }
+  };
+}
+
+function grantsPort(): DeviceGrantsPort {
+  return {
+    grants: async () => [],
+    grantRemove: async () => {},
+    grantsClear: async () => {}
+  };
+}
+
+function preferenceGroup(root: ReactTestRenderer): ReactTestInstance {
+  return root.root.findByProps({ "data-testid": "m1-settings-text-size-group" });
+}
+
+test("shows one tab at a time and keeps the page chrome around it", () => {
+  const appearance = renderSettings({ theme: null });
+
+  // The theme row disappears with the provider; text size and tool detail do
+  // not depend on it, so the tab stays with the controls it can offer.
+  expect(
+    appearance.root
+      .findAllByProps({ role: "radiogroup" })
+      .map((node) => node.props["aria-labelledby"])
+  ).toEqual(["m1-settings-text-size", "m1-settings-tool-detail"]);
+  expect(appearance.root.findByType("h1").props.children).toBe("Settings");
+  expect(
+    appearance.root.findByProps({ children: "Preferences for this account and device." })
+  ).toBeDefined();
+  // The other tabs are not rendered beside it.
+  expect(appearance.root.findAllByProps({ id: "m1-settings-trust" })).toHaveLength(0);
+  appearance.unmount();
+
+  const trust = renderSettings({ tab: "trust" });
+  expect(trust.root.findByProps({ id: "m1-settings-trust" })).toBeDefined();
+  trust.unmount();
+
+  const permissions = renderSettings({ tab: "permissions", deviceGrants: grantsPort() });
+  expect(permissions.root.findByProps({ id: "m1-settings-permissions" })).toBeDefined();
+  permissions.unmount();
+
+  const data = renderSettings({ tab: "data" });
+  expect(data.root.findByProps({ children: "Threads" })).toBeDefined();
+  expect(data.root.findByProps({ children: 3 })).toBeDefined();
+  data.unmount();
+});
+
+test("Permissions reads one Apps row that opens the page", async () => {
+  let opened = 0;
+  const root = renderSettings({
+    tab: "permissions",
+    onOpenConnectors: () => (opened += 1)
+  });
+
+  const row = root.root.findByProps({ "data-testid": "m1-settings-connectors" });
+  expect(textContent(row)).toContain("Apps");
+  expect(textContent(row)).toContain("Apps Cottage can use for you on this device");
+  await act(async () => row.props.onClick());
+  expect(opened).toBe(1);
+
+  root.unmount();
+});
+
+test("Data no longer carries the Apps row", () => {
+  const root = renderSettings({ tab: "data", onOpenConnectors: () => {} });
+
+  expect(root.root.findAllByProps({ "data-testid": "m1-settings-connectors" })).toHaveLength(0);
+
+  root.unmount();
+});
+
+test("Permissions keeps only remembered actions and Apps; the composer owns capability controls", () => {
+  const root = renderSettings({
+    tab: "permissions",
+    deviceGrants: grantsPort(),
+    onOpenConnectors: () => {}
+  });
+
+  expect(textContent(root.root)).toContain("Choose what Cottage can do or use for you.");
+  expect(root.root.findByProps({ id: "m1-settings-permissions-can-do" })).toBeDefined();
+  expect(root.root.findByProps({ id: "m1-settings-permissions-can-use" })).toBeDefined();
+  expect(root.root.findByProps({ "data-testid": "m1-settings-allowed-tools" })).toBeDefined();
+  expect(root.root.findByProps({ "data-testid": "m1-settings-connectors" })).toBeDefined();
+  expect(root.root.findAllByProps({ "data-testid": "m1-settings-local-bash" })).toHaveLength(0);
+  expect(root.root.findAllByProps({ "data-testid": "m1-settings-web-search" })).toHaveLength(0);
+  expect(root.root.findAllByProps({ children: "Run shell commands on this device" })).toHaveLength(
+    0
+  );
+  expect(root.root.findAllByProps({ children: "Web search" })).toHaveLength(0);
+
+  root.unmount();
+});
+
+test("Permissions falls back to Appearance where this build offers no permission surfaces", () => {
+  const root = renderSettings({ tab: "permissions" });
+
+  expect(root.root.findByProps({ id: "m1-settings-appearance" })).toBeDefined();
+  expect(root.root.findAllByProps({ id: "m1-settings-permissions" })).toHaveLength(0);
+
+  root.unmount();
+});
+
+test("Permissions on compact keeps only Apps; capability controls stay in the composer", () => {
+  const root = renderSettings({
+    tab: "permissions",
+    compact: true,
+    onOpenConnectors: () => {}
+  });
+
+  expect(root.root.findByProps({ "data-testid": "m1-settings-connectors" })).toBeDefined();
+  expect(root.root.findAllByProps({ "data-testid": "m1-settings-local-bash" })).toHaveLength(0);
+  expect(root.root.findAllByProps({ "data-testid": "m1-settings-web-search" })).toHaveLength(0);
+  expect(root.root.findAllByProps({ id: "m1-settings-permissions-can-do" })).toHaveLength(0);
+
+  root.unmount();
+});
+
+test("Trust carries the report and one static disclosure, not permission controls", () => {
+  const root = renderSettings({
+    tab: "trust",
+    trustDetails: <div data-testid="trust-report">Full report</div>,
+    deviceGrants: grantsPort(),
+    onOpenConnectors: () => {}
+  });
+
+  expect(root.root.findByProps({ "data-testid": "trust-report" })).toBeDefined();
+  expect(root.root.findAllByProps({ "data-testid": "m1-settings-allowed-tools" })).toHaveLength(0);
+  expect(root.root.findAllByProps({ "data-testid": "m1-settings-local-bash" })).toHaveLength(0);
+  expect(root.root.findAllByProps({ "data-testid": "m1-settings-web-search" })).toHaveLength(0);
+  expect(root.root.findAllByProps({ "data-testid": "m1-settings-connectors" })).toHaveLength(0);
+
+  const note = root.root.findByProps({ "data-testid": "m1-settings-trust-controls-note" });
+  const copy = textContent(note);
+  expect(copy).toContain("sandboxed to the folder");
+  expect(copy).toContain("Kagi");
+  expect(copy).toContain("outside the enclave");
+  expect(copy).toContain("composer");
+  expect(note.findAll((node) => node.props.role === "switch")).toHaveLength(0);
+  expect(note.findAllByType("button")).toHaveLength(0);
+  expect(note.findAllByType("input")).toHaveLength(0);
+
+  root.unmount();
+});
+
+test("the Memory tab forwards repository, storage, and event target seams", async () => {
+  const record: MemoryRecord = {
+    id: "memory-1",
+    text: "You prefer concise replies.",
+    createdAt: "2026-12-01T10:00:00.000Z",
+    updatedAt: null,
+    lastUsedAt: null,
+    sourceConversationId: null,
+    sourceMessageId: null
+  };
+  const records: readonly MemoryRecord[] = [record];
+  const repository: MemoryRepository = {
+    load: async () => records,
+    getSnapshot: () => records,
+    subscribe: () => () => {},
+    create: async () => "memory-2",
+    update: async () => {},
+    remove: async () => {},
+    clear: async () => {},
+    replaceProfile: async () => {},
+    markUsed: async () => {},
+    dispose: () => {}
+  };
+  const values = new Map<string, string>([
+    [MEMORY_ENABLED_STORAGE_KEY, JSON.stringify({ schema: 1, enabled: false })]
+  ]);
+  const storage: MemoryEnabledStorage = {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => {
+      values.set(key, value);
+    }
+  };
+  const target = new EventTarget();
+  const root = renderSettings({
+    tab: "memory",
+    memoryRepository: repository,
+    memoryStorage: storage,
+    memoryEventTarget: target
+  });
+  await act(async () => {
+    await Promise.resolve();
+  });
+
+  expect(root.root.findAllByProps({ id: "m1-settings-memory" }).length).toBeGreaterThan(0);
+  const toggle = () =>
+    root.root.find(
+      (node) => node.type === "button" && node.props["data-testid"] === "m1-settings-memory-toggle"
+    );
+  expect(toggle().props["aria-checked"]).toBe(false);
+  expect(
+    textContent(root.root.findByProps({ "data-testid": "m1-settings-memory-paragraph" }))
+  ).toContain("You prefer concise replies.");
+
+  act(() => {
+    values.set(MEMORY_ENABLED_STORAGE_KEY, JSON.stringify({ schema: 1, enabled: true }));
+    target.dispatchEvent(new Event("cottage:memory-enabled"));
+  });
+  expect(toggle().props["aria-checked"]).toBe(true);
+  root.unmount();
+});
+
+test("the memory deep link lands on its tab and compact focus follows to it", () => {
+  const globalWithDocument = globalThis as { document?: unknown };
+  const hadDocument = Object.prototype.hasOwnProperty.call(globalThis, "document");
+  const original = globalWithDocument.document;
+  const focused: string[] = [];
+  const targets = new Map(
+    SETTINGS_TABS.map((tab) => [
+      `m1-settings-${tab}`,
+      {
+        focus: () => {
+          focused.push(tab);
+        }
+      }
+    ])
+  );
+  Object.defineProperty(globalThis, "document", {
+    configurable: true,
+    value: {
+      getElementById: (id: string) => targets.get(id) ?? null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      visibilityState: "visible"
+    }
+  });
+  try {
+    const tab = settingsTabFromAnchor("memory");
+    expect(tab).toBe("memory");
+    const element = (next: SettingsTab) => (
+      <M1SettingsPage {...props({ compact: true, tab: next })} />
+    );
+    let root!: ReactTestRenderer;
+    act(() => {
+      root = create(element("appearance"));
+    });
+    act(() => {
+      root.update(element(tab));
+    });
+    expect(
+      root.root.find((node) => node.type === "h2" && node.props.id === "m1-settings-memory").props
+        .children
+    ).toBe("Memory");
+    expect(focused).toEqual(["memory"]);
+    root.unmount();
+  } finally {
+    if (hadDocument) {
+      Object.defineProperty(globalThis, "document", { configurable: true, value: original });
+    } else {
+      delete globalWithDocument.document;
+    }
+  }
+});
+
+test("the Connectors row is absent where the connector runtime is absent", () => {
+  const root = renderSettings({ tab: "data" });
+
+  expect(root.root.findAllByProps({ "data-testid": "m1-settings-connectors" })).toHaveLength(0);
+  // The old settings section is gone, not duplicated.
+  expect(root.root.findAllByProps({ "data-testid": "m1-settings-connections" })).toHaveLength(0);
+
+  root.unmount();
+});
+
+test("names the surface without claiming a platform", () => {
+  // The native build ships to macOS, Windows, Linux, iOS and Android, and the
+  // web build is not macOS either. One neutral line serves every shell.
+  const root = renderSettings();
+  expect(
+    root.root.findByProps({ children: "Preferences for this account and device." })
+  ).toBeDefined();
+  expect(textContent(root.root)).not.toContain("macOS");
+  root.unmount();
+});
+
+test("says the instruction lives on this device only and when it is cleared", () => {
+  // The value is device-scoped, not account-scoped, and sign-out clears it.
+  // "Saved ... for every account" claimed the opposite of the next clause.
+  const root = renderSettings({ tab: "instructions" });
+
+  expect(
+    root.root.findByProps({
+      children: "Stays on this device. We don't keep a copy. Cleared when you sign out."
+    })
+  ).toBeDefined();
+
+  root.unmount();
+});
+
+test("each tab renders its own section, in the documented order", () => {
+  for (const tab of SETTINGS_TABS) {
+    const root = renderSettings({
+      tab,
+      deviceGrants: tab === "permissions" ? grantsPort() : undefined
+    });
+    expect(sectionHeadings(root)).toEqual([SETTINGS_TAB_LABELS[tab]]);
+    root.unmount();
+  }
+
+  // Appearance keeps its heading without a theme provider, because text size
+  // is still a real control there. Only the theme row is absent.
+  const withoutTheme = renderSettings({ theme: null });
+  expect(sectionHeadings(withoutTheme)).toEqual(["Appearance"]);
+  withoutTheme.unmount();
+});
+
+test("applies theme changes without leaving the page and explains System", () => {
+  const changes: M1SettingsTheme[] = [];
+  const root = renderSettings({
+    theme: "system",
+    onThemeChange: (theme) => changes.push(theme)
+  });
+
+  const group = root.root
+    .findAllByProps({ role: "radiogroup" })
+    .find((node) => node.props["aria-labelledby"] === "m1-settings-theme");
+  expect(group).toBeDefined();
+  const radios = group?.findAllByProps({ role: "radio" }) ?? [];
+  expect(group?.props["aria-labelledby"]).toBe("m1-settings-theme");
+  // The description is part of the group's accessible description, not just
+  // text that happens to sit next to it.
+  expect(group?.props["aria-describedby"]).toBe("m1-settings-appearance-description");
+  expect(radios).toHaveLength(3);
+  expect(radios[0]?.props["aria-checked"]).toBe(true);
+  expect(radios[1]?.props["aria-checked"]).toBe(false);
+  expect(root.root.findByProps({ children: "System follows your device." })).toBeDefined();
+
+  act(() => button(root, "Light")?.props.onClick());
+  expect(changes).toEqual(["light"]);
+
+  let prevented = 0;
+  act(() =>
+    button(root, "Light")?.props.onKeyDown({
+      key: "ArrowRight",
+      preventDefault: () => {
+        prevented += 1;
+      }
+    })
+  );
+  expect(changes).toEqual(["light", "dark"]);
+  expect(prevented).toBe(1);
+
+  root.unmount();
+});
+
+test("text size is stored per device and scales the document root", () => {
+  const storage = memoryPreferenceStorage();
+  const target = memoryPreferenceRoot();
+  const root = renderSettings({ preferenceStorage: storage, preferenceRoot: target });
+
+  const group = preferenceGroup(root);
+  expect(group.props["role"]).toBe("radiogroup");
+  expect(group.props["aria-labelledby"]).toBe("m1-settings-text-size");
+  // The per-device note is part of the group's accessible description, the
+  // same way Appearance names its description.
+  expect(group.props["aria-describedby"]).toBe("m1-settings-text-size-note");
+
+  const radios = group.findAllByProps({ role: "radio" });
+  expect(radios.map((radio) => textContent(radio).trim())).toEqual(["Standard", "Large", "Larger"]);
+  expect(radios.map((radio) => radio.props["aria-checked"])).toEqual([true, false, false]);
+
+  // At rest the line describes the scope. A blocked store must not be reported
+  // as saved before the first write.
+  expect(
+    textContent(root.root.findByProps({ "data-testid": "m1-settings-text-size-status" }))
+  ).toBe("On this device only.");
+
+  act(() => button(root, "Larger")?.props.onClick());
+
+  // The visible result: every rem type step now resolves against a 112.5% root.
+  expect(target.style.fontSize).toBe("112.5%");
+  expect(JSON.parse(storage.values.get(M1_PREFERENCES_STORAGE_KEY) ?? "")).toEqual({
+    schema: 1,
+    textSize: "larger",
+    readAloudVoice: null,
+    showToolDetail: false
+  });
+  expect([...storage.values.keys()]).toEqual([M1_PREFERENCES_STORAGE_KEY]);
+  expect(button(root, "Larger")?.props["aria-checked"]).toBe(true);
+  expect(
+    textContent(root.root.findByProps({ "data-testid": "m1-settings-text-size-status" }))
+  ).toBe("Saved.");
+
+  root.unmount();
+});
+
+function switchGroup(root: ReactTestRenderer, testId: string): ReactTestInstance {
+  return root.root.findByProps({ "data-testid": testId });
+}
+
+function switchRadio(group: ReactTestInstance, label: string): ReactTestInstance | undefined {
+  return group
+    .findAllByProps({ role: "radio" })
+    .find((radio) => textContent(radio).trim() === label);
+}
+
+test("the verbosity switch starts off and persists per device", () => {
+  const storage = memoryPreferenceStorage();
+  const root = renderSettings({ preferenceStorage: storage });
+
+  const toolDetail = switchGroup(root, "m1-settings-tool-detail-group");
+  expect(
+    toolDetail.findAllByProps({ role: "radio" }).map((radio) => textContent(radio).trim())
+  ).toEqual(["Off", "On"]);
+  expect(switchRadio(toolDetail, "Off")?.props["aria-checked"]).toBe(true);
+
+  act(() => switchRadio(toolDetail, "On")?.props.onClick());
+
+  // The record holds every preference, so turning this one on must leave the
+  // text size and the voice exactly where they were.
+  expect(JSON.parse(storage.values.get(M1_PREFERENCES_STORAGE_KEY) ?? "")).toEqual({
+    schema: 1,
+    textSize: "standard",
+    readAloudVoice: null,
+    showToolDetail: true
+  });
+  expect(switchRadio(toolDetail, "On")?.props["aria-checked"]).toBe(true);
+  root.unmount();
+
+  // Reopening the page reads the stored switch, not the shipped default.
+  const reopened = renderSettings({ preferenceStorage: storage });
+  expect(
+    switchRadio(switchGroup(reopened, "m1-settings-tool-detail-group"), "On")?.props["aria-checked"]
+  ).toBe(true);
+  reopened.unmount();
+});
+
+test("a record stored before the switch reads it as off", () => {
+  const storage = memoryPreferenceStorage({
+    [M1_PREFERENCES_STORAGE_KEY]: JSON.stringify({ schema: 1, textSize: "large" })
+  });
+  const root = renderSettings({ preferenceStorage: storage });
+
+  const group = switchGroup(root, "m1-settings-tool-detail-group");
+  expect(switchRadio(group, "Off")?.props["aria-checked"]).toBe(true);
+  expect(switchRadio(group, "On")?.props["aria-checked"]).toBe(false);
+  root.unmount();
+});
+
+test("text size starts on the stored step and moves by keyboard", () => {
+  const storage = memoryPreferenceStorage({
+    [M1_PREFERENCES_STORAGE_KEY]: JSON.stringify({ schema: 1, textSize: "large" })
+  });
+  const target = memoryPreferenceRoot();
+  const root = renderSettings({ preferenceStorage: storage, preferenceRoot: target });
+
+  // Reading a stored step applies it, so the sheet opens at the saved size.
+  expect(target.style.fontSize).toBe("106.25%");
+  expect(button(root, "Large")?.props["aria-checked"]).toBe(true);
+
+  let prevented = 0;
+  act(() =>
+    button(root, "Large")?.props.onKeyDown({
+      key: "ArrowRight",
+      preventDefault: () => {
+        prevented += 1;
+      }
+    })
+  );
+
+  expect(prevented).toBe(1);
+  expect(target.style.fontSize).toBe("112.5%");
+  expect(button(root, "Larger")?.props["aria-checked"]).toBe(true);
+  expect(JSON.parse(storage.values.get(M1_PREFERENCES_STORAGE_KEY) ?? "")).toEqual({
+    schema: 1,
+    textSize: "larger",
+    readAloudVoice: null,
+    showToolDetail: false
+  });
+
+  root.unmount();
+});
+
+test("changing the text size keeps the voice the reader chose", () => {
+  const storage = memoryPreferenceStorage({
+    [M1_PREFERENCES_STORAGE_KEY]: JSON.stringify({
+      schema: 1,
+      textSize: "standard",
+      readAloudVoice: "Daniel"
+    })
+  });
+  const root = renderSettings({ preferenceStorage: storage });
+
+  act(() => button(root, "Larger")?.props.onClick());
+
+  // One record holds both preferences, so a size change must carry the voice
+  // rather than write a record that only knows about size.
+  expect(JSON.parse(storage.values.get(M1_PREFERENCES_STORAGE_KEY) ?? "")).toEqual({
+    schema: 1,
+    textSize: "larger",
+    readAloudVoice: "Daniel",
+    showToolDetail: false
+  });
+
+  root.unmount();
+});
+
+test("a refused save still applies the size and says it will not survive a restart", () => {
+  const blocked: M1PreferenceStorage = {
+    getItem: () => null,
+    setItem: () => {
+      throw new Error("quota");
+    }
+  };
+  const target = memoryPreferenceRoot();
+  const root = renderSettings({ preferenceStorage: blocked, preferenceRoot: target });
+
+  act(() => button(root, "Large")?.props.onClick());
+
+  expect(target.style.fontSize).toBe("106.25%");
+  expect(
+    textContent(root.root.findByProps({ "data-testid": "m1-settings-text-size-status" }))
+  ).toBe("Couldn't save on this device, so this size lasts until you close the app.");
+
+  root.unmount();
+});
+
+test("describes what is stored in the mode the history actually uses", () => {
+  const synced = renderSettings({ tab: "data", historyMode: "synced", storageLabel: "Synced" });
+  expect(
+    synced.root.findByProps({ children: "What this account keeps on our servers." })
+  ).toBeDefined();
+  // The state itself has one name and the row below carries it: the section
+  // description says where the data is, so "Synced" appears exactly once.
+  expect(textContent(synced.root).match(/Synced/g) ?? []).toHaveLength(1);
+  synced.unmount();
+
+  // Local mode says "Saved on this device" a few lines below, so the section
+  // must not claim the history belongs to the account.
+  const local = renderSettings({ tab: "data", historyMode: "local" });
+  expect(
+    local.root.findByProps({ children: "What this device holds for this account." })
+  ).toBeDefined();
+  local.unmount();
+});
+
+test("renders the trust report in place", () => {
+  const root = renderSettings({
+    tab: "trust",
+    trustDetails: <div data-testid="trust-report">Full report</div>
+  });
+
+  expect(root.root.findByProps({ "data-testid": "trust-report" })).toBeDefined();
+  expect(root.root.findAllByProps({ children: "Details" })).toHaveLength(0);
+  expect(root.root.findAllByProps({ children: "Devices" })).toHaveLength(0);
+
+  root.unmount();
+});
+
+test("the permissions tab lists the tools allowed on this device and revokes one", async () => {
+  const calls: string[] = [];
+  const deviceGrants = {
+    grants: async () => ["payment_upi", "message_compose"],
+    grantRemove: async (tool: string) => {
+      calls.push(`remove:${tool}`);
+    },
+    grantsClear: async () => {
+      calls.push("clear");
+    }
+  };
+  const root = renderSettings({ tab: "permissions", deviceGrants });
+  await act(async () => {});
+
+  expect(textContent(root.root)).toContain("Turn one off and Cottage asks again before using it.");
+
+  // Name order, not the order the commands returned.
+  const names = root.root
+    .findByProps({ "data-testid": "m1-settings-allowed-tools" })
+    .findAll(
+      (node) =>
+        node.type === "span" && ["Send a message", "Make a payment"].includes(node.props.children)
+    )
+    .map((node) => node.props.children);
+  expect(names).toEqual(["Send a message", "Make a payment"]);
+
+  await act(async () =>
+    root.root.findByProps({ "aria-label": "Turn off Send a message" }).props.onClick()
+  );
+  expect(calls).toEqual(["remove:message_compose"]);
+  // The row goes when the command answers.
+  expect(root.root.findAllByProps({ children: "Send a message" })).toHaveLength(0);
+  expect(root.root.findAllByProps({ children: "Make a payment" }).length).toBeGreaterThan(0);
+
+  root.unmount();
+});
+
+test("revoke all asks first, then clears the list and the empty state says so", async () => {
+  const calls: string[] = [];
+  const root = renderSettings({
+    tab: "permissions",
+    deviceGrants: {
+      grants: async () => ["message_compose"],
+      grantRemove: async () => {},
+      grantsClear: async () => {
+        calls.push("clear");
+      }
+    }
+  });
+  await act(async () => {});
+  expect(root.root.findAllByProps({ children: "No actions allowed yet." })).toHaveLength(0);
+
+  // The first press only asks; clearing every allowance takes a second one.
+  await act(async () => root.root.findByProps({ children: "Turn off all" }).props.onClick());
+  expect(calls).toEqual([]);
+  expect(
+    root.root.findByProps({ children: "Turn off every action this device has allowed?" })
+  ).toBeDefined();
+
+  await act(async () => root.root.findByProps({ children: "Turn off all" }).props.onClick());
+
+  expect(calls).toEqual(["clear"]);
+  expect(root.root.findByProps({ children: "No actions allowed yet." })).toBeDefined();
+
+  root.unmount();
+});
+
+test("revoke all can be called off without clearing anything", async () => {
+  const calls: string[] = [];
+  const root = renderSettings({
+    tab: "permissions",
+    deviceGrants: {
+      grants: async () => ["message_compose"],
+      grantRemove: async () => {},
+      grantsClear: async () => {
+        calls.push("clear");
+      }
+    }
+  });
+  await act(async () => {});
+  await act(async () => root.root.findByProps({ children: "Turn off all" }).props.onClick());
+  await act(async () => root.root.findByProps({ children: "Cancel" }).props.onClick());
+
+  expect(calls).toEqual([]);
+  expect(root.root.findByProps({ children: "message_compose" })).toBeDefined();
+  expect(
+    root.root.findAllByProps({ children: "Turn off every action this device has allowed?" })
+  ).toHaveLength(0);
+
+  root.unmount();
+});
+
+test("a failed revoke keeps the rows and says the update failed", async () => {
+  const root = renderSettings({
+    tab: "permissions",
+    deviceGrants: {
+      grants: async () => ["message_compose"],
+      grantRemove: async () => {
+        throw new Error("revoke refused");
+      },
+      grantsClear: async () => {}
+    }
+  });
+  await act(async () => {});
+
+  await act(async () =>
+    root.root.findByProps({ "aria-label": "Turn off Send a message" }).props.onClick()
+  );
+
+  expect(root.root.findByProps({ children: "message_compose" })).toBeDefined();
+  expect(root.root.findByProps({ children: "Couldn't update the allowed actions." })).toBeDefined();
+  expect(root.root.findAllByProps({ children: "No actions allowed yet." })).toHaveLength(0);
+
+  root.unmount();
+});
+
+test("revoking the last row from its own button ends the clear prompt with it", async () => {
+  const root = renderSettings({
+    tab: "permissions",
+    deviceGrants: {
+      grants: async () => ["message_compose"],
+      grantRemove: async () => {},
+      grantsClear: async () => {}
+    }
+  });
+  await act(async () => {});
+
+  await act(async () => root.root.findByProps({ children: "Turn off all" }).props.onClick());
+  expect(
+    root.root.findByProps({ children: "Turn off every action this device has allowed?" })
+  ).toBeDefined();
+
+  // The row goes, so the question about the rows goes with it: no prompt, no
+  // button pair, and the empty state is what the panel says.
+  await act(async () =>
+    root.root.findByProps({ "aria-label": "Turn off Send a message" }).props.onClick()
+  );
+
+  expect(
+    root.root.findAllByProps({ children: "Turn off every action this device has allowed?" })
+  ).toHaveLength(0);
+  expect(root.root.findAllByProps({ children: "Cancel" })).toHaveLength(0);
+  expect(root.root.findAllByProps({ children: "Turn off all" })).toHaveLength(0);
+  expect(root.root.findByProps({ children: "No actions allowed yet." })).toBeDefined();
+
+  root.unmount();
+});
+
+test("a failed clear keeps the rows and says the update failed", async () => {
+  const root = renderSettings({
+    tab: "permissions",
+    deviceGrants: {
+      grants: async () => ["message_compose"],
+      grantRemove: async () => {},
+      grantsClear: async () => {
+        throw new Error("clear refused");
+      }
+    }
+  });
+  await act(async () => {});
+  await act(async () => root.root.findByProps({ children: "Turn off all" }).props.onClick());
+  await act(async () => root.root.findByProps({ children: "Turn off all" }).props.onClick());
+
+  expect(root.root.findByProps({ children: "message_compose" })).toBeDefined();
+  expect(root.root.findByProps({ children: "Couldn't update the allowed actions." })).toBeDefined();
+  expect(root.root.findAllByProps({ children: "No actions allowed yet." })).toHaveLength(0);
+
+  root.unmount();
+});
+
+test("Trust disclosure is static and points to the composer for both controls", () => {
+  const root = renderSettings({
+    tab: "trust",
+    deviceGrants: grantsPort(),
+    trustDetails: <div data-testid="trust-report">Full report</div>
+  });
+
+  const note = root.root.findByProps({ "data-testid": "m1-settings-trust-controls-note" });
+  expect(note.type).toBe("p");
+  expect(note.props.role).toBeUndefined();
+  expect(note.props.onClick).toBeUndefined();
+  expect(textContent(note)).toContain("Shell commands");
+  expect(textContent(note)).toContain("web search");
+
+  root.unmount();
+});
+
+test("renders the supplied manager on Devices", () => {
+  const panel = <div data-testid="devices-panel">Manager</div>;
+
+  const devices = renderSettings({ tab: "devices", devicesPanel: panel });
+  expect(devices.root.findByProps({ "data-testid": "devices-panel" })).toBeDefined();
+  devices.unmount();
+});
+
+test("offers Manage devices on Devices only when the shell can open Devices", () => {
+  const closed = renderSettings({ tab: "devices" });
+  expect(closed.root.findAllByProps({ "data-testid": "m1-settings-hosts-row" })).toHaveLength(0);
+  closed.unmount();
+
+  const opened: number[] = [];
+  const root = renderSettings({ tab: "devices", onOpenHosts: () => opened.push(1) });
+  const row = root.root.findByProps({ "data-testid": "m1-settings-hosts-row" });
+  expect(textContent(row)).toContain("Manage devices");
+  expect(textContent(row)).toContain("Linked devices and SSH hosts");
+  act(() => row.props.onClick());
+  expect(opened).toEqual([1]);
+  root.unmount();
+});
+
+test("offers Link a device and SSH setup only from Devices, not from Settings", () => {
+  const onOpenHosts = () => {};
+  const root = renderSettings({ tab: "devices", onOpenHosts });
+  expect(root.root.findAllByProps({ children: "Link a device" })).toHaveLength(0);
+  const row = buttonContaining(root, "Manage devices");
+  expect(row).toBeDefined();
+  root.unmount();
+});
+
+test("offers Sync registration only while the composition root can open it and names when it is needed", () => {
+  const withoutRoot = renderSettings({ tab: "devices" });
+  expect(
+    withoutRoot.root.findAllByProps({ "data-testid": "m1-sync-registration-row" })
+  ).toHaveLength(0);
+  withoutRoot.unmount();
+
+  const opened: Array<HTMLElement | null> = [];
+  const unregister = registerSyncRegistrationOpener((target) => opened.push(target), true);
+  const root = renderSettings({ tab: "devices" });
+
+  expect(root.root.findAllByProps({ "data-testid": "m1-sync-registration-row" })).toHaveLength(1);
+  expect(textContent(root.root)).toContain("Sync registration");
+  expect(textContent(root.root)).toContain("This device isn't syncing this account");
+
+  const row = root.root.findByProps({ "data-testid": "m1-sync-registration-row" });
+  expect(row.props["aria-haspopup"]).toBe("dialog");
+  const target = { isConnected: true } as unknown as HTMLElement;
+  act(() => row.props.onClick({ currentTarget: target }));
+  expect(opened).toEqual([target]);
+
+  act(() => unregister());
+  expect(root.root.findAllByProps({ "data-testid": "m1-sync-registration-row" })).toHaveLength(0);
+  root.unmount();
+});
+
+test("Sync registration row reads as healthy when this device is already registered", () => {
+  const unregister = registerSyncRegistrationOpener(() => {}, false);
+  const root = renderSettings({ tab: "devices" });
+  expect(textContent(root.root)).toContain("Sync registration");
+  expect(textContent(root.root)).toContain("This device syncs threads with your account");
+  expect(textContent(root.root)).not.toContain("isn't syncing this account");
+  unregister();
+  root.unmount();
+});
+
+test("every aria-labelledby and aria-describedby points at a rendered element", () => {
+  for (const tab of SETTINGS_TABS) {
+    const root = renderSettings({ tab, initialExportOpen: true }, exportRecords());
+
+    const ids = new Set(
+      root.root
+        .findAll((node) => typeof node.type === "string")
+        .map((node) => node.props.id)
+        .filter((id): id is string => typeof id === "string")
+    );
+
+    const references: string[] = [];
+    for (const node of root.root.findAll(() => true)) {
+      for (const attribute of ["aria-labelledby", "aria-describedby"]) {
+        const value = node.props[attribute];
+        if (typeof value === "string") references.push(...value.split(/\s+/));
+      }
+    }
+
+    expect(references.length).toBeGreaterThan(0);
+    expect(references.filter((id) => !ids.has(id))).toEqual([]);
+
+    root.unmount();
+  }
+});
+
+test("is a page, not a dialog; the rail owns Back above and the page below", () => {
+  let backs = 0;
+  const desktop = renderSettings({ onBack: () => (backs += 1) });
+
+  const page = desktop.root.findByProps({ "data-testid": "m1-settings-page" });
+  // The surface is a route. A dialog role would trap focus and hide the
+  // sidebar, which stay reachable while the page is open.
+  expect(page.props.role).toBeUndefined();
+  expect(page.props["aria-modal"]).toBeUndefined();
+  expect(desktop.root.findAllByProps({ role: "dialog" })).toHaveLength(0);
+  expect(desktop.root.findByType("h1").props.children).toBe("Settings");
+  // Above `md` the rail carries "Back to chat", so the page header does not
+  // repeat it.
+  expect(desktop.root.findAllByProps({ "data-testid": "m1-settings-back" })).toHaveLength(0);
+  // There is no close X to focus on open any more.
+  expect(
+    desktop.root.findAllByType("button").find((node) => node.props["aria-label"] === "Close")
+  ).toBeUndefined();
+  desktop.unmount();
+
+  const compact = renderSettings({
+    compact: true,
+    onOpenSections: () => {},
+    onBack: () => (backs += 1)
+  });
+  expect(button(compact, "Sections")).toBeDefined();
+  act(() => button(compact, "Done")?.props.onClick());
+  expect(backs).toBe(1);
+  compact.unmount();
+});
+
+interface MemoryStorage {
+  readonly values: Map<string, string>;
+  getItem: (key: string) => string | null;
+  setItem: (key: string, value: string) => void;
+  removeItem: (key: string) => void;
+}
+
+function memoryStorage(initial: Record<string, string> = {}): MemoryStorage {
+  const values = new Map<string, string>(Object.entries(initial));
+  return {
+    values,
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => {
+      values.set(key, value);
+    },
+    removeItem: (key) => {
+      values.delete(key);
+    }
+  };
+}
+
+/** Bun has no `localStorage`; the sheet reads whatever is on `globalThis`. */
+function withinStorage<T>(storage: MemoryStorage, run: () => T): T {
+  const target = globalThis as { localStorage?: unknown };
+  const hadStorage = Object.prototype.hasOwnProperty.call(globalThis, "localStorage");
+  const original = target.localStorage;
+
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: storage });
+  try {
+    return run();
+  } finally {
+    if (hadStorage) {
+      Object.defineProperty(globalThis, "localStorage", { configurable: true, value: original });
+    } else {
+      delete target.localStorage;
+    }
+  }
+}
+
+function instructionTextArea(root: ReactTestRenderer): ReactTestInstance {
+  const textareas = root.root.findAllByType("textarea");
+  expect(textareas).toHaveLength(1);
+  return textareas[0] as ReactTestInstance;
+}
+
+function instructionsHint(root: ReactTestRenderer): string {
+  return textContent(root.root.findByProps({ id: "m1-settings-instructions-input-hint" }));
+}
+
+function instructionsCount(root: ReactTestRenderer): string {
+  return textContent(root.root.findByProps({ id: "m1-settings-instructions-count" }));
+}
+
+function instructionsButton(root: ReactTestRenderer, testId: string): ReactTestInstance {
+  return root.root.find((node) => node.type === "button" && node.props["data-testid"] === testId);
+}
+
+test("labels the instruction field, describes it, and counts characters as text", () => {
+  withinStorage(memoryStorage(), () => {
+    const root = renderSettings({ tab: "instructions" });
+
+    const textarea = instructionTextArea(root);
+    expect(textarea.type).toBe("textarea");
+    expect(textarea.props.id).toBe("m1-settings-instructions-input");
+    expect(textarea.props.maxLength).toBe(M1_INSTRUCTIONS_MAX);
+    expect(textarea.props.value).toBe("");
+    expect(textarea.props.placeholder).toBeUndefined();
+
+    const labels = root.root.findAllByType("label");
+    expect(labels).toHaveLength(1);
+    expect(labels[0]?.props.htmlFor).toBe(textarea.props.id);
+    expect(textContent(labels[0] as ReactTestInstance)).toBe("Custom instructions");
+
+    expect(String(textarea.props["aria-describedby"]).split(" ")).toEqual([
+      "m1-settings-instructions-count",
+      "m1-settings-instructions-input-hint"
+    ]);
+    expect(instructionsHint(root)).toBe("The default instructions are sent with every message.");
+    expect(instructionsCount(root)).toBe("0 of 2,000 characters");
+
+    // Only the limit message is a live region; the counter itself is text.
+    const hint = root.root.findByProps({ id: "m1-settings-instructions-input-hint" });
+    expect(hint.findAllByProps({ "aria-live": "polite" }).length).toBe(1);
+    expect(
+      root.root.findByProps({ id: "m1-settings-instructions-count" }).props["aria-live"]
+    ).toBeUndefined();
+
+    expect(instructionsButton(root, "m1-settings-instructions-save").props.disabled).toBe(true);
+    expect(instructionsButton(root, "m1-settings-instructions-reset").props.disabled).toBe(true);
+    expect(instructionsButton(root, "m1-settings-instructions-off").props.disabled).toBe(false);
+
+    root.unmount();
+  });
+});
+
+test("turns instructions off from the default and restores them on reset", () => {
+  const storage = memoryStorage();
+
+  withinStorage(storage, () => {
+    const root = renderSettings({ tab: "instructions" });
+
+    // Default active and the field empty: Save has nothing to store, but the
+    // explicit off control does. This is the state that used to be a dead end.
+    expect(instructionTextArea(root).props.value).toBe("");
+    expect(instructionsButton(root, "m1-settings-instructions-save").props.disabled).toBe(true);
+
+    act(() => instructionsButton(root, "m1-settings-instructions-off").props.onClick());
+
+    expect(JSON.parse(storage.values.get(M1_INSTRUCTIONS_STORAGE_KEY) ?? "null")).toEqual({
+      kind: "none"
+    });
+    expect(instructionsHint(root)).toBe("Saved. No instructions are sent.");
+    expect(instructionTextArea(root).props.value).toBe("");
+    expect(instructionsButton(root, "m1-settings-instructions-off").props.disabled).toBe(true);
+    expect(instructionsButton(root, "m1-settings-instructions-save").props.disabled).toBe(true);
+
+    act(() => instructionsButton(root, "m1-settings-instructions-reset").props.onClick());
+
+    expect(storage.values.size).toBe(0);
+    expect(instructionTextArea(root).props.value).toBe("");
+    expect(instructionsHint(root)).toBe(
+      "Saved. The default instructions are sent with every message."
+    );
+    expect(instructionsButton(root, "m1-settings-instructions-save").props.disabled).toBe(true);
+    expect(instructionsButton(root, "m1-settings-instructions-reset").props.disabled).toBe(true);
+    expect(instructionsButton(root, "m1-settings-instructions-off").props.disabled).toBe(false);
+
+    root.unmount();
+  });
+});
+
+test("saves an override and resets to the default", () => {
+  const storage = memoryStorage();
+
+  withinStorage(storage, () => {
+    const root = renderSettings({ tab: "instructions" });
+
+    act(() =>
+      instructionTextArea(root).props.onChange({ target: { value: "  Answer in French.  " } })
+    );
+    expect(instructionsCount(root)).toBe("21 of 2,000 characters");
+
+    act(() => instructionsButton(root, "m1-settings-instructions-save").props.onClick());
+
+    expect(JSON.parse(storage.values.get(M1_INSTRUCTIONS_STORAGE_KEY) ?? "null")).toEqual({
+      kind: "custom",
+      text: "Answer in French."
+    });
+    expect(instructionTextArea(root).props.value).toBe("Answer in French.");
+    expect(instructionsHint(root)).toBe("Saved. Your instructions replace the default.");
+    expect(instructionsButton(root, "m1-settings-instructions-save").props.disabled).toBe(true);
+
+    act(() => instructionsButton(root, "m1-settings-instructions-reset").props.onClick());
+
+    expect(storage.values.size).toBe(0);
+    expect(instructionTextArea(root).props.value).toBe("");
+    expect(instructionsHint(root)).toBe(
+      "Saved. The default instructions are sent with every message."
+    );
+    expect(instructionsButton(root, "m1-settings-instructions-reset").props.disabled).toBe(true);
+
+    root.unmount();
+  });
+});
+
+test("a cleared field saves nothing, and off is the explicit way to send none", () => {
+  const storage = memoryStorage();
+
+  withinStorage(storage, () => {
+    const root = renderSettings({ tab: "instructions" });
+
+    act(() => instructionTextArea(root).props.onChange({ target: { value: "Be terse." } }));
+    act(() => instructionsButton(root, "m1-settings-instructions-save").props.onClick());
+    act(() => instructionTextArea(root).props.onChange({ target: { value: "   " } }));
+
+    // An empty draft is not a hidden "off": Save has no text to store.
+    expect(instructionsButton(root, "m1-settings-instructions-save").props.disabled).toBe(true);
+
+    act(() => instructionsButton(root, "m1-settings-instructions-off").props.onClick());
+
+    expect(JSON.parse(storage.values.get(M1_INSTRUCTIONS_STORAGE_KEY) ?? "null")).toEqual({
+      kind: "none"
+    });
+    expect(instructionsHint(root)).toBe("Saved. No instructions are sent.");
+
+    root.unmount();
+  });
+});
+
+test("opens on a saved override and ignores a malformed stored value", () => {
+  withinStorage(
+    memoryStorage({
+      [M1_INSTRUCTIONS_STORAGE_KEY]: JSON.stringify({ kind: "custom", text: "Be brief." })
+    }),
+    () => {
+      const root = renderSettings({ tab: "instructions" });
+      expect(instructionTextArea(root).props.value).toBe("Be brief.");
+      expect(instructionsHint(root)).toBe("Your instructions replace the default.");
+      expect(instructionsButton(root, "m1-settings-instructions-save").props.disabled).toBe(true);
+      expect(instructionsButton(root, "m1-settings-instructions-reset").props.disabled).toBe(false);
+      root.unmount();
+    }
+  );
+
+  withinStorage(memoryStorage({ [M1_INSTRUCTIONS_STORAGE_KEY]: "{" }), () => {
+    const root = renderSettings({ tab: "instructions" });
+    expect(instructionTextArea(root).props.value).toBe("");
+    expect(instructionsHint(root)).toBe("The default instructions are sent with every message.");
+    root.unmount();
+  });
+});
+
+test("says a save did not reach the device instead of claiming it did", () => {
+  const blocked: MemoryStorage = {
+    values: new Map(),
+    getItem: () => null,
+    setItem: () => {
+      throw new Error("blocked");
+    },
+    removeItem: () => {
+      throw new Error("blocked");
+    }
+  };
+
+  withinStorage(blocked, () => {
+    const root = renderSettings({ tab: "instructions" });
+
+    act(() => instructionTextArea(root).props.onChange({ target: { value: "Be terse." } }));
+    act(() => instructionsButton(root, "m1-settings-instructions-save").props.onClick());
+
+    expect(instructionsHint(root)).toBe(
+      "Couldn't save on this device. The default instructions are sent with every message."
+    );
+    expect(instructionTextArea(root).props.value).toBe("Be terse.");
+    expect(instructionsButton(root, "m1-settings-instructions-save").props.disabled).toBe(false);
+
+    act(() => instructionsButton(root, "m1-settings-instructions-reset").props.onClick());
+
+    expect(instructionsHint(root)).toBe(
+      "Couldn't reset to the default on this device. The default instructions are sent with every message."
+    );
+
+    root.unmount();
+  });
+});
+
+/**
+ * A trust pin that is genuinely present in local storage while an export is
+ * written. The account archive must not carry it: the pin is browser-profile
+ * state shared across accounts and router hosts.
+ */
+const TRUST_PIN = "b".repeat(64);
+
+function exportRecords(): ConversationRecord[] {
+  return [
+    {
+      id: "chat-renewal",
+      title: "Pilot renewal terms",
+      model: "gpt-oss-120b",
+      createdAt: "2026-11-30T09:12:00.000Z",
+      messages: [
+        {
+          id: "message-renewal",
+          conversationId: "chat-renewal",
+          role: "user",
+          text: "Draft a short summary of the renewal terms.",
+          createdAt: "2026-11-30T09:13:00.000Z",
+          deviceId: "device-1",
+          status: "complete"
+        }
+      ]
+    },
+    {
+      id: "chat-router",
+      title: "Router attestation notes",
+      model: "gpt-oss-120b",
+      createdAt: "2026-11-29T16:40:00.000Z",
+      messages: [
+        {
+          id: "message-router",
+          conversationId: "chat-router",
+          role: "assistant",
+          text: "The router attestation is fresh.",
+          createdAt: "2026-11-29T16:41:00.000Z",
+          deviceId: "device-1",
+          status: "complete"
+        }
+      ]
+    }
+  ];
+}
+
+function saveSpy(
+  files: ExportFile[],
+  result: FileSaveOutcome = { status: "requested" }
+): (file: ExportFile) => Promise<FileSaveOutcome> {
+  return async (file) => {
+    files.push(file);
+    return result;
+  };
+}
+
+function exportButton(root: ReactTestRenderer, testId: string): ReactTestInstance {
+  return root.root.find((node) => node.props["data-testid"] === testId);
+}
+
+/** The Data row opens the export dialog; every export control lives inside it. */
+function openExport(root: ReactTestRenderer): void {
+  act(() => {
+    root.root.findByProps({ "data-testid": "m1-settings-export-open" }).props.onClick();
+  });
+}
+
+function exportNotice(root: ReactTestRenderer): string {
+  return textContent(root.root.findByProps({ "data-testid": "m1-settings-export-notice" }));
+}
+
+function warningCopy(root: ReactTestRenderer): string {
+  return (
+    root.root
+      .findAllByType("p")
+      .map((node) => textContent(node))
+      .find((text) => text.includes("aren't protected")) ?? ""
+  );
+}
+
+const WARNING_COPY =
+  "These files aren't protected. Anyone who opens one can read it, including your email address. " +
+  "Save it somewhere you trust.";
+
+test("names what the account export holds instead of pointing at the controls above", () => {
+  const root = renderSettings({ tab: "data" }, exportRecords());
+  openExport(root);
+
+  // "Everything above" read as the two export files; the account archive holds
+  // the conversations themselves, which is the fact a person needs before
+  // writing an unencrypted file.
+  expect(
+    root.root.findByProps({
+      children: "Every thread, plus your email, instructions, and preferences."
+    })
+  ).toBeDefined();
+
+  root.unmount();
+});
+
+test("warns that an export is unencrypted and names the email before every control", () => {
+  const root = renderSettings({ tab: "data" }, exportRecords());
+  openExport(root);
+
+  expect(warningCopy(root)).toBe(WARNING_COPY);
+
+  // Reading order is the contract: the warning block precedes every export
+  // control inside the dialog, not only the last one, so it cannot drift below
+  // the picker.
+  const dialog = root.root.findByProps({ "data-testid": "m1-settings-export-dialog" });
+  const rendered = textContent(dialog);
+  const warning = rendered.indexOf("aren't protected");
+  expect(warning).toBeGreaterThan(-1);
+
+  for (const block of [
+    "A text file with the time and text of every message.",
+    "Export all threads",
+    "Export account data"
+  ]) {
+    expect(rendered.indexOf(block)).toBeGreaterThan(warning);
+  }
+
+  root.unmount();
+});
+
+test("exports the selected conversation as Markdown", async () => {
+  const files: ExportFile[] = [];
+  const root = renderSettings({ tab: "data", save: saveSpy(files) }, exportRecords());
+  openExport(root);
+
+  await act(async () =>
+    exportButton(root, "m1-settings-export-conversation-button").props.onClick()
+  );
+
+  expect(files).toHaveLength(1);
+  const [file] = files;
+  expect(file?.fileName).toMatch(/^cottage-pilot-renewal-terms-\d{4}-\d{2}-\d{2}\.md$/);
+  expect(file?.mime).toContain("text/markdown");
+  const text = exportText(file!);
+  expect(text).toContain("## You · 2026-11-30T09:13:00.000Z");
+  expect(text).toContain("Draft a short summary of the renewal terms.");
+  expect(exportNotice(root)).toBe(
+    `Downloading ${file?.fileName}. If nothing appears, check your browser's download settings.`
+  );
+
+  root.unmount();
+});
+
+test("exports the conversation chosen in the picker", async () => {
+  const files: ExportFile[] = [];
+  const root = renderSettings({ tab: "data", save: saveSpy(files) }, exportRecords());
+  openExport(root);
+
+  const select = exportButton(root, "m1-settings-export-conversation");
+  expect(select.type).toBe("select");
+  act(() => select.props.onChange({ target: { value: "chat-router" } }));
+  await act(async () =>
+    exportButton(root, "m1-settings-export-conversation-button").props.onClick()
+  );
+
+  const [file] = files;
+  expect(file?.fileName).toMatch(/^cottage-router-attestation-notes-/);
+  expect(exportText(file!)).toContain("The router attestation is fresh.");
+
+  root.unmount();
+});
+
+test("exports every conversation as one JSON archive", async () => {
+  const files: ExportFile[] = [];
+  const root = renderSettings({ tab: "data", save: saveSpy(files) }, exportRecords());
+  openExport(root);
+
+  await act(async () => exportButton(root, "m1-settings-export-all").props.onClick());
+
+  const [file] = files;
+  expect(file?.fileName).toMatch(/^cottage-conversations-\d{4}-\d{2}-\d{2}\.json$/);
+  const archive = JSON.parse(exportText(file!));
+  expect(archive.kind).toBe("cottage.conversations.export");
+  expect(archive.schemaVersion).toBe(1);
+  expect(archive.conversations).toHaveLength(2);
+
+  root.unmount();
+});
+
+test("exports the account data without the trust pin, even when one is stored", async () => {
+  withinStorage(
+    memoryStorage({
+      [M1_INSTRUCTIONS_STORAGE_KEY]: JSON.stringify({ kind: "custom", text: "Answer in French." }),
+      [M1_PREFERENCES_STORAGE_KEY]: JSON.stringify({ schema: 1, textSize: "large" }),
+      [`${TRUST_PIN_KEY_PREFIX}router.example`]: JSON.stringify({
+        version: 1,
+        host: "router.example",
+        codeDigest: TRUST_PIN,
+        acceptedAt: "2026-11-30T00:00:00.000Z"
+      })
+    }),
+    async () => {
+      const files: ExportFile[] = [];
+      const root = renderSettings(
+        { tab: "data", save: saveSpy(files), theme: "dark" },
+        exportRecords()
+      );
+      openExport(root);
+
+      await act(async () => exportButton(root, "m1-settings-export-account").props.onClick());
+
+      const [file] = files;
+      expect(file?.fileName).toMatch(/^cottage-export-\d{4}-\d{2}-\d{2}\.json$/);
+      const text = exportText(file!);
+      const data = JSON.parse(text);
+
+      expect(data.kind).toBe("cottage.account.export");
+      expect(data.plaintext).toBe(true);
+      expect(data.account.email).toBe("person@example.test");
+      expect(data.account.signedIn).toBe(true);
+      expect(data.account.authMode).toBe("native");
+      expect(data.preferences.theme).toBe("dark");
+      // The display step is browser-profile state; the archive names the
+      // value rather than leaving it out as if it were account data.
+      expect(data.preferences.textSize).toBe("large");
+      expect(data.preferences.instructions).toEqual({
+        kind: "custom",
+        text: "Answer in French.",
+        scope: "this browser profile"
+      });
+      expect(data.conversations).toHaveLength(2);
+
+      // The pin is in local storage in this test, and still must not appear.
+      expect(text).not.toContain(TRUST_PIN);
+      expect(text).not.toContain("trustPin");
+      expect(text).not.toContain("codeDigest");
+      expect(data).not.toHaveProperty("trustPin");
+      expect(Object.keys(data).sort()).toEqual([
+        "account",
+        "conversations",
+        "exportedAt",
+        "kind",
+        "plaintext",
+        "preferences",
+        "schemaVersion"
+      ]);
+      expect(text).not.toContain("device-1");
+
+      root.unmount();
+    }
+  );
+});
+
+test("takes signed-in state from the composition root, not from the address", async () => {
+  // Native sign-in never learns the address, so an email-derived guess would
+  // write signedIn: false for a signed-in person.
+  const files: ExportFile[] = [];
+  const root = renderSettings({ tab: "data", save: saveSpy(files), email: null }, exportRecords());
+  openExport(root);
+
+  await act(async () => exportButton(root, "m1-settings-export-account").props.onClick());
+
+  const data = JSON.parse(exportText(files[0]!));
+  expect(data.account).toMatchObject({ email: null, signedIn: true });
+
+  root.unmount();
+});
+
+test("hides conversation export and says so when the chat cannot hand over records", async () => {
+  const files: ExportFile[] = [];
+  const root = renderSettings({ tab: "data", save: saveSpy(files) });
+  openExport(root);
+
+  expect(
+    root.root.findAllByProps({ "data-testid": "m1-settings-export-conversation" })
+  ).toHaveLength(0);
+  expect(root.root.findAllByProps({ "data-testid": "m1-settings-export-all" })).toHaveLength(0);
+
+  await act(async () => exportButton(root, "m1-settings-export-account").props.onClick());
+
+  const data = JSON.parse(exportText(files[0]!));
+  expect(data.conversations).toBeNull();
+  expect(
+    root.root.findByProps({
+      children:
+        "Your email, instructions, and preferences. We couldn't open your threads, so it has none."
+    })
+  ).toBeDefined();
+
+  root.unmount();
+});
+
+test("reports a save the platform refused instead of claiming one", async () => {
+  const files: ExportFile[] = [];
+  const root = renderSettings({
+    tab: "data",
+    save: saveSpy(files, { status: "failed", reason: "The file couldn't be written." })
+  });
+  openExport(root);
+
+  await act(async () => exportButton(root, "m1-settings-export-account").props.onClick());
+
+  expect(exportNotice(root)).toBe("Couldn't save the file. Try again.");
+
+  root.unmount();
+});
+
+test("reports a dismissed native dialog as cancelled", async () => {
+  const files: ExportFile[] = [];
+  const root = renderSettings({ tab: "data", save: saveSpy(files, { status: "cancelled" }) });
+  openExport(root);
+
+  await act(async () => exportButton(root, "m1-settings-export-account").props.onClick());
+
+  expect(exportNotice(root)).toBe("Save cancelled. Nothing was written.");
+
+  root.unmount();
+});
+
+test("a saved native file says saved, not requested", async () => {
+  const files: ExportFile[] = [];
+  const root = renderSettings({ tab: "data", save: saveSpy(files, { status: "saved" }) }, []);
+  openExport(root);
+
+  await act(async () => exportButton(root, "m1-settings-export-account").props.onClick());
+
+  expect(exportNotice(root)).toBe(`Saved ${files[0]?.fileName}.`);
+
+  root.unmount();
+});
+
+test("a completed share says shared", async () => {
+  const files: ExportFile[] = [];
+  const root = renderSettings({ tab: "data", save: saveSpy(files, { status: "shared" }) }, []);
+  openExport(root);
+
+  await act(async () => exportButton(root, "m1-settings-export-account").props.onClick());
+
+  expect(exportNotice(root)).toBe(`Shared ${files[0]?.fileName}.`);
+
+  root.unmount();
+});
+
+test("a second export click while one is in flight starts nothing", async () => {
+  const files: ExportFile[] = [];
+  let settle!: (outcome: FileSaveOutcome) => void;
+  const pending = new Promise<FileSaveOutcome>((resolve) => {
+    settle = resolve;
+  });
+  const root = renderSettings({
+    tab: "data",
+    save: async (file) => {
+      files.push(file);
+      return pending;
+    }
+  });
+  openExport(root);
+
+  const accountButton = () => exportButton(root, "m1-settings-export-account");
+
+  await act(async () => accountButton().props.onClick());
+  expect(accountButton().props["aria-busy"]).toBe(true);
+  expect(accountButton().props.disabled).toBe(true);
+
+  await act(async () => accountButton().props.onClick());
+  expect(files).toHaveLength(1);
+
+  await act(async () => settle({ status: "saved" }));
+  root.unmount();
+});
+
+/**
+ * The save control is the same control on every realm. Only the mechanism
+ * differs, so the page renders the same buttons and names the same three
+ * outcomes; a realm-specific unavailable state no longer exists.
+ */
+test("the same save control renders and reports on web, desktop and ios", async () => {
+  const outcomes: ReadonlyArray<{
+    readonly realm: string;
+    readonly result: FileSaveOutcome;
+    readonly notice: (fileName: string) => string;
+  }> = [
+    {
+      realm: "web",
+      result: { status: "requested" },
+      notice: (fileName) =>
+        `Downloading ${fileName}. If nothing appears, check your browser's download settings.`
+    },
+    { realm: "desktop", result: { status: "saved" }, notice: (fileName) => `Saved ${fileName}.` },
+    { realm: "ios", result: { status: "shared" }, notice: (fileName) => `Shared ${fileName}.` }
+  ];
+
+  for (const { result, notice } of outcomes) {
+    const files: ExportFile[] = [];
+    const root = renderSettings({ tab: "data", save: saveSpy(files, result) }, exportRecords());
+    openExport(root);
+
+    expect(exportButton(root, "m1-settings-export-all")).toBeDefined();
+    expect(exportButton(root, "m1-settings-export-account")).toBeDefined();
+    expect(
+      textContent(root.root.findByProps({ "data-testid": "m1-settings-export-dialog" }))
+    ).not.toContain("isn't available on this device yet");
+
+    await act(async () => exportButton(root, "m1-settings-export-account").props.onClick());
+
+    expect(exportNotice(root)).toBe(notice(files[0]?.fileName ?? ""));
+    root.unmount();
+  }
+});

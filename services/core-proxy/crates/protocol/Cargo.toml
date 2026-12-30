@@ -1,0 +1,32 @@
+[package]
+name = "cottage-protocol"
+description = "Cottage core proxy protocol v1: attestation, HPKE session, framing"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = ["dev"]
+# Dev attestation policy: the test measurement, and nothing that leaks into a
+# release build.
+dev = []
+# Nitro attestation policy: compiles the PCR manifest in at build time.
+nitro = []
+# Static-key mode for local tests. Never released.
+off = []
+
+[dependencies]
+aes-gcm.workspace = true
+base64.workspace = true
+ed25519-dalek.workspace = true
+getrandom.workspace = true
+hkdf.workspace = true
+hpke.workspace = true
+nitro_attest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+time.workspace = true
+zeroize.workspace = true

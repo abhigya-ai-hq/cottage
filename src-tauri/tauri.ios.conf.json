@@ -1,0 +1,18 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "bundle": {
+    "resources": {
+      "resources/onnxruntime/LICENSE": "resources/onnxruntime/LICENSE",
+      "models/ocr/det.onnx": "models/ocr/det.onnx",
+      "models/ocr/rec.onnx": "models/ocr/rec.onnx",
+      "models/ocr/en_dict.txt": "models/ocr/en_dict.txt",
+      "models/ocr/LICENSE.rapidocr": "models/ocr/LICENSE.rapidocr",
+      "models/ocr/LICENSE.paddleocr": "models/ocr/LICENSE.paddleocr",
+      "../LICENSE": "legal/LICENSE",
+      "../NOTICE": "legal/NOTICE",
+      "../THIRD_PARTY_NOTICES.md": "legal/THIRD_PARTY_NOTICES.md",
+      "../UPSTREAM.md": "legal/UPSTREAM.md",
+      "../docs/data-flows.md": "legal/data-flows.md"
+    }
+  }
+}

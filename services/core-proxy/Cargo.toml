@@ -1,0 +1,36 @@
+[workspace]
+resolver = "2"
+members = ["crates/protocol", "local-proxy"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+base64 = "0.22"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = { version = "1.0", features = ["raw_value"] }
+thiserror = "2.0"
+zeroize = { version = "1.8", features = ["derive"] }
+getrandom = "0.3"
+ed25519-dalek = "2.1"
+hpke = { version = "0.15", default-features = false, features = [
+    "alloc",
+    "getrandom",
+    "x25519",
+    "aes",
+    "hkdfsha2",
+] }
+aes-gcm = "0.11"
+hkdf = "0.12"
+sha2 = "0.10"
+time = "0.3"
+nitro_attest = "0.2"
+
+[profile.release]
+codegen-units = 1
+lto = true
+panic = "abort"
+strip = true

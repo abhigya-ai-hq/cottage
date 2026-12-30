@@ -1,0 +1,134 @@
+# Dependencies and package-manager output
+node_modules/
+.pnp/
+.pnp.js
+.bun/
+
+# Build output and caches
+dist/
+dist-ssr/
+build/
+coverage/
+.nyc_output/
+.vite/
+*.tsbuildinfo
+*.local
+
+# Rust and Tauri output
+target/
+src-tauri/target/
+src-tauri/.cargo/
+src-tauri/gen/schemas/
+
+# Per-platform remote agent helpers (built by scripts/provide-agent-helper.sh
+# and carried by the desktop bundle; never committed).
+/src-tauri/resources/agent/
+# The vendored Pi tree is its own Cargo workspace. It writes this lockfile when
+# it is checked or tested, and the app pins what ships in src-tauri/Cargo.lock.
+src-tauri/vendor/pi/Cargo.lock
+
+# ONNX Runtime caches downloaded or built for bundling.
+# These are large platform binaries and must not be committed.
+src-tauri/onnxruntime-*/
+src-tauri/gen/android/app/src/main/jniLibs/**/*.so
+
+# On-device voice and OCR models (fetched and verified by
+# src-tauri/scripts/provide-kokoro-model.sh and provide-ocr-model.sh, carried
+# by the native bundles). `src-tauri/.gitignore` covers the whole models
+# directory; these entries keep the rules visible beside other binary artefacts.
+src-tauri/models/kokoro/
+src-tauri/models/ocr/
+
+# The proxy's reproducible image inputs are tracked; the client build output is
+# not. Keep this exception scoped to the service.
+!services/core-proxy/build/
+!services/core-proxy/build/**
+
+# Generated Tauri/mobile artifacts
+src-tauri/gen/apple/xcuserdata/
+src-tauri/gen/apple/build/
+src-tauri/gen/apple/Externals/
+src-tauri/gen/apple/DerivedData/
+src-tauri/gen/android/.gradle/
+src-tauri/gen/android/local.properties
+src-tauri/gen/android/key.properties
+src-tauri/gen/android/keystore.properties
+src-tauri/gen/android/.tauri/
+src-tauri/gen/android/app/src/main/assets/tauri.conf.json
+*.xcuserstate
+
+# Environment files. .env.example is the only committed template.
+.env
+.env*
+!.env.example
+
+# Signing material. Never commit these.
+*.pem
+*.key
+*.p8
+*.p12
+*.cer
+*.der
+*.p7b
+*.csr
+*.pfx
+*.mobileprovision
+*.provisionprofile
+*.jks
+*.keystore
+key.properties
+keystore.properties
+google-services.json
+GoogleService-Info.plist
+id_rsa*
+id_ed25519*
+
+# Local data, maps, caches, and credentials. Never commit these.
+*.map
+*.sqlite*
+*.db
+.turbo/
+.cache/
+*service-account*.json
+*credentials*.json
+.netrc
+.npmrc
+.cargo/credentials*
+**/.cargo/credentials*
+
+# Logs
+*.log
+logs/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+bun-debug.log*
+
+# Operating system and editor files
+.DS_Store
+._*
+Thumbs.db
+Desktop.ini
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# bun.lock is intentionally committed. Do not add it to this file.
+
+# Storybook
+storybook-static/
+
+# Local worktrees.
+.worktrees/
+
+# Impeccable tooling cache. The full design contract lives in docs/design/design-full.md.
+.impeccable/
+
+# Visual capture output (references live in docs/design/reference)
+.ui-shots/
+test-results/
+playwright-report/

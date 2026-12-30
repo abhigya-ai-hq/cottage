@@ -1,0 +1,626 @@
+# Unsigned desktop client release.
+#
+# Triggered by a v* tag or a manual dispatch run from that tag. Bundles are
+# built on native GitHub-hosted runners, checksummed, attested, and attached
+# to a GitHub Release. macOS and Windows code signing are not configured yet:
+# every artifact is unsigned and the release notes say so.
+#
+# The protected `release` environment supplies the signed Nitro manifest,
+# detached signature, release public key (public only), and the single
+# non-secret `COTTAGE_PROXY_URL` variable exported to both `COTTAGE_PROXY_URL`
+# and `VITE_PROXY_URL` for release builds.
+
+name: Release client (unsigned)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (vX.Y.Z); run this workflow from that tag ref"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-client-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate release tag
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.ref.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Validate workflow ref and tag
+        id: ref
+        shell: bash
+        env:
+          INPUT_TAG: ${{ inputs.tag || '' }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF_TYPE" != "tag" ]; then
+            echo "release-client must run from a tag ref, not $GITHUB_REF_TYPE $GITHUB_REF_NAME" >&2
+            exit 1
+          fi
+          tag="${INPUT_TAG:-$GITHUB_REF_NAME}"
+          if [ "$tag" != "$GITHUB_REF_NAME" ]; then
+            echo "workflow input tag '$tag' must match the checked-out tag '$GITHUB_REF_NAME'" >&2
+            exit 1
+          fi
+          if ! grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+([-.+][0-9A-Za-z.-]+)?$' <<< "$tag"; then
+            echo "invalid client release tag: $tag" >&2
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "validated client release ref refs/tags/$tag"
+
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "20.19.5"
+
+      - name: Verify checked-out tag commit and version
+        id: version
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ steps.ref.outputs.tag }}
+        run: |
+          set -euo pipefail
+          bash scripts/release/assert-release-tag.sh "$RELEASE_TAG"
+          bash scripts/release/check-client-version.sh "$RELEASE_TAG"
+          version="${RELEASE_TAG#v}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "validated client release $RELEASE_TAG ($version)"
+
+  prepare:
+    name: Prepare signed Nitro pin
+    needs: validate
+    runs-on: ubuntu-24.04
+    environment: release
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: refs/tags/${{ needs.validate.outputs.tag }}
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      - name: Assert checked-out tag commit
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ needs.validate.outputs.tag }}
+        run: bash scripts/release/assert-release-tag.sh "$RELEASE_TAG"
+
+      - name: Validate release proxy environment
+        shell: bash
+        env:
+          RELEASE_PROXY_URL: ${{ vars.COTTAGE_PROXY_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${RELEASE_PROXY_URL:-}" ]; then
+            echo "release environment variable COTTAGE_PROXY_URL is missing or empty" >&2
+            exit 1
+          fi
+          case "$RELEASE_PROXY_URL" in
+            *$'\n'* | *$'\r'*)
+              echo "COTTAGE_PROXY_URL must be a single-line value" >&2
+              exit 1
+              ;;
+          esac
+          echo "COTTAGE_PROXY_URL=$RELEASE_PROXY_URL" >> "$GITHUB_ENV"
+          echo "VITE_PROXY_URL=$RELEASE_PROXY_URL" >> "$GITHUB_ENV"
+          echo "exported COTTAGE_PROXY_URL and VITE_PROXY_URL from the single release variable"
+
+      - name: Set up Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: services/core-proxy/go.mod
+          cache: false
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "20.19.5"
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.3.5
+
+      - name: Decode protected release inputs
+        shell: bash
+        env:
+          MANIFEST_B64: ${{ secrets.COTTAGE_NITRO_MANIFEST_B64 }}
+          SIGNATURE_B64: ${{ secrets.COTTAGE_NITRO_MANIFEST_SIGNATURE_B64 }}
+          PUBLIC_KEY_HEX: ${{ secrets.COTTAGE_RELEASE_PUBLIC_KEY_HEX }}
+        run: |
+          set -euo pipefail
+          for name in MANIFEST_B64 SIGNATURE_B64 PUBLIC_KEY_HEX; do
+            if [ -z "${!name:-}" ]; then
+              echo "release environment secret $name is missing; refusing to build an unsigned pin" >&2
+              exit 1
+            fi
+          done
+          input_dir="$RUNNER_TEMP/release-inputs"
+          mkdir -p "$input_dir"
+          printf '%s' "$MANIFEST_B64" | base64 --decode > "$input_dir/nitro-manifest.json"
+          printf '%s' "$SIGNATURE_B64" | base64 --decode > "$input_dir/nitro-manifest.sig.json"
+          printf '%s\n' "$PUBLIC_KEY_HEX" | tr -d '[:space:]' > "$input_dir/release-public-key.hex"
+          printf '\n' >> "$input_dir/release-public-key.hex"
+          echo "decoded protected release inputs"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Verify and stage release pin
+        shell: bash
+        env:
+          COTTAGE_NITRO_MANIFEST: ${{ runner.temp }}/release-inputs/nitro-manifest.json
+          COTTAGE_NITRO_MANIFEST_SIGNATURE: ${{ runner.temp }}/release-inputs/nitro-manifest.sig.json
+          COTTAGE_RELEASE_PUBLIC_KEY_FILE: ${{ runner.temp }}/release-inputs/release-public-key.hex
+        run: bash scripts/release/stage-client-release-pin.sh
+
+      - name: Stage signed pin for upload
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p pin-artifact/services/core-proxy/measurements pin-artifact/src/m1/coreProxy
+          cp services/core-proxy/measurements/nitro-manifest.json pin-artifact/services/core-proxy/measurements/
+          cp services/core-proxy/measurements/nitro-manifest.sig.json pin-artifact/services/core-proxy/measurements/
+          cp services/core-proxy/measurements/release-public-key.hex pin-artifact/services/core-proxy/measurements/
+          cp src/m1/coreProxy/pinnedManifest.generated.ts pin-artifact/src/m1/coreProxy/
+
+      - name: Upload signed pin for build runners
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: signed-client-pin
+          path: pin-artifact/
+          if-no-files-found: error
+          retention-days: 1
+
+  linux-agent-helpers:
+    name: Build Linux agent helper (${{ matrix.target }})
+    needs: validate
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-24.04
+          - target: aarch64-unknown-linux-gnu
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: refs/tags/${{ needs.validate.outputs.tag }}
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      - name: Assert checked-out tag commit
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ needs.validate.outputs.tag }}
+        run: bash scripts/release/assert-release-tag.sh "$RELEASE_TAG"
+
+      - name: Build helper in pinned Rust container
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: bash scripts/provide-agent-helper.sh build "$TARGET"
+
+      - name: Upload helper
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: linux-agent-${{ matrix.target }}
+          path: src-tauri/resources/agent/${{ matrix.target }}/
+          if-no-files-found: error
+          retention-days: 7
+
+  build:
+    name: Build ${{ matrix.os }} client
+    needs: [validate, prepare, linux-agent-helpers]
+    environment: release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: linux
+            runner: ubuntu-24.04
+          - os: macos
+            runner: macos-14
+          - os: windows
+            runner: windows-2022
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    env:
+      RELEASE_TAG: ${{ needs.validate.outputs.tag }}
+      RELEASE_VERSION: ${{ needs.validate.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: refs/tags/${{ needs.validate.outputs.tag }}
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      - name: Assert checked-out tag commit
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ needs.validate.outputs.tag }}
+        run: bash scripts/release/assert-release-tag.sh "$RELEASE_TAG"
+
+      - name: Validate release proxy environment
+        shell: bash
+        env:
+          RELEASE_PROXY_URL: ${{ vars.COTTAGE_PROXY_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${RELEASE_PROXY_URL:-}" ]; then
+            echo "release environment variable COTTAGE_PROXY_URL is missing or empty" >&2
+            exit 1
+          fi
+          case "$RELEASE_PROXY_URL" in
+            *$'\n'* | *$'\r'*)
+              echo "COTTAGE_PROXY_URL must be a single-line value" >&2
+              exit 1
+              ;;
+          esac
+          echo "COTTAGE_PROXY_URL=$RELEASE_PROXY_URL" >> "$GITHUB_ENV"
+          echo "VITE_PROXY_URL=$RELEASE_PROXY_URL" >> "$GITHUB_ENV"
+          echo "exported COTTAGE_PROXY_URL and VITE_PROXY_URL from the single release variable"
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "20.19.5"
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.3.5
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # 1.94.1
+        with:
+          toolchain: 1.94.1
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential curl wget file unzip rpm patchelf pkg-config \
+            libssl-dev libgtk-3-dev libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev librsvg2-dev libxdo-dev \
+            libasound2-dev libdbus-1-dev
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      # The checked-in pin is a placeholder and the attestation tests assert
+      # that placeholder. Keep typecheck and tests before signed pin staging.
+      - name: Typecheck
+        run: bun run typecheck
+
+      # The agent-resource tests assert POSIX helper modes; Linux and macOS
+      # release jobs run the full test suite, while Windows runs typecheck.
+      - name: Test
+        if: runner.os != 'Windows'
+        run: bun run test
+
+      - name: Download signed Nitro pin
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: signed-client-pin
+          path: pin-artifact
+
+      - name: Install signed Nitro pin
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp pin-artifact/services/core-proxy/measurements/nitro-manifest.json services/core-proxy/measurements/
+          cp pin-artifact/services/core-proxy/measurements/nitro-manifest.sig.json services/core-proxy/measurements/
+          cp pin-artifact/services/core-proxy/measurements/release-public-key.hex services/core-proxy/measurements/
+          cp pin-artifact/src/m1/coreProxy/pinnedManifest.generated.ts src/m1/coreProxy/
+
+      - name: Verify signed release pin
+        shell: bash
+        env:
+          COTTAGE_RELEASE_BUILD: "1"
+        run: bun scripts/check-client-pins.ts
+
+      - name: Download x86_64 Linux agent helper
+        if: runner.os != 'Windows'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: linux-agent-x86_64-unknown-linux-gnu
+          path: agent-dist/x86_64-unknown-linux-gnu
+
+      - name: Download aarch64 Linux agent helper
+        if: runner.os != 'Windows'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: linux-agent-aarch64-unknown-linux-gnu
+          path: agent-dist/aarch64-unknown-linux-gnu
+
+      - name: Build local macOS agent helper
+        if: runner.os == 'macOS'
+        shell: bash
+        run: bash scripts/provide-agent-helper.sh build aarch64-apple-darwin
+
+      - name: Install Linux agent helpers
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          for target in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu; do
+            dir="src-tauri/resources/agent/$target"
+            mkdir -p "$dir"
+            cp "agent-dist/$target/cottage-agent" "$dir/cottage-agent"
+            chmod 700 "$dir/cottage-agent"
+          done
+          node scripts/agent-resources.mjs --check
+
+      - name: Provide ONNX Runtime (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$RUNNER_OS" in
+            Linux) provider=src-tauri/scripts/provide-linux-onnxruntime.sh ;;
+            macOS) provider=src-tauri/scripts/provide-macos-onnxruntime.sh ;;
+            *) echo "unexpected runner OS $RUNNER_OS" >&2; exit 1 ;;
+          esac
+          bash "$provider" >> "$GITHUB_ENV"
+
+      - name: Provide ONNX Runtime and VC runtime pins (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash src-tauri/scripts/provide-windows-onnxruntime.sh >> "$GITHUB_ENV"
+          # shellcheck source=src-tauri/scripts/onnxruntime-pins.sh
+          source src-tauri/scripts/onnxruntime-pins.sh
+          version="$(windows_vc_redist_x64_version)"
+          url="$(windows_vc_redist_x64_url_for_version "$version")"
+          sha="$(windows_vc_redist_x64_archive_sha256_for_version "$version")"
+          {
+            echo "COTTAGE_WINDOWS_VC_REDIST_VERSION=$version"
+            echo "COTTAGE_WINDOWS_VC_REDIST_URL=$url"
+            echo "COTTAGE_WINDOWS_VC_REDIST_SHA256=$sha"
+          } >> "$GITHUB_ENV"
+
+      - name: Stage Windows runtime DLLs
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./src-tauri/scripts/stage-windows-runtime-dlls.ps1 -OrtDllPath "$env:ORT_DYLIB_PATH" -Destination "./src-tauri/resources/windows"
+
+      - name: Provide bundled models
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash src-tauri/scripts/provide-whisper-model.sh
+          bash src-tauri/scripts/provide-kokoro-model.sh
+          bash src-tauri/scripts/provide-ocr-model.sh
+
+      - name: Validate release agent resources
+        shell: bash
+        run: node scripts/agent-resources.mjs --release
+
+      - name: Build unsigned desktop bundles
+        shell: bash
+        env:
+          COTTAGE_RELEASE_BUILD: "1"
+        run: bunx tauri build
+
+      - name: Collect macOS artifacts
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          shopt -s nullglob
+          dmgs=(src-tauri/target/release/bundle/dmg/*.dmg)
+          apps=(src-tauri/target/release/bundle/macos/*.app)
+          if [ "${#dmgs[@]}" -ne 1 ] || [ "${#apps[@]}" -ne 1 ]; then
+            echo "expected one macOS DMG and one .app, found ${#dmgs[@]} DMG(s) and ${#apps[@]} app(s)" >&2
+            exit 1
+          fi
+          cp "${dmgs[0]}" dist/
+          ditto -c -k --sequesterRsrc --keepParent "${apps[0]}" \
+            "dist/Cottage_${RELEASE_VERSION}_macos_$(uname -m).app.zip"
+          ls -l dist
+
+      - name: Collect Linux artifacts
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          shopt -s nullglob
+          debs=(src-tauri/target/release/bundle/deb/*.deb)
+          rpms=(src-tauri/target/release/bundle/rpm/*.rpm)
+          appimages=(src-tauri/target/release/bundle/appimage/*.AppImage)
+          if [ "${#debs[@]}" -ne 1 ] || [ "${#rpms[@]}" -ne 1 ] || [ "${#appimages[@]}" -ne 1 ]; then
+            echo "expected one DEB, RPM, and AppImage, found ${#debs[@]} DEB, ${#rpms[@]} RPM, ${#appimages[@]} AppImage" >&2
+            exit 1
+          fi
+          cp "${debs[0]}" "${rpms[0]}" "${appimages[0]}" dist/
+          ls -l dist
+
+      - name: Collect Windows artifacts
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          shopt -s nullglob
+          installers=(src-tauri/target/release/bundle/nsis/*.exe)
+          if [ "${#installers[@]}" -ne 1 ]; then
+            echo "expected one Windows NSIS installer, found ${#installers[@]}" >&2
+            exit 1
+          fi
+          cp "${installers[0]}" dist/
+          ls -l dist
+
+      - name: Upload unsigned client bundles
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: cottage-client-${{ matrix.os }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish GitHub Release
+    needs: [validate, build]
+    runs-on: ubuntu-24.04
+    environment: release
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: refs/tags/${{ needs.validate.outputs.tag }}
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      - name: Assert checked-out tag commit
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ needs.validate.outputs.tag }}
+        run: bash scripts/release/assert-release-tag.sh "$RELEASE_TAG"
+
+      - name: Generate source SPDX SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          path: .
+          format: spdx-json
+          output-file: ${{ runner.temp }}/cottage-client-${{ needs.validate.outputs.version }}-source.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: Download unsigned client bundles
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: cottage-client-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate release artifact SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          path: release-assets
+          format: spdx-json
+          output-file: ${{ runner.temp }}/cottage-client-${{ needs.validate.outputs.version }}-artifacts.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: Add source and release artifact SBOMs
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          set -euo pipefail
+          cp "$RUNNER_TEMP/cottage-client-${RELEASE_VERSION}-source.spdx.json" release-assets/
+          cp "$RUNNER_TEMP/cottage-client-${RELEASE_VERSION}-artifacts.spdx.json" release-assets/
+
+      - name: Generate checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release-assets
+          checksums=$(mktemp)
+          find . -maxdepth 1 -type f ! -name SHA256SUMS -printf '%P\0' | sort -z | xargs -0 sha256sum > "$checksums"
+          mv "$checksums" SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: release-assets/*
+
+      - name: Attest source SBOM
+        uses: actions/attest@508db95dd578ae2727ebd6217d5ba78e4fbda05d # v4.2.1
+        with:
+          subject-path: release-assets/*
+          sbom-path: release-assets/cottage-client-${{ needs.validate.outputs.version }}-source.spdx.json
+
+      - name: Attest release artifact SBOM
+        uses: actions/attest@508db95dd578ae2727ebd6217d5ba78e4fbda05d # v4.2.1
+        with:
+          subject-path: release-assets/*
+          sbom-path: release-assets/cottage-client-${{ needs.validate.outputs.version }}-artifacts.spdx.json
+
+      - name: Write release notes
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ needs.validate.outputs.tag }}
+        run: |
+          set -euo pipefail
+          cat > release-notes.md <<EOF
+          Cottage ${RELEASE_TAG} desktop bundles.
+
+          These builds are unsigned. macOS builds have no Developer ID signature or notarization, so Gatekeeper may require right-click Open. Windows builds have no Authenticode signature, so SmartScreen may require More info then Run anyway. Verify the files against SHA256SUMS and check the GitHub provenance and SBOM attestations before running them. The source SPDX SBOM describes the checked-out source tree; the release artifact SBOM describes the published bundle files.
+          EOF
+
+      - name: Publish GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.validate.outputs.tag }}
+        run: |
+          set -euo pipefail
+          mapfile -t assets < <(find release-assets -maxdepth 1 -type f | sort)
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "release $RELEASE_TAG already exists; uploading assets idempotently"
+            gh release upload "$RELEASE_TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$RELEASE_TAG" "${assets[@]}" \
+              --repo "$GITHUB_REPOSITORY" \
+              --verify-tag \
+              --title "Cottage $RELEASE_TAG" \
+              --notes-file release-notes.md
+          fi

@@ -1,0 +1,12 @@
+[default]
+description = "On-device dictation: availability, start, stop, cancel, the streaming session, and its event listener"
+permissions = [
+    "allow-status",
+    "allow-start",
+    "allow-stop",
+    "allow-cancel",
+    "allow-stream-start",
+    "allow-stream-stop",
+    "allow-stream-cancel",
+    "allow-listener",
+]

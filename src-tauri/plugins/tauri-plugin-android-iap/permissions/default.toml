@@ -1,0 +1,3 @@
+[default]
+description = "Google Play subscription purchase and recovery through Android's BillingClient"
+permissions = ["allow-purchase", "allow-query-purchases"]

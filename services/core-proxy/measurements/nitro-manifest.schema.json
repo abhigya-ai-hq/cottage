@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cottage.ai/schemas/nitro-manifest.schema.json",
+  "title": "Cottage core measurement manifest",
+  "description": "The build-time trust anchor for the Cottage core proxy. A Nitro release compiles this document in together with its detached signature sidecar; the proxy refuses to verify anything when the manifest is a placeholder, is unsigned, or is missing a required release field or PCR. PCR values are filled by the release process from a reproducible build, never by hand and never at runtime.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "measurement", "placeholder", "pcrs"],
+  "properties": {
+    "version": {
+      "description": "Manifest schema version. Must match the protocol version.",
+      "const": 1
+    },
+    "measurement": {
+      "description": "Human-readable measurement id, logged at startup and in the release notes.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "placeholder": {
+      "description": "True for the in-repo template. A placeholder trusts nothing: the verifier fails closed at startup.",
+      "type": "boolean"
+    },
+    "source_revision": {
+      "description": "Source revision the image was built from. Required for a release manifest.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{7,64}$"
+    },
+    "image_sha256": {
+      "description": "Digest of the enclave image (EIF) the PCRs describe. Required for a release manifest.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "oci_image_digest": {
+      "description": "OCI registry digest of the measured core proxy image (sha256:<64 lowercase hex). Binds only the core image; local-proxy and gateway digests are recorded separately and never compared with this field. Required for a release manifest.",
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "source_tag": {
+      "description": "Exact proxy release tag, matching git describe --tags --exact-match. Required for a release manifest.",
+      "type": "string",
+      "pattern": "^core-proxy-v[0-9][0-9A-Za-z.+-]*$"
+    },
+    "build_recipe_sha256": {
+      "description": "SHA-256 of the build recipe inputs used to reproduce the proxy image. Required for a release manifest.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "lockfile_hashes": {
+      "description": "Non-empty map of repository-relative lockfile paths to their lowercase hex SHA-256. Required for a release manifest.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^[A-Za-z0-9_+-][A-Za-z0-9._+-]*(/[A-Za-z0-9_+-][A-Za-z0-9._+-]*)*$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+      }
+    },
+    "pcrs": {
+      "description": "Platform configuration registers pinned by this manifest. A release requires PCR0, PCR1, and PCR2; no other index is accepted. The in-repo placeholder may leave this object empty.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "0": { "$ref": "#/$defs/pcr" },
+        "1": { "$ref": "#/$defs/pcr" },
+        "2": { "$ref": "#/$defs/pcr" }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "placeholder": { "const": false } },
+        "required": ["placeholder"]
+      },
+      "then": {
+        "required": [
+          "source_revision",
+          "image_sha256",
+          "oci_image_digest",
+          "source_tag",
+          "build_recipe_sha256",
+          "lockfile_hashes"
+        ],
+        "properties": {
+          "pcrs": {
+            "required": ["0", "1", "2"]
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "pcr": {
+      "description": "A SHA-384 PCR value as 96 lowercase hex characters.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{96}$"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The app's Paper Desk tokens, light side. Android draws a few things the page
+  cannot: text selection handles, the caret, the native select popup, system
+  ripples, and the strip the system bars pad the WebView by. These values mirror
+  `src/m1/m1.css` (`:is([data-m1-app], [data-m1-portal])`); the night variants
+  live in `values-night/colors.xml` and are chosen by the OS.
+-->
+<resources>
+    <color name="m1_canvas">#FFFBFBFA</color>
+    <color name="m1_surface">#FFFFFFFF</color>
+    <color name="m1_ink">#FF101615</color>
+    <color name="m1_ink_2">#FF35423E</color>
+    <color name="m1_line">#FFE3E7E4</color>
+    <color name="m1_signal">#FF0F766E</color>
+    <color name="m1_signal_hover">#FF0B605A</color>
+    <color name="m1_signal_text">#FF0B5F58</color>
+    <color name="m1_on_signal">#FFFFFFFF</color>
+</resources>

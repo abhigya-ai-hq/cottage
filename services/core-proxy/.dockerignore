@@ -1,0 +1,7 @@
+# Keep the build context reproducible and small: toolchain output and VCS
+# metadata are never build inputs.
+target
+.git
+.gitignore
+.dockerignore
+*.log

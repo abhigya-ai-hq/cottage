@@ -1,0 +1,70 @@
+name: Bug report
+description: Report a reproducible problem in the Cottage client or proxy.
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Never include secrets, tokens, private keys,
+        recovery codes, `.env` values, signing material, personal data, or
+        internal URLs in a public issue. Report security vulnerabilities
+        privately as described in `SECURITY.md`.
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Web
+        - macOS
+        - Windows
+        - Linux
+        - iOS
+        - Android
+        - Local proxy
+        - Core proxy
+        - Gateway
+        - Repository tooling
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Commit or version
+      description: Commit SHA, tag, or version you built.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The smallest reliable sequence that shows the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Logs or diagnostics
+      description: Remove secrets, tokens, private keys, personal data, and internal hostnames before posting.
+      render: text
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Public disclosure check
+      options:
+        - label: I removed secrets, credentials, private keys, personal data, and internal URLs from this report.
+          required: true
+        - label: This is not a security vulnerability; I will report vulnerabilities privately as described in SECURITY.md.
+          required: true

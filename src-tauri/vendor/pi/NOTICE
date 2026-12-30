@@ -1,0 +1,19 @@
+NOTICE
+
+This directory vendors three crates from Maple Work's Rust port of Pi:
+
+- pi-ai
+- pi-agent-core
+- pi-coding-agent
+
+Source: the Maple Work repository on GitHub. README.md in this directory
+records the URL and pin.
+Pinned commit: d7b6bf25cf4f7d2c94e0e0de21e1bcf164fcda3f
+Paths: apps/maple-agent/crates/{pi-ai,pi-agent-core,pi-coding-agent}
+
+Licenses: MIT, copyright (c) 2025 Cottage for the Maple port; MIT,
+copyright (c) 2025 Mario Zechner for the upstream Pi project (v1.4.0,
+4a080252f06caf63a525d7873c5d94d3c23887e0). See LICENSE in this directory.
+
+Only these three crates are vendored. Maple's runtime crate, billing,
+storage, ACP server, UI and provider code are not copied.

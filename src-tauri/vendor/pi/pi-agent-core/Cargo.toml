@@ -1,0 +1,15 @@
+[package]
+name = "pi-agent-core"
+description = "A stateful agent loop with tools, hooks and message queues, after Pi's pi-agent-core package"
+edition = "2024"
+version = "0.0.27"
+license = "MIT"
+
+[dependencies]
+pi-ai = { path = "../pi-ai", default-features = false }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = { version = "1.0", features = ["preserve_order", "raw_value"] }
+tokio = { version = "1.0", features = ["io-std", "io-util", "net", "process", "sync", "rt-multi-thread", "macros", "time"] }
+tokio-util = { version = "0.7", features = ["codec", "compat", "io"] }
+futures-util = "0.3"
+async-trait = "0.1"

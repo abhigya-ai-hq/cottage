@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Shown by the reminder the app posts for a note with a time. -->
+    <string name="device_note_reminder">Note reminder</string>
+    <string name="device_note_channel">Note reminders</string>
+</resources>

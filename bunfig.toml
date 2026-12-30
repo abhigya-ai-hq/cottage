@@ -1,0 +1,20 @@
+[install]
+exact = true
+# The standalone repository owns and commits its lockfile.
+frozenLockfile = true
+ignoreScripts = true
+auto = "disable"
+minimumReleaseAge = 604800
+# Tinfoil verifier is the pinned client-side attestation dependency.
+# Evolu versions must match the pinned relay's @evolu/common release.
+minimumReleaseAgeExcludes = [
+  "tinfoil",
+  "@tinfoilsh/verifier",
+  "@evolu/common",
+  "@evolu/web",
+  "@evolu/sqlite-wasm"
+]
+
+[test]
+preload = ["src/lib/test/preload.ts"]
+root = "./src"

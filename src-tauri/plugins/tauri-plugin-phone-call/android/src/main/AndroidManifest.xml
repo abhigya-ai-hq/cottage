@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The call records to feed the on-device decoder; nothing is written to
+         storage or sent anywhere. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- A recording that outlives the activity must run from a foreground
+         service, and the microphone type is what tells Android (and the user)
+         that the microphone is in use while the app is in the background. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- The call's Mute and Hang up controls are notification actions. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application>
+        <service
+            android:name="ai.cottage.app.phonecall.CallService"
+            android:exported="false"
+            android:foregroundServiceType="microphone"
+            android:stopWithTask="false" />
+    </application>
+</manifest>

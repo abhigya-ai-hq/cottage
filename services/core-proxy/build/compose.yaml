@@ -1,0 +1,104 @@
+# Local development stack for the attested proxy.
+#
+# This is a dev harness, not a deployment. It runs in dev mode, which is not a
+# trust claim: the dev root is a test key you supply through the environment.
+#
+#   DEV_ROOT_SEED=... DEV_ROOT_PUBLIC=... ENTITLEMENT_SEED=... ENTITLEMENT_PUBLIC=... \
+#     docker compose -f build/compose.yaml up --build
+#
+# Generate the keys with:
+#
+#   go run ./mocks/cmd/gen-keys --format shell
+#
+# For a repeatable single-process check without Docker, use scripts/e2e.sh.
+
+services:
+  mock-upstream:
+    build:
+      context: ..
+      dockerfile: build/Dockerfile.mocks
+    entrypoint: ["/usr/local/bin/mock-upstream", "-listen", "0.0.0.0:8081"]
+    restart: "no"
+
+  # The mock shares the core's network namespace so the core can reach it at
+  # loopback, which satisfies the core's dev-only loopback HTTP base URL policy.
+  mock-kagi:
+    build:
+      context: ..
+      dockerfile: build/Dockerfile.mocks
+    entrypoint: ["/usr/local/bin/mock-kagi", "-listen", "127.0.0.1:8082"]
+    network_mode: "service:core"
+    depends_on:
+      - core
+    restart: "no"
+
+  core:
+    build:
+      context: ..
+      dockerfile: build/Dockerfile.core
+      args:
+        MODE: dev
+    environment:
+      COTTAGE_LISTEN: 0.0.0.0:8080
+      COTTAGE_DEV_ROOT_PRIVATE_KEY: ${DEV_ROOT_SEED:?set DEV_ROOT_SEED}
+      COTTAGE_ENTITLEMENT_PUBLIC_KEY: ${ENTITLEMENT_PUBLIC:?set ENTITLEMENT_PUBLIC}
+      COTTAGE_UPSTREAM_URL: http://mock-upstream:8081/v1/chat/completions
+      COTTAGE_MAX_OUTPUT_TOKENS: ${COTTAGE_MAX_OUTPUT_TOKENS:-1024}
+      KAGI_API_KEY: ${KAGI_API_KEY:-replace-with-a-kagi-api-key}
+      COTTAGE_KAGI_BASE_URL: http://127.0.0.1:8082/api/v1
+    depends_on:
+      - mock-upstream
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/core", "--healthcheck"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    restart: "no"
+
+  gateway:
+    build:
+      context: ..
+      dockerfile: build/Dockerfile.gateway
+    environment:
+      CORE_URL: http://core:8080
+      COTTAGE_LISTEN: 0.0.0.0:8088
+      COTTAGE_METRICS_LISTEN: 0.0.0.0:9090
+      COTTAGE_RATE_PER_SECOND: "50"
+      COTTAGE_RATE_BURST: "100"
+    ports:
+      - "127.0.0.1:8088:8088"
+      - "127.0.0.1:9090:9090"
+    depends_on:
+      - core
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/gateway", "--healthcheck"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    restart: "no"
+
+  local-proxy:
+    build:
+      context: ..
+      dockerfile: build/Dockerfile.local-proxy
+      args:
+        MODE: dev
+    environment:
+      COTTAGE_LISTEN: 0.0.0.0:8787
+      COTTAGE_CORE_URL: http://gateway:8088
+      COTTAGE_DEV_ROOT: ${DEV_ROOT_PUBLIC:?set DEV_ROOT_PUBLIC}
+      COTTAGE_TOKEN: ${COTTAGE_TOKEN:?set COTTAGE_TOKEN}
+      COTTAGE_MODELS: confide-core-v1
+    ports:
+      - "127.0.0.1:8787:8787"
+    depends_on:
+      - gateway
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/cottage-local-proxy", "--healthcheck"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    restart: "no"

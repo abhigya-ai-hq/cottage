@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "algorithm": "ed25519",
+  "key_id": "test-only-synthetic-key",
+  "manifest_sha256": "0c596badec276376ba5369586af366f0a8e358ac936948e15fb4c662e16c8b95",
+  "signature": "o359CIimwKI9EScPb2LrXGWAJ6vFIjKlOn/o4gnVTqV4VPCCdEXueg5Ad4A1fh3yzcRJAIHZi/R1Bh45aUGxDQ=="
+}

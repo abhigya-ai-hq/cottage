@@ -1,0 +1,1407 @@
+import { expect, test } from "bun:test";
+import { act, create, type ReactTestInstance, type ReactTestRenderer } from "react-test-renderer";
+import type {
+  BillingChannel,
+  BillingCheckoutRequest,
+  BillingCheckoutResult,
+  BillingOverview,
+  BillingOverviewResult,
+  BillingPort,
+  BillingPurchaseRequest,
+  BillingPurchaseResult,
+  BillingRazorpayOpenOptions,
+  BillingSubscription
+} from "@/ports/billing";
+import { defaultBillingCurrency, formatBillingMoney } from "./billingFormat";
+import { M1PlanPage } from "./M1PlanPage";
+
+function priceSet(monthly: number, yearly: number) {
+  return {
+    USD: { monthlyMinor: monthly, yearlyMinor: yearly, taxIncluded: false },
+    INR: {
+      monthlyMinor: 353900,
+      yearlyMinor: 3539900,
+      baseMonthlyMinor: 299900,
+      taxMonthlyMinor: 54000,
+      baseYearlyMinor: 2999900,
+      taxYearlyMinor: 540000,
+      taxIncluded: true
+    }
+  };
+}
+
+const PLANS: BillingOverview["plans"] = [
+  { id: "free", name: "Free", tagline: "Try Cottage", models: ["GPT-OSS"], usageMultiplier: 1, prices: null },
+  {
+    id: "pro",
+    name: "Pro",
+    tagline: "For everyday work",
+    models: ["GPT-OSS", "DeepSeek V4.1 Flash", "Gemma 4", "Inkling 2"],
+    usageMultiplier: 20,
+    prices: priceSet(2900, 29900)
+  },
+  {
+    id: "max",
+    name: "Max",
+    tagline: "For power users",
+    models: [
+      "GPT-OSS",
+      "DeepSeek V4.1 Flash",
+      "Gemma 4",
+      "Inkling 2",
+      "Kimi K3.1 Pro",
+      "GLM-5.3"
+    ],
+    usageMultiplier: 80,
+    prices: priceSet(9900, 99900)
+  },
+  {
+    id: "ultra",
+    name: "Ultra",
+    tagline: "For maximum throughput",
+    models: [
+      "GPT-OSS",
+      "DeepSeek V4.1 Flash",
+      "Gemma 4",
+      "Inkling 2",
+      "Kimi K3.1 Pro",
+      "GLM-5.3"
+    ],
+    usageMultiplier: 240,
+    prices: priceSet(19900, 199900)
+  }
+];
+
+function overview(overrides: Partial<BillingOverview> = {}): BillingOverview {
+  return {
+    plan: "free",
+    subscription: null,
+    usage: { state: "normal", resetsAt: null },
+    plans: PLANS,
+    canPurchase: true,
+    manageProvider: null,
+    manageUrl: null,
+    ...overrides
+  };
+}
+
+function subscription(overrides: Partial<BillingSubscription> = {}): BillingSubscription {
+  return {
+    plan: "pro",
+    status: "active",
+    billingCycle: "monthly",
+    currency: "INR",
+    amountMinor: 353900,
+    baseMinor: 299900,
+    taxMinor: 54000,
+    taxIncluded: true,
+    currentPeriodEnd: "2027-01-21T00:00:00.000Z",
+    cancelAtPeriodEnd: false,
+    channel: "razorpay",
+    trialEndsAt: null,
+    ...overrides
+  };
+}
+
+function fakePort(
+  options: {
+    readonly overview?: BillingOverview | BillingOverviewResult;
+    readonly overviews?: readonly BillingOverviewResult[];
+    readonly checkout?: (request: BillingCheckoutRequest) => Promise<BillingCheckoutResult>;
+    readonly openRazorpayCheckout?: (
+      options: BillingRazorpayOpenOptions
+    ) => Promise<boolean>;
+    readonly purchase?: (request: BillingPurchaseRequest) => Promise<BillingPurchaseResult>;
+    readonly externalCheckout?: boolean;
+  } = {}
+) {
+  let overviewCalls = 0;
+  const requests: BillingCheckoutRequest[] = [];
+  const purchaseRequests: BillingPurchaseRequest[] = [];
+  const queue = options.overviews ? [...options.overviews] : null;
+  const port: BillingPort = {
+    async getOverview(): Promise<BillingOverviewResult> {
+      overviewCalls += 1;
+      if (queue !== null) return queue.shift() ?? { kind: "unknown" };
+      const value = options.overview ?? overview();
+      return "kind" in value ? value : { kind: "ok", overview: value };
+    },
+    async checkout(request) {
+      requests.push(request);
+      return options.checkout
+        ? options.checkout(request)
+        : { kind: "ok", checkoutUrl: "https://checkout.example.test/session/1" };
+    },
+    ...(options.openRazorpayCheckout
+      ? {
+          openRazorpayCheckout: options.openRazorpayCheckout
+        }
+      : {}),
+    ...(options.purchase
+      ? {
+          async purchase(request: BillingPurchaseRequest): Promise<BillingPurchaseResult> {
+            purchaseRequests.push(request);
+            return options.purchase!(request);
+          }
+        }
+      : {}),
+    ...(options.externalCheckout ? { externalCheckout: true } : {})
+  };
+  return { port, requests, purchaseRequests, overviewCalls: () => overviewCalls };
+}
+
+function text(node: ReactTestInstance): string {
+  return node.children.map((child) => (typeof child === "string" ? child : text(child))).join("");
+}
+
+function allText(root: ReactTestRenderer): string {
+  return text(root.root);
+}
+
+function buttons(root: ReactTestRenderer): ReactTestInstance[] {
+  return root.root.findAllByType("button");
+}
+
+function button(root: ReactTestRenderer, label: string): ReactTestInstance | undefined {
+  return buttons(root).find((node) => text(node).trim() === label);
+}
+
+function buttonIn(node: ReactTestInstance, label: string): ReactTestInstance | undefined {
+  return node.findAllByType("button").find((child) => text(child).trim() === label);
+}
+
+function buttonContaining(root: ReactTestRenderer, label: string): ReactTestInstance | undefined {
+  return buttons(root).find((node) => text(node).includes(label));
+}
+
+async function flush(): Promise<void> {
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+}
+
+async function mount(
+  port: BillingPort | null | undefined,
+  props: Partial<React.ComponentProps<typeof M1PlanPage>> = {}
+): Promise<ReactTestRenderer> {
+  let root!: ReactTestRenderer;
+  await act(async () => {
+    root = create(
+      <M1PlanPage
+        billing={port}
+        initialCurrency="USD"
+        navigate={() => {}}
+        onBack={() => {}}
+        {...props}
+      />
+    );
+  });
+  await flush();
+  return root;
+}
+
+test("free plan renders the summary and all paid plans with prices, models, and tax lines", async () => {
+  const { port } = fakePort();
+  const root = await mount(port);
+  const copy = allText(root);
+
+  expect(copy).toContain("Current plan");
+  expect(copy).toContain("Free");
+  expect(root.root.findByProps({ "data-testid": "m1-plan-status" }).props.children).toBe("Free");
+  expect(copy).toContain("Pro");
+  expect(copy).toContain("For everyday work");
+  expect(copy).toContain("Max");
+  expect(copy).toContain("Ultra");
+  expect(copy).toContain("GPT-OSS");
+  expect(copy).toContain("DeepSeek V4.1 Flash");
+  expect(copy).toContain("Inkling 2");
+  expect(root.root.findByProps({ "data-testid": "m1-plan-price-pro" }).props.children).toBe("$299");
+  expect(copy).toContain("/year");
+  expect(root.root.findByProps({ "data-testid": "m1-plan-original-price-pro" }).props.children).toBe(
+    "$348"
+  );
+  expect(root.root.findByProps({ "data-testid": "m1-plan-usage-pro" })).toBeDefined();
+  expect(copy).toContain("20× more usage");
+  expect(copy).toContain("All 6 models");
+  expect(copy).toContain("Yearly billing");
+  expect(copy).toContain("Plus applicable tax");
+  expect(copy).toContain("Access starts after payment is confirmed.");
+  expect(copy).not.toContain("2 months free");
+  expect(root.root.findAllByProps({ "data-testid": "m1-plan-currency" })).toHaveLength(0);
+  expect(button(root, "Choose Pro")).toBeDefined();
+  expect(button(root, "Choose Max")).toBeDefined();
+  expect(button(root, "Choose Ultra")).toBeDefined();
+});
+
+test("yearly is the default with a struck original price, and switching to monthly removes the discount", async () => {
+  const { port } = fakePort();
+  const root = await mount(port);
+
+  expect(root.root.findByProps({ "data-testid": "m1-plan-price-pro" }).props.children).toBe("$299");
+  expect(root.root.findByProps({ "data-testid": "m1-plan-original-price-pro" }).props.children).toBe(
+    "$348"
+  );
+  expect(root.root.findByProps({ "data-testid": "m1-plan-original-price-pro" }).props.className).toContain(
+    "line-through"
+  );
+  const yearlyCopy = allText(root);
+  expect(yearlyCopy).toContain("Original yearly price if billed monthly:");
+  expect(yearlyCopy).toContain("/year");
+  expect(yearlyCopy).toContain("Save 14%");
+  expect(yearlyCopy).toContain("Equivalent to $25/month, billed yearly.");
+  expect(yearlyCopy).toContain("Yearly billing");
+  expect(yearlyCopy).not.toContain("2 months free");
+  expect(yearlyCopy).toContain(
+    "Billed yearly. Includes 12 monthly usage allowances, not all at once."
+  );
+  expect(yearlyCopy).toContain("Auto-renews each year.");
+
+  const toggle = root.root.findByProps({ "data-testid": "m1-plan-cycle-toggle" });
+  expect(text(toggle)).toBe("Switch to monthly");
+  await act(async () => {
+    toggle.props.onClick();
+  });
+
+  expect(root.root.findByProps({ "data-testid": "m1-plan-price-pro" }).props.children).toBe("$29");
+  expect(root.root.findAllByProps({ "data-testid": "m1-plan-original-price-pro" })).toHaveLength(0);
+  const monthlyCopy = allText(root);
+  expect(monthlyCopy).toContain("Monthly billing");
+  expect(monthlyCopy).toContain("Billed monthly. Auto-renews each month.");
+  expect(monthlyCopy).not.toContain("Save 14%");
+  expect(text(root.root.findByProps({ "data-testid": "m1-plan-cycle-toggle" }))).toBe(
+    "Switch to yearly · Save up to 16%"
+  );
+});
+
+test("INR billing is guessed for India and shows the GST breakup with struck yearly prices", async () => {
+  const { port } = fakePort();
+  const root = await mount(port, { initialCurrency: "INR" });
+
+  expect(root.root.findByProps({ "data-testid": "m1-plan-price-pro" }).props.children).toBe(
+    "₹35,399"
+  );
+  expect(root.root.findByProps({ "data-testid": "m1-plan-original-price-pro" }).props.children).toBe(
+    "₹42,468"
+  );
+  const yearlyCopy = allText(root);
+  expect(yearlyCopy).toContain("Includes 18% GST (₹29,999 + ₹5,400)");
+  expect(yearlyCopy).toContain(
+    "For large INR payments, your bank may ask you to approve each renewal."
+  );
+  expect(yearlyCopy).toContain("Save 16%");
+
+  await act(async () => {
+    root.root.findByProps({ "data-testid": "m1-plan-cycle-toggle" }).props.onClick();
+  });
+  expect(root.root.findByProps({ "data-testid": "m1-plan-price-pro" }).props.children).toBe(
+    "₹3,539"
+  );
+  const monthlyCopy = allText(root);
+  expect(monthlyCopy).toContain("Includes 18% GST (₹2,999 + ₹540)");
+  expect(monthlyCopy).toContain("/month");
+  expect(monthlyCopy).not.toContain("Save 16%");
+});
+
+test("default currency guesses INR from any India locale or time zone and USD elsewhere", () => {
+  expect(defaultBillingCurrency("en-IN", "UTC")).toBe("INR");
+  expect(defaultBillingCurrency("hi-IN", "UTC")).toBe("INR");
+  expect(defaultBillingCurrency("en_US", "Asia/Kolkata")).toBe("INR");
+  expect(defaultBillingCurrency("en-US", "Asia/Calcutta")).toBe("INR");
+  expect(defaultBillingCurrency("en-US", "America/New_York")).toBe("USD");
+  expect(defaultBillingCurrency("in", "UTC")).toBe("USD");
+  expect(formatBillingMoney(353900, "INR")).toBe("₹3,539");
+  expect(formatBillingMoney(29900, "USD")).toBe("$299");
+});
+
+test("checkout posts the chosen plan, cycle, and currency, disables while pending, and navigates to the returned URL", async () => {
+  let resolveCheckout!: (result: BillingCheckoutResult) => void;
+  const { port, requests } = fakePort({
+    checkout: () =>
+      new Promise<BillingCheckoutResult>((resolve) => {
+        resolveCheckout = resolve;
+      })
+  });
+  const navigated: string[] = [];
+  const root = await mount(port, {
+    initialCurrency: "INR",
+    navigate: (url) => navigated.push(url)
+  });
+
+  await act(async () => {
+    button(root, "Choose Max")?.props.onClick();
+  });
+
+  expect(requests).toEqual([{ plan: "max", cycle: "yearly", currency: "INR" }]);
+  const pending = buttonContaining(root, "Opening checkout");
+  expect(pending).toBeDefined();
+  expect(pending?.props.disabled).toBe(true);
+  expect(button(root, "Choose Pro")?.props.disabled).toBe(true);
+  expect(
+    root.root.findByProps({ "data-testid": "m1-plan-cycle-toggle" }).props.disabled
+  ).toBe(true);
+  expect(navigated).toEqual([]);
+
+  await act(async () => {
+    resolveCheckout({ kind: "ok", checkoutUrl: "https://checkout.example.test/session/xyz" });
+  });
+  await flush();
+  expect(navigated).toEqual(["https://checkout.example.test/session/xyz"]);
+  expect(button(root, "Choose Max")).toBeDefined();
+});
+
+test("409 already_subscribed refreshes the overview instead of showing a checkout error", async () => {
+  const active = overview({
+    plan: "pro",
+    subscription: subscription(),
+    canPurchase: false
+  });
+  const { port, overviewCalls } = fakePort({
+    overviews: [
+      { kind: "ok", overview: overview() },
+      { kind: "ok", overview: active }
+    ],
+    checkout: async () => ({ kind: "already-subscribed" })
+  });
+  const root = await mount(port);
+  expect(root.root.findByProps({ "data-testid": "m1-plan-card-pro" })).toBeDefined();
+
+  await act(async () => {
+    button(root, "Choose Pro")?.props.onClick();
+  });
+  await flush();
+
+  expect(overviewCalls()).toBe(2);
+  expect(root.root.findByProps({ "data-testid": "m1-plan-status" }).props.children).toBe("Active");
+  expect(root.root.findAllByProps({ "data-testid": "m1-plan-card-pro" })).toHaveLength(0);
+  expect(allText(root)).not.toContain("Payments aren't available right now.");
+});
+
+test("503 billing_unavailable shows the inline message in a live region", async () => {
+  const { port } = fakePort({ checkout: async () => ({ kind: "unavailable" }) });
+  const navigated: string[] = [];
+  const root = await mount(port, { navigate: (url) => navigated.push(url) });
+
+  await act(async () => {
+    button(root, "Choose Pro")?.props.onClick();
+  });
+  await flush();
+
+  const status = root.root.findByProps({ "data-testid": "m1-plan-checkout-status" });
+  expect(status.props.role).toBe("status");
+  expect(status.props["aria-live"]).toBe("polite");
+  expect(text(status)).toBe("Payments aren't available right now. Try again later.");
+  expect(navigated).toEqual([]);
+});
+
+test("web checkout opens Razorpay Checkout in-page, confirms through the API, and returns to the active plan without navigating", async () => {
+  let modalOptions: BillingRazorpayOpenOptions | undefined;
+  let resolvePoll: ((result: BillingOverviewResult) => void) | undefined;
+  const checkoutRequests: BillingCheckoutRequest[] = [];
+  const { port } = fakePort({
+    checkout: async (request) => {
+      checkoutRequests.push(request);
+      return {
+        kind: "ok",
+        checkoutUrl: "https://rzp.io/i/short",
+        razorpay: { keyId: "rzp_test_checkout_123", subscriptionId: "sub_UF123abc" }
+      };
+    },
+    openRazorpayCheckout: async (options) => {
+      modalOptions = options;
+      return true;
+    }
+  });
+  const originalGetOverview = port.getOverview.bind(port);
+  let overviewCalls = 0;
+  port.getOverview = () => {
+    overviewCalls += 1;
+    if (overviewCalls === 1) return originalGetOverview();
+    return new Promise<BillingOverviewResult>((resolve) => {
+      resolvePoll = resolve;
+    });
+  };
+  const navigated: string[] = [];
+  const root = await mount(port, { navigate: (url) => navigated.push(url) });
+
+  await act(async () => {
+    button(root, "Choose Pro")?.props.onClick();
+  });
+  await flush();
+
+  expect(checkoutRequests).toEqual([{ plan: "pro", cycle: "yearly", currency: "USD" }]);
+  expect(modalOptions).toBeDefined();
+  expect(modalOptions?.keyId).toBe("rzp_test_checkout_123");
+  expect(modalOptions?.subscriptionId).toBe("sub_UF123abc");
+  expect(navigated).toEqual([]);
+
+  await act(async () => {
+    modalOptions?.onSuccess();
+  });
+  await flush();
+
+  const pendingStatus = root.root.findByProps({ "data-testid": "m1-plan-checkout-status" });
+  expect(text(pendingStatus)).toBe("Payment received. Confirming your plan…");
+  expect(button(root, "Choose Pro")?.props.disabled).toBe(true);
+  expect(resolvePoll).toBeDefined();
+
+  const active = overview({
+    plan: "pro",
+    subscription: subscription(),
+    canPurchase: false
+  });
+  await act(async () => {
+    resolvePoll?.({ kind: "ok", overview: active });
+    await Promise.resolve();
+  });
+  await flush();
+
+  expect(navigated).toEqual([]);
+  expect(root.root.findByProps({ "data-testid": "m1-plan-status" }).props.children).toBe("Active");
+  expect(root.root.findAllByProps({ "data-testid": "m1-plan-card-pro" })).toHaveLength(0);
+});
+
+test("dismissing Razorpay Checkout re-enables checkout without navigating or showing an error", async () => {
+  let modalOptions: BillingRazorpayOpenOptions | undefined;
+  const { port } = fakePort({
+    checkout: async () => ({
+      kind: "ok",
+      checkoutUrl: "https://rzp.io/i/short",
+      razorpay: { keyId: "rzp_test_checkout_123", subscriptionId: "sub_UF123abc" }
+    }),
+    openRazorpayCheckout: async (options) => {
+      modalOptions = options;
+      return true;
+    }
+  });
+  const navigated: string[] = [];
+  const root = await mount(port, { navigate: (url) => navigated.push(url) });
+
+  await act(async () => {
+    button(root, "Choose Pro")?.props.onClick();
+  });
+  await flush();
+  await act(async () => {
+    modalOptions?.onDismiss();
+  });
+  await flush();
+
+  expect(navigated).toEqual([]);
+  expect(text(root.root.findByProps({ "data-testid": "m1-plan-checkout-status" }))).toBe("");
+  expect(button(root, "Choose Pro")?.props.disabled).toBe(false);
+});
+
+test("falls back to the hosted checkout URL when Razorpay Checkout cannot open", async () => {
+  const { port } = fakePort({
+    checkout: async () => ({
+      kind: "ok",
+      checkoutUrl: "https://rzp.io/i/fallback",
+      razorpay: { keyId: "rzp_test_checkout_123", subscriptionId: "sub_UF123abc" }
+    }),
+    openRazorpayCheckout: async () => false
+  });
+  const navigated: string[] = [];
+  const root = await mount(port, { navigate: (url) => navigated.push(url) });
+
+  await act(async () => {
+    button(root, "Choose Pro")?.props.onClick();
+  });
+  await flush();
+
+  expect(navigated).toEqual(["https://rzp.io/i/fallback"]);
+  expect(button(root, "Choose Pro")?.props.disabled).toBe(false);
+});
+
+test("external checkout opens in the browser, keeps pending state, and confirms by polling after success", async () => {
+  let openOptions: BillingRazorpayOpenOptions | undefined;
+  let resolvePoll: ((result: BillingOverviewResult) => void) | undefined;
+  const { port } = fakePort({
+    externalCheckout: true,
+    checkout: async () => ({
+      kind: "ok",
+      checkoutUrl: "https://rzp.io/i/short",
+      razorpay: { keyId: "rzp_test_checkout_123", subscriptionId: "sub_UF123abc" }
+    }),
+    openRazorpayCheckout: async (options) => {
+      openOptions = options;
+      return true;
+    }
+  });
+  const originalGetOverview = port.getOverview.bind(port);
+  let overviewCalls = 0;
+  port.getOverview = () => {
+    overviewCalls += 1;
+    if (overviewCalls === 1) return originalGetOverview();
+    return new Promise<BillingOverviewResult>((resolve) => {
+      resolvePoll = resolve;
+    });
+  };
+  const navigated: string[] = [];
+  const root = await mount(port, { navigate: (url) => navigated.push(url) });
+
+  await act(async () => {
+    button(root, "Choose Pro")?.props.onClick();
+  });
+  await flush();
+
+  expect(openOptions?.keyId).toBe("rzp_test_checkout_123");
+  expect(openOptions?.subscriptionId).toBe("sub_UF123abc");
+  expect(openOptions?.description).toBe("Pro plan, billed yearly");
+  expect(navigated).toEqual([]);
+  expect(text(root.root.findByProps({ "data-testid": "m1-plan-checkout-status" }))).toBe(
+    "Complete checkout in your browser, then return to Cottage."
+  );
+  const pending = buttonContaining(root, "Complete checkout in your browser");
+  expect(pending).toBeDefined();
+  expect(pending?.props.disabled).toBe(true);
+
+  await act(async () => {
+    openOptions?.onSuccess();
+  });
+  await flush();
+
+  const confirming = root.root.findByProps({ "data-testid": "m1-plan-checkout-status" });
+  expect(text(confirming)).toBe("Payment received. Confirming your plan…");
+  expect(button(root, "Choose Pro")?.props.disabled).toBe(true);
+  expect(resolvePoll).toBeDefined();
+
+  await act(async () => {
+    resolvePoll?.({
+      kind: "ok",
+      overview: overview({
+        plan: "pro",
+        subscription: subscription(),
+        canPurchase: false
+      })
+    });
+    await Promise.resolve();
+  });
+  await flush();
+
+  expect(navigated).toEqual([]);
+  expect(root.root.findByProps({ "data-testid": "m1-plan-status" }).props.children).toBe("Active");
+  expect(root.root.findAllByProps({ "data-testid": "m1-plan-card-pro" })).toHaveLength(0);
+});
+
+test("dismissing external checkout clears the pending state and live notice without navigating", async () => {
+  let openOptions: BillingRazorpayOpenOptions | undefined;
+  const { port } = fakePort({
+    externalCheckout: true,
+    checkout: async () => ({
+      kind: "ok",
+      checkoutUrl: "https://rzp.io/i/short",
+      razorpay: { keyId: "rzp_test_checkout_123", subscriptionId: "sub_UF123abc" }
+    }),
+    openRazorpayCheckout: async (options) => {
+      openOptions = options;
+      return true;
+    }
+  });
+  const navigated: string[] = [];
+  const root = await mount(port, { navigate: (url) => navigated.push(url) });
+
+  await act(async () => {
+    button(root, "Choose Pro")?.props.onClick();
+  });
+  await flush();
+  expect(text(root.root.findByProps({ "data-testid": "m1-plan-checkout-status" }))).toBe(
+    "Complete checkout in your browser, then return to Cottage."
+  );
+
+  await act(async () => {
+    openOptions?.onDismiss();
+  });
+  await flush();
+
+  expect(navigated).toEqual([]);
+  expect(text(root.root.findByProps({ "data-testid": "m1-plan-checkout-status" }))).toBe("");
+  expect(button(root, "Choose Pro")?.props.disabled).toBe(false);
+});
+
+test("external checkout failure shows an inline error and never navigates the webview", async () => {
+  for (const open of [
+    async () => false,
+    async () => {
+      throw new Error("bridge failed");
+    }
+  ]) {
+    const { port } = fakePort({
+      externalCheckout: true,
+      checkout: async () => ({
+        kind: "ok",
+        checkoutUrl: "https://rzp.io/i/should-not-open",
+        razorpay: { keyId: "rzp_test_checkout_123", subscriptionId: "sub_UF123abc" }
+      }),
+      openRazorpayCheckout: open
+    });
+    const navigated: string[] = [];
+    const root = await mount(port, { navigate: (url) => navigated.push(url) });
+
+    await act(async () => {
+      button(root, "Choose Pro")?.props.onClick();
+    });
+    await flush();
+
+    const status = root.root.findByProps({ "data-testid": "m1-plan-checkout-status" });
+    expect(text(status)).toBe("Couldn't open checkout in your browser. Try again.");
+    expect(navigated).toEqual([]);
+    expect(button(root, "Choose Pro")?.props.disabled).toBe(false);
+  }
+});
+
+test("external checkout without Razorpay IDs shows an inline error and never navigates the webview", async () => {
+  let openCalled = false;
+  const { port } = fakePort({
+    externalCheckout: true,
+    checkout: async () => ({
+      kind: "ok",
+      checkoutUrl: "https://rzp.io/i/should-not-open"
+    }),
+    openRazorpayCheckout: async () => {
+      openCalled = true;
+      return true;
+    }
+  });
+  const navigated: string[] = [];
+  const root = await mount(port, { navigate: (url) => navigated.push(url) });
+
+  await act(async () => {
+    button(root, "Choose Pro")?.props.onClick();
+  });
+  await flush();
+
+  const status = root.root.findByProps({ "data-testid": "m1-plan-checkout-status" });
+  expect(text(status)).toBe("Couldn't open checkout in your browser. Try again.");
+  expect(navigated).toEqual([]);
+  expect(openCalled).toBe(false);
+  expect(button(root, "Choose Pro")?.props.disabled).toBe(false);
+});
+
+test("confirmation polling ignores an earlier ended subscription and waits for an active plan", async () => {
+  let modalOptions: BillingRazorpayOpenOptions | undefined;
+  const ended = overview({
+    plan: "pro",
+    subscription: subscription({ status: "expired", plan: "pro" }),
+    canPurchase: true
+  });
+  const active = overview({
+    plan: "pro",
+    subscription: subscription({ status: "active", plan: "pro" }),
+    canPurchase: false
+  });
+  const { port } = fakePort({
+    overviews: [
+      { kind: "ok", overview: ended },
+      { kind: "ok", overview: ended },
+      { kind: "ok", overview: active }
+    ],
+    checkout: async () => ({
+      kind: "ok",
+      checkoutUrl: "https://rzp.io/i/short",
+      razorpay: { keyId: "rzp_test_checkout_123", subscriptionId: "sub_UF123abc" }
+    }),
+    openRazorpayCheckout: async (options) => {
+      modalOptions = options;
+      return true;
+    }
+  });
+  const root = await mount(port);
+
+  await act(async () => {
+    button(root, "Choose Pro")?.props.onClick();
+  });
+  await flush();
+  expect(modalOptions).toBeDefined();
+
+  await act(async () => {
+    modalOptions?.onSuccess();
+  });
+  await flush();
+
+  const confirming = root.root.findByProps({ "data-testid": "m1-plan-checkout-status" });
+  expect(text(confirming)).toBe("Payment received. Confirming your plan…");
+  expect(button(root, "Choose Pro")?.props.disabled).toBe(true);
+
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 1600));
+  });
+  await flush();
+
+  expect(root.root.findByProps({ "data-testid": "m1-plan-status" }).props.children).toBe("Active");
+  expect(allText(root)).not.toContain("Payment received. Confirming your plan…");
+});
+
+test("active Razorpay subscription shows plan, renewal, price, and channel with no dead cancel button", async () => {
+  const { port } = fakePort({
+    overview: overview({
+      plan: "pro",
+      subscription: subscription(),
+      canPurchase: false
+    })
+  });
+  const root = await mount(port);
+  const copy = allText(root);
+
+  expect(root.root.findByProps({ "data-testid": "m1-plan-status" }).props.children).toBe("Active");
+  expect(copy).toContain("Pro");
+  expect(root.root.findByProps({ "data-testid": "m1-plan-current-price" }).props.children).toBe(
+    "₹3,539"
+  );
+  expect(copy).toContain("/month");
+  expect(copy).toContain("Renews");
+  expect(copy).toContain("Jan 21, 2027");
+  expect(copy).toContain("Channel");
+  expect(copy).toContain("Razorpay");
+  expect(copy).not.toContain("Manage in Google Play");
+  expect(copy).not.toContain("Manage in App Store");
+  expect(buttons(root).some((node) => /cancel/i.test(text(node)))).toBe(false);
+  expect(root.root.findAllByProps({ "data-testid": "m1-plan-card-pro" })).toHaveLength(0);
+});
+
+for (const store of [
+  {
+    channel: "google_play" as BillingChannel,
+    label: "Google Play",
+    url: "https://play.google.com/account/subscriptions"
+  },
+  {
+    channel: "app_store" as BillingChannel,
+    label: "App Store",
+    url: "https://apps.apple.com/account/subscriptions"
+  }
+]) {
+  test(`${store.label} active subscription shows the external manage link`, async () => {
+    const { port } = fakePort({
+      overview: overview({
+        plan: "pro",
+        subscription: subscription({ channel: store.channel }),
+        canPurchase: false,
+        manageProvider: store.channel,
+        manageUrl: store.url
+      })
+    });
+    const root = await mount(port);
+    const link = root.root.findByProps({ "data-testid": "m1-plan-manage-link" });
+
+    expect(link.type).toBe("a");
+    expect(link.props.href).toBe(store.url);
+    expect(link.props.target).toBe("_blank");
+    expect(link.props.rel).toBe("noopener noreferrer");
+    expect(text(link)).toContain(`Manage in ${store.label}`);
+  });
+}
+
+test("trialing, past_due, cancelling, and ended subscriptions use the right status and date copy", async () => {
+  const trialing = await mount(
+    fakePort({
+      overview: overview({
+        plan: "pro",
+        subscription: subscription({
+          status: "trialing",
+          trialEndsAt: "2027-01-05T00:00:00.000Z"
+        }),
+        canPurchase: false
+      })
+    }).port
+  );
+  expect(trialing.root.findByProps({ "data-testid": "m1-plan-status" }).props.children).toBe(
+    "Pro trial"
+  );
+  const trialCopy = allText(trialing);
+  expect(trialCopy).toContain("Trial ends");
+  expect(trialCopy).toContain("Jan 5, 2027");
+  expect(trialCopy).toContain("Your trial is active.");
+
+  const pastDue = await mount(
+    fakePort({
+      overview: overview({
+        plan: "pro",
+        subscription: subscription({ status: "past_due" }),
+        canPurchase: false
+      })
+    }).port
+  );
+  expect(pastDue.root.findByProps({ "data-testid": "m1-plan-status" }).props.children).toBe(
+    "Payment issue"
+  );
+  expect(allText(pastDue)).toContain("problem with the last payment");
+  expect(allText(pastDue)).not.toMatch(/Cancel/i);
+
+  const cancelling = await mount(
+    fakePort({
+      overview: overview({
+        plan: "pro",
+        subscription: subscription({ cancelAtPeriodEnd: true }),
+        canPurchase: false
+      })
+    }).port
+  );
+  expect(cancelling.root.findByProps({ "data-testid": "m1-plan-status" }).props.children).toBe(
+    "Cancelling"
+  );
+  const cancellingCopy = allText(cancelling);
+  expect(cancellingCopy).toContain("Access ends");
+  expect(cancellingCopy).toContain("stays active until the end of the billing period");
+
+  for (const status of ["canceled", "expired"] as const) {
+    const ended = await mount(
+      fakePort({
+        overview: overview({
+          plan: "pro",
+          subscription: subscription({ status }),
+          canPurchase: true
+        })
+      }).port
+    );
+    expect(ended.root.findByProps({ "data-testid": "m1-plan-status" }).props.children).toBe(
+      "Ended"
+    );
+    const endedCopy = allText(ended);
+    expect(endedCopy).toContain("Access ended");
+    expect(endedCopy).toContain("This subscription has ended.");
+    expect(ended.root.findByProps({ "data-testid": "m1-plan-card-pro" })).toBeDefined();
+  }
+});
+
+test("usage states are plain-language only: normal hides, low notes reset, exhausted banners with upgrade action", async () => {
+  const normal = await mount(fakePort().port);
+  expect(normal.root.findAllByProps({ "data-testid": "m1-plan-usage-low" })).toHaveLength(0);
+  expect(normal.root.findAllByProps({ "data-testid": "m1-plan-usage-banner" })).toHaveLength(0);
+
+  const low = await mount(
+    fakePort({
+      overview: overview({ usage: { state: "low", resetsAt: "2027-01-01T00:00:00.000Z" } })
+    }).port
+  );
+  const lowText = text(low.root.findByProps({ "data-testid": "m1-plan-usage-low" }));
+  expect(lowText).toContain("nearing this plan's usage limit");
+  expect(lowText).toContain("Usage resets on Jan 1, 2027.");
+  expect(lowText).not.toMatch(/[%$]|budget|cogs|credit/i);
+  expect(low.root.findAllByProps({ "data-testid": "m1-plan-usage-banner" })).toHaveLength(0);
+
+  const exhausted = await mount(
+    fakePort({
+      overview: overview({ usage: { state: "exhausted", resetsAt: "2027-01-01T00:00:00.000Z" } })
+    }).port
+  );
+  const banner = exhausted.root.findByProps({ "data-testid": "m1-plan-usage-banner" });
+  const bannerText = text(banner);
+  expect(bannerText).toContain("You've reached this plan's usage limit for now");
+  expect(bannerText).toContain("Usage resets on Jan 1, 2027.");
+  expect(bannerText).not.toMatch(/[%$]|budget|cogs|credit/i);
+  expect(buttonIn(banner, "Upgrade plan")).toBeDefined();
+
+  const ultra = await mount(
+    fakePort({
+      overview: overview({
+        plan: "ultra",
+        usage: { state: "exhausted", resetsAt: null },
+        canPurchase: false
+      })
+    }).port
+  );
+  const ultraBanner = ultra.root.findByProps({ "data-testid": "m1-plan-usage-banner" });
+  const ultraText = text(ultraBanner);
+  expect(ultraText).toContain("You've reached this plan's usage limit for now");
+  expect(ultraText).toContain("Refresh later to check whether usage is available again.");
+  expect(buttonIn(ultraBanner, "Upgrade plan")).toBeUndefined();
+});
+
+test("network error retries, signed-out state, unknown error, and missing port are handled", async () => {
+  const retryPort = fakePort({
+    overviews: [{ kind: "network" }, { kind: "ok", overview: overview() }]
+  });
+  const root = await mount(retryPort.port);
+  expect(allText(root)).toContain("Couldn't load your plan.");
+  expect(allText(root)).toContain("Check your connection and try again.");
+  await act(async () => {
+    button(root, "Retry")?.props.onClick();
+  });
+  await flush();
+  expect(retryPort.overviewCalls()).toBe(2);
+  expect(root.root.findByProps({ "data-testid": "m1-plan-status" }).props.children).toBe("Free");
+
+  const signedOut = await mount(fakePort({ overview: { kind: "unauthenticated" } }).port);
+  expect(allText(signedOut)).toContain("Sign in to see your plan");
+
+  const unknownPort = fakePort({
+    overviews: [{ kind: "unknown" }, { kind: "ok", overview: overview() }]
+  });
+  const unknown = await mount(unknownPort.port);
+  expect(allText(unknown)).toContain("Couldn't load your plan right now.");
+  await act(async () => {
+    button(unknown, "Retry")?.props.onClick();
+  });
+  await flush();
+  expect(unknown.root.findByProps({ "data-testid": "m1-plan-status" }).props.children).toBe("Free");
+
+  const noPort = await mount(null);
+  expect(allText(noPort)).toContain("Plan details aren't available in this build.");
+});
+
+test("loading reserves height without a spinner and keeps the live status", async () => {
+  const pendingPort: BillingPort = {
+    getOverview: () => new Promise<BillingOverviewResult>(() => {}),
+    checkout: async () => ({ kind: "unknown" })
+  };
+  let root!: ReactTestRenderer;
+  await act(async () => {
+    root = create(<M1PlanPage billing={pendingPort} initialCurrency="USD" onBack={() => {}} />);
+  });
+  const loading = root.root.findByProps({ "data-testid": "m1-plan-loading" });
+  expect(loading.props.role).toBe("status");
+  expect(loading.props.className).toContain("min-h-[176px]");
+  expect(allText(root)).toContain("Loading your plan…");
+});
+
+test("native store platforms never show web checkout and show the store manage link when available", async () => {
+  const android = await mount(fakePort().port, { storePlatform: "android" });
+  const androidCopy = allText(android);
+  expect(androidCopy).toContain("Current plan");
+  expect(androidCopy).toContain("Purchases aren't available here");
+  expect(androidCopy).toContain("Google Play");
+  expect(buttons(android).some((node) => text(node).includes("Choose"))).toBe(false);
+  expect(android.root.findAllByProps({ "data-testid": "m1-plan-cycle-toggle" })).toHaveLength(0);
+  expect(android.root.findAllByProps({ "data-testid": "m1-plan-currency" })).toHaveLength(0);
+
+  const iosSubscribed = await mount(
+    fakePort({
+      overview: overview({
+        plan: "pro",
+        subscription: subscription({ channel: "app_store" }),
+        canPurchase: false,
+        manageProvider: "app_store",
+        manageUrl: "https://apps.apple.com/account/subscriptions"
+      })
+    }).port,
+    { storePlatform: "ios" }
+  );
+  expect(allText(iosSubscribed)).toContain("Manage in App Store");
+  expect(buttons(iosSubscribed).some((node) => text(node).includes("Choose"))).toBe(false);
+});
+
+test("no internal accounting strings are rendered; billing toggle and plan features fill the cards", async () => {
+  const { port } = fakePort({
+    overview: overview({
+      usage: { state: "low", resetsAt: "2027-01-01T00:00:00.000Z" }
+    })
+  });
+  const root = await mount(port);
+  const copy = allText(root);
+  expect(copy).not.toMatch(/cogs|budget|micros|internal|credit/i);
+  expect(copy).not.toContain("--");
+
+  const section = root.root.findByProps({ "data-testid": "m1-plan-section" });
+  expect(section.props.className).toContain("flex-col");
+  expect(section.props.className).toContain("gap-4");
+
+  const cardGrid = root.root.findByProps({ "data-testid": "m1-plan-cards" });
+  expect(cardGrid.props.className).toContain("grid-cols-1");
+  expect(cardGrid.props.className).toContain("md:grid-cols-3");
+  expect(root.root.findAllByType("article")).toHaveLength(3);
+
+  expect(root.root.findAllByProps({ "data-testid": "m1-plan-cycle" })).toHaveLength(0);
+  expect(root.root.findAllByProps({ "data-testid": "m1-plan-currency" })).toHaveLength(0);
+  expect(text(root.root.findByProps({ "data-testid": "m1-plan-billing-summary" }))).toBe(
+    "Yearly billing"
+  );
+  expect(
+    root.root.findByProps({ "data-testid": "m1-plan-billing-summary" }).props["aria-live"]
+  ).toBe("polite");
+  expect(text(root.root.findByProps({ "data-testid": "m1-plan-cycle-toggle" }))).toBe(
+    "Switch to monthly"
+  );
+  expect(copy).toContain("20× more usage");
+  expect(copy).toContain("80× more usage");
+  expect(copy).toContain("240× more usage");
+  expect(copy).toContain("240× the monthly usage allowance of Free.");
+  expect(copy).toContain("4 models");
+  expect(copy).toContain("All 6 models");
+
+  const chooseButtons = buttons(root).filter((node) => text(node).includes("Choose"));
+  expect(chooseButtons).toHaveLength(3);
+  for (const choose of chooseButtons) {
+    expect(choose.props.className).toContain("h-11");
+    expect(choose.props.className).toContain("w-full");
+  }
+});
+
+test("native iOS chooser shows store copy, no web prices or currency selector, and accessible plan CTAs", async () => {
+  const { port, purchaseRequests } = fakePort({
+    purchase: async () => ({ kind: "cancelled" })
+  });
+  const root = await mount(port, { storePlatform: "ios" });
+  const copy = allText(root);
+
+  expect(copy).toContain("Current plan");
+  expect(copy).toContain("For everyday work");
+  expect(copy).toContain("For power users");
+  expect(copy).toContain("For maximum throughput");
+  expect(copy).toContain("GPT-OSS");
+  expect(copy).toContain("DeepSeek V4.1 Flash");
+  expect(copy).toContain("Inkling 2");
+  expect(copy).toContain("Price is shown in App Store before you confirm.");
+  expect(copy).toContain(
+    "Billed yearly through App Store. Includes 12 monthly usage allowances, not all at once. Auto-renews each year through App Store."
+  );
+  expect(copy).not.toContain("Purchases aren't available here");
+  expect(copy).not.toContain("$");
+  expect(copy).not.toMatch(/cogs|budget|micros|internal|credit|\bUSD\b|\bINR\b/i);
+  expect(root.root.findAllByProps({ "data-testid": "m1-plan-price-pro" })).toHaveLength(0);
+  expect(root.root.findAllByProps({ "data-testid": "m1-plan-currency" })).toHaveLength(0);
+  expect(root.root.findAllByProps({ "data-testid": "m1-plan-card-pro" })).toHaveLength(0);
+  expect(root.root.findAllByProps({ "data-testid": "m1-plan-native-chooser" })).toHaveLength(1);
+  expect(root.root.findAllByType("article")).toHaveLength(3);
+  expect(text(root.root.findByProps({ "data-testid": "m1-plan-billing-summary" }))).toBe(
+    "Yearly billing"
+  );
+
+  const ctas = buttons(root).filter((node) => text(node).trim() === "Continue in App Store");
+  expect(ctas).toHaveLength(3);
+  expect(ctas.map((node) => node.props["aria-label"])).toEqual([
+    "Continue in App Store for Pro",
+    "Continue in App Store for Max",
+    "Continue in App Store for Ultra"
+  ]);
+  for (const cta of ctas) {
+    expect(cta.props.className).toContain("h-11");
+    expect(cta.props.className).toContain("w-full");
+    expect(cta.props.disabled).toBe(false);
+  }
+  for (const id of ["pro", "max", "ultra"]) {
+    const card = root.root.findByProps({ "data-testid": `m1-plan-native-card-${id}` });
+    expect(card.props.className).toContain("min-w-0");
+  }
+  expect(root.root.findByProps({ "data-testid": "m1-plan-cards" }).props.className).toContain(
+    "grid-cols-1"
+  );
+
+  await act(async () => {
+    root.root.findByProps({ "data-testid": "m1-plan-cycle-toggle" }).props.onClick();
+  });
+  expect(allText(root)).toContain(
+    "Billed monthly through App Store. Auto-renews each month through App Store."
+  );
+  expect(text(root.root.findByProps({ "data-testid": "m1-plan-cycle-toggle" }))).toBe(
+    "Switch to yearly"
+  );
+  expect(allText(root)).not.toContain("Save up to");
+  expect(purchaseRequests).toEqual([]);
+  expect(root.root.findAllByProps({ role: "status" }).map((node) => text(node))).toContain("");
+});
+
+test("native Android chooser uses Google Play copy and no web prices or currency selector", async () => {
+  const { port } = fakePort({ purchase: async () => ({ kind: "cancelled" }) });
+  const root = await mount(port, { storePlatform: "android" });
+  const copy = allText(root);
+
+  expect(copy).toContain("Price is shown in Google Play before you confirm.");
+  expect(copy).toContain(
+    "Billed yearly through Google Play. Includes 12 monthly usage allowances, not all at once. Auto-renews each year through Google Play."
+  );
+  expect(copy).not.toContain("Purchases aren't available here");
+  expect(copy).not.toContain("$");
+  expect(root.root.findAllByProps({ "data-testid": "m1-plan-currency" })).toHaveLength(0);
+  expect(root.root.findAllByProps({ "data-testid": "m1-plan-price-pro" })).toHaveLength(0);
+
+  const ctas = buttons(root).filter((node) => text(node).trim() === "Continue in Google Play");
+  expect(ctas.map((node) => node.props["aria-label"])).toEqual([
+    "Continue in Google Play for Pro",
+    "Continue in Google Play for Max",
+    "Continue in Google Play for Ultra"
+  ]);
+
+  await act(async () => {
+    root.root.findByProps({ "data-testid": "m1-plan-cycle-toggle" }).props.onClick();
+  });
+  expect(allText(root)).toContain(
+    "Billed monthly through Google Play. Auto-renews each month through Google Play."
+  );
+});
+
+test("native purchase disables controls while awaiting Google Play and shows pending approval copy", async () => {
+  let resolvePurchase!: (result: BillingPurchaseResult) => void;
+  const { port, purchaseRequests, overviewCalls } = fakePort({
+    purchase: () =>
+      new Promise<BillingPurchaseResult>((resolve) => {
+        resolvePurchase = resolve;
+      })
+  });
+  const root = await mount(port, { storePlatform: "android" });
+  const proCard = () => root.root.findByProps({ "data-testid": "m1-plan-native-card-pro" });
+
+  await act(async () => {
+    buttonIn(proCard(), "Continue in Google Play")?.props.onClick();
+  });
+
+  expect(purchaseRequests).toEqual([{ plan: "pro", cycle: "yearly" }]);
+  const opening = buttonIn(proCard(), "Opening Google Play…");
+  expect(opening).toBeDefined();
+  expect(opening?.props.disabled).toBe(true);
+  expect(opening?.props["aria-busy"]).toBe(true);
+  expect(opening?.props["aria-label"]).toBe("Opening Google Play… for Pro");
+  const maxButton = buttonIn(
+    root.root.findByProps({ "data-testid": "m1-plan-native-card-max" }),
+    "Continue in Google Play"
+  );
+  expect(maxButton?.props.disabled).toBe(true);
+  expect(
+    root.root.findByProps({ "data-testid": "m1-plan-cycle-toggle" }).props.disabled
+  ).toBe(true);
+  expect(
+    text(root.root.findByProps({ "data-testid": "m1-plan-purchase-status" }))
+  ).toBe("");
+
+  await act(async () => {
+    resolvePurchase({ kind: "pending" });
+  });
+  await flush();
+
+  const status = root.root.findByProps({ "data-testid": "m1-plan-purchase-status" });
+  expect(status.props.role).toBe("status");
+  expect(status.props["aria-live"]).toBe("polite");
+  expect(text(status)).toBe(
+    "Purchase is pending approval in Google Play. Your plan will update after it's confirmed."
+  );
+  expect(buttonIn(proCard(), "Continue in Google Play")?.props.disabled).toBe(false);
+  expect(
+    root.root.findByProps({ "data-testid": "m1-plan-cycle-toggle" }).props.disabled
+  ).toBe(false);
+  expect(overviewCalls()).toBe(1);
+});
+
+test("native iOS purchase shows awaiting copy, confirms while refreshing, then shows the refreshed plan", async () => {
+  let purchaseCalls = 0;
+  let overviewCalls = 0;
+  let resolvePurchase!: (result: BillingPurchaseResult) => void;
+  let resolveRefresh!: (result: BillingOverviewResult) => void;
+  const active = overview({
+    plan: "pro",
+    subscription: subscription({ channel: "app_store" }),
+    canPurchase: false,
+    manageProvider: "app_store",
+    manageUrl: "https://apps.apple.com/account/subscriptions"
+  });
+  const port: BillingPort = {
+    async getOverview() {
+      overviewCalls += 1;
+      if (overviewCalls === 1) return { kind: "ok", overview: overview() };
+      return new Promise<BillingOverviewResult>((resolve) => {
+        resolveRefresh = resolve;
+      });
+    },
+    async checkout() {
+      return { kind: "unknown" };
+    },
+    async purchase() {
+      purchaseCalls += 1;
+      return new Promise<BillingPurchaseResult>((resolve) => {
+        resolvePurchase = resolve;
+      });
+    }
+  };
+  const root = await mount(port, { storePlatform: "ios" });
+  const proCard = () => root.root.findByProps({ "data-testid": "m1-plan-native-card-pro" });
+
+  await act(async () => {
+    buttonIn(proCard(), "Continue in App Store")?.props.onClick();
+  });
+  expect(purchaseCalls).toBe(1);
+  expect(buttonIn(proCard(), "Opening App Store…")?.props["aria-busy"]).toBe(true);
+
+  await act(async () => {
+    resolvePurchase({ kind: "ok" });
+  });
+  await flush();
+
+  expect(overviewCalls).toBe(2);
+  const status = root.root.findByProps({ "data-testid": "m1-plan-purchase-status" });
+  expect(text(status)).toBe("Purchase confirmed. Updating your plan…");
+  expect(buttonIn(proCard(), "Continue in App Store")?.props.disabled).toBe(true);
+  expect(
+    root.root.findByProps({ "data-testid": "m1-plan-cycle-toggle" }).props.disabled
+  ).toBe(true);
+
+  await act(async () => {
+    resolveRefresh({ kind: "ok", overview: active });
+  });
+  await flush();
+
+  expect(root.root.findByProps({ "data-testid": "m1-plan-status" }).props.children).toBe("Active");
+  expect(root.root.findAllByProps({ "data-testid": "m1-plan-native-chooser" })).toHaveLength(0);
+  expect(allText(root)).toContain("Manage in App Store");
+  expect(overviewCalls).toBe(2);
+});
+
+test("native purchase already-subscribed refreshes the overview and clears the chooser", async () => {
+  const active = overview({
+    plan: "pro",
+    subscription: subscription({ channel: "google_play" }),
+    canPurchase: false,
+    manageProvider: "google_play",
+    manageUrl: "https://play.google.com/account/subscriptions"
+  });
+  const { port, purchaseRequests, overviewCalls } = fakePort({
+    overviews: [
+      { kind: "ok", overview: overview() },
+      { kind: "ok", overview: active }
+    ],
+    purchase: async () => ({ kind: "already-subscribed" })
+  });
+  const root = await mount(port, { storePlatform: "android" });
+
+  await act(async () => {
+    button(root, "Continue in Google Play")?.props.onClick();
+  });
+  await flush();
+
+  expect(purchaseRequests).toEqual([{ plan: "pro", cycle: "yearly" }]);
+  expect(overviewCalls()).toBe(2);
+  expect(root.root.findByProps({ "data-testid": "m1-plan-status" }).props.children).toBe("Active");
+  expect(root.root.findAllByProps({ "data-testid": "m1-plan-native-chooser" })).toHaveLength(0);
+  expect(allText(root)).toContain("Manage in Google Play");
+});
+
+test("native purchase cancellation clears pending state and shows no error or notice", async () => {
+  let resolvePurchase!: (result: BillingPurchaseResult) => void;
+  const { port, overviewCalls } = fakePort({
+    purchase: () =>
+      new Promise<BillingPurchaseResult>((resolve) => {
+        resolvePurchase = resolve;
+      })
+  });
+  const root = await mount(port, { storePlatform: "ios" });
+  const proCard = () => root.root.findByProps({ "data-testid": "m1-plan-native-card-pro" });
+
+  await act(async () => {
+    buttonIn(proCard(), "Continue in App Store")?.props.onClick();
+  });
+  expect(buttonIn(proCard(), "Opening App Store…")).toBeDefined();
+
+  await act(async () => {
+    resolvePurchase({ kind: "cancelled" });
+  });
+  await flush();
+
+  expect(buttonIn(proCard(), "Continue in App Store")?.props.disabled).toBe(false);
+  expect(text(root.root.findByProps({ "data-testid": "m1-plan-purchase-status" }))).toBe("");
+  expect(root.root.findAllByProps({ "data-testid": "m1-plan-purchase-status" })[0]?.props.className).toBe(
+    "sr-only"
+  );
+  expect(overviewCalls()).toBe(1);
+});
+
+test("native purchase failures map to fixed copy and re-enable the controls", async () => {
+  const cases: ReadonlyArray<readonly [BillingPurchaseResult["kind"], string]> = [
+    ["unauthenticated", "Sign in to see your plan."],
+    ["unavailable", "Payments aren't available right now. Try again later."],
+    ["invalid", "Couldn't start purchase. Try again."],
+    ["network", "Couldn't start purchase. Try again."],
+    ["unknown", "Couldn't start purchase. Try again."]
+  ];
+  for (const [kind, expected] of cases) {
+    const { port, overviewCalls } = fakePort({
+      purchase: async () => ({ kind }) as BillingPurchaseResult
+    });
+    const root = await mount(port, { storePlatform: "ios" });
+    await act(async () => {
+      button(root, "Continue in App Store")?.props.onClick();
+    });
+    await flush();
+
+    const status = root.root.findByProps({ "data-testid": "m1-plan-purchase-status" });
+    expect(status.props.role).toBe("status");
+    expect(status.props["aria-live"]).toBe("polite");
+    expect(text(status)).toBe(expected);
+    expect(buttons(root).every((node) => !node.props.disabled)).toBe(true);
+    expect(overviewCalls()).toBe(1);
+  }
+
+  const thrown = fakePort({
+    purchase: async () => {
+      throw new Error("transport exploded");
+    }
+  });
+  const root = await mount(thrown.port, { storePlatform: "android" });
+  await act(async () => {
+    button(root, "Continue in Google Play")?.props.onClick();
+  });
+  await flush();
+  expect(text(root.root.findByProps({ "data-testid": "m1-plan-purchase-status" }))).toBe(
+    "Couldn't start purchase. Try again."
+  );
+  expect(allText(root)).not.toContain("transport exploded");
+});
+
+test("native active subscribers keep the summary and manage link with no chooser", async () => {
+  const { port } = fakePort({
+    overview: overview({
+      plan: "pro",
+      subscription: subscription({ channel: "app_store" }),
+      canPurchase: false,
+      manageProvider: "app_store",
+      manageUrl: "https://apps.apple.com/account/subscriptions"
+    }),
+    purchase: async () => ({ kind: "cancelled" })
+  });
+  const root = await mount(port, { storePlatform: "ios" });
+
+  expect(root.root.findByProps({ "data-testid": "m1-plan-status" }).props.children).toBe("Active");
+  expect(allText(root)).toContain("Manage in App Store");
+  expect(root.root.findAllByProps({ "data-testid": "m1-plan-native-chooser" })).toHaveLength(0);
+  expect(buttons(root).some((node) => text(node).includes("Continue in"))).toBe(false);
+});
+
+test("an active subscription's currency wins over the device guess", async () => {
+  const { port } = fakePort({
+    overview: overview({
+      plan: "pro",
+      subscription: subscription({ currency: "INR" }),
+      usage: { state: "normal", resetsAt: null }
+    })
+  });
+  const root = await mount(port, { initialCurrency: "USD" });
+  expect(root.root.findByProps({ "data-testid": "m1-plan-price-max" }).props.children).toBe(
+    "₹35,399"
+  );
+  expect(allText(root)).not.toContain("$99");
+});
+
+test("plans without a server usage multiplier omit the usage block", async () => {
+  const plans = PLANS.map((plan) => {
+    if (plan.id !== "pro") return plan;
+    const { usageMultiplier: _omit, ...rest } = plan;
+    return rest;
+  });
+  const { port } = fakePort({ overview: overview({ plans }) });
+  const root = await mount(port);
+  expect(root.root.findAllByProps({ "data-testid": "m1-plan-usage-pro" })).toHaveLength(0);
+  expect(root.root.findAllByProps({ "data-testid": "m1-plan-usage-max" })).toHaveLength(1);
+});
+
+test("paid subscribers see the current plan, the next plan recommended, and new models marked", async () => {
+  const { port } = fakePort({
+    overview: overview({
+      plan: "pro",
+      subscription: subscription(),
+      usage: { state: "normal", resetsAt: null }
+    })
+  });
+  const root = await mount(port);
+
+  const proCard = root.root.findByProps({ "data-testid": "m1-plan-card-pro" });
+  const maxCard = root.root.findByProps({ "data-testid": "m1-plan-card-max" });
+  expect(text(proCard)).toContain("Current");
+  expect(text(proCard)).toContain("Current plan");
+  expect(buttonIn(proCard, "Current plan")?.props.disabled).toBe(true);
+  expect(text(maxCard)).toContain("Recommended");
+  expect(buttonIn(maxCard, "Upgrade to Max")).toBeDefined();
+  expect(text(maxCard)).toContain("Inkling 2");
+  expect(text(maxCard)).toContain("New");
+  expect(button(root, "Upgrade to Ultra")).toBeDefined();
+
+  expect(allText(root)).toContain("Equivalent to ₹2,950/month, billed yearly.");
+  expect(allText(root)).toContain("Save 16%");
+  expect(allText(root)).toContain("80× more usage");
+});

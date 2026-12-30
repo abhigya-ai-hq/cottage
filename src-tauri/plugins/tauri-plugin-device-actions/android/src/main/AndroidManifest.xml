@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Contacts and calendar are read on request, never at launch. Writing an
+         event goes through the system insert intent and needs no permission. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <!-- The note reminder is a local notification on Android 13 and later. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Brightness is a window override that needs no permission, so
+         WRITE_SETTINGS is deliberately absent: the system level is untouched
+         and the app's own screen is restored when it leaves the foreground. -->
+    <!-- SET_ALARM is a normal permission: granted at install, no runtime prompt
+         and no Play declaration. AOSP documents it as what ACTION_SET_ALARM and
+         ACTION_SET_TIMER require, and without it the OS refuses both intents
+         with "Permission Denial ... requires com.android.alarm.permission.SET_ALARM".
+         It grants no send, call or phone-state access. -->
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <!-- ACCESS_NETWORK_STATE is a normal permission: granted at install, no
+         runtime prompt and no Play declaration. It lets device_status answer
+         wifi, cellular or offline; without it the query is refused and the
+         field can only say unknown. It reads the transport type, not the
+         traffic. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Location is a runtime permission, asked for only when the agent calls
+         location_current. Coarse is the minimum: the user may answer with an
+         approximate fix. Nothing is tracked in the background. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+
+    <!-- Deliberately absent: CALL_PHONE, SEND_SMS, READ_SMS and
+         PROCESS_OUTGOING_CALLS. The dialer and the message composer are opened
+         for the user, which needs no permission and no Play declaration. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.DIAL" />
+            <data android:scheme="tel" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SENDTO" />
+            <data android:scheme="smsto" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="upi" />
+        </intent>
+    </queries>
+
+    <application>
+        <!-- Posts the reminder a note scheduled; scheduled by the plugin with
+             AlarmManager and never exported. -->
+        <receiver
+            android:name="ai.cottage.app.actions.ReminderReceiver"
+            android:exported="false" />
+    </application>
+</manifest>

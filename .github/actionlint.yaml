@@ -1,0 +1,2 @@
+# All CI and release jobs use GitHub-hosted runners, so no custom runner
+# labels are declared for actionlint.

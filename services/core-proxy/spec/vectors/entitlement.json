@@ -1,0 +1,32 @@
+{
+  "note": "Fixed Ed25519 test seed. Public test material, not a production key.",
+  "seed_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "public_key_b64": "A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg",
+  "scope": "chat",
+  "valid": {
+    "token": "eyJzdWIiOiJ1c2VyLXRlc3QtMSIsImV4cCI6NDEwMjQ0NDgwMCwic2NvcGUiOiJjaGF0In0.wGeiG1TNyii_noU3KOiOETIEH7hhrVVlGVIKhobJ8T43QStFIbh9ycPSJyQF4U8x5Fl2jAAXExcxyceIlovhAA",
+    "sub": "user-test-1",
+    "exp": 4102444800,
+    "scope": "chat"
+  },
+  "expired": {
+    "token": "eyJzdWIiOiJ1c2VyLXRlc3QtMSIsImV4cCI6MTAwMDAwMDAwMCwic2NvcGUiOiJjaGF0In0.29I8dMbulEy3hoh8NUjMQMLpnWR1k_mUn6dgLobQxJsezbOtaTrSrkeechBamsoKjwZnYg7vFiwHwLgGAK2eBQ",
+    "exp": 1000000000,
+    "scope": "chat"
+  },
+  "wrong_scope": {
+    "token": "eyJzdWIiOiJ1c2VyLXRlc3QtMSIsImV4cCI6NDEwMjQ0NDgwMCwic2NvcGUiOiJhZG1pbiJ9.vlNY94YBf08p8DLvkFifelOBV4F3RbnPYsO3V7e9ZStxIkFULXWtREklg-ddY116Bv4g6VVOM3Ic64zCjRLwAg",
+    "exp": 4102444800,
+    "scope": "admin"
+  },
+  "bad_signature": {
+    "token": "eyJzdWIiOiJ1c2VyLXRlc3QtMSIsImV4cCI6NDEwMjQ0NDgwMCwic2NvcGUiOiJjaGF0In0.y5KgM9FATjvY5Y3tSbpouq72UGJ-q1bgNUMFRPWyGd68dZVec1N8CHDW5wfidCRyYAWCUH0M-SBsupmP1sMaDA",
+    "exp": 4102444800,
+    "scope": "chat"
+  },
+  "missing_sub": {
+    "token": "eyJzdWIiOiIiLCJleHAiOjQxMDI0NDQ4MDAsInNjb3BlIjoiY2hhdCJ9.OwW6dHVQm6NAhrB2nBYmxO-Qc4K-tdQKsMYSFvb4VgDb2qcqYnMSe8Wl6TX8GQG2VS80f-O_ExS7sMB5r1VvBQ",
+    "exp": 4102444800,
+    "scope": "chat"
+  }
+}

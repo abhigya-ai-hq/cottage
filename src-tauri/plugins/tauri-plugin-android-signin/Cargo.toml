@@ -1,0 +1,18 @@
+[package]
+name = "tauri-plugin-android-signin"
+version = "0.1.0"
+description = "Cottage's Android sign-in keepalive: a foreground service for the loopback callback"
+authors = ["Cottage"]
+edition = "2021"
+rust-version = "1.94.1"
+links = "tauri-plugin-android-signin"
+license = "MIT"
+publish = false
+
+[dependencies]
+tauri = { version = "2", default-features = false, features = ["wry"] }
+log = "0.4"
+serde_json = "1"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }

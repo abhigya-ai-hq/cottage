@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "measurement": "synthetic-test-release",
+  "placeholder": false,
+  "source_revision": "0123456789abcdef0123456789abcdef01234567",
+  "image_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "oci_image_digest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "source_tag": "core-proxy-v0.1.0",
+  "build_recipe_sha256": "1212121212121212121212121212121212121212121212121212121212121212",
+  "lockfile_hashes": {
+    "bun.lock": "3434343434343434343434343434343434343434343434343434343434343434",
+    "services/core-proxy/go.sum": "5656565656565656565656565656565656565656565656565656565656565656"
+  },
+  "pcrs": {
+    "0": "abababababababababababababababababababababababababababababababababababababababababababababababab",
+    "1": "abababababababababababababababababababababababababababababababababababababababababababababababab",
+    "2": "abababababababababababababababababababababababababababababababababababababababababababababababab"
+  }
+}

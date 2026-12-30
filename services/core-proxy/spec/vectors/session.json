@@ -1,0 +1,19 @@
+{
+  "note": "Fixed session key schedule and sealing vector. Public test material, not a production key.",
+  "shared_secret": "gIGCg4SFhoeIiYqLjI2Oj5CRkpOUlZaXmJmam5ydnp8",
+  "session_id": "oKGio6SlpqeoqaqrrK2urw",
+  "c2s_key": "Ajvovah4NFV-NMU2S1VVO5i4LGrJMHRE5HlzLuHvhd8",
+  "s2c_key": "Xu4qNWB7YjBCdRSkUNTkIHGZkgTeLHaY9DNrSLzHN3Y",
+  "request": {
+    "plaintext": "eyJ2ZXJzaW9uIjoxLCJyZXF1ZXN0X2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAwIiwiaXNzdWVkX2F0IjoxNzAwMDAwMDAwLCJ0b2tlbiI6InZlY3Rvci50b2tlbiIsInJvdXRlIjoiY2hhdCIsImJvZHkiOnt9fQ==",
+    "aad": "oKGio6SlpqeoqaqrrK2ur3JlcQ==",
+    "ciphertext": "4tE2jGnmO+7TtFupEWL4FsYVgZnb5YF1jdPC2lEi916thGkSHRzn+dFxHOvUsgWCPaOt6ZXlp0Gd3dj6V9bk9fV9vmPzfHd7dT0s0dnlwrV4CQ0W9OYT0ilkevlBzh/Hjf7hXB670Fl49DIiIv2GTMkedWW7Gjw0Y93GGSC6C7xWYHl9WEP2a5tHh71uNEQmYPTRe2Ko4go="
+  },
+  "response": {
+    "plaintext": "eyJ2ZXJzaW9uIjoxLCJzdGF0dXMiOjIwMCwiaGVhZGVycyI6eyJjb250ZW50LXR5cGUiOiJ0ZXh0L2V2ZW50LXN0cmVhbSJ9fQ==",
+    "nonce": "cHFyc3R1dnd4eXp7",
+    "aad": "oKGio6SlpqeoqaqrrK2ur3JlcwAAAAAAAAAA",
+    "ciphertext": "v4BzxGUaHj/5ZcBpJUhH5JWpzyqLyxkwBQIO7xafT4tWfeV+ipKWStPPyC+/NBS99Jygu35daJE5rU7HDYentL+3ov4IH11Zsnme79fYVU00OiTxS+o5I28=",
+    "frame": "AAAAZXBxcnN0dXZ3eHl6e7+Ac8RlGh4/+WXAaSVIR+SVqc8qi8sZMAUCDu8Wn0+LVn3lfoqSlkrTz8gvvzQUvfScoLt+XWiROa1Oxw2Hp7S/t6L+CB9dWbJ5nu/X2FVNNDok8UvqOSNv"
+  }
+}

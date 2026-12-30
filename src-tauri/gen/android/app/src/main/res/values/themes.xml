@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!--
+      Base application theme, light side.
+
+      The page draws under the status and navigation bars, so neither bar is
+      painted: both are transparent and the page shows through them. What
+      `android:windowBackground` still covers is the window itself between
+      frames — a resize, or the first paint — and it must be the page's canvas,
+      not Material's default white. The accent colours cover the pieces Android
+      draws itself — selection handles, the caret, the native `<select>` popup,
+      ripples — which `accent-color` in the page cannot reach.
+
+      This theme follows the OS `uiMode`, not the app's stored light/dark
+      preference: the preference is a web value the native side cannot read
+      without a chrome port. With a matching OS mode the frame and the page
+      agree; otherwise the frame keeps the OS mode.
+    -->
+    <style name="Theme.Cottage" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/m1_canvas</item>
+        <item name="android:colorBackground">@color/m1_canvas</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">true</item>
+        <item name="colorPrimary">@color/m1_signal</item>
+        <item name="colorPrimaryVariant">@color/m1_signal_hover</item>
+        <item name="colorOnPrimary">@color/m1_on_signal</item>
+        <item name="colorSecondary">@color/m1_ink_2</item>
+        <item name="colorSecondaryVariant">@color/m1_ink</item>
+        <item name="colorOnSecondary">@color/m1_canvas</item>
+        <item name="colorAccent">@color/m1_signal_text</item>
+        <item name="android:colorAccent">@color/m1_signal_text</item>
+    </style>
+</resources>

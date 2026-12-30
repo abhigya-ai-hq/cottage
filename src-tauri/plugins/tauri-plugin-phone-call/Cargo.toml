@@ -1,0 +1,19 @@
+[package]
+name = "tauri-plugin-phone-call"
+version = "0.1.0"
+authors = ["Cottage"]
+edition = "2021"
+rust-version = "1.94.1"
+links = "tauri-plugin-phone-call"
+license = "MIT"
+description = "Cottage's Android call capture: one AudioRecord for the whole call, in a microphone foreground service"
+publish = false
+
+[dependencies]
+tauri = { version = "2", default-features = false }
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }

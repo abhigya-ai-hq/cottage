@@ -1,0 +1,46 @@
+[package]
+name = "cottage-agent"
+version = "0.1.0"
+description = "Headless daemon and stdio attach bridge for Cottage's remote agent"
+authors = ["Cottage"]
+license = "MIT"
+edition = "2021"
+rust-version = "1.94.1"
+
+[lib]
+name = "cottage_agent"
+path = "src/lib.rs"
+
+[[bin]]
+name = "cottage-agent"
+path = "src/main.rs"
+
+[dependencies]
+cottage-runtime = { path = "../cottage-runtime" }
+cottage-security = { path = "../cottage-security" }
+# The agent loop, its file tools, and the message model the bridge speaks.
+pi-agent-core = { path = "../../vendor/pi/pi-agent-core" }
+pi-ai = { path = "../../vendor/pi/pi-ai", default-features = false }
+pi-coding-agent = { path = "../../vendor/pi/pi-coding-agent" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "io-std", "sync", "time", "fs", "signal"] }
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+# A prompt runs as a task that reports a panic as a failed reply.
+futures-util = "0.3"
+# The shell approver's trait is async.
+async-trait = "0.1"
+# The shell's approval wait races the call's own cancellation token.
+tokio-util = { version = "0.7", features = ["rt"] }
+# Session identifiers are 16 random bytes from the OS.
+getrandom = "0.3"
+# URL parsing for the public HTTPS web-tool allowlist.
+url = "2"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+tempfile = "3"

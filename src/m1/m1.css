@@ -1,0 +1,1741 @@
+/* Hallmark direction: The Private Desk.
+ *
+ * Cottage M1 — The Private Desk.
+ *
+ * Scoped design tokens, browser surfaces, and the Markdown skin for the M1
+ * app. Nothing here applies outside `[data-m1-app]` or an explicitly marked
+ * M1 portal (`[data-m1-portal]`), so the legacy app keeps its own tokens.
+ *
+ * Portals (Radix dialogs, menus, popovers) render outside the app root. Screen
+ * code that portals must put `data-m1-portal` on the portalled content, or
+ * pass `data-m1-app`, so the tokens resolve there too. The dark selectors
+ * below cover both roots, so an overlay opened under `.dark` is themed.
+ */
+
+:is([data-m1-app], [data-m1-portal]) {
+  color-scheme: light;
+
+  /* Body step, so anything without an explicit size still lands on the scale
+   * rather than inheriting the legacy 14px from index.css. */
+  font-size: 0.9375rem; /* 15px */
+
+  /* Surfaces — Porcelain. The canvas is porcelain white, the rail is a cool
+   * mist, the sheet is pure white, and the user's own turn is the one warm
+   * peach left in the sidebar's plane. Separation is a visible plane step, the
+   * 2px ink border, and the hard offset shadow. */
+  --m1-canvas: 60 11.1% 98.2%; /* #FBFBFA */
+  --m1-rail: 120 9.1% 95.7%; /* #F3F5F3 */
+  --m1-rail-hover: 120 7.3% 92%; /* #E9ECE9 */
+  --m1-surface: 0 0% 100%; /* #FFFFFF */
+  --m1-surface-2: 120 8.3% 95.3%; /* #F2F4F2 */
+  --m1-user: 34.3 80.8% 89.8%; /* #FAE8D0 */
+
+  /* Ink */
+  --m1-ink: 170 15.8% 7.5%; /* #101615 */
+  --m1-ink-2: 161.5 10.9% 23.3%; /* #35423E */
+  --m1-ink-3: 152.3 6.7% 38.2%; /* #5B6862 */
+
+  /* `--m1-ink-4` is a disabled MARK ink, never a text ink: under WCAG AA's
+   * 4.5:1 for normal text. An icon may fade to it (`[&_svg]:text-m1-ink-4`);
+   * a label may not, and `ui:check` fails on `text-m1-ink-4` applied to the
+   * element itself. */
+  --m1-ink-4: 152.3 5.1% 49.6%; /* #78857F */
+
+  /* Lines. `line-strong` is a control boundary: 3:1 against the darkest plane. */
+  --m1-line: 135 7.7% 89.8%; /* #E3E7E4 */
+  --m1-line-strong: 154.3 5.6% 51%; /* #7B8983 */
+
+  /* Signal. Teal carries text on a light plane and labels on a filled control;
+   * the peach wash is decoration only. */
+  --m1-signal: 175.3 77.4% 26.1%; /* #0F766E */
+  --m1-signal-hover: 175.8 79.4% 21%; /* #0B605A */
+  --m1-signal-soft: 168 34.9% 91.6%; /* #E2F1EE */
+  --m1-signal-text: 175 79.2% 20.8%; /* #0B5F58 */
+  --m1-on-signal: 0 0% 100%; /* #FFFFFF */
+  --m1-coral: 28 70% 82%; /* #F1CFB1 — avatar wash and decorative marks only */
+
+  /* Verify — the seal and facts that are currently true. */
+  --m1-verify: 184.1 73% 26.3%; /* #126D74 */
+  --m1-verify-soft: 165.9 28.8% 88.4%; /* #D9EAE6 */
+
+  /* State. The two soft tints sit close at this lightness: the tint is not the
+   * signal, the icon and the solid ink are. They stay separate tokens so that
+   * tuning one cannot move the other. */
+  --m1-success: 136.3 31.9% 36.3%; /* #3F7A4F */
+  --m1-success-soft: 133.3 27.3% 93.5%; /* #EAF3EC */
+  --m1-danger: 15.8 68.2% 28%; /* #783017 */
+  --m1-danger-hover: 14.7 70.4% 21.5%; /* #5D2310 */
+  --m1-danger-soft: 17.4 68.9% 91.2%; /* #F8E2D9 */
+  --m1-on-danger: 37 56% 95.5%; /* #FAF5ED */
+  --m1-warning: 33.1 70.2% 32.9%; /* #8F5A19 */
+  --m1-warning-soft: 35 75% 93.7%; /* #FBF1E3 */
+  --m1-selection: 29 68% 84%; /* #F2D5BA */
+
+  /* Auth brand panel — the same ink in both themes. */
+  --m1-auth-panel: 175 23.1% 10.2%; /* #14201F */
+  --m1-auth-ink: 34.3 41.2% 93.3%; /* #F5EFE7 */
+
+  /* The sign-in threshold is peach, not ink: a warm room beside the paper form. */
+  --m1-auth-sand-panel: 28 70% 82%; /* #F1CFB1 */
+  --m1-auth-sand-ink: 175 23.1% 10.2%; /* #14201F */
+
+  /* Disabled is a made state, never opacity. */
+  --m1-disabled: 35 32% 90.5%; /* #EFE8DF */
+  --m1-disabled-ink: 35 7% 50%; /* #888177 */
+
+  /* shadcn roles, remapped only in M1 scope. */
+  --background: var(--m1-canvas);
+  --foreground: var(--m1-ink);
+  --card: var(--m1-surface);
+  --card-foreground: var(--m1-ink);
+  --popover: var(--m1-surface);
+  --popover-foreground: var(--m1-ink);
+  --border: var(--m1-line);
+  --input: var(--m1-line-strong);
+  --muted: var(--m1-surface-2);
+  --muted-foreground: var(--m1-ink-3);
+  --ring: var(--m1-signal-text);
+  --verify: var(--m1-verify);
+  --verify-soft: var(--m1-verify-soft);
+  --auth-panel: var(--m1-auth-panel);
+  --auth-ink: var(--m1-auth-ink);
+  --radius: 0.875rem;
+
+  /* The activity publishes the bar heights the page still has to clear; the
+   * browser inset is the fallback for a page served outside the app. The alias
+   * exists because a nested `var()` with a comma inside a Tailwind arbitrary
+   * value is not parsed reliably, so a padding site reads one short name. */
+  --m1-safe-b: var(--m1-safe-bottom, env(safe-area-inset-bottom, 0px));
+  --m1-safe-t: var(--m1-safe-top, env(safe-area-inset-top, 0px));
+
+  /* Layout — the sidebar width is the only tokenised dimension. The reading
+   * column (720/640/600 px), the gutter (16 px, 24 px from `md`) and the 56 px
+   * header are written as Tailwind values in the chat surfaces, so the layout
+   * is not fully token-driven yet.
+   *
+   * There is no collapsed rail, and that is the decision, not an omission.
+   * Collapsing hands the whole 280px back to the transcript instead of parking
+   * a 56px spine the reader did not ask for. What the rail would give back — a
+   * way to reopen — the header already carries: `M1ChatHeader` renders its
+   * "Open sidebar" button exactly when the rail is hidden, with a 44px hit area
+   * (`after:h-11 after:w-11`). That is measured at 768 and 1280 in
+   * `scripts/ui-tests/shell.pw.ts`, so a collapsed rail never removes the
+   * target the rail would have provided; it would only draw it twice. */
+  /* The reader owns the rail width. This token is the rem default; the rail
+   * stores a chosen pixel width beside the collapsed state and clamps it to
+   * 240–420px so the main column keeps a 50-character measure at the standard
+   * text size. A rem default follows the text-size step. See
+   * `src/m1/sidebar/sidebarWidth.ts`. */
+  --m1-sidebar-w: 17.5rem; /* 280px at a 16px root — default */
+
+  /* Elevation: only things that float. F2 casts a hard offset in
+   * `--m1-shadow-ink`, and each theme sets that ink against its own canvas —
+   * dark ink on the cream desk, cream ink on the dark desk — so the offset
+   * never disappears. Read the token, never `--m1-ink`: they agree today, and
+   * elevation ink must still move on its own. No blur. Each elevation is
+   * a token (`--m1-shadow-pop`, `--m1-shadow-dialog`, `--m1-shadow-composer`);
+   * a component reads the token and never copies its value into a literal
+   * box-shadow. */
+  --m1-shadow-ink: 175 23.1% 10.2%; /* #14201F */
+  --m1-shadow-pop: 2px 2px 0 hsl(var(--m1-shadow-ink));
+  --m1-shadow-dialog: 8px 8px 0 hsl(var(--m1-shadow-ink));
+  --m1-shadow-composer: 3px 3px 0 hsl(var(--m1-shadow-ink));
+
+  /* The dialog scrim: read the token, never repeat its literal. It carries its
+   * own alpha and is not overridden in dark — a dimmed room is dimmed in both
+   * themes. A copy of the value is a bug to remove, not a value to match. */
+  --m1-scrim: 24 10% 10% / 0.55;
+
+  /* Motion — easing curves, plus the one duration an inline style needs.
+   * Classes use the Tailwind steps (`duration-120`, `duration-180`,
+   * `duration-260`); keyboard actions stay instant. */
+  --m1-dur-3: 260ms; /* the sheet/dialog step, for inline transitions */
+  --m1-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --m1-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --m1-ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+
+  /* Faces. Archivo is the instrument; serif is the product speaking. The serif
+   * is the platform's own, deliberately not bundled: `ui-serif` wins where it
+   * is understood, so titles change width per OS and nothing may size them in
+   * px or rem. A `ch` measure scales with the winning face and is allowed.
+   * Serif weight is 600 everywhere; the three 500s in DESIGN.md are the
+   * follow-up, and 500 belongs to sans. Bricolage Grotesque is the display face
+   * (`--m1-font-display` in `src/index.css`): wordmark, page and markdown
+   * headings, never body copy. */
+  --m1-font-serif:
+    ui-serif, "New York", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  /* One technical face for codes and digests. */
+  --m1-font-mono:
+    ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+  accent-color: hsl(var(--m1-signal));
+}
+
+/* The app is a surface, not a document: pull-to-refresh and whole-page
+   rubber-banding belong to pages. Inner `.m1-scroll` regions keep their own
+   bounce with `overscroll-behavior: contain`. */
+html,
+body {
+  overscroll-behavior: none;
+}
+
+/* A tap is not a hover, and a held tap should not select a control's label.
+   The double-tap delay is gone too: these elements never zoom. Text that is
+   content stays selectable. */
+button,
+[role="button"],
+[role="separator"] {
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Pulling a turn right quotes it, and that pull is horizontal. Declaring the
+   drag surface a vertical-only pan surface is what stops Chrome on Android from
+   claiming the horizontal move as its own pan and cancelling the pointer stream
+   before the pull has travelled far enough to quote. Vertical scrolling and
+   pinch-zoom stay with the browser, and the pull only starts once a move is
+   mostly horizontal. Only the turns that bind the pull carry the attribute, so
+   no other surface loses a gesture to it. */
+[data-quote-drag] {
+  touch-action: pan-y pinch-zoom;
+}
+
+/* The compact drawer swipes horizontally in both directions: open from the
+   left side of the screen while it is closed, and closed by dragging anywhere
+   on its surface, scrim included. The chat column carries the marker only
+   while compact, so the same reasoning as the quote pull applies: vertical
+   scrolling and pinch-zoom stay native, while the browser cannot take the
+   horizontal move as its own pan and cancel the pointer stream.
+
+   Every descendant is marked, not only the root: touch-action is resolved at
+   the nearest scroll container, so a nested `.m1-scroll` with `auto` would
+   otherwise hand a horizontal move to the browser and cancel the pointer
+   before the swipe commits. `:where()` keeps the selector at zero specificity,
+   so controls with their own `touch-action` (buttons, quote drag surfaces)
+   keep it while still inheriting the ancestor's constraint. */
+:where([data-m1-edge-swipe], [data-m1-edge-swipe] *, .m1-compact-drawer, .m1-compact-drawer *) {
+  touch-action: pan-y pinch-zoom;
+}
+
+/* A markdown table is its own horizontal scroll region. The compact shell
+   disables horizontal browser pans so the drawer swipe keeps every pointer,
+   but that would leave a wide table unable to pan sideways. Restore both axes
+   and pinch-zoom on the scroller and its cells: a horizontal gesture started
+   inside the table scrolls the table instead of moving the drawer. */
+:where([data-m1-edge-swipe], [data-m1-edge-swipe] *) .markdown-table-scroller,
+:where([data-m1-edge-swipe], [data-m1-edge-swipe] *) .markdown-table-scroller * {
+  touch-action: pan-x pan-y pinch-zoom;
+}
+
+:is([data-m1-app], [data-m1-portal]).dark,
+.dark :is([data-m1-app], [data-m1-portal]) {
+  color-scheme: dark;
+
+  /* Derived from the F2 palette: teal-black canvas, lifted blue-greens, warm
+   * ink. Borders and hard shadows do the separating work. */
+  --m1-canvas: 175 15% 7%; /* #0F1514 */
+  --m1-rail: 170 12% 10%; /* #161D1C */
+  --m1-surface: 168 14% 17%; /* #25312F */
+  --m1-surface-2: 168 13% 21%; /* #2F3D3A */
+  --m1-user: 177 40% 17.5%; /* #1B3E3D */
+  --m1-rail-hover: 168 11% 15%; /* #222A29 */
+
+  /* The dark ramp is tuned for reading, not for a luminance step: secondary
+   * and tertiary copy lands at 11–13 px, where APCA wants more than the 15 px
+   * body floor. */
+  --m1-ink: 42 35% 93%; /* #F3F0E7 */
+  --m1-ink-2: 42 25% 83%; /* #DED8C9 */
+  --m1-ink-3: 40 15% 80.5%; /* #D5D0C6 */
+  --m1-ink-4: 40 10% 55%; /* #989081 — marks only, never text */
+
+  /* A hairline has to be seen on the plane it divides, so dark sets it
+   * lighter than light does. `line-strong` stays the 3:1 control boundary. */
+  --m1-line: 170 9% 32%; /* #4A5956 */
+  --m1-line-strong: 165 9% 56%; /* #859994 */
+
+  /* The offset is per theme: it has to contrast with the canvas it lands on.
+   * A near-black cast on the dark canvas disappears, so dark casts in the
+   * cream ink and the plate reads lifted, the same way light reads sunk.
+   * Popups are the exception: dark drops their cast and lets the border and
+   * scrim carry the separation. */
+  --m1-shadow-ink: 42 35% 93%; /* #F3F0E7 — the dark ink */
+
+  --m1-signal: 183 55% 50%; /* #39BFC6 */
+  --m1-signal-hover: 183 50% 58%; /* #5EC4C9 */
+  --m1-signal-soft: 175 25% 18%; /* #223937 */
+  --m1-signal-text: 180 55% 70%; /* #88DDDD */
+  --m1-on-signal: 175 30% 5%; /* #091110 */
+  --m1-coral: 34 70% 65%; /* #E4AE67 */
+
+  --m1-verify: 183 55% 66%; /* #79D3D8 */
+  --m1-verify-soft: 170 20% 18%; /* #253734 */
+
+  --m1-success: 136 30% 73%; /* #A5CFB1 */
+  --m1-success-soft: 136 20% 18%; /* #25372A */
+  --m1-danger: 16 60% 80%; /* #EBBEAD */
+  --m1-danger-hover: 16 60% 86%; /* #F1D1C6 */
+  --m1-danger-soft: 16 30% 20%; /* #422C24 */
+  --m1-on-danger: 20 30% 6%; /* #140E0B */
+  --m1-warning: 35 60% 74%; /* #E4C395 */
+  --m1-warning-soft: 35 30% 20%; /* #423624 */
+  --m1-selection: 35 40% 28%; /* #644C2B */
+
+  /* The auth brand panel is the dark canvas in both themes. */
+  --m1-auth-panel: 175 15% 7%; /* #0F1514 */
+  --m1-auth-ink: 34 30% 92%; /* #F1EBE4 */
+
+  /* The sand threshold follows the theme and stays one step above the canvas. */
+  --m1-auth-sand-panel: 34 40% 28%; /* #644B2B */
+  --m1-auth-sand-ink: 34 40% 93%; /* #F4EEE6 */
+
+  --m1-disabled: var(--m1-surface-2); /* #2F3D3A */
+  /* A disabled label is still a label. WCAG exempts disabled text, so this is
+   * held dimmer than body copy on purpose: it states what the control would
+   * do without inviting the click. */
+  --m1-disabled-ink: 40 8% 55%; /* #958F83 */
+
+  --background: var(--m1-canvas);
+  --foreground: var(--m1-ink);
+  --card: var(--m1-surface);
+  --card-foreground: var(--m1-ink);
+  --popover: var(--m1-surface);
+  --popover-foreground: var(--m1-ink);
+  --border: var(--m1-line);
+  --input: var(--m1-line-strong);
+  --muted: var(--m1-surface-2);
+  --muted-foreground: var(--m1-ink-3);
+  --ring: var(--m1-signal-text);
+  --verify: var(--m1-verify);
+  --verify-soft: var(--m1-verify-soft);
+  --auth-panel: var(--m1-auth-panel);
+  --auth-ink: var(--m1-auth-ink);
+}
+
+/* -------------------------------------------------------------------------- */
+/* F2 surfaces — 2px ink borders and hard offset shadows                      */
+/* -------------------------------------------------------------------------- */
+
+/* F2 draws structure with a 2px ink rule and a hard shadow cast in the shadow
+ * ink. Only controls and floating surfaces get either: the rail, the header,
+ * the transcript, and message actions stay flat, so the page reads as one
+ * sheet with raised instruments on it. Ghost buttons, chips, and icon-only
+ * ghosts keep their transparent fill and no border, which is what marks them
+ * as secondary. Disabled controls keep the standard disabled plane and never
+ * take the ink rule, because a raised control reads as pressable. */
+:is([data-m1-app], [data-m1-portal])
+  .m1-button:not([class~="bg-transparent"]):not(:disabled):not([aria-disabled="true"]),
+:is([data-m1-app], [data-m1-portal])
+  .m1-icon-button[class~="bg-m1-surface"]:not(:disabled):not([aria-disabled="true"]) {
+  border: 2px solid hsl(var(--m1-ink));
+}
+
+:is([data-m1-app], [data-m1-portal])
+  .m1-button[class~="bg-m1-signal"]:not(:disabled):not([aria-disabled="true"]),
+:is([data-m1-app], [data-m1-portal])
+  .m1-button[class~="bg-m1-danger"]:not(:disabled):not([aria-disabled="true"]) {
+  box-shadow: var(--m1-shadow-pop);
+}
+
+:is([data-m1-app], [data-m1-portal]) [data-testid="m1-composer-sheet"] {
+  border-width: 2px;
+  border-color: hsl(var(--m1-ink));
+  box-shadow: var(--m1-shadow-composer);
+}
+
+/* New chat: seal + question + one attached console (Quiet Paper). The same
+ * console frame continues under the composer once a thread has messages. */
+.m1-start-stage {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.5rem;
+}
+
+:is([data-m1-app], [data-m1-portal]) [data-testid="m1-start-console"],
+:is([data-m1-app], [data-m1-portal]) [data-testid="m1-thread-console"] {
+  position: relative;
+  display: flex;
+  width: calc(100% + 4px);
+  max-width: 772px;
+  margin-inline: -2px;
+  flex-direction: column;
+  overflow: visible;
+  border: 2px solid hsl(var(--m1-ink));
+  border-radius: 1.125rem;
+  background: hsl(var(--m1-surface));
+  box-shadow: var(--m1-shadow-composer);
+  transition: border-color 160ms ease;
+}
+
+:is([data-m1-app], [data-m1-portal]) [data-testid="m1-start-console"]:focus-within,
+:is([data-m1-app], [data-m1-portal]) [data-testid="m1-thread-console"]:focus-within {
+  border-color: hsl(var(--m1-signal));
+  box-shadow: var(--m1-shadow-composer);
+}
+
+/* A target that cannot take a turn greys the console while the tray pickers
+ * stay live. No focus ring or lift: the sheet is resting, not inviting input. */
+:is([data-m1-app], [data-m1-portal]) [data-testid="m1-start-console"][data-state="blocked"],
+:is([data-m1-app], [data-m1-portal]) [data-testid="m1-thread-console"][data-state="blocked"] {
+  border-color: hsl(var(--m1-line-strong));
+  background: hsl(var(--m1-surface-2));
+  box-shadow: none;
+}
+
+:is([data-m1-app], [data-m1-portal])
+  [data-testid="m1-start-console"][data-state="blocked"]:focus-within,
+:is([data-m1-app], [data-m1-portal])
+  [data-testid="m1-thread-console"][data-state="blocked"]:focus-within {
+  border-color: hsl(var(--m1-line-strong));
+  box-shadow: none;
+}
+
+:is([data-m1-app], [data-m1-portal])
+  [data-testid="m1-start-console"]
+  [data-testid="m1-composer-sheet"],
+:is([data-m1-app], [data-m1-portal])
+  [data-testid="m1-thread-console"]
+  [data-testid="m1-composer-sheet"] {
+  border-width: 0;
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.m1-start-tray {
+  display: flex;
+  min-height: 48px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  border-top: 1px solid hsl(var(--m1-line));
+  border-radius: 0 0 1.125rem 1.125rem;
+  background: hsl(var(--m1-surface-2));
+  padding: 4px 6px;
+}
+
+.m1-start-tray-notices {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 8px;
+}
+
+.m1-start-tray-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+}
+
+@media (max-width: 768px) {
+  .m1-start-tray {
+    min-height: 52px;
+  }
+}
+
+@media (max-height: 520px) {
+  .m1-start-stage {
+    gap: 0.75rem;
+  }
+}
+
+:is([data-m1-app], [data-m1-portal]) [data-m1-bubble="true"] {
+  border-width: 2px;
+  border-color: hsl(var(--m1-ink));
+  box-shadow: var(--m1-shadow-pop);
+}
+
+/* Connector tiles take the same ink rule and pop shadow as the other key
+ * surfaces in both themes, so a tile reads as a card and a selected peer has
+ * a face to lift from. */
+:is([data-m1-app], [data-m1-portal]) [data-testid^="m1-connector-tile-"] {
+  border-width: 2px;
+  border-color: hsl(var(--m1-ink));
+  box-shadow: var(--m1-shadow-pop);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Browser surfaces                                                           */
+/* -------------------------------------------------------------------------- */
+
+:is([data-m1-app], [data-m1-portal])::selection,
+:is([data-m1-app], [data-m1-portal]) ::selection {
+  background: hsl(var(--m1-selection));
+  color: hsl(var(--m1-ink));
+}
+
+:is([data-m1-app], [data-m1-portal]) textarea,
+:is([data-m1-app], [data-m1-portal]) input,
+:is([data-m1-app], [data-m1-portal]) [contenteditable] {
+  caret-color: hsl(var(--m1-signal));
+}
+
+:is([data-m1-app], [data-m1-portal]) :focus-visible {
+  outline: 2px solid hsl(var(--m1-signal-text));
+  outline-offset: 2px;
+}
+
+/* The composer's field is one instrument, so the sheet's border is the focus
+   indicator (`focus-within`). A textarea always matches `:focus-visible`, and
+   this file loads after the utilities, so the global ring would otherwise
+   draw a second box inside the sheet. */
+:is([data-m1-app], [data-m1-portal]) .m1-composer-input:focus-visible {
+  outline: none;
+}
+
+/* The palette's search field spans the surface edge, so the header draws its
+   focus frame (`focus-within`). The input always matches `:focus-visible`, and
+   this file loads after the utilities, so the global outline would otherwise
+   draw a second box under that frame. */
+:is([data-m1-app], [data-m1-portal]) .m1-palette-input:focus-visible {
+  outline: none;
+}
+
+:is([data-m1-app], [data-m1-portal]) ::placeholder {
+  color: hsl(var(--m1-ink-3));
+  opacity: 1;
+}
+
+:is([data-m1-app], [data-m1-portal]) a {
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+
+.m1-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: hsl(var(--m1-line-strong)) transparent;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+
+.m1-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.m1-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.m1-scroll::-webkit-scrollbar-thumb {
+  background: hsl(var(--m1-line-strong));
+  border: 2px solid transparent;
+  background-clip: content-box;
+  border-radius: 999px;
+}
+
+.m1-scroll::-webkit-scrollbar-thumb:hover {
+  background: hsl(var(--m1-ink-3));
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+/* The compact sidebar is a drawer; from `md` up the rail is the sidebar
+ * instead. Width alone cannot decide that any more: `useIsCompactLayout` also
+ * treats a short landscape viewport with a coarse pointer as compact, and there
+ * the rail does not render — hiding the drawer would hide history with no way
+ * to reach it. The pointer condition is deliberate: a short desktop window
+ * (1280×480 with a mouse) keeps the rail, because its height is not a phone's
+ * keyboard-driven constraint. Keep the conditions here in step with the hook. */
+.m1-compact-drawer {
+  display: block;
+}
+
+@media (min-width: 768px) {
+  .m1-compact-drawer {
+    display: none;
+  }
+}
+
+@media (min-width: 768px) and (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
+  .m1-compact-drawer {
+    display: block;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Shared utilities                                                           */
+/* -------------------------------------------------------------------------- */
+
+.m1-sr-only {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border-width: 0 !important;
+}
+
+.m1-serif {
+  font-family: var(--m1-font-serif);
+  font-feature-settings: "kern" 1;
+  font-optical-sizing: auto;
+}
+
+.m1-mono {
+  font-family: var(--m1-font-mono);
+}
+
+.m1-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* The composer's model trigger keeps its name from 360px up. Below that the row
+ * is too tight for the name, the reply length, and the send control together;
+ * the mark and the accessible name still identify the control, and the list
+ * carries the full name. */
+@media (max-width: 359px) {
+  .m1-model-short {
+    display: none;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Auth brand panel                                                           */
+/* -------------------------------------------------------------------------- */
+
+/* Agent C's split auth panel. The panel is always the darkest surface, in both
+ * themes; everything inside it reads from `--m1-auth-ink` so the form column
+ * (which follows the theme) never inherits the panel's palette. */
+.m1-auth-panel {
+  color-scheme: dark;
+
+  /* The panel is always the darkest surface, so its accent and state marks use
+   * the dark-theme tones: the light #13737A and #126D74 disappear against
+   * #14201F, their lamp-lit values do not. */
+  --m1-signal: 183 55% 50%; /* #39BFC6 */
+  --m1-signal-hover: 183 50% 58%; /* #5EC4C9 */
+  --m1-signal-soft: 175 25% 18%; /* #223937 */
+  --m1-signal-text: 180 55% 70%; /* #88DDDD */
+  --m1-on-signal: 175 30% 5%; /* #091110 */
+  --m1-verify: 183 55% 66%; /* #79D3D8 */
+  --m1-verify-soft: 170 20% 18%; /* #253734 */
+  --m1-success: 136 30% 73%; /* #A5CFB1 */
+  --m1-success-soft: 136 20% 18%; /* #25372A */
+  --m1-danger: 16 60% 80%; /* #EBBEAD */
+  --m1-danger-hover: 16 60% 86%; /* #F1D1C6 */
+  --m1-danger-soft: 16 30% 20%; /* #422C24 */
+  --m1-on-danger: 20 30% 6%; /* #140E0B */
+  --m1-warning: 35 60% 74%; /* #E4C395 */
+  --m1-warning-soft: 35 30% 20%; /* #423624 */
+  /* Components inside the panel default to `text-m1-ink`; without this they
+   * would take the light #14201F and vanish on the panel's ground. */
+  --m1-ink: var(--m1-auth-ink);
+  --m1-ink-2: 42 25% 83%; /* #DED8C9 */
+  --m1-ink-3: 40 15% 80.5%; /* #D5D0C6 */
+  --m1-ink-4: 40 10% 55%; /* #989081 — marks only, never text */
+  --m1-disabled: 168 13% 21%; /* #2F3D3A */
+  --m1-disabled-ink: 40 8% 55%; /* #958F83 */
+
+  background: hsl(var(--m1-auth-panel));
+  color: hsl(var(--m1-auth-ink));
+}
+
+.m1-auth-panel ::selection {
+  background: hsl(var(--m1-signal));
+  color: hsl(var(--m1-on-signal));
+}
+
+.m1-auth-panel :focus-visible {
+  outline-color: hsl(var(--m1-auth-ink));
+}
+
+.m1-auth-panel .m1-auth-rule {
+  border-color: hsl(var(--m1-auth-ink) / 0.16);
+  background-color: hsl(var(--m1-auth-ink) / 0.16);
+}
+
+/* The sign-in threshold. It is a plane, not an ink panel: the form column sits
+ * on paper beside it, and the panel follows the theme instead of staying dark. */
+.m1-auth-sand,
+.m1-auth-sand-mobile {
+  color-scheme: light;
+  --m1-ink: var(--m1-auth-sand-ink);
+  background-color: hsl(var(--m1-auth-sand-panel));
+  color: hsl(var(--m1-auth-sand-ink));
+}
+
+.m1-auth-sand {
+  background:
+    radial-gradient(120% 70% at 50% 30%, hsl(var(--m1-auth-sand-ink) / 0.055), transparent 64%),
+    hsl(var(--m1-auth-sand-panel));
+}
+
+.dark .m1-auth-sand,
+.dark .m1-auth-sand-mobile {
+  color-scheme: dark;
+}
+
+.m1-auth-sand-frame {
+  border: 1px solid hsl(var(--m1-auth-sand-ink) / 0.18);
+}
+
+.m1-auth-sand-rule {
+  background-color: hsl(var(--m1-auth-sand-ink) / 0.18);
+}
+
+.m1-auth-quote-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 110px;
+  height: 74px;
+}
+
+.m1-auth-quote-mark {
+  color: hsl(var(--m1-signal));
+  font-family: var(--m1-font-serif);
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1;
+  opacity: 0.2;
+  transform: scale(5.7333);
+}
+
+.dark .m1-auth-quote-mark {
+  opacity: 0.27;
+}
+
+.m1-auth-sand-mobile {
+  border-bottom: 1px solid hsl(var(--m1-auth-sand-ink) / 0.18);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Floating surfaces                                                          */
+/* -------------------------------------------------------------------------- */
+
+/* Base surface for portals. Agent D owns the layout, motion, and scrim; these
+ * only make sure a sheet or palette that is portalled outside `[data-m1-app]`
+ * still resolves the M1 planes through `[data-m1-portal]`. */
+.m1-sheet,
+.m1-palette {
+  background: hsl(var(--m1-surface));
+  color: hsl(var(--m1-ink));
+  border-color: hsl(var(--m1-line));
+}
+
+@keyframes m1-thinking-dot {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.m1-thinking-dot {
+  animation: m1-thinking-dot 1400ms var(--m1-ease-in-out) infinite;
+}
+
+.m1-thinking-dot:nth-child(2) {
+  animation-delay: 160ms;
+}
+
+.m1-thinking-dot:nth-child(3) {
+  animation-delay: 320ms;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Voice mode                                                                  */
+
+/*
+ * The voice surface's rings. Each one is the state, and each state is also a
+ * sentence and a button name, so nothing here is the only carrier of meaning.
+ * Only transform and opacity move; the 260 ms step is the slowest thing the
+ * direction allows, and these loops are slower still because they are a held
+ * state rather than a transition.
+ *
+ * The `speaking` rings run at a fixed duration. They say "a reply is playing",
+ * which is true while the state holds, but they are not driven by the audio:
+ * they do not follow the voice, and nothing in the copy claims they do. Tying
+ * them to playback needs an amplitude from the speech port, which no shell
+ * reports yet; that is the level lane's work, and this note is the record that
+ * the motion is a timer until then.
+ */
+
+@keyframes m1-voice-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 0.8;
+  }
+}
+
+@keyframes m1-voice-turn {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes m1-voice-speak {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.4;
+  }
+  50% {
+    transform: scale(1.04);
+    opacity: 0.9;
+  }
+}
+
+.m1-voice-breathe {
+  animation: m1-voice-breathe 3200ms var(--m1-ease-in-out) infinite;
+}
+
+.m1-voice-turn {
+  animation: m1-voice-turn 2400ms var(--m1-ease-in-out) infinite;
+}
+
+.m1-voice-speak {
+  animation: m1-voice-speak 900ms var(--m1-ease-in-out) infinite;
+}
+
+.m1-voice-speak:nth-of-type(2) {
+  animation-delay: 220ms;
+}
+
+/* Warm paper wash behind the phone's centre stage. The layer is painted once
+ * and stays still; the measured level only moves its opacity, from silence
+ * (invisible) to a full syllable. Amber blooms from behind the listening orb
+ * while a faint teal settles toward the bottom edge, so the paper warms
+ * instead of the interface shouting. */
+.m1-voice-wash {
+  background:
+    radial-gradient(
+      circle at 50% 43%,
+      hsl(var(--m1-coral) / 0.72) 0%,
+      hsl(var(--m1-coral) / 0.18) 38%,
+      transparent 68%
+    ),
+    linear-gradient(180deg, transparent 55%, hsl(var(--m1-signal) / 0.12));
+  will-change: opacity;
+}
+
+:is([data-m1-app], [data-m1-portal]).dark .m1-voice-wash,
+.dark :is([data-m1-app], [data-m1-portal]) .m1-voice-wash {
+  background:
+    radial-gradient(
+      circle at 50% 43%,
+      hsl(var(--m1-coral) / 0.42) 0%,
+      hsl(var(--m1-coral) / 0.1) 38%,
+      transparent 68%
+    ),
+    linear-gradient(180deg, transparent 55%, hsl(var(--m1-signal) / 0.15));
+}
+
+/* -------------------------------------------------------------------------- */
+/* Motion kit                                                                 */
+/* -------------------------------------------------------------------------- */
+
+/*
+ * Shared transition states for every surface. Finite only: enter, swap and
+ * confirmation animations hold their end frame with `both`, and the global
+ * reduced-motion block collapses them to their end state in the same frame.
+ * Durations and easings come from the recorded motion tokens in DESIGN.md.
+ */
+
+@keyframes m1-motion-enter {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes m1-motion-swap {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes m1-motion-confirm {
+  0% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+:is([data-m1-app], [data-m1-portal]) .m1-press {
+  transition:
+    background-color 120ms var(--m1-ease-out),
+    border-color 120ms var(--m1-ease-out),
+    color 120ms var(--m1-ease-out),
+    opacity 120ms var(--m1-ease-out),
+    scale 120ms var(--m1-ease-out),
+    transform 120ms var(--m1-ease-out);
+}
+
+:is([data-m1-app], [data-m1-portal]) .m1-press:active:not(:disabled):not([aria-disabled="true"]) {
+  scale: 0.98;
+}
+
+:is([data-m1-app], [data-m1-portal]) .m1-press-icon {
+  transition:
+    background-color 120ms var(--m1-ease-out),
+    border-color 120ms var(--m1-ease-out),
+    color 120ms var(--m1-ease-out),
+    opacity 120ms var(--m1-ease-out),
+    scale 120ms var(--m1-ease-out),
+    transform 120ms var(--m1-ease-out);
+}
+
+:is([data-m1-app], [data-m1-portal])
+  .m1-press-icon:active:not(:disabled):not([aria-disabled="true"]) {
+  scale: 0.96;
+}
+
+:is([data-m1-app], [data-m1-portal]) .m1-enter {
+  animation: m1-motion-enter 180ms var(--m1-ease-out) both;
+}
+
+:is([data-m1-app], [data-m1-portal]) .m1-swap {
+  animation: m1-motion-swap 180ms var(--m1-ease-out) both;
+}
+
+:is([data-m1-app], [data-m1-portal]) .m1-confirm {
+  animation: m1-motion-confirm 180ms var(--m1-ease-out) both;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Field                                                                      */
+/* -------------------------------------------------------------------------- */
+
+:is([data-m1-app], [data-m1-portal]) .m1-field-input {
+  width: 100%;
+  border: 1px solid hsl(var(--m1-line-strong));
+  border-radius: 0.5625rem;
+  background: hsl(var(--m1-surface));
+  padding: 0 0.75rem;
+  color: hsl(var(--m1-ink));
+  font-size: 0.9375rem;
+  line-height: 1.25rem;
+  transition:
+    border-color 120ms var(--m1-ease-out),
+    background-color 120ms var(--m1-ease-out);
+}
+
+:is([data-m1-app], [data-m1-portal]) .m1-field-input.m1-field-leading {
+  padding-left: 2.25rem;
+}
+
+:is([data-m1-app], [data-m1-portal]) .m1-field-input.m1-field-trailing {
+  padding-right: 2.75rem;
+}
+
+:is([data-m1-app], [data-m1-portal]) .m1-field-input::placeholder {
+  color: hsl(var(--m1-ink-3));
+  opacity: 1;
+}
+
+/* A search field supplies its own trailing control, so the engine's built-in
+   cancel cross is suppressed rather than drawn on top of it. */
+:is([data-m1-app], [data-m1-portal]) .m1-field-input[type="search"]::-webkit-search-cancel-button,
+:is([data-m1-app], [data-m1-portal]) .m1-field-input[type="search"]::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+:is([data-m1-app], [data-m1-portal]) .m1-field-input:focus,
+:is([data-m1-app], [data-m1-portal]) .m1-field-input:focus-visible {
+  border-color: hsl(var(--m1-signal-text));
+  outline: 2px solid hsl(var(--m1-signal-text));
+  outline-offset: 2px;
+}
+
+:is([data-m1-app], [data-m1-portal]) .m1-field-input[aria-invalid="true"] {
+  border-color: hsl(var(--m1-danger));
+}
+
+:is([data-m1-app], [data-m1-portal]) .m1-field-input[aria-invalid="true"]:focus,
+:is([data-m1-app], [data-m1-portal]) .m1-field-input[aria-invalid="true"]:focus-visible {
+  border-color: hsl(var(--m1-danger));
+  outline-color: hsl(var(--m1-danger));
+}
+
+/* Ruled fields (`variant="rule"`, the auth gate). The box becomes a printed
+   rule: the value aligns with the heading, and the rule itself is the focus
+   indicator, so the field has no offset outline. The base `.m1-field-input`
+   keeps its box on every other surface. The border is always present so a
+   thicker focus rule can be compensated with padding instead of shifting the
+   text. */
+:is([data-m1-app], [data-m1-portal]) .m1-field-input.m1-field-rule {
+  height: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid hsl(var(--m1-line-strong));
+  border-radius: 0;
+  background: transparent;
+  transition:
+    border-color 120ms var(--m1-ease-out),
+    color 120ms var(--m1-ease-out);
+}
+
+:is([data-m1-app], [data-m1-portal]) .m1-field-input.m1-field-rule.m1-field-rule-trailing {
+  padding-right: 2rem;
+}
+
+:is([data-m1-app], [data-m1-portal]) .m1-field-input.m1-field-rule:hover {
+  border-bottom-color: hsl(var(--m1-ink-3));
+}
+
+:is([data-m1-app], [data-m1-portal]) .m1-field-input.m1-field-rule:focus,
+:is([data-m1-app], [data-m1-portal]) .m1-field-input.m1-field-rule:focus-visible {
+  border-bottom-width: 2px;
+  border-bottom-color: hsl(var(--m1-signal-text));
+  padding-bottom: 1px;
+  /* ui-focus: the 2px signal rule under the value is the visible indicator. */
+  outline: none;
+}
+
+:is([data-m1-app], [data-m1-portal]) .m1-field-input.m1-field-rule[aria-invalid="true"] {
+  border-bottom-color: hsl(var(--m1-danger));
+}
+
+:is([data-m1-app], [data-m1-portal]) .m1-field-input.m1-field-rule[aria-invalid="true"]:focus,
+:is([data-m1-app], [data-m1-portal])
+  .m1-field-input.m1-field-rule[aria-invalid="true"]:focus-visible {
+  border-bottom-color: hsl(var(--m1-danger));
+}
+
+:is([data-m1-app], [data-m1-portal]) .m1-field-input.m1-field-rule:disabled {
+  background: transparent;
+  border-bottom-color: hsl(var(--m1-line));
+  color: hsl(var(--m1-ink-3));
+}
+
+/* A ruled field has no box to carry focus, so the label joins in. */
+[data-m1-field]:has(.m1-field-rule:focus) label {
+  color: hsl(var(--m1-ink));
+}
+
+/* Chrome paints an autofilled field blue. Keep the paper: the text fill stays
+   ink, and a long-delay background transition stops the UA colour from ever
+   painting, so the field keeps its transparent surface and its rule. */
+:is([data-m1-app], [data-m1-portal]) .m1-field-input.m1-field-rule:-webkit-autofill {
+  -webkit-text-fill-color: hsl(var(--m1-ink));
+  caret-color: hsl(var(--m1-ink));
+  transition:
+    background-color 600000s 0s,
+    color 600000s 0s;
+}
+
+/* Forced-colors drops the background but keeps borders; the rule must remain
+   the field's only edge. */
+@media (forced-colors: active) {
+  :is([data-m1-app], [data-m1-portal]) .m1-field-input.m1-field-rule {
+    border-bottom: 1px solid;
+  }
+}
+
+:is([data-m1-app], [data-m1-portal]) .m1-field-input:disabled {
+  background: hsl(var(--m1-surface-2));
+  color: hsl(var(--m1-ink-3));
+  cursor: default;
+}
+
+/* Multi-line fields keep the same border, radius, and focus ring; only the
+   vertical padding, the reading line height, and the resize axis differ. */
+:is([data-m1-app], [data-m1-portal]) textarea.m1-field-input {
+  min-height: 6rem;
+  padding-block: 0.5rem;
+  line-height: 1.5rem;
+  resize: vertical;
+}
+
+/* iOS Safari zooms the page when a focused form control's font-size is under
+ * 16px, and it does not zoom back out when the field loses focus. This is the
+ * one documented exception to the 15px body step (DESIGN.md, Type): 16px is a
+ * platform floor, not a seventh step, and nothing outside a coarse pointer may
+ * use it. `ui:check` allows 16px only on a form control inside this block.
+ *
+ * Fields raise at rest. The composer's reply-length select does not: it is a
+ * 13px value in the 13px chrome row, and 16px there would read as body text
+ * next to the model name. It rises to 16px on focus instead, which is all the
+ * zoom rule needs; the row is measured focused at 320, 390 and 844×390. That
+ * rule is the literal 16px, not `1rem`: the threshold does not move with the
+ * reader's text-size preference, and at 112.5% a `1rem` jump would be 18px and
+ * reflow the row for no accessibility gain.
+ *
+ * `select` is reached through the field class at rest, so every field-shaped
+ * select (the export picker) gets the floor; the reply length is the only
+ * toolbar select, and it gets the focus rule.
+ *
+ * The start-sheet composer input is 17px from `md` up, one pixel above this
+ * floor. On a coarse pointer the floor wins there by that single pixel — a
+ * width-split rule would leave a landscape phone unprotected because its width
+ * is past `md`. */
+@media (hover: none) and (pointer: coarse) {
+  :is([data-m1-app], [data-m1-portal]) input,
+  :is([data-m1-app], [data-m1-portal]) textarea,
+  :is([data-m1-app], [data-m1-portal]) .m1-field-input {
+    font-size: 1rem;
+  }
+
+  :is([data-m1-app], [data-m1-portal]) select:focus {
+    font-size: 16px;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Buttons — disabled is a made state, never opacity                          */
+/* -------------------------------------------------------------------------- */
+
+:is([data-m1-app], [data-m1-portal]) .m1-button:disabled,
+:is([data-m1-app], [data-m1-portal]) .m1-icon-button:disabled,
+:is([data-m1-app], [data-m1-portal]) .m1-button[aria-disabled="true"],
+:is([data-m1-app], [data-m1-portal]) .m1-icon-button[aria-disabled="true"] {
+  border-color: transparent;
+  background: hsl(var(--m1-disabled));
+  box-shadow: none;
+  color: hsl(var(--m1-disabled-ink));
+  cursor: default;
+  transform: none;
+}
+
+:is([data-m1-app], [data-m1-portal]) .m1-button:disabled:hover,
+:is([data-m1-app], [data-m1-portal]) .m1-icon-button:disabled:hover,
+:is([data-m1-app], [data-m1-portal]) .m1-button[aria-disabled="true"]:hover,
+:is([data-m1-app], [data-m1-portal]) .m1-icon-button[aria-disabled="true"]:hover {
+  border-color: transparent;
+  background: hsl(var(--m1-disabled));
+  color: hsl(var(--m1-disabled-ink));
+}
+
+/* -------------------------------------------------------------------------- */
+/* Markdown                                                                   */
+/* -------------------------------------------------------------------------- */
+
+:is([data-m1-app], [data-m1-portal]) .markdown-body {
+  background: transparent;
+  color: hsl(var(--m1-ink));
+  font-family: var(--app-font-family);
+  font-size: 0.9375rem;
+  line-height: 1.625rem;
+  letter-spacing: normal;
+  text-wrap: pretty;
+  word-wrap: break-word;
+  -webkit-text-size-adjust: 100%;
+}
+
+/* A newly mounted word in the live reply softens in from lightly translucent
+ * ink with no lift or layout box: it should read as text arriving, not as a
+ * per-word animation. The fill ends at the base opacity, so settled words keep
+ * no animation or stacking context. */
+@keyframes m1-stream-word-in {
+  from {
+    opacity: 0.8;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+:is([data-m1-app], [data-m1-portal]) .markdown-body .m1-stream-word {
+  animation: m1-stream-word-in 120ms var(--m1-ease-out) backwards;
+}
+
+/* In handsfree voice mode, spoken words are revealed as speech reaches them.
+ * Pending words keep their layout space but stay hidden; the current word
+ * fades in and gains weight through layered text shadows, which interpolate in
+ * Chromium and leave glyph advance widths alone, so bolding never rewraps a
+ * line. Moving on eases the shadows back to transparent instead of snapping
+ * the previous word to regular weight. */
+:is([data-m1-app], [data-m1-portal]) [data-spoken-reveal="voice"] .m1-spoken-word {
+  opacity: 1;
+  visibility: visible;
+  text-shadow:
+    0.02em 0 0 transparent,
+    -0.02em 0 0 transparent,
+    0 0.02em 0 transparent,
+    0 -0.02em 0 transparent;
+  transition:
+    opacity 160ms var(--m1-ease-out),
+    text-shadow 160ms var(--m1-ease-out);
+}
+
+:is([data-m1-app], [data-m1-portal]) [data-spoken-reveal="voice"] .m1-spoken-word-pending {
+  visibility: hidden;
+  opacity: 0;
+}
+
+:is([data-m1-app], [data-m1-portal]) [data-spoken-reveal="voice"] .m1-spoken-word-active {
+  visibility: visible;
+  opacity: 1;
+  text-shadow:
+    0.02em 0 0 currentColor,
+    -0.02em 0 0 currentColor,
+    0 0.02em 0 currentColor,
+    0 -0.02em 0 currentColor;
+}
+
+:is([data-m1-app], [data-m1-portal]) .markdown-body > *:first-child {
+  margin-top: 0 !important;
+}
+
+:is([data-m1-app], [data-m1-portal]) .markdown-body > *:last-child {
+  margin-bottom: 0 !important;
+}
+
+:is([data-m1-app], [data-m1-portal]) .markdown-body p {
+  margin: 0 0 0.625rem;
+  font-size: inherit;
+  line-height: inherit;
+  letter-spacing: normal;
+  text-wrap: pretty;
+}
+
+/* Headings are the product's voice: Archivo, never the serif. Size and weight
+ * carry the structure; the reading column stays the same width. */
+:is([data-m1-app], [data-m1-portal]) .markdown-body h1,
+:is([data-m1-app], [data-m1-portal]) .markdown-body h2,
+:is([data-m1-app], [data-m1-portal]) .markdown-body h3,
+:is([data-m1-app], [data-m1-portal]) .markdown-body h4,
+:is([data-m1-app], [data-m1-portal]) .markdown-body h5,
+:is([data-m1-app], [data-m1-portal]) .markdown-body h6 {
+  margin: 1.5rem 0 0.5rem;
+  padding: 0;
+  border: 0;
+  color: hsl(var(--m1-ink));
+  font-family: var(--app-font-family);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+:is([data-m1-app], [data-m1-portal]) .markdown-body h1 {
+  font-size: 1.375rem;
+  line-height: 1.75rem;
+}
+
+:is([data-m1-app], [data-m1-portal]) .markdown-body h2 {
+  font-size: 1.0625rem;
+  line-height: 1.375rem;
+}
+
+:is([data-m1-app], [data-m1-portal]) .markdown-body h3 {
+  font-size: 0.9375rem;
+  line-height: 1.5rem;
+}
+
+:is([data-m1-app], [data-m1-portal]) .markdown-body h4,
+:is([data-m1-app], [data-m1-portal]) .markdown-body h5,
+:is([data-m1-app], [data-m1-portal]) .markdown-body h6 {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.5rem;
+}
+
+:is([data-m1-app], [data-m1-portal]) .markdown-body h5,
+:is([data-m1-app], [data-m1-portal]) .markdown-body h6 {
+  color: hsl(var(--m1-ink-2));
+}
+
+/* The display face. Three structural heading levels and the wordmark only;
+ * h4–h6 are label-sized and stay in the body face. The mono labels opt out:
+ * a digest or a keycap is not a display role. Nothing here changes size,
+ * spacing or line height — the face carries the voice. */
+:is([data-m1-app], [data-m1-portal]) h1:not(.m1-mono),
+:is([data-m1-app], [data-m1-portal]) h2:not(.m1-mono),
+:is([data-m1-app], [data-m1-portal]) h3:not(.m1-mono),
+:is([data-m1-app], [data-m1-portal]) .markdown-body :is(h1, h2, h3),
+:is([data-m1-app], [data-m1-portal]) .m1-wordmark {
+  font-family: var(--m1-font-display);
+  font-weight: 700;
+}
+
+:is([data-m1-app], [data-m1-portal]) .markdown-body strong,
+:is([data-m1-app], [data-m1-portal]) .markdown-body b {
+  font-weight: 600;
+}
+
+:is([data-m1-app], [data-m1-portal]) .markdown-body em,
+:is([data-m1-app], [data-m1-portal]) .markdown-body i {
+  font-style: italic;
+}
+
+:is([data-m1-app], [data-m1-portal]) .markdown-body ul,
+:is([data-m1-app], [data-m1-portal]) .markdown-body ol {
+  margin: 0 0 0.875rem;
+  padding-left: 1.375rem;
+  font-size: inherit;
+  line-height: inherit;
+  letter-spacing: normal;
+}
+
+:is([data-m1-app], [data-m1-portal]) .markdown-body ul ul,
+:is([data-m1-app], [data-m1-portal]) .markdown-body ul ol,
+:is([data-m1-app], [data-m1-portal]) .markdown-body ol ul,
+:is([data-m1-app], [data-m1-portal]) .markdown-body ol ol {
+  margin-top: 0.25rem;
+  margin-bottom: 0.25rem;
+}
+
+:is([data-m1-app], [data-m1-portal]) .markdown-body li + li {
+  margin-top: 0.25rem;
+}
+
+:is([data-m1-app], [data-m1-portal]) .markdown-body li > p {
+  margin-bottom: 0.5rem;
+}
+
+:is([data-m1-app], [data-m1-portal]) .markdown-body li::marker {
+  color: hsl(var(--m1-ink-3));
+}
+
+:is([data-m1-app], [data-m1-portal]) .markdown-body code,
+:is([data-m1-app], [data-m1-portal]) .markdown-body tt,
+:is([data-m1-app], [data-m1-portal]) .markdown-body samp {
+  border: 0;
+  border-radius: 0.5625rem;
+  background: hsl(var(--m1-surface-2));
+  padding: 0.1em 0.35em;
+  color: hsl(var(--m1-ink));
+  font-family: var(--m1-font-mono);
+  font-size: 0.8125rem;
+  line-height: inherit;
+  white-space: break-spaces;
+}
+
+:is([data-m1-app], [data-m1-portal]) .markdown-body pre {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0 0 0.875rem;
+  padding: 0.875rem 1rem;
+  overflow-x: auto;
+  border: 2px solid hsl(var(--m1-ink));
+  border-radius: 0.875rem;
+  background: hsl(var(--m1-surface-2));
+  color: hsl(var(--m1-ink));
+  font-family: var(--m1-font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.1875rem;
+  direction: ltr;
+}
+
+:is([data-m1-app], [data-m1-portal]) .markdown-body pre code,
+:is([data-m1-app], [data-m1-portal]) .markdown-body pre tt {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  white-space: pre;
+}
+
+/* The copy control belongs inside the block, so the card owns the frame and
+   the code sits under a control row instead of behind it. Legacy has no card
+   rule and keeps the frame on the `<pre>` it always had. */
+:is([data-m1-app], [data-m1-portal]) .markdown-body .m1-code-block {
+  margin: 0 0 0.875rem;
+  border: 2px solid hsl(var(--m1-ink));
+  border-radius: 0.875rem;
+  background: hsl(var(--m1-surface-2));
+}
+
+:is([data-m1-app], [data-m1-portal]) .markdown-body .m1-code-block pre {
+  margin: 0;
+  padding: 0 1rem 0.875rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+:is([data-m1-app], [data-m1-portal]) .markdown-body a {
+  background: transparent;
+  color: hsl(var(--m1-signal-text));
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+:is([data-m1-app], [data-m1-portal]) .markdown-body a:hover {
+  color: hsl(var(--m1-signal-hover));
+  text-decoration: underline;
+}
+
+:is([data-m1-app], [data-m1-portal]) .markdown-body a:focus,
+:is([data-m1-app], [data-m1-portal]) .markdown-body a:focus-visible {
+  outline: 2px solid hsl(var(--m1-signal-text));
+  outline-offset: 2px;
+  text-decoration: underline;
+  color: hsl(var(--m1-signal-hover));
+}
+
+:is([data-m1-app], [data-m1-portal]) .markdown-body blockquote {
+  margin: 0 0 0.625rem;
+  padding: 0 0 0 1rem;
+  border: 0;
+  border-left: 2px solid hsl(var(--m1-line-strong));
+  color: hsl(var(--m1-ink-2));
+  font-style: normal;
+}
+
+:is([data-m1-app], [data-m1-portal]) .markdown-body blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+:is([data-m1-app], [data-m1-portal]) .markdown-body table {
+  display: table;
+  width: max-content;
+  max-width: 100%;
+  margin: 0 0 0.875rem;
+  border: 0;
+  border-collapse: collapse;
+  border-spacing: 0;
+  background: transparent;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+
+:is([data-m1-app], [data-m1-portal]) .markdown-body th,
+:is([data-m1-app], [data-m1-portal]) .markdown-body td {
+  padding: 0.75rem 1rem;
+  border: 0;
+  border-bottom: 1px solid hsl(var(--m1-line));
+  background: transparent;
+  color: hsl(var(--m1-ink));
+  font-size: inherit;
+  line-height: inherit;
+  text-align: left;
+  vertical-align: top;
+  white-space: normal;
+  letter-spacing: normal;
+}
+
+:is([data-m1-app], [data-m1-portal]) .markdown-body th {
+  background: transparent;
+  border-bottom-color: hsl(var(--m1-line-strong));
+  font-weight: 600;
+}
+
+:is([data-m1-app], [data-m1-portal]) .markdown-body th:first-child,
+:is([data-m1-app], [data-m1-portal]) .markdown-body td:first-child {
+  padding-left: 0;
+}
+
+:is([data-m1-app], [data-m1-portal]) .markdown-body tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+:is([data-m1-app], [data-m1-portal]) .markdown-body tr,
+:is([data-m1-app], [data-m1-portal]) .markdown-body tr:nth-child(2n) {
+  border: 0;
+  background: transparent;
+}
+
+/* `MarkdownContent` wraps tables in `markdown-table-cottage`; the wrapper
+ * carries the horizontal scroll, the table keeps the borderless row language. */
+:is([data-m1-app], [data-m1-portal]) .markdown-body table.markdown-table-cottage {
+  display: table;
+  width: 100%;
+  max-width: 100%;
+  border: 0;
+  background: transparent;
+}
+
+:is([data-m1-app], [data-m1-portal]) .markdown-body table.markdown-table-cottage th,
+:is([data-m1-app], [data-m1-portal]) .markdown-body table.markdown-table-cottage td {
+  padding: 0.75rem 1rem;
+  border: 0;
+  border-bottom: 1px solid hsl(var(--m1-line));
+  background: transparent;
+  color: hsl(var(--m1-ink));
+}
+
+:is([data-m1-app], [data-m1-portal]) .markdown-body table.markdown-table-cottage thead th {
+  background: transparent;
+  border-bottom-color: hsl(var(--m1-line-strong));
+}
+
+:is([data-m1-app], [data-m1-portal]) .markdown-body table.markdown-table-cottage th:first-child,
+:is([data-m1-app], [data-m1-portal]) .markdown-body table.markdown-table-cottage td:first-child {
+  padding-left: 0;
+}
+
+:is([data-m1-app], [data-m1-portal])
+  .markdown-body
+  table.markdown-table-cottage
+  tbody
+  tr:last-child
+  td,
+:is([data-m1-app], [data-m1-portal])
+  .markdown-body
+  table.markdown-table-cottage
+  tbody
+  tr:last-child
+  th {
+  border-bottom: 1px solid hsl(var(--m1-line));
+}
+
+:is([data-m1-app], [data-m1-portal]) .markdown-body hr {
+  height: 1px;
+  margin: 1.5rem 0;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  background: hsl(var(--m1-line));
+}
+
+:is([data-m1-app], [data-m1-portal]) .markdown-body hr::before,
+:is([data-m1-app], [data-m1-portal]) .markdown-body hr::after {
+  display: none;
+  content: none;
+}
+
+:is([data-m1-app], [data-m1-portal]) .markdown-body kbd {
+  display: inline-block;
+  padding: 0.125rem 0.375rem;
+  border: 1px solid hsl(var(--m1-line-strong));
+  border-radius: 0.5625rem;
+  background: hsl(var(--m1-surface-2));
+  box-shadow: none;
+  color: hsl(var(--m1-ink));
+  font-family: var(--m1-font-mono);
+  font-size: 0.6875rem;
+  line-height: 1.4;
+  vertical-align: middle;
+}
+
+:is([data-m1-app], [data-m1-portal]) .markdown-body img {
+  max-width: 100%;
+  border-radius: 0.875rem;
+  background: transparent;
+}
+
+:is([data-m1-app], [data-m1-portal]) .markdown-body input[type="checkbox"] {
+  accent-color: hsl(var(--m1-signal));
+}
+
+/* -------------------------------------------------------------------------- */
+/* Reduced motion                                                             */
+/* -------------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  :is([data-m1-app], [data-m1-portal]),
+  :is([data-m1-app], [data-m1-portal]) *,
+  :is([data-m1-app], [data-m1-portal]) *::before,
+  :is([data-m1-app], [data-m1-portal]) *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  /* Movement is removed outright. */
+  :is([data-m1-app], [data-m1-portal]) .m1-drawer,
+  :is([data-m1-app], [data-m1-portal]) .m1-dialog,
+  :is([data-m1-app], [data-m1-portal]) .m1-popover,
+  :is([data-m1-app], [data-m1-portal]) .m1-sheet,
+  :is([data-m1-app], [data-m1-portal]) .m1-palette {
+    transform: none !important;
+  }
+
+  :is([data-m1-app], [data-m1-portal]) .m1-thinking-dot {
+    animation: none !important;
+    opacity: 0.6 !important;
+  }
+
+  :is([data-m1-app], [data-m1-portal]) .markdown-body .m1-stream-word {
+    animation: none !important;
+    opacity: 1 !important;
+  }
+
+  :is([data-m1-app], [data-m1-portal]) [data-spoken-reveal="voice"] .m1-spoken-word {
+    transition: none !important;
+  }
+
+  /* The voice rings hold still, each at a distinct opacity, so the state reads
+     the same way it did while moving: the sentence and the button's name are
+     unchanged, and no ring is left mid-pulse. */
+  :is([data-m1-app], [data-m1-portal]) .m1-voice-breathe,
+  :is([data-m1-app], [data-m1-portal]) .m1-voice-turn,
+  :is([data-m1-app], [data-m1-portal]) .m1-voice-speak {
+    animation: none !important;
+    transform: none !important;
+  }
+
+  :is([data-m1-app], [data-m1-portal]) .m1-voice-breathe {
+    opacity: 0.6 !important;
+  }
+
+  :is([data-m1-app], [data-m1-portal]) .m1-voice-speak {
+    opacity: 0.85 !important;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Composer attachment chips                                                   */
+
+/* A staged file is a 52px chip: a 44px format tile, the name, one metadata
+ * line, and the remove control. The row wraps on a desktop and scrolls
+ * sideways on a phone, where a second row would push the field off screen. */
+.m1-attachment-row {
+  scrollbar-width: none;
+}
+
+.m1-attachment-row::-webkit-scrollbar {
+  display: none;
+}
+
+.m1-attachment-chip {
+  height: 52px;
+  max-width: 316px;
+}
+
+.m1-attachment-name {
+  max-width: 176px;
+}
+
+.m1-attachment-meta {
+  max-width: 212px;
+}
+
+/* The reading ring sits on the chip's format tile. It turns around the tile
+ * border so the chip keeps the finished chip's size; the name and the reader's
+ * cancel control carry the state without the motion. */
+.m1-attachment-ring {
+  position: absolute;
+  inset: -2px;
+  width: calc(100% + 4px);
+  height: calc(100% + 4px);
+  pointer-events: none;
+  animation: m1-attachment-ring-turn 1100ms linear infinite;
+}
+
+@keyframes m1-attachment-ring-turn {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.m1-attachment-ring circle {
+  fill: none;
+  stroke-width: 2.5;
+}
+
+.m1-attachment-ring-track {
+  stroke: hsl(var(--m1-line));
+}
+
+.m1-attachment-ring-arc {
+  stroke: hsl(var(--m1-signal));
+  stroke-linecap: round;
+  stroke-dasharray: 83 62;
+}
+
+@media (max-width: 520px) {
+  .m1-attachment-row {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
+  }
+
+  .m1-attachment-chip {
+    height: 56px;
+    max-width: 300px;
+  }
+
+  .m1-attachment-name,
+  .m1-attachment-meta {
+    max-width: 142px;
+  }
+}
+
+/* A reply running in a sidebar thread keeps the row's own glyph and draws a
+ * thin arc around the whole row, including the kebab, so background work is
+ * visible without taking over every thread's mark. */
+@property --sidebar-ring-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+.m1-sidebar-running-ring {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  padding: 2px;
+  border-radius: 0.5625rem;
+  pointer-events: none;
+  background:
+    conic-gradient(
+      from var(--sidebar-ring-angle),
+      hsl(var(--m1-signal-text)) 0deg,
+      hsl(var(--m1-signal-text)) 90deg,
+      hsl(var(--m1-signal-text) / 0.5) 130deg,
+      hsl(var(--m1-signal-text) / 0) 170deg,
+      hsl(var(--m1-signal-text) / 0) 360deg
+    ),
+    hsl(var(--m1-signal-text) / 0.18);
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0) border-box;
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0) border-box;
+  mask-composite: exclude;
+  animation: m1-sidebar-ring-turn 1.65s linear infinite;
+}
+
+@keyframes m1-sidebar-ring-turn {
+  to {
+    --sidebar-ring-angle: 360deg;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .m1-sidebar-running-ring {
+    animation: none !important;
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "note": "Generated from the relay pass encoder and transcript framing with fixed bytes. Do not edit by hand.",
+  "mnemonic": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+  "origin": "http://127.0.0.1:4401",
+  "ownerId": "8S-Bhm8hjOz9biR2pjd2tA",
+  "quotaId": "EBESExQVFhcYGRobHB0eHw",
+  "writeKey": "OS8znQLOXxNPzssmcVEpkg",
+  "ownerAuthPub": "1d5KrodACCZDUVkxo4Sd1SBJ5zYSWhIYb12MUUI3QMk",
+  "ownerAuthKeyHash": "3C9c_DiXAp4SDtNeTElLKgZX0FZP2OU6Z2x14MxvnF4",
+  "writeKeyHash": "n2Ac6GdI-p8HVWCm3due45qJl4vG8nMV1zCrvGIJIzI",
+  "challenge": "YGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn8",
+  "pass": {
+    "v": 1,
+    "kid": "local-dev",
+    "tokenId": "gIGCg4SFhoeIiYqLjI2Ojw",
+    "quotaId": "EBESExQVFhcYGRobHB0eHw",
+    "tokenSeq": 1,
+    "quotaBytes": 1048576,
+    "issuedAt": 1760000000,
+    "notAfter": 1760003600,
+    "ownerAuthKeyHash": "3C9c_DiXAp4SDtNeTElLKgZX0FZP2OU6Z2x14MxvnF4",
+    "purpose": "register"
+  },
+  "passBytes": "qmF2AWNraWRpbG9jYWwtZGV2Z3B1cnBvc2VocmVnaXN0ZXJncXVvdGFJZFAQERITFBUWFxgZGhscHR4fZ3Rva2VuSWRQgIGCg4SFhoeIiYqLjI2Oj2hpc3N1ZWRBdBpo53gAaG5vdEFmdGVyGmjnhhBodG9rZW5TZXEBanF1b3RhQnl0ZXMaABAAAHBvd25lckF1dGhLZXlIYXNoWCDcL1z8OJcCnhIO015MSUsqBlfQVk_Y5TpnbHXgzG-cXg",
+  "passSignaturePayload": "YWRtaXNzaW9uLXBhc3MvdjEAqmF2AWNraWRpbG9jYWwtZGV2Z3B1cnBvc2VocmVnaXN0ZXJncXVvdGFJZFAQERITFBUWFxgZGhscHR4fZ3Rva2VuSWRQgIGCg4SFhoeIiYqLjI2Oj2hpc3N1ZWRBdBpo53gAaG5vdEFmdGVyGmjnhhBodG9rZW5TZXEBanF1b3RhQnl0ZXMaABAAAHBvd25lckF1dGhLZXlIYXNoWCDcL1z8OJcCnhIO015MSUsqBlfQVk_Y5TpnbHXgzG-cXg",
+  "transcript": "AAAAEXJlbGF5LXJlZ2lzdGVyL3YxAAAAFWh0dHA6Ly8xMjcuMC4wLjE6NDQwMQAAABY4Uy1CaG04aGpPejliaVIycGpkMnRBAAAAIPi9mnU9hTFpQ4jVtfuDi_HfGkFp8zpobCt6GEfVob0yAAAAINXeSq6HQAgmQ1FZMaOEndUgSec2EloSGG9djFFCN0DJAAAAIJ9gHOhnSPqfB1Vgpt3bnuOaiZeLxvJzFdcwq7xiCSMyAAAAIGBhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_",
+  "ownerProofSignature": "XQUg-e6PLkddQv4EF6Nf0SgLqDu-zUysf7wGWF7DMlt8MCaqkzocMSCBoV2qaUJKGE1m6tpEBjEoxa51onDbCQ",
+  "registration": {
+    "ownerId": "8S-Bhm8hjOz9biR2pjd2tA",
+    "ownerAuthKeyHash": "3C9c_DiXAp4SDtNeTElLKgZX0FZP2OU6Z2x14MxvnF4",
+    "writeKeyHash": "n2Ac6GdI-p8HVWCm3due45qJl4vG8nMV1zCrvGIJIzI"
+  }
+}

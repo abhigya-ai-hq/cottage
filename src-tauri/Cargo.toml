@@ -1,0 +1,259 @@
+[package]
+name = "cottage"
+version = "0.1.0"
+description = "Cottage desktop shell"
+authors = ["Cottage"]
+license = "MIT"
+edition = "2021"
+rust-version = "1.94.1"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+name = "app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[example]]
+# The read-aloud measurement harness. It compares two engines on one set of
+# weights, so it needs both of them, and neither is in the shipped binary.
+name = "kokoro-bench"
+required-features = ["tts-bench"]
+
+[features]
+# Measurement harness only, see `examples/kokoro-bench.rs`. Off everywhere else:
+# the app speaks through Cottage's own ONNX Runtime session in `src/tts.rs`.
+tts-bench = ["dep:sherpa-onnx"]
+
+[build-dependencies]
+tauri-build = { version = "2.7.3", features = [] }
+plist = "1"
+
+[dependencies]
+serde_json = "1.0"
+serde = { version = "1.0", features = ["derive"] }
+log = "0.4"
+tauri = { version = "2.12.4", features = [] }
+tauri-plugin-log = "2.10.1"
+tauri-plugin = "2.7.2"
+# Keep Android deep links on the last known-working plugin behavior.
+# tauri-plugin-deep-link 2.4.9 added Android-side config filtering that drops
+# the ai.cottage.app:// OAuth callback before Rust receives it.
+tauri-plugin-deep-link = "=2.4.7"
+# single-instance 2.4.1+ needs deep-link >= 2.4.8, so it stays on the newest release
+# that resolves with the deep-link pin above.
+tauri-plugin-single-instance = { version = "=2.4.0", features = ["deep-link"] }
+tauri-plugin-opener = "2.7.2"
+tauri-plugin-auth-session = { path = "plugins/tauri-plugin-auth-session" }
+# The connector loopback listener must answer while Chrome is in front. Android
+# freezes a cached process, so the sign-in holds a foreground service. Every
+# other shell compiles the same crate as a no-op.
+tauri-plugin-android-signin = { path = "plugins/tauri-plugin-android-signin" }
+tauri-plugin-os = "2.4.0"
+tauri-plugin-sign-in-with-apple = "1.0.2"
+tokio = { version = "1.0", features = ["fs", "io-util", "net", "process", "sync", "rt-multi-thread", "macros", "time"] }
+once_cell = "1.18.0"
+tauri-plugin-fs = "2.7.1"
+# The phone bridge. It registers no command off the phone, but its known-action
+# list is the contract the agent validates a device-tool manifest against on
+# every target.
+tauri-plugin-device-actions = { path = "plugins/tauri-plugin-device-actions" }
+anyhow = "1.0"
+pdf_oxide = { version = "=0.3.74", features = ["ocr", "rendering"] }
+# Keep the pre-1.0 Word parser exact-pinned. office_oxide is already in the
+# PDFOxide graph; Cottage adds strict DOC/DOCX container and semantic guards.
+office_oxide = { version = "=0.1.15", default-features = false }
+# Cottage canonicalizes legacy CFB containers before office_oxide sees them.
+cfb = "=0.10.0"
+quick-xml = "=0.41.0"
+zip = { version = "=9.0.5", default-features = false, features = ["deflate"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+base64 = "0.22"
+tempfile = "3"
+reqwest = { version = "0.13", features = ["stream", "query"] }
+# Vendor-hosted MCP servers speak Streamable HTTP. Only the client and the
+# reqwest transport are used; the server half and the auth manager stay out.
+rmcp = { version = "3.12.1", default-features = false, features = ["client", "transport-streamable-http-client-reqwest"] }
+futures-util = "0.3"
+sha2 = "0.10"
+rand = "0.8.6"
+
+# Pi's agent loop, vendored from Maple Work's Rust port (see docs/pi-port.md).
+# The same runtime serves every shell: desktop, iOS and Android all compile it.
+# The host supplies HTTP, so pi-ai's built-in reqwest transport stays off.
+pi-ai = { path = "vendor/pi/pi-ai", default-features = false }
+pi-agent-core = { path = "vendor/pi/pi-agent-core" }
+pi-coding-agent = { path = "vendor/pi/pi-coding-agent" }
+# The descriptor-based workspace gate and the Pi operations built on it.
+cottage-security = { path = "crates/cottage-security" }
+cottage-runtime = { path = "crates/cottage-runtime" }
+# The byte chunks Pi's `HttpTransport` streams, at the version pi-ai uses.
+bytes = "1"
+# Pi's transports and host interfaces are async traits.
+async-trait = "0.1"
+tokio-util = "0.7"
+# Core proxy protocol v1: HPKE session, AES-256-GCM envelopes and frames, and
+# Nitro attestation verification. Shared by the native agent and cloud voice.
+hpke = { version = "0.15", default-features = false, features = ["alloc", "getrandom", "x25519", "aes", "hkdfsha2"] }
+aes-gcm = "0.11"
+hkdf = "0.12"
+ed25519-dalek = "2.1"
+x25519-dalek = { version = "2.0.1", features = ["static_secrets"] }
+tokio-tungstenite = { version = "0.28", features = ["rustls-tls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+webpki-roots = "1"
+nitro_attest = "0.2"
+time = "0.3"
+zeroize = "1.8"
+getrandom = "0.3"
+# Agent event timestamps must be the exact UTC `DateIso` shape the webview
+# stores, so the runtime formats them rather than handing over epoch millis.
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+
+[target.'cfg(any(target_os = "macos", target_os = "windows", target_os = "linux", target_os = "android"))'.dependencies]
+# PDF OCR uses Cottage's explicitly packaged ONNX Runtime. The loader policy
+# lives here so iOS can retain static linkage below.
+ort = { version = "=2.0.0-rc.11", default-features = false, features = ["std", "ndarray", "load-dynamic"] }
+# Read-aloud playback, and the echo-cancellation render tap every shell that
+# speaks from the bundle builds. Android plays through cpal's AAudio host; the
+# phone call's own capture comes from its foreground service.
+cpal = "0.18"
+# Echo cancellation for the interruptible path, desktop and Android. Pure Rust
+# (BSD-3-Clause), so neither build needs meson or ninja the way the C++ WebRTC
+# port does.
+sonora-aec3 = "0.3.0"
+
+[target.'cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))'.dependencies]
+tauri-plugin-dialog = "2.8.4"
+# On-device dictation for the desktop shells. Android builds the same crate for
+# the phone call (see the Android section); iOS keeps the OS recogniser.
+whisper-rs = "0.16"
+
+[target.'cfg(not(target_os = "android"))'.dependencies.sherpa-onnx]
+# The alternative engine, measured against Cottage's own session by
+# `examples/kokoro-bench.rs` and never enabled for a build of the app. Its
+# prebuilt native libraries are only paid for by the `tts-bench` feature.
+version = "=2.0.3"
+optional = true
+
+[dev-dependencies]
+# The measurement harness reads peak RSS and CPU through `getrusage`, and builds
+# ORT tensors with the same ndarray the desktop OCR path already resolves.
+libc = "0.2"
+ndarray = "=0.17.2"
+# The remote install tests assert against the version line the helper really
+# prints, so the parser cannot drift from the daemon's format.
+cottage-agent = { path = "crates/cottage-agent" }
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
+# M1 native sign-in keeps the long-lived session token in the non-synchronizable
+# Keychain. Android uses its own Keystore-backed plugin below.
+core-foundation = "0.10.1"
+security-framework = { version = "3.5.1", features = ["OSX_10_15"] }
+security-framework-sys = "2.15.0"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+# Windows Credential Manager. There is no plaintext-file fallback.
+keyring = { version = "3", features = ["windows-native"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Secret Service (GNOME Keyring, KWallet). Building needs the D-Bus development
+# library and pkg-config; without a running provider every operation fails
+# closed. There is no plaintext-file fallback.
+keyring = { version = "3", features = ["sync-secret-service"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Let AppKit persist the frame in its native point coordinate space. This
+# avoids physical-pixel scaling errors on Retina and mixed-DPI displays.
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSWindow"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString"] }
+# Reads the microphone authorisation status so a denied TCC prompt is named
+# rather than reported as silence.
+objc2-av-foundation = { version = "0.3.2", default-features = false, features = ["std", "AVCaptureDevice", "AVMediaFormat"] }
+
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = "0.3.2"
+objc2-ui-kit = "0.3.2"
+block2 = "0.6"
+tauri-plugin-iap = { path = "plugins/tauri-plugin-iap" }
+tauri-plugin-dictation = { path = "plugins/tauri-plugin-dictation" }
+tauri-plugin-ios-speech = { path = "plugins/tauri-plugin-ios-speech" }
+# We build ONNX Runtime 1.23.2 from source for iOS (see scripts/build-ios-onnxruntime.sh)
+# We disable download-binaries and copy-dylibs since we link our own xcframework
+# PDF OCR needs "std" for Error trait impl and file operations, and "ndarray"
+# for tensor creation.
+ort = { version = "=2.0.0-rc.11", default-features = false, features = ["std", "ndarray"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+tauri-plugin-dictation = { path = "plugins/tauri-plugin-dictation" }
+# The phone call uses whisper-rs only for its Silero VAD gate
+# (`WhisperVadContext`); no Whisper weights ship in the APK and no on-device
+# recognition runs there. See docs/voice-input.md.
+whisper-rs = "0.16"
+# The call's microphone and its foreground service. The plugin owns no audio;
+# frames go straight to `src/phone_call.rs`.
+tauri-plugin-phone-call = { path = "plugins/tauri-plugin-phone-call" }
+# Read-aloud reads the bundled voice out of the APK: assets have no file system
+# path, so the voice is opened through the NDK asset manager. Both crates are
+# already in the Android build through `cpal`; these entries name them directly.
+ndk = { version = "0.9", default-features = false }
+ndk-context = "0.1"
+ndk-sys = "0.6"
+openssl = { version = "0.10.80", default-features = false, features = ["vendored"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+rustls-platform-verifier = "=0.6.2"
+jni = "0.21"
+webpki-roots = "1"
+tauri-plugin-android-token-store = { path = "plugins/tauri-plugin-android-token-store" }
+tauri-plugin-android-save = { path = "plugins/tauri-plugin-android-save" }
+tauri-plugin-android-picker = { path = "plugins/tauri-plugin-android-picker" }
+tauri-plugin-android-tts = { path = "plugins/tauri-plugin-android-tts" }
+tauri-plugin-android-iap = { path = "plugins/tauri-plugin-android-iap" }
+
+[patch.crates-io]
+# whisper-rs-sys 0.15.0 cannot build whisper.cpp for Android: its build script
+# never loads the NDK toolchain, and it asks the linker for a BLAS archive based
+# on the *host* OS. Both defects are fixed in the vendored copy, with the changes
+# marked `Cottage:`. Remove once upstream fixes them.
+whisper-rs-sys = { path = "patches/whisper-rs-sys-0.15.0" }
+# Local patch for tao 0.37.1 Android intent crashes. tauri-apps/tao#1217 was
+# closed by #1224, which only made getType() null-safe: 0.37.1 still unwraps
+# getIntent, getAction, ClipData items and EXTRA_STREAM, so a null launch intent
+# from real Android launch/deep-link flows aborts the process before
+# tauri-plugin-deep-link sees OAuth/payment redirects. Remove the patch once
+# upstream stops unwrapping those calls.
+#
+# It also carries tauri-apps/tao#1376 for iOS: in the scene life cycle a URL that
+# cold-launches the app arrives in the scene connection options, which tao 0.37
+# ignores, so OAuth callbacks that relaunch the app were dropped.
+#
+# Vendored from crates.io tao 0.37.1 (sha256
+# f37f381f4e048e6cdf038b5705f8cf14ad108279d46eb968140a7b291aba9400, upstream
+# 37b7e8bc90a0); the vendored changes follow the vendoring commit. The vendored
+# library uses this application's Cargo.lock; its upstream standalone lockfile
+# is intentionally omitted.
+tao = { path = "patches/tao-0.37.1" }
+# tauri-plugin-sign-in-with-apple 1.0.2 (last release 2024-11) declares its Swift
+# entry point `@_cdecl("init_plugin_sign_in_with_apple") func initPlugin()` with
+# internal visibility. Xcode 27 release builds need these entry points `public`
+# to link (Tauri 2.12.3 made its own public: tauri-apps/tauri#16130); the
+# vendored copy only adds that keyword. Remove once upstream publishes the fix.
+tauri-plugin-sign-in-with-apple = { path = "patches/tauri-plugin-sign-in-with-apple-1.0.2" }
+
+# Cargo strips build scripts and proc-macros whenever their profile has no debug info
+# (release, and dev under CI's CARGO_PROFILE_DEV_DEBUG=0), using rustc's rust-objcopy,
+# which can leave a dylib's LINKEDIT string table 4-byte aligned. macOS 27 refuses to
+# load such dylibs when they are linked against its SDK, and every build loads its
+# proc-macros as dylibs. They never ship, so leave them unstripped. Remove once the
+# root flake pins Rust 1.98 or newer: its stripped proc-macros stay 8-byte aligned,
+# which is why the Agent needs no override (llvm/llvm-project#203680).
+[profile.dev.build-override]
+strip = false
+
+[profile.release.build-override]
+strip = false
+
+[workspace]
+members = ["crates/*"]
+# Pi vendors its own workspace. Keep it a path dependency only.
+exclude = ["vendor/pi"]

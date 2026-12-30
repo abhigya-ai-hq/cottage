@@ -1,0 +1,20 @@
+[package]
+name = "tauri-plugin-ios-speech"
+version = "0.1.0"
+description = "Cottage's iOS AVSpeechSynthesizer bridge for read aloud"
+authors = ["Cottage"]
+edition = "2021"
+rust-version = "1.94.1"
+links = "tauri-plugin-ios-speech"
+license = "MIT"
+publish = false
+
+[dependencies]
+# `wry` is what exposes `PluginApi::register_ios_plugin`; the app enables it too,
+# and naming it here keeps the crate type-checkable on its own manifest.
+tauri = { version = "2", default-features = false, features = ["wry"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }

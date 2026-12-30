@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- Network permissions -->
+    <key>com.apple.security.network.client</key>
+    <true/>
+
+    <!-- Microphone for on-device dictation. CoreAudio input is denied under
+         the hardened runtime without this entitlement. -->
+    <key>com.apple.security.device.audio-input</key>
+    <true/>
+
+    <!-- File access permissions -->
+    <key>com.apple.security.files.user-selected.read-write</key>
+    <true/>
+</dict>
+</plist>

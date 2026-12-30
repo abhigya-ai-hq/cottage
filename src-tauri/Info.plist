@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- Tauri merges this file into the app's Info.plist on macOS and iOS. -->
+    <!-- The microphone is used only for on-device dictation; audio never leaves the device. -->
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Cottage uses the microphone to turn your speech into text on this device. Audio is never sent anywhere.</string>
+</dict>
+</plist>

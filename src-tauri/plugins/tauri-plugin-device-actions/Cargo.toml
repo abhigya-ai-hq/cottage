@@ -1,0 +1,19 @@
+[package]
+name = "tauri-plugin-device-actions"
+version = "0.1.0"
+authors = ["Cottage"]
+edition = "2021"
+rust-version = "1.94.1"
+links = "tauri-plugin-device-actions"
+license = "MIT"
+description = "Cottage's device-action bridge for Android and iOS"
+publish = false
+
+[dependencies]
+tauri = { version = "2", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }

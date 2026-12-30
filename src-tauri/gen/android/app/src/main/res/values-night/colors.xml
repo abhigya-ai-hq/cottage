@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The same Paper Desk tokens in their lamplight-room values. Mirrors the `.dark`
+  block of `src/m1/m1.css`. A phone in dark mode gets the near-black frame the
+  page paints, and light-on-dark status and navigation icons.
+-->
+<resources>
+    <color name="m1_canvas">#FF0F1514</color>
+    <color name="m1_surface">#FF25312F</color>
+    <color name="m1_ink">#FFF3F0E7</color>
+    <color name="m1_ink_2">#FFDED8C9</color>
+    <color name="m1_line">#FF4A5956</color>
+    <color name="m1_signal">#FF39BFC6</color>
+    <color name="m1_signal_hover">#FF5EC4C9</color>
+    <color name="m1_signal_text">#FF88DDDD</color>
+    <color name="m1_on_signal">#FF091110</color>
+</resources>

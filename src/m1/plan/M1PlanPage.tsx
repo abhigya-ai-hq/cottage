@@ -1,0 +1,1545 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowLeft, Check, ExternalLink } from "lucide-react";
+import type {
+  BillingCheckoutResult,
+  BillingCurrency,
+  BillingCycle,
+  BillingOverview,
+  BillingPaidPlanId,
+  BillingPlan,
+  BillingPlanId,
+  BillingPort,
+  BillingPurchaseResult,
+  BillingSubscription,
+  BillingTeamDetail,
+  BillingTeamPort,
+  BillingWorkspaceSummary
+} from "@/ports/billing";
+import { M1Button } from "@/m1/ui/M1Button";
+import { M1IconButton } from "@/m1/ui/M1IconButton";
+import { TeamConsole } from "@/m1/team/TeamConsole";
+import { TeamCreateSection } from "@/m1/team/TeamCreateSection";
+import { TeamWorkspaceSwitcher } from "@/m1/team/TeamWorkspaceSwitcher";
+import { StatusPill } from "@/m1/team/TeamUi";
+import {
+  activeTeamWorkspace,
+  teamDetailErrorMessage,
+  teamStatusTone,
+  teamSubscriptionLabel,
+  CYCLE_LABELS
+} from "@/m1/team/teamFormat";
+import { cn } from "@/utils/utils";
+import {
+  CHANNEL_LABELS,
+  STORE_NAMES,
+  capitalize,
+  dateLabelFor,
+  defaultBillingCurrency,
+  formatBillingDate,
+  formatBillingMoney,
+  monthlyEquivalentMinor,
+  originalYearlyMinor,
+  savingPercent,
+  subscriptionStatusLabel
+} from "./billingFormat";
+import {
+  useBillingOverview,
+  type BillingLoadState,
+  type BillingOverviewController
+} from "./useBillingOverview";
+import {
+  countDistinctModels,
+  planModelsHeadline,
+  usageDetail,
+  usageHeadline,
+  usageLevel
+} from "./planFeatures";
+
+export interface M1PlanPageProps {
+  /** The billing port from the composition root. Omitted in builds without it. */
+  billing?: BillingPort | null;
+  /**
+   * Native store shell, if this surface is one. Web checkout is never shown on
+   * a store platform; native purchase is offered only when the billing port
+   * carries a purchase bridge.
+   */
+  storePlatform?: "android" | "ios" | null;
+  /** Story and test seam; production detects the default from locale/time zone. */
+  initialCurrency?: BillingCurrency;
+  /** Story and test seam; production assigns the checkout URL to the window. */
+  navigate?: (url: string) => void;
+  /** Returns to the chat thread. */
+  onBack: () => void;
+  /**
+   * Shared controller from the shell. When supplied, the page reads and
+   * refreshes the shell's overview instead of starting a second request.
+   */
+  controller?: BillingOverviewController;
+  /** Keeps a shell-level summary in step with the page's latest overview. */
+  onOverviewChange?: (overview: BillingOverview) => void;
+  /** Story and test seam; production polls Team confirmation every 1.5s. */
+  teamPollIntervalMs?: number;
+}
+
+const NEXT_PLAN: Readonly<Record<BillingPlanId, BillingPaidPlanId | null>> = {
+  free: "pro",
+  pro: "max",
+  max: "ultra",
+  ultra: null
+};
+
+const PANEL_CLASS = "rounded-m1-lg border border-m1-line bg-m1-surface p-5";
+const EYEBROW_CLASS = "text-m1-2xs font-semibold uppercase tracking-[0.12em] text-m1-ink-3";
+
+function BillingToggle({
+  cycle,
+  maxSaving,
+  disabled,
+  onChange
+}: {
+  cycle: BillingCycle;
+  maxSaving: number | null;
+  disabled: boolean;
+  onChange: (cycle: BillingCycle) => void;
+}) {
+  const yearly = cycle === "yearly";
+  const yearlyLabel =
+    maxSaving === null ? "Switch to yearly" : `Switch to yearly · Save up to ${maxSaving}%`;
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+      <p
+        data-testid="m1-plan-billing-summary"
+        aria-live="polite"
+        className="text-m1-sm font-medium leading-5 text-m1-ink-2"
+      >
+        {yearly ? "Yearly billing" : "Monthly billing"}
+      </p>
+      <button
+        type="button"
+        data-testid="m1-plan-cycle-toggle"
+        disabled={disabled}
+        onClick={() => onChange(yearly ? "monthly" : "yearly")}
+        className={cn(
+          "relative inline-flex min-h-11 items-center rounded-m1-xs px-1 text-m1-sm font-medium leading-4 transition-colors duration-120 ease-m1-out after:absolute after:-inset-x-1 after:-inset-y-2 after:content-[''] hover:underline hover:underline-offset-[3px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-m1-signal-text disabled:pointer-events-none disabled:text-m1-disabled-ink md:min-h-8",
+          yearly ? "text-m1-ink-3 hover:text-m1-ink" : "text-m1-signal-text"
+        )}
+      >
+        {yearly ? "Switch to monthly" : yearlyLabel}
+      </button>
+    </div>
+  );
+}
+
+function UsageFeature({
+  plan,
+  allMultipliers
+}: {
+  plan: BillingPlan;
+  allMultipliers: readonly number[];
+}) {
+  if (plan.usageMultiplier === undefined) return null;
+  const multiplier = plan.usageMultiplier;
+  const level = usageLevel(multiplier, allMultipliers);
+  return (
+    <div className="flex flex-col gap-2" data-testid={`m1-plan-usage-${plan.id}`}>
+      <p className={EYEBROW_CLASS}>Usage</p>
+      <div className="flex items-center gap-2">
+        <span aria-hidden="true" className="flex items-center gap-1">
+          {[1, 2, 3, 4].map((bar) => (
+            <span
+              key={bar}
+              className={cn("h-3 w-1.5 rounded-full", bar <= level ? "bg-m1-signal" : "bg-m1-surface-2")}
+            />
+          ))}
+        </span>
+        <span className="text-m1-sm font-semibold leading-5 text-m1-ink">
+          {usageHeadline(multiplier)}
+        </span>
+      </div>
+      <p className="text-m1-xs leading-4 text-m1-ink-3">{usageDetail(multiplier)}</p>
+    </div>
+  );
+}
+
+function resetSentence(resetsAt: string | null): string | null {
+  if (resetsAt === null) return null;
+  return `Usage resets on ${formatBillingDate(resetsAt)}.`;
+}
+
+function taxLineFor(
+  currency: BillingCurrency,
+  prices: NonNullable<BillingPlan["prices"]>[BillingCurrency],
+  cycle: BillingCycle
+): string {
+  if (currency === "INR") {
+    const baseMinor = cycle === "yearly" ? prices.baseYearlyMinor : prices.baseMonthlyMinor;
+    const taxMinor = cycle === "yearly" ? prices.taxYearlyMinor : prices.taxMonthlyMinor;
+    if (baseMinor !== undefined && taxMinor !== undefined) {
+      return `Includes 18% GST (${formatBillingMoney(baseMinor, "INR")} + ${formatBillingMoney(taxMinor, "INR")})`;
+    }
+    return "Includes GST";
+  }
+  return prices.taxIncluded ? "Tax included" : "Plus applicable tax";
+}
+
+function UsageNotice({
+  overview,
+  canUpgrade,
+  onUpgrade
+}: {
+  overview: BillingOverview;
+  canUpgrade: boolean;
+  onUpgrade: () => void;
+}) {
+  if (overview.usage.state === "normal") return null;
+
+  if (overview.usage.state === "low") {
+    const reset = resetSentence(overview.usage.resetsAt);
+    return (
+      <p
+        role="status"
+        data-testid="m1-plan-usage-low"
+        className="rounded-m1-md border border-m1-line bg-m1-surface-2 px-4 py-3 text-m1-sm leading-5 text-m1-ink-2"
+      >
+        You&apos;re nearing this plan&apos;s usage limit.
+        {reset === null ? null : ` ${reset}`}
+      </p>
+    );
+  }
+
+  const reset = resetSentence(overview.usage.resetsAt);
+  return (
+    <div
+      role="status"
+      data-testid="m1-plan-usage-banner"
+      className="flex flex-col items-start gap-3 rounded-m1-md border border-m1-line bg-m1-surface-2 p-4"
+    >
+      <div className="flex flex-col gap-1">
+        <p className="text-m1-body font-semibold leading-6 text-m1-ink">
+          You&apos;ve reached this plan&apos;s usage limit for now
+        </p>
+        <p className="text-m1-sm leading-5 text-m1-ink-2">
+          {reset ?? "Refresh later to check whether usage is available again."}
+        </p>
+      </div>
+      {canUpgrade ? (
+        <M1Button variant="secondary" size="lg" onClick={onUpgrade}>
+          Upgrade plan
+        </M1Button>
+      ) : null}
+    </div>
+  );
+}
+
+function ModelList({
+  models,
+  currentModels,
+  showNew,
+  headline
+}: {
+  models: readonly string[];
+  currentModels: ReadonlySet<string>;
+  showNew: boolean;
+  headline: string;
+}) {
+  return (
+    <div className="flex flex-1 flex-col gap-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <p className={EYEBROW_CLASS}>Models</p>
+        <span className="text-m1-2xs font-medium leading-4 text-m1-ink-3">{headline}</span>
+      </div>
+      <ul className="flex flex-col gap-2">
+        {models.map((model, index) => {
+          const isNew = showNew && !currentModels.has(model);
+          return (
+            <li
+              key={`${model}-${index}`}
+              className="flex items-center gap-2 text-m1-sm leading-5 text-m1-ink-2"
+            >
+              <Check
+                className="h-3.5 w-3.5 shrink-0 text-m1-signal-text"
+                aria-hidden="true"
+                strokeWidth={2}
+              />
+              <span className="min-w-0 break-words">{model}</span>
+              {isNew ? (
+                <span className="ml-auto shrink-0 rounded-full bg-m1-signal-soft px-1.5 text-m1-2xs font-semibold leading-4 text-m1-signal-text">
+                  New
+                </span>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+function PlanCard({
+  plan,
+  planIndex,
+  currentPlanId,
+  currentModels,
+  allModelsCount,
+  allUsageMultipliers,
+  cycle,
+  currency,
+  pending,
+  pendingPlan,
+  externalOpened = false,
+  onChoose
+}: {
+  plan: BillingPlan & { readonly id: BillingPaidPlanId; readonly prices: NonNullable<BillingPlan["prices"]> };
+  planIndex: number;
+  currentPlanId: BillingPlanId;
+  currentModels: ReadonlySet<string>;
+  allModelsCount: number;
+  allUsageMultipliers: readonly number[];
+  cycle: BillingCycle;
+  currency: BillingCurrency;
+  pending: boolean;
+  pendingPlan: BillingPaidPlanId | null;
+  externalOpened?: boolean;
+  onChoose: (planId: BillingPaidPlanId) => void;
+}) {
+  const planId = plan.id;
+  const prices = plan.prices[currency];
+  const amountMinor = cycle === "yearly" ? prices.yearlyMinor : prices.monthlyMinor;
+  const suffix = cycle === "yearly" ? "/year" : "/month";
+  const saving = cycle === "yearly" ? savingPercent(prices.monthlyMinor, prices.yearlyMinor) : null;
+  const taxLine = taxLineFor(currency, prices, cycle);
+  const isPending = pendingPlan === planId;
+  const isCurrent = currentPlanId === planId;
+  const emphasized = !isCurrent && NEXT_PLAN[currentPlanId] === planId;
+  const currentIndex = ["free", "pro", "max", "ultra"].indexOf(currentPlanId);
+  const isUpgrade = planIndex + 1 > currentIndex;
+  const cta = isCurrent
+    ? "Current plan"
+    : currentPlanId === "free"
+      ? `Choose ${plan.name}`
+      : isUpgrade
+        ? `Upgrade to ${plan.name}`
+        : `Switch to ${plan.name}`;
+
+  return (
+    <article
+      data-testid={`m1-plan-card-${planId}`}
+      aria-labelledby={`m1-plan-card-title-${planId}`}
+      className={cn(
+        "flex min-w-0 flex-col gap-4 rounded-m1-lg border bg-m1-surface p-5",
+        emphasized
+          ? "border-m1-signal"
+          : isCurrent
+            ? "border-m1-line-strong"
+            : "border-m1-line"
+      )}
+    >
+      <div className="flex flex-col gap-1.5">
+        <div className="flex min-h-5 items-start justify-between gap-2">
+          <h3
+            id={`m1-plan-card-title-${planId}`}
+            className="text-m1-title font-semibold text-m1-ink"
+          >
+            {plan.name}
+          </h3>
+          {isCurrent ? (
+            <span className="shrink-0 rounded-full bg-m1-surface-2 px-2 py-0.5 text-m1-2xs font-semibold leading-4 text-m1-ink-2">
+              Current
+            </span>
+          ) : emphasized ? (
+            <span className="shrink-0 rounded-full bg-m1-signal-soft px-2 py-0.5 text-m1-2xs font-semibold leading-4 text-m1-signal-text">
+              Recommended
+            </span>
+          ) : null}
+        </div>
+        <p className="text-m1-sm leading-5 text-m1-ink-2">{plan.tagline}</p>
+      </div>
+
+      <div className="flex flex-col gap-1">
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+          <span
+            data-testid={`m1-plan-price-${planId}`}
+            className="text-m1-display font-semibold tracking-[-0.03em] tabular-nums text-m1-ink"
+          >
+            {formatBillingMoney(amountMinor, currency)}
+          </span>
+          <span className="text-m1-sm text-m1-ink-3">{suffix}</span>
+        </div>
+        {cycle === "yearly" && saving !== null ? (
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="sr-only">Original yearly price if billed monthly:</span>
+            <span
+              data-testid={`m1-plan-original-price-${planId}`}
+              className="text-m1-sm tabular-nums text-m1-ink-3 line-through"
+            >
+              {formatBillingMoney(originalYearlyMinor(prices.monthlyMinor), currency)}
+            </span>
+            <span
+              data-testid={`m1-plan-saving-${planId}`}
+              className="rounded-full bg-m1-signal-soft px-2 py-0.5 text-m1-2xs font-semibold leading-4 text-m1-signal-text"
+            >
+              Save {saving}%
+            </span>
+          </div>
+        ) : null}
+        {cycle === "yearly" ? (
+          <p className="text-m1-xs leading-4 text-m1-ink-3">
+            Equivalent to {formatBillingMoney(monthlyEquivalentMinor(prices.yearlyMinor), currency)}
+            /month, billed yearly.
+          </p>
+        ) : null}
+        <p className="text-m1-xs leading-4 text-m1-ink-3">{taxLine}</p>
+      </div>
+
+      <div className="h-px w-full bg-m1-line" />
+
+      <UsageFeature plan={plan} allMultipliers={allUsageMultipliers} />
+
+      <ModelList
+        models={plan.models}
+        currentModels={currentModels}
+        showNew={!isCurrent}
+        headline={planModelsHeadline(plan.models.length, allModelsCount)}
+      />
+
+      <M1Button
+        variant={emphasized ? "primary" : "secondary"}
+        size="lg"
+        className="w-full"
+        disabled={isCurrent || pending}
+        aria-busy={isPending ? true : undefined}
+        onClick={() => onChoose(planId)}
+      >
+        {isPending
+          ? externalOpened
+            ? "Complete checkout in your browser…"
+            : "Opening checkout…"
+          : cta}
+      </M1Button>
+    </article>
+  );
+}
+
+function NativePlanCard({
+  plan,
+  planIndex,
+  currentPlanId,
+  currentModels,
+  allModelsCount,
+  allUsageMultipliers,
+  storeName,
+  pending,
+  pendingPlan,
+  awaitingStore,
+  onChoose
+}: {
+  plan: BillingPlan & { readonly id: BillingPaidPlanId };
+  planIndex: number;
+  currentPlanId: BillingPlanId;
+  currentModels: ReadonlySet<string>;
+  allModelsCount: number;
+  allUsageMultipliers: readonly number[];
+  storeName: string;
+  pending: boolean;
+  pendingPlan: BillingPaidPlanId | null;
+  awaitingStore: boolean;
+  onChoose: (planId: BillingPaidPlanId) => void;
+}) {
+  const planId = plan.id;
+  const isPending = pendingPlan === planId;
+  const isCurrent = currentPlanId === planId;
+  const emphasized = !isCurrent && NEXT_PLAN[currentPlanId] === planId;
+  const currentIndex = ["free", "pro", "max", "ultra"].indexOf(currentPlanId);
+  const isUpgrade = planIndex + 1 > currentIndex;
+  const opening = isPending && awaitingStore;
+  const baseLabel = isCurrent
+    ? "Current plan"
+    : currentPlanId === "free"
+      ? `Continue in ${storeName}`
+      : isUpgrade
+        ? `Upgrade in ${storeName}`
+        : `Switch in ${storeName}`;
+  const visibleLabel = opening ? `Opening ${storeName}…` : baseLabel;
+  const accessibleLabel = `${opening ? `Opening ${storeName}…` : baseLabel} for ${plan.name}`;
+
+  return (
+    <article
+      data-testid={`m1-plan-native-card-${planId}`}
+      aria-labelledby={`m1-plan-native-card-title-${planId}`}
+      className={cn(
+        "flex min-w-0 flex-col gap-4 rounded-m1-lg border bg-m1-surface p-5",
+        emphasized
+          ? "border-m1-signal"
+          : isCurrent
+            ? "border-m1-line-strong"
+            : "border-m1-line"
+      )}
+    >
+      <div className="flex flex-col gap-1.5">
+        <div className="flex min-h-5 items-start justify-between gap-2">
+          <h3
+            id={`m1-plan-native-card-title-${planId}`}
+            className="text-m1-title font-semibold text-m1-ink"
+          >
+            {plan.name}
+          </h3>
+          {isCurrent ? (
+            <span className="shrink-0 rounded-full bg-m1-surface-2 px-2 py-0.5 text-m1-2xs font-semibold leading-4 text-m1-ink-2">
+              Current
+            </span>
+          ) : emphasized ? (
+            <span className="shrink-0 rounded-full bg-m1-signal-soft px-2 py-0.5 text-m1-2xs font-semibold leading-4 text-m1-signal-text">
+              Recommended
+            </span>
+          ) : null}
+        </div>
+        <p className="text-m1-sm leading-5 text-m1-ink-2">{plan.tagline}</p>
+      </div>
+
+      <div className="h-px w-full bg-m1-line" />
+
+      <UsageFeature plan={plan} allMultipliers={allUsageMultipliers} />
+
+      <ModelList
+        models={plan.models}
+        currentModels={currentModels}
+        showNew={!isCurrent}
+        headline={planModelsHeadline(plan.models.length, allModelsCount)}
+      />
+
+      <M1Button
+        variant={emphasized ? "primary" : "secondary"}
+        size="lg"
+        className="w-full"
+        disabled={isCurrent || pending}
+        aria-busy={isPending ? true : undefined}
+        aria-label={accessibleLabel}
+        onClick={() => onChoose(planId)}
+      >
+        {visibleLabel}
+      </M1Button>
+    </article>
+  );
+}
+
+function CurrentPlanPanel({
+  overview,
+  planName,
+  planTagline,
+  statusLabel,
+  subscription,
+  canUpgrade,
+  onUpgrade
+}: {
+  overview: BillingOverview;
+  planName: string;
+  planTagline: string | null;
+  statusLabel: string;
+  subscription: BillingSubscription | null;
+  canUpgrade: boolean;
+  onUpgrade: () => void;
+}) {
+  const manageChannel = subscription?.channel ?? overview.manageProvider;
+  const manageStore =
+    manageChannel === "google_play" || manageChannel === "app_store" ? manageChannel : null;
+  const manageLink =
+    manageStore !== null && overview.manageUrl !== null ? (
+      <M1Button asChild variant="secondary" size="md">
+        <a
+          href={overview.manageUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          data-testid="m1-plan-manage-link"
+        >
+          <ExternalLink className="h-4 w-4" aria-hidden="true" strokeWidth={1.75} />
+          Manage in {STORE_NAMES[manageStore]}
+        </a>
+      </M1Button>
+    ) : null;
+
+  const usageState = overview.usage.state;
+  const usageLabel =
+    usageState === "normal" ? "Normal" : usageState === "low" ? "Running low" : "Limit reached";
+  const usageTone =
+    usageState === "normal" ? "text-m1-ink" : "text-m1-signal-text";
+  const usageDot =
+    usageState === "normal" ? "bg-m1-ink-3" : "bg-m1-signal";
+  const resetDate =
+    overview.usage.resetsAt === null ? null : formatBillingDate(overview.usage.resetsAt);
+  const dateText =
+    subscription === null
+      ? null
+      : formatBillingDate(
+          subscription.status === "trialing" && subscription.trialEndsAt !== null
+            ? subscription.trialEndsAt
+            : subscription.currentPeriodEnd
+        );
+
+  const statusNote =
+    subscription === null
+      ? null
+      : subscription.status === "past_due"
+        ? "There's a problem with the last payment. Access may end unless the payment is resolved."
+        : subscription.status === "active" && subscription.cancelAtPeriodEnd
+          ? "Your plan stays active until the end of the billing period."
+          : subscription.status === "trialing"
+            ? "Your trial is active. Access continues on the paid plan after the trial ends."
+            : subscription.status === "canceled" || subscription.status === "expired"
+              ? "This subscription has ended."
+              : null;
+
+  return (
+    <section
+      aria-labelledby="m1-plan-current-title"
+      className={cn(PANEL_CLASS, "flex flex-col gap-4")}
+    >
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+        <div className="flex min-w-0 flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className={EYEBROW_CLASS}>Current plan</span>
+            <span
+              data-testid="m1-plan-status"
+              className="inline-flex items-center rounded-full bg-m1-signal-soft px-2 py-0.5 text-m1-xs font-semibold leading-5 text-m1-signal-text"
+            >
+              {statusLabel}
+            </span>
+          </div>
+          <div className="flex flex-col gap-1">
+            <h2
+              id="m1-plan-current-title"
+              className="text-m1-heading font-semibold tracking-[-0.01em] text-m1-ink"
+            >
+              {planName}
+            </h2>
+            {planTagline === null ? null : (
+              <p className="text-m1-sm leading-5 text-m1-ink-2">{planTagline}</p>
+            )}
+          </div>
+        </div>
+
+        {subscription === null ? null : (
+          <div className="flex shrink-0 flex-col gap-0.5 sm:items-end">
+            <p className="flex items-baseline gap-1 text-m1-ink">
+              <span
+                data-testid="m1-plan-current-price"
+                className="text-m1-heading font-semibold tabular-nums tracking-[-0.01em]"
+              >
+                {formatBillingMoney(subscription.amountMinor, subscription.currency)}
+              </span>
+              <span className="text-m1-sm text-m1-ink-3">
+                /{subscription.billingCycle === "yearly" ? "year" : "month"}
+              </span>
+            </p>
+            <p className="text-m1-xs leading-4 text-m1-ink-3">
+              {subscription.taxIncluded ? "Tax included" : "Plus applicable tax"}
+            </p>
+          </div>
+        )}
+      </div>
+
+      <div className="h-px w-full bg-m1-line" />
+
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
+        <div className="flex min-w-0 flex-col gap-1">
+          <dt className={EYEBROW_CLASS}>Usage</dt>
+          <dd className={cn("flex items-center gap-2 text-m1-sm font-medium leading-5", usageTone)}>
+            <span
+              aria-hidden="true"
+              className={cn("h-1.5 w-1.5 shrink-0 rounded-full", usageDot)}
+            />
+            {usageLabel}
+          </dd>
+          {resetDate === null ? null : (
+            <p className="text-m1-xs leading-4 text-m1-ink-3">Resets {resetDate}</p>
+          )}
+        </div>
+
+        {subscription === null ? (
+          <div className="flex min-w-0 flex-col gap-1">
+            <dt className={EYEBROW_CLASS}>Billing</dt>
+            <dd className="text-m1-sm font-medium leading-5 text-m1-ink">No subscription</dd>
+          </div>
+        ) : (
+          <>
+            <div className="flex min-w-0 flex-col gap-1">
+              <dt className={EYEBROW_CLASS}>{dateLabelFor(subscription)}</dt>
+              <dd className="text-m1-sm font-medium leading-5 text-m1-ink">{dateText}</dd>
+            </div>
+            <div className="flex min-w-0 flex-col gap-1">
+              <dt className={EYEBROW_CLASS}>Channel</dt>
+              <dd className="text-m1-sm font-medium leading-5 text-m1-ink">
+                {CHANNEL_LABELS[subscription.channel]}
+              </dd>
+            </div>
+          </>
+        )}
+      </dl>
+
+      {statusNote === null && manageLink === null ? null : (
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+          {statusNote === null ? null : (
+            <p className="text-m1-sm leading-5 text-m1-ink-2">{statusNote}</p>
+          )}
+          {manageLink}
+        </div>
+      )}
+
+      <UsageNotice overview={overview} canUpgrade={canUpgrade} onUpgrade={onUpgrade} />
+    </section>
+  );
+}
+
+type TeamSummaryState =
+  | { readonly status: "loading" }
+  | { readonly status: "ready"; readonly detail: BillingTeamDetail }
+  | { readonly status: "error"; readonly failure: string };
+const TEAM_PLAN_HEADING_CLASS = "text-m1-heading font-semibold tracking-[-0.01em] text-m1-ink";
+function teamRenewalLine(detail: BillingTeamDetail): string | null {
+  const subscription = detail.subscription;
+  if (subscription === null) return null;
+  if (
+    subscription.status === "pending" ||
+    subscription.status === "canceled" ||
+    subscription.status === "expired"
+  )
+    return null;
+  if (subscription.cancelAtPeriodEnd)
+    return `Access ends ${formatBillingDate(subscription.currentPeriodEnd)}`;
+  if (subscription.status === "trialing" && subscription.trialEndsAt !== null)
+    return `Trial ends ${formatBillingDate(subscription.trialEndsAt)}`;
+  return `Current period ends ${formatBillingDate(subscription.currentPeriodEnd)}`;
+}
+function teamPlanMessage(subscription: BillingTeamDetail["subscription"]): string {
+  if (subscription === null) return "No Team plan is active for this workspace yet.";
+  if (subscription.status === "pending")
+    return "Checkout is pending. Team access starts after payment is confirmed.";
+  if (subscription.status === "past_due")
+    return "There's a problem with the last payment. Access may end unless the payment is resolved.";
+  if (subscription.status === "trialing")
+    return "Your trial is active. Access continues on the Team plan after the trial ends.";
+  if (subscription.status === "canceled" || subscription.status === "expired")
+    return "This Team plan has ended.";
+  return subscription.cancelAtPeriodEnd
+    ? "Team access continues until the end of the billing period."
+    : "The Team plan is active for this workspace.";
+}
+function TeamPlanSummary({
+  workspace,
+  team
+}: {
+  readonly workspace: BillingWorkspaceSummary;
+  readonly team: BillingTeamPort | null;
+}) {
+  const [attempt, setAttempt] = useState(0);
+  const [state, setState] = useState<TeamSummaryState>({ status: "loading" });
+  useEffect(() => {
+    setState({ status: "loading" });
+    if (team === null) {
+      setState({ status: "error", failure: "unavailable" });
+      return;
+    }
+    let cancelled = false;
+    void team
+      .getTeam(workspace.id)
+      .then((result) => {
+        if (cancelled) return;
+        if (result.kind === "ok" && result.detail.workspace.id === workspace.id) {
+          setState({ status: "ready", detail: result.detail });
+          return;
+        }
+        setState({ status: "error", failure: result.kind === "ok" ? "unknown" : result.kind });
+      })
+      .catch(() => {
+        if (!cancelled) setState({ status: "error", failure: "network" });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [workspace.id, team, attempt]);
+  if (state.status !== "ready") {
+    const loading = state.status === "loading";
+    return (
+      <section
+        data-testid={`m1-team-plan-${state.status}`}
+        role={state.status === "error" ? "alert" : loading ? "status" : undefined}
+        aria-live={loading ? "polite" : undefined}
+        aria-labelledby="m1-team-plan-title"
+        className={cn(PANEL_CLASS, "flex flex-col gap-3")}
+      >
+        <span className={EYEBROW_CLASS}>Current plan</span>
+        <h2 id="m1-team-plan-title" className={TEAM_PLAN_HEADING_CLASS}>
+          Team
+        </h2>
+        {loading ? (
+          <p className="text-m1-sm leading-5 text-m1-ink-2">Loading {workspace.name} plan…</p>
+        ) : (
+          <>
+            <p className="text-m1-body font-semibold leading-6 text-m1-ink">
+              Couldn&apos;t load this team
+            </p>
+            <p className="text-m1-sm leading-5 text-m1-ink-2">
+              {teamDetailErrorMessage(state.failure)}
+            </p>
+            <M1Button
+              variant="secondary"
+              size="md"
+              onClick={() => setAttempt((value) => value + 1)}
+            >
+              Retry
+            </M1Button>
+          </>
+        )}
+      </section>
+    );
+  }
+  const { detail } = state;
+  const subscription = detail.subscription;
+  const seats = detail.seats;
+  const suffix = subscription?.billingCycle === "yearly" ? "year" : "month";
+  const renewal = teamRenewalLine(detail);
+  return (
+    <section
+      data-testid="m1-team-plan-summary"
+      aria-labelledby="m1-team-plan-title"
+      className={cn(PANEL_CLASS, "flex flex-col gap-4")}
+    >
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+        <div className="flex min-w-0 flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className={EYEBROW_CLASS}>Current plan</span>
+            <StatusPill tone={teamStatusTone(subscription)} testId="m1-team-plan-status">
+              {teamSubscriptionLabel(subscription)}
+            </StatusPill>
+          </div>
+          <div className="flex flex-col gap-1">
+            <h2 id="m1-team-plan-title" className={TEAM_PLAN_HEADING_CLASS}>
+              Team
+            </h2>
+            <p data-testid="m1-team-plan-name" className="text-m1-sm leading-5 text-m1-ink-2">
+              {detail.workspace.name}
+            </p>
+          </div>
+        </div>
+        {subscription === null ? null : (
+          <div className="flex shrink-0 flex-col gap-0.5 sm:items-end">
+            <p className="flex items-baseline gap-1 text-m1-ink">
+              <span
+                data-testid="m1-team-plan-price"
+                className="text-m1-heading font-semibold tabular-nums tracking-[-0.01em]"
+              >
+                {formatBillingMoney(subscription.amountMinor, subscription.currency)}
+              </span>
+              <span className="text-m1-sm text-m1-ink-3">/{suffix}</span>
+            </p>
+            <p className="text-m1-xs leading-4 text-m1-ink-3">
+              {formatBillingMoney(subscription.perSeatMinor, subscription.currency)} per seat ·{" "}
+              {CYCLE_LABELS[subscription.billingCycle]} billing
+            </p>
+            {renewal === null ? null : (
+              <p className="text-m1-xs leading-4 text-m1-ink-3">{renewal}</p>
+            )}
+          </div>
+        )}
+      </div>
+      <div className="h-px w-full bg-m1-line" />
+      <div className="flex min-w-0 flex-col gap-1">
+        <span className={EYEBROW_CLASS}>Seats</span>
+        <p className="text-m1-sm font-medium leading-5 text-m1-ink">
+          {seats.occupied} of {seats.purchased} seats in use · {seats.available} available
+          {seats.pendingInvites > 0 ? ` · ${seats.pendingInvites} pending invites` : ""}
+        </p>
+      </div>
+      <p className="text-m1-sm leading-5 text-m1-ink-2">{teamPlanMessage(subscription)}</p>
+    </section>
+  );
+}
+
+function LoadingPanel() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      data-testid="m1-plan-loading"
+      className="flex min-h-[176px] flex-col gap-6"
+    >
+      <div className={cn(PANEL_CLASS, "flex flex-col gap-4")}>
+        <p className="text-m1-sm font-medium leading-5 text-m1-ink-2">Loading your plan…</p>
+        <p className="text-m1-xs leading-4 text-m1-ink-3">
+          Checking your plan, usage, and available options.
+        </p>
+        <div className="flex flex-col gap-2.5 pt-1">
+          <div className="h-6 w-36 rounded-m1-sm bg-m1-surface-2 motion-safe:animate-pulse" />
+          <div className="h-4 w-64 max-w-full rounded-m1-xs bg-m1-surface-2 motion-safe:animate-pulse" />
+        </div>
+      </div>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3" aria-hidden="true">
+        {[0, 1, 2].map((item) => (
+          <div
+            key={item}
+            className="flex min-h-[220px] flex-col gap-4 rounded-m1-lg border border-m1-line bg-m1-surface p-5"
+          >
+            <div className="flex flex-col gap-2">
+              <div className="h-5 w-20 rounded-m1-xs bg-m1-surface-2 motion-safe:animate-pulse" />
+              <div className="h-4 w-32 max-w-full rounded-m1-xs bg-m1-surface-2 motion-safe:animate-pulse" />
+            </div>
+            <div className="h-8 w-24 rounded-m1-sm bg-m1-surface-2 motion-safe:animate-pulse" />
+            <div className="h-px w-full bg-m1-line" />
+            <div className="flex flex-1 flex-col gap-2">
+              <div className="h-3 w-14 rounded-m1-xs bg-m1-surface-2 motion-safe:animate-pulse" />
+              <div className="h-4 w-28 max-w-full rounded-m1-xs bg-m1-surface-2 motion-safe:animate-pulse" />
+              <div className="h-4 w-24 max-w-full rounded-m1-xs bg-m1-surface-2 motion-safe:animate-pulse" />
+            </div>
+            <div className="h-10 w-full rounded-m1-sm bg-m1-surface-2 motion-safe:animate-pulse" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function StatePanel({
+  title,
+  hint,
+  action
+}: {
+  title: string;
+  hint: string;
+  action?: ReactNode;
+}) {
+  return (
+    <div
+      className={cn(
+        PANEL_CLASS,
+        "flex min-h-[176px] flex-col items-center justify-center gap-4 py-10 text-center"
+      )}
+    >
+      <div className="flex max-w-sm flex-col gap-1.5">
+        <p className="text-m1-body font-semibold leading-6 text-m1-ink">{title}</p>
+        <p className="text-m1-sm leading-5 text-m1-ink-2">{hint}</p>
+      </div>
+      {action}
+    </div>
+  );
+}
+
+export function M1PlanPage(props: M1PlanPageProps) {
+  if (props.controller !== undefined) {
+    return <M1PlanPageView {...props} controller={props.controller} />;
+  }
+  return <M1PlanPageWithBilling {...props} />;
+}
+
+function M1PlanPageWithBilling(props: M1PlanPageProps) {
+  const controller = useBillingOverview(props.billing);
+  return <M1PlanPageView {...props} controller={controller} />;
+}
+
+function M1PlanPageView({
+  billing,
+  storePlatform = null,
+  initialCurrency,
+  navigate,
+  onBack,
+  controller,
+  onOverviewChange,
+  teamPollIntervalMs
+}: Omit<M1PlanPageProps, "controller"> & { readonly controller: BillingOverviewController }) {
+  const { state: loadState, reload, refresh } = controller;
+  const [cycle, setCycle] = useState<BillingCycle>("yearly");
+  const [deviceCurrency, setDeviceCurrency] = useState<BillingCurrency>(
+    () => initialCurrency ?? defaultBillingCurrency()
+  );
+  const activeSubscriptionCurrency =
+    loadState.status === "ready" ? loadState.overview.subscription?.currency : undefined;
+  const currency = activeSubscriptionCurrency ?? deviceCurrency;
+  const [pendingPlan, setPendingPlan] = useState<BillingPaidPlanId | null>(null);
+  const [checkoutError, setCheckoutError] = useState("");
+  const [checkoutNotice, setCheckoutNotice] = useState("");
+  const [checkoutConfirming, setCheckoutConfirming] = useState(false);
+  const [checkoutExternalOpened, setCheckoutExternalOpened] = useState(false);
+  const [nativePending, setNativePending] = useState<{
+    readonly plan: BillingPaidPlanId;
+    readonly phase: "store" | "refresh";
+  } | null>(null);
+  const [purchaseMessage, setPurchaseMessage] = useState("");
+  const [purchaseTone, setPurchaseTone] = useState<"info" | "error">("info");
+  const [consoleWorkspaceId, setConsoleWorkspaceId] = useState<string | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const chooserRef = useRef<HTMLDivElement>(null);
+  const reportedOverviewRef = useRef<BillingOverview | null>(null);
+
+  useEffect(() => {
+    rootRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    if (initialCurrency !== undefined || typeof window === "undefined") return;
+    const update = () => setDeviceCurrency(defaultBillingCurrency());
+    window.addEventListener("languagechange", update);
+    return () => window.removeEventListener("languagechange", update);
+  }, [initialCurrency]);
+
+  useEffect(() => {
+    if (loadState.status !== "ready") return;
+    if (reportedOverviewRef.current === loadState.overview) return;
+    reportedOverviewRef.current = loadState.overview;
+    onOverviewChange?.(loadState.overview);
+  }, [loadState, onOverviewChange]);
+
+  function retry(): void {
+    setCheckoutError("");
+    setCheckoutNotice("");
+    reload();
+  }
+
+  useEffect(() => {
+    if (!checkoutConfirming) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let attempts = 0;
+
+    async function check(): Promise<void> {
+      const next = await refresh();
+      if (cancelled || next === null) return;
+      if (next.status === "ready") {
+        const live = next.overview.subscription;
+        if (live !== null && (live.status === "active" || live.status === "trialing")) {
+          setCheckoutNotice("Payment confirmed. Your plan is active.");
+          setCheckoutConfirming(false);
+          return;
+        }
+      } else if (next.status === "unauthenticated") {
+        setCheckoutNotice("");
+        setCheckoutConfirming(false);
+        return;
+      }
+      attempts += 1;
+      if (attempts >= 20) {
+        setCheckoutNotice("Payment received. Your plan will update once confirmation completes.");
+        setCheckoutConfirming(false);
+        return;
+      }
+      timer = setTimeout(() => {
+        void check();
+      }, 1500);
+    }
+
+    void check();
+    return () => {
+      cancelled = true;
+      if (timer !== undefined) clearTimeout(timer);
+    };
+  }, [checkoutConfirming, refresh]);
+
+  function goToChooser(): void {
+    const target = chooserRef.current;
+    if (target === null) return;
+    if (typeof target.scrollIntoView === "function") target.scrollIntoView({ block: "start" });
+    target.focus?.({ preventScroll: true });
+  }
+
+  async function handleCheckout(planId: BillingPaidPlanId): Promise<void> {
+    if (!billing || pendingPlan !== null || checkoutConfirming) return;
+    setPendingPlan(planId);
+    setCheckoutExternalOpened(false);
+    setCheckoutError("");
+    setCheckoutNotice("");
+    let result: BillingCheckoutResult;
+    try {
+      result = await billing.checkout({ plan: planId, cycle, currency });
+    } catch {
+      result = { kind: "network" };
+    }
+    switch (result.kind) {
+      case "ok": {
+        const external = billing.externalCheckout === true;
+        if (result.razorpay && typeof billing.openRazorpayCheckout === "function") {
+          const checkout = result.razorpay;
+          let successHandled = false;
+          let dismissedHandled = false;
+          let opened = false;
+          try {
+            opened = await billing.openRazorpayCheckout({
+              keyId: checkout.keyId,
+              subscriptionId: checkout.subscriptionId,
+              description: `${capitalize(planId)} plan, billed ${cycle}`,
+              onSuccess: () => {
+                successHandled = true;
+                setPendingPlan(null);
+                setCheckoutExternalOpened(false);
+                setCheckoutError("");
+                setCheckoutNotice("Payment received. Confirming your plan…");
+                setCheckoutConfirming(true);
+              },
+              onDismiss: () => {
+                dismissedHandled = true;
+                if (!successHandled) {
+                  setPendingPlan(null);
+                  setCheckoutExternalOpened(false);
+                  setCheckoutNotice("");
+                }
+              }
+            });
+          } catch {
+            opened = false;
+          }
+          if (opened) {
+            if (external && !successHandled && !dismissedHandled) {
+              setCheckoutExternalOpened(true);
+              setCheckoutNotice("Complete checkout in your browser, then return to Cottage.");
+            }
+            return;
+          }
+          if (external) {
+            if (!successHandled && !dismissedHandled) {
+              setPendingPlan(null);
+              setCheckoutExternalOpened(false);
+              setCheckoutError("Couldn't open checkout in your browser. Try again.");
+            }
+            return;
+          }
+        } else if (external) {
+          setPendingPlan(null);
+          setCheckoutExternalOpened(false);
+          setCheckoutError("Couldn't open checkout in your browser. Try again.");
+          return;
+        }
+        setPendingPlan(null);
+        const go =
+          navigate ??
+          ((url: string) => {
+            if (typeof window !== "undefined") window.location.assign(url);
+          });
+        go(result.checkoutUrl);
+        return;
+      }
+      case "already-subscribed":
+        setPendingPlan(null);
+        retry();
+        return;
+      case "unavailable":
+        setPendingPlan(null);
+        setCheckoutError("Payments aren't available right now. Try again later.");
+        return;
+      case "unauthenticated":
+        setPendingPlan(null);
+        setCheckoutError("Sign in to see your plan.");
+        return;
+      case "invalid":
+      case "network":
+      case "unknown":
+        setPendingPlan(null);
+        setCheckoutError("Couldn't start checkout. Try again.");
+        return;
+    }
+  }
+
+  async function handlePurchase(planId: BillingPaidPlanId): Promise<void> {
+    if (!billing?.purchase || nativePending !== null) return;
+    const storeName =
+      storePlatform === "android" ? STORE_NAMES.google_play : STORE_NAMES.app_store;
+    setNativePending({ plan: planId, phase: "store" });
+    setPurchaseMessage("");
+    setPurchaseTone("info");
+    let result: BillingPurchaseResult;
+    try {
+      result = await billing.purchase({ plan: planId, cycle });
+    } catch {
+      result = { kind: "network" };
+    }
+    switch (result.kind) {
+      case "ok":
+        setPurchaseMessage("Purchase confirmed. Updating your plan…");
+        setPurchaseTone("info");
+        setNativePending({ plan: planId, phase: "refresh" });
+        await refresh();
+        setNativePending(null);
+        setPurchaseMessage("");
+        return;
+      case "already-subscribed":
+        setNativePending({ plan: planId, phase: "refresh" });
+        await refresh();
+        setNativePending(null);
+        return;
+      case "pending":
+        setNativePending(null);
+        setPurchaseMessage(
+          `Purchase is pending approval in ${storeName}. Your plan will update after it's confirmed.`
+        );
+        setPurchaseTone("info");
+        return;
+      case "cancelled":
+        setNativePending(null);
+        setPurchaseMessage("");
+        setPurchaseTone("info");
+        return;
+      case "unauthenticated":
+        setNativePending(null);
+        setPurchaseMessage("Sign in to see your plan.");
+        setPurchaseTone("error");
+        return;
+      case "unavailable":
+        setNativePending(null);
+        setPurchaseMessage("Payments aren't available right now. Try again later.");
+        setPurchaseTone("error");
+        return;
+      case "invalid":
+      case "network":
+      case "unknown":
+        setNativePending(null);
+        setPurchaseMessage("Couldn't start purchase. Try again.");
+        setPurchaseTone("error");
+        return;
+    }
+  }
+
+  let body: ReactNode;
+
+  if (loadState.status === "loading") {
+    body = <LoadingPanel />;
+  } else if (loadState.status === "unavailable") {
+    body = (
+      <StatePanel
+        title="Plan details aren't available in this build."
+        hint="Your plan and usage still apply on the web."
+      />
+    );
+  } else if (loadState.status === "unauthenticated") {
+    body = (
+      <StatePanel
+        title="Sign in to see your plan"
+        hint="Your plan and usage appear after you sign in."
+      />
+    );
+  } else if (loadState.status === "network" || loadState.status === "unknown") {
+    const network = loadState.status === "network";
+    body = (
+      <StatePanel
+        title={network ? "Couldn't load your plan." : "Couldn't load your plan right now."}
+        hint={
+          network
+            ? "Check your connection and try again."
+            : "Something went wrong. Try again in a moment."
+        }
+        action={
+          <M1Button variant="secondary" size="lg" onClick={retry}>
+            Retry
+          </M1Button>
+        }
+      />
+    );
+  } else {
+    const { overview } = loadState;
+    const subscription = overview.subscription;
+    const planNames = new Map(overview.plans.map((plan) => [plan.id, plan.name] as const));
+    const currentPlanId: BillingPlanId = subscription ? subscription.plan : overview.plan;
+    const currentPlan = overview.plans.find((plan) => plan.id === currentPlanId) ?? null;
+    const planName = planNames.get(currentPlanId) ?? capitalize(currentPlanId);
+    const statusLabel =
+      subscription === null ? "Free" : subscriptionStatusLabel(subscription, planName);
+    const subscriptionLive =
+      subscription !== null &&
+      (subscription.status === "active" ||
+        subscription.status === "trialing" ||
+        subscription.status === "past_due");
+    const cardCurrentPlanId: BillingPlanId =
+      subscription === null ? overview.plan : subscriptionLive ? subscription.plan : "free";
+    const cardCurrentPlan = overview.plans.find((plan) => plan.id === cardCurrentPlanId) ?? null;
+    const currentModels = new Set(cardCurrentPlan?.models ?? []);
+    const isStorePlatform = storePlatform === "android" || storePlatform === "ios";
+    const nativePurchase = isStorePlatform && typeof billing?.purchase === "function";
+    const storeName =
+      storePlatform === "android" ? STORE_NAMES.google_play : STORE_NAMES.app_store;
+    const canPurchaseOnWeb = overview.canPurchase && !isStorePlatform;
+    const canUpgrade =
+      overview.plan !== "ultra" && overview.canPurchase && (!isStorePlatform || nativePurchase);
+    const paidPlans = overview.plans.filter(
+      (plan): plan is BillingPlan & {
+        readonly id: BillingPaidPlanId;
+        readonly prices: NonNullable<BillingPlan["prices"]>;
+      } => plan.id !== "free" && plan.prices !== null
+    );
+    const allModelsCount = countDistinctModels(overview.plans.map((plan) => plan.models));
+    const allUsageMultipliers = overview.plans.flatMap((plan) =>
+      plan.usageMultiplier === undefined ? [] : [plan.usageMultiplier]
+    );
+    const maxSaving = paidPlans.reduce<number | null>((best, plan) => {
+      const prices = plan.prices[currency];
+      const saving = savingPercent(prices.monthlyMinor, prices.yearlyMinor);
+      if (saving === null) return best;
+      return best === null || saving > best ? saving : best;
+    }, null);
+    const nativeBillingNote =
+      cycle === "yearly"
+        ? `Billed yearly through ${storeName}. Includes 12 monthly usage allowances, not all at once. Auto-renews each year through ${storeName}.`
+        : `Billed monthly through ${storeName}. Auto-renews each month through ${storeName}.`;
+    const billingNote =
+      cycle === "yearly"
+        ? `Billed yearly. Includes 12 monthly usage allowances, not all at once. Auto-renews each year.${
+            currency === "INR"
+              ? " For large INR payments, your bank may ask you to approve each renewal."
+              : ""
+          }`
+        : "Billed monthly. Auto-renews each month.";
+
+    const activeTeam = activeTeamWorkspace(overview);
+    const workspaceSwitcher =
+      overview.workspaces !== undefined && overview.workspaces.length > 0 ? (
+        <TeamWorkspaceSwitcher
+          overview={overview}
+          team={billing?.team ?? null}
+          onRefresh={refresh}
+          onOpenConsole={billing?.team ? setConsoleWorkspaceId : undefined}
+        />
+      ) : null;
+
+    body =
+      activeTeam !== null ? (
+        <div className="flex flex-col gap-4 md:gap-6" data-testid="m1-plan-section">
+          <TeamPlanSummary
+            key={activeTeam.id}
+            workspace={activeTeam}
+            team={billing?.team ?? null}
+          />
+          {workspaceSwitcher}
+        </div>
+      ) : (
+      <div className="flex flex-col gap-4 md:gap-6" data-testid="m1-plan-section">
+        <CurrentPlanPanel
+          overview={overview}
+          planName={planName}
+          planTagline={currentPlan?.tagline ?? null}
+          statusLabel={statusLabel}
+          subscription={subscription}
+          canUpgrade={canUpgrade}
+          onUpgrade={goToChooser}
+        />
+
+        {workspaceSwitcher}
+
+        {overview.team?.enabled === true && billing?.team && !isStorePlatform ? (
+          <TeamCreateSection
+            billing={billing}
+            overview={overview}
+            onRefresh={refresh}
+            defaultCurrency={currency}
+            pollIntervalMs={teamPollIntervalMs}
+          />
+        ) : null}
+
+        {isStorePlatform && !nativePurchase && overview.canPurchase ? (
+          <div className={cn(PANEL_CLASS, "flex flex-col gap-1")}>
+            <p className="text-m1-body font-semibold leading-6 text-m1-ink">
+              Purchases aren&apos;t available here
+            </p>
+            <p className="text-m1-sm leading-5 text-m1-ink-2">
+              To subscribe or change plans, use the {storeName} app.
+            </p>
+          </div>
+        ) : null}
+
+        {nativePurchase && overview.canPurchase ? (
+          <div
+            ref={chooserRef}
+            tabIndex={-1}
+            data-testid="m1-plan-native-chooser"
+            className="flex flex-col gap-4 focus:outline-none"
+          >
+            <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between md:gap-6">
+              <div className="flex flex-col gap-1">
+                <h2 className="text-m1-title font-semibold text-m1-ink">Choose a plan</h2>
+                <p className="text-m1-sm leading-5 text-m1-ink-2">
+                  Compare what each plan includes.
+                </p>
+              </div>
+              <BillingToggle
+                cycle={cycle}
+                maxSaving={null}
+                disabled={nativePending !== null}
+                onChange={setCycle}
+              />
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <p className="text-m1-sm leading-5 text-m1-ink-2" data-testid="m1-plan-store-price-note">
+                Price is shown in {storeName} before you confirm.
+              </p>
+              <p className="text-m1-xs leading-5 text-m1-ink-3" data-testid="m1-plan-billing-note">
+                {nativeBillingNote}
+              </p>
+            </div>
+
+            <div data-testid="m1-plan-cards" className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              {paidPlans.map((plan, index) => (
+                <NativePlanCard
+                  key={plan.id}
+                  plan={plan}
+                  planIndex={index}
+                  currentPlanId={cardCurrentPlanId}
+                  currentModels={currentModels}
+                  allModelsCount={allModelsCount}
+                  allUsageMultipliers={allUsageMultipliers}
+                  storeName={storeName}
+                  pending={nativePending !== null}
+                  pendingPlan={nativePending?.plan ?? null}
+                  awaitingStore={nativePending?.phase === "store"}
+                  onChoose={(planId) => void handlePurchase(planId)}
+                />
+              ))}
+            </div>
+
+            <div className="flex flex-col gap-1.5 border-t border-m1-line pt-4">
+              <p className="text-m1-xs leading-5 text-m1-ink-3">
+                Access starts after your purchase is confirmed.
+              </p>
+              <p
+                role="status"
+                aria-live="polite"
+                data-testid="m1-plan-purchase-status"
+                className={
+                  purchaseMessage === ""
+                    ? "sr-only"
+                    : cn(
+                        "text-m1-sm leading-5",
+                        purchaseTone === "error" ? "text-m1-danger" : "text-m1-ink-2"
+                      )
+                }
+              >
+                {purchaseMessage}
+              </p>
+            </div>
+          </div>
+        ) : null}
+
+        {canPurchaseOnWeb ? (
+          <div
+            ref={chooserRef}
+            tabIndex={-1}
+            data-testid="m1-plan-chooser"
+            className="flex flex-col gap-4 focus:outline-none"
+          >
+            <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between md:gap-6">
+              <div className="flex flex-col gap-1">
+                <h2 className="text-m1-title font-semibold text-m1-ink">Choose a plan</h2>
+                <p className="text-m1-sm leading-5 text-m1-ink-2">
+                  Compare what each plan includes.
+                </p>
+              </div>
+              <BillingToggle
+                cycle={cycle}
+                maxSaving={maxSaving}
+                disabled={pendingPlan !== null || checkoutConfirming}
+                onChange={setCycle}
+              />
+            </div>
+
+            <div data-testid="m1-plan-cards" className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              {paidPlans.map((plan, index) => (
+                <PlanCard
+                  key={plan.id}
+                  plan={plan}
+                  planIndex={index}
+                  currentPlanId={cardCurrentPlanId}
+                  currentModels={currentModels}
+                  allModelsCount={allModelsCount}
+                  allUsageMultipliers={allUsageMultipliers}
+                  cycle={cycle}
+                  currency={currency}
+                  pending={pendingPlan !== null || checkoutConfirming}
+                  pendingPlan={pendingPlan}
+                  externalOpened={checkoutExternalOpened}
+                  onChoose={(planId) => void handleCheckout(planId)}
+                />
+              ))}
+            </div>
+
+            <div className="flex flex-col gap-1.5 border-t border-m1-line pt-4">
+              <p className="text-m1-xs leading-5 text-m1-ink-3" data-testid="m1-plan-billing-note">
+                {billingNote}
+              </p>
+              <p className="text-m1-xs leading-5 text-m1-ink-3">
+                Access starts after payment is confirmed.
+              </p>
+              <p
+                role="status"
+                aria-live="polite"
+                data-testid="m1-plan-checkout-status"
+                className={
+                  checkoutError === "" && checkoutNotice === ""
+                    ? "sr-only"
+                    : cn(
+                        "text-m1-sm leading-5",
+                        checkoutError !== "" ? "text-m1-danger" : "text-m1-ink-2"
+                      )
+                }
+              >
+                {checkoutError || checkoutNotice}
+              </p>
+            </div>
+          </div>
+        ) : null}
+      </div>
+      );
+  }
+
+  const consoleOpen =
+    consoleWorkspaceId !== null &&
+    billing?.team !== undefined &&
+    billing.team !== null &&
+    loadState.status === "ready";
+  if (consoleOpen) {
+    body = (
+      <TeamConsole
+        team={billing.team!}
+        workspaceId={consoleWorkspaceId!}
+        storePlatform={storePlatform}
+        minSeats={loadState.overview.team?.minSeats}
+        pollIntervalMs={teamPollIntervalMs}
+        onBack={() => setConsoleWorkspaceId(null)}
+        onChanged={async () => {
+          await refresh();
+        }}
+      />
+    );
+  }
+
+  return (
+    <div
+      ref={rootRef}
+      data-testid="m1-plan-page"
+      tabIndex={-1}
+      role="region"
+      aria-labelledby="m1-plan-title"
+      className="m1-scroll flex min-h-0 min-w-0 flex-1 justify-center overflow-y-auto overflow-x-clip focus:outline-none ![scrollbar-gutter:auto] md:![scrollbar-gutter:stable_both-edges] [@media(max-width:767px)]:![scrollbar-width:none] [@media(max-width:767px)]:[&::-webkit-scrollbar]:hidden"
+    >
+      <div className="flex w-full max-w-[960px] flex-col gap-6 px-4 py-6 md:px-6 md:py-6">
+        <header className="flex min-w-0 items-start gap-2">
+          <M1IconButton
+            aria-label={consoleOpen ? "Back to plan" : "Back to thread"}
+            onClick={consoleOpen ? () => setConsoleWorkspaceId(null) : onBack}
+          >
+            <ArrowLeft />
+          </M1IconButton>
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <h1
+              id="m1-plan-title"
+              data-testid="m1-plan-title"
+              tabIndex={-1}
+              className="text-m1-display font-semibold text-m1-ink focus:outline-none"
+            >
+              {consoleOpen ? "Team" : "Plan"}
+            </h1>
+            <p className="text-m1-body text-m1-ink-2">
+              {consoleOpen
+                ? "Manage members, invitations, seats, and billing."
+                : "Your plan, usage, and available options."}
+            </p>
+          </div>
+        </header>
+        {body}
+      </div>
+    </div>
+  );
+}
+
+export type { BillingLoadState };

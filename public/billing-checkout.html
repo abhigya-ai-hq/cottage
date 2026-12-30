@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Cottage checkout</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --canvas: #fbfaf8;
+        --surface: #ffffff;
+        --ink: #1b1917;
+        --ink-2: #534c46;
+        --ink-3: #7a726a;
+        --line: #e7e1d8;
+        --signal: #bf4a22;
+        --signal-soft: #ffe8e0;
+        --danger: #9d2f1c;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        background: var(--canvas);
+        color: var(--ink);
+        font-family: Manrope, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+        line-height: 1.5;
+      }
+      main {
+        width: 100%;
+        max-width: 440px;
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        background: var(--surface);
+        padding: 28px;
+        box-shadow: 0 1px 2px rgba(27, 25, 23, 0.04);
+      }
+      .wordmark {
+        margin: 0 0 20px;
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--signal);
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 24px;
+        line-height: 1.2;
+        letter-spacing: -0.02em;
+      }
+      p {
+        margin: 0;
+      }
+      .description {
+        color: var(--ink-2);
+        font-size: 15px;
+      }
+      .status {
+        margin-top: 20px;
+        border-radius: 10px;
+        background: var(--signal-soft);
+        padding: 12px 14px;
+        color: var(--ink-2);
+        font-size: 14px;
+      }
+      .error {
+        margin-top: 20px;
+        border: 1px solid #f0c9be;
+        border-radius: 10px;
+        background: #fff6f3;
+        padding: 12px 14px;
+        color: var(--danger);
+        font-size: 14px;
+      }
+      button {
+        margin-top: 18px;
+        width: 100%;
+        min-height: 44px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--surface);
+        color: var(--ink);
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button:hover {
+        border-color: var(--ink-3);
+      }
+      button:focus-visible {
+        outline: 2px solid var(--signal);
+        outline-offset: 2px;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      .fine {
+        margin-top: 16px;
+        color: var(--ink-3);
+        font-size: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <main aria-labelledby="checkout-title">
+      <p class="wordmark">Cottage</p>
+      <h1 id="checkout-title">Complete your checkout</h1>
+      <p class="description" id="checkout-description">Cottage subscription</p>
+
+      <div id="checkout-panel">
+        <p class="status" id="checkout-status" role="status" aria-live="polite">
+          Opening secure checkout…
+        </p>
+      </div>
+
+      <div id="checkout-error-panel" hidden>
+        <p class="error" id="checkout-error" role="alert"></p>
+        <button type="button" id="return-to-cottage" hidden>Return to Cottage</button>
+      </div>
+
+      <p class="fine">
+        Payment is confirmed by Cottage after checkout. You can close this tab once you return.
+      </p>
+    </main>
+    <script>
+      (function () {
+        "use strict";
+
+        var RAZORPAY_SCRIPT_URL = "https://checkout.razorpay.com/v1/checkout.js";
+        var BOUNDED_ID = /^[A-Za-z0-9_-]{1,128}$/;
+        var SAFE_NONCE = /^[A-Za-z0-9_-]{1,128}$/;
+        var RETURN_URL = /^http:\/\/127\.0\.0\.1:([1-9][0-9]{0,4})\/billing\/return\?nonce=([A-Za-z0-9_-]{1,128})$/;
+        var ALLOWED_KEYS = ["keyId", "subscriptionId", "description", "returnUrl"];
+        var statusEl = document.getElementById("checkout-status");
+        var panelEl = document.getElementById("checkout-panel");
+        var descriptionEl = document.getElementById("checkout-description");
+        var errorPanelEl = document.getElementById("checkout-error-panel");
+        var errorEl = document.getElementById("checkout-error");
+        var returnButton = document.getElementById("return-to-cottage");
+        var validReturnUrl = null;
+        var finished = false;
+
+        function showDescription(description) {
+          descriptionEl.textContent = description;
+        }
+
+        function leave(status) {
+          if (finished || validReturnUrl === null) return;
+          finished = true;
+          var target = new URL(validReturnUrl);
+          target.searchParams.set("status", status);
+          window.location.assign(target.toString());
+        }
+
+        function showError(message) {
+          panelEl.hidden = true;
+          errorPanelEl.hidden = false;
+          errorEl.textContent = message;
+          if (validReturnUrl !== null) {
+            returnButton.hidden = false;
+            returnButton.onclick = function () {
+              leave("dismissed");
+            };
+            // Fail closed back to the waiting app so the loopback listener
+            // does not sit idle if the reader closes this tab.
+            leave("dismissed");
+          } else {
+            returnButton.hidden = true;
+          }
+        }
+
+        function validateReturnUrl(raw) {
+          if (typeof raw !== "string" || raw.length === 0 || raw.length > 2048) return null;
+          var match = RETURN_URL.exec(raw);
+          if (match === null) return null;
+          var port = Number(match[1]);
+          if (!Number.isInteger(port) || port < 1 || port > 65535) return null;
+          var parsed;
+          try {
+            parsed = new URL(raw);
+          } catch (error) {
+            return null;
+          }
+          if (
+            parsed.protocol !== "http:" ||
+            parsed.hostname !== "127.0.0.1" ||
+            parsed.pathname !== "/billing/return" ||
+            parsed.username !== "" ||
+            parsed.password !== "" ||
+            parsed.hash !== "" ||
+            (parsed.port !== "" && parsed.port !== String(port)) ||
+            (parsed.port === "" && port !== 80)
+          ) {
+            return null;
+          }
+          var keys = [];
+          parsed.searchParams.forEach(function (_value, key) {
+            keys.push(key);
+          });
+          if (
+            keys.length !== 1 ||
+            keys[0] !== "nonce" ||
+            parsed.searchParams.getAll("nonce").length !== 1
+          ) {
+            return null;
+          }
+          var nonce = parsed.searchParams.get("nonce");
+          if (nonce === null || !SAFE_NONCE.test(nonce)) return null;
+          return raw;
+        }
+
+        function readHashParams() {
+          var empty = { valid: false, description: null, returnUrl: null };
+          if (typeof window.location.hash !== "string" || window.location.hash.length <= 1) {
+            return empty;
+          }
+          var raw = window.location.hash.slice(1);
+          if (raw.length > 4096) return empty;
+          var params;
+          try {
+            params = new URLSearchParams(raw);
+          } catch (error) {
+            return empty;
+          }
+          var returnUrl =
+            params.getAll("returnUrl").length === 1
+              ? validateReturnUrl(params.get("returnUrl"))
+              : null;
+          var description = params.getAll("description").length === 1 ? params.get("description") : null;
+          if (
+            description === null ||
+            description.trim() === "" ||
+            description.length > 240 ||
+            /[\u0000-\u001f\u007f]/.test(description)
+          ) {
+            description = null;
+          }
+          var keys = [];
+          params.forEach(function (_value, key) {
+            keys.push(key);
+          });
+          for (var i = 0; i < keys.length; i += 1) {
+            if (ALLOWED_KEYS.indexOf(keys[i]) === -1) {
+              return { valid: false, description: description, returnUrl: returnUrl };
+            }
+            if (params.getAll(keys[i]).length !== 1) {
+              return { valid: false, description: description, returnUrl: returnUrl };
+            }
+          }
+          var keyId = params.get("keyId");
+          var subscriptionId = params.get("subscriptionId");
+          if (
+            keyId === null ||
+            subscriptionId === null ||
+            !BOUNDED_ID.test(keyId) ||
+            !BOUNDED_ID.test(subscriptionId) ||
+            description === null ||
+            returnUrl === null
+          ) {
+            return { valid: false, description: description, returnUrl: returnUrl };
+          }
+          return {
+            valid: true,
+            keyId: keyId,
+            subscriptionId: subscriptionId,
+            description: description,
+            returnUrl: returnUrl
+          };
+        }
+
+        function startCheckout() {
+          var parsed = readHashParams();
+          validReturnUrl = parsed.returnUrl;
+          if (parsed.description !== null) showDescription(parsed.description);
+          if (!parsed.valid) {
+            showError("This checkout link is invalid or incomplete.");
+            return;
+          }
+
+          var script = document.createElement("script");
+          script.src = RAZORPAY_SCRIPT_URL;
+          script.async = true;
+          script.onload = function () {
+            if (typeof window.Razorpay !== "function") {
+              showError("Couldn't start secure checkout. Please try again.");
+              return;
+            }
+            try {
+              var checkout = new window.Razorpay({
+                key: parsed.keyId,
+                subscription_id: parsed.subscriptionId,
+                name: "Cottage",
+                description: parsed.description,
+                handler: function () {
+                  leave("success");
+                },
+                modal: {
+                  ondismiss: function () {
+                    leave("dismissed");
+                  }
+                }
+              });
+              checkout.open();
+            } catch (error) {
+              showError("Couldn't open secure checkout. Please try again.");
+            }
+          };
+          script.onerror = function () {
+            showError("Couldn't load secure checkout. Please try again.");
+          };
+          var parent = document.head || document.body || document.documentElement;
+          if (parent === null) {
+            showError("Couldn't load secure checkout. Please try again.");
+            return;
+          }
+          parent.appendChild(script);
+        }
+
+        startCheckout();
+      })();
+    </script>
+  </body>
+</html>

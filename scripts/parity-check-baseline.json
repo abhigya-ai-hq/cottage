@@ -1,0 +1,53 @@
+{
+  "_warning": "Scanner baseline (advisory, not a product gate): regenerate deliberately with `bun run parity:check --update-baseline`; do not hand-edit.",
+  "src/components/AuthPageLayout.tsx": {
+    "isTauri": 2
+  },
+  "src/components/UnconfiguredShell.tsx": {
+    "isTauri": 2
+  },
+  "src/m1/M1App.tsx": {
+    "isNativeWebview": 2,
+    "isWeb": 1
+  },
+  "src/m1/M1AuthGate.tsx": {
+    "isTauri": 2
+  },
+  "src/m1/M1Chat.tsx": {
+    "isWeb": 2
+  },
+  "src/m1/attachments.ts": {
+    "documentExtractionTarget": 2,
+    "isNativeWebview": 2
+  },
+  "src/m1/deviceLabel.ts": {
+    "navigator.userAgent": 2
+  },
+  "src/m1/dictation.ts": {
+    "isNativeWebview": 2,
+    "isTauriDesktop": 2,
+    "isTauriMobile": 3
+  },
+  "src/m1/evoluNativeBootstrap.ts": {
+    "isNativeWebview": 2
+  },
+  "src/m1/link/deviceClass.ts": {
+    "navigator.platform": 1,
+    "navigator.userAgent": 1
+  },
+  "src/m1/nativeTts.ts": {
+    "isAndroid": 3
+  },
+  "src/m1/overlays/useM1CommandShortcut.ts": {
+    "navigator.platform": 1
+  },
+  "src/m1/remoteControl/deviceModel.ts": {
+    "isWeb": 4
+  },
+  "src/m1/remoteControl/types.ts": {
+    "isWeb": 1
+  },
+  "src/m1/remoteControl/useChatControl.ts": {
+    "isWeb": 4
+  }
+}

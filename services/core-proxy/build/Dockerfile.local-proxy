@@ -1,0 +1,63 @@
+# Build the Cottage local proxy image.
+#
+# The local proxy is normally a binary on the user's machine. The image exists
+# so a container-based integration test can run it, and as a dev convenience.
+#
+# MODE is required and must be one of `dev`, `nitro`, or `off`:
+#   dev    the default dev harness (not a release);
+#   nitro  the release variant, with a pinned Nitro measurement manifest;
+#   off    the pinned-key local-test variant (not a release).
+# There is no fallback: an unset or unknown MODE fails the build.
+#
+# COTTAGE_NITRO_MANIFEST pins the measurement manifest at build time for
+# MODE=nitro. COTTAGE_NITRO_MANIFEST_SIGNATURE is the path to the detached
+# Ed25519 signature JSON inside the build context and COTTAGE_RELEASE_PUBLIC_KEY
+# is the pinned release Ed25519 public key (base64url or standard base64 of 32
+# bytes); COTTAGE_RELEASE_PUBLIC_KEY_FILE is the alternative path to a file
+# holding 64 lowercase hex characters (in the build stage). A non-placeholder
+# release requires the manifest, signature, and public key;
+# the in-repo placeholder makes the binary refuse to verify anything and needs
+# no signature or key. Never pass a private signing key as a build argument.
+
+# rust:1.94.1-bookworm, matching the pinned Rust toolchain in CI. The lockfile
+# is built with --locked so dependency versions cannot drift.
+ARG RUST_IMAGE=rust:1.94.1-bookworm@sha256:6ae102bdbf528294bc79ad6e1fae682f6f7c2a6e6621506ba959f9685b308a55
+
+FROM ${RUST_IMAGE} AS build
+ARG SOURCE_DATE_EPOCH=0
+WORKDIR /src
+ENV CARGO_INCREMENTAL=0 \
+    RUSTFLAGS="--remap-path-prefix=/src=/cottage-src --remap-path-prefix=/usr/local/cargo=/cargo --remap-path-prefix=/usr/local/rustup=/rustup" \
+    SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH}
+ARG MODE
+ARG COTTAGE_NITRO_MANIFEST
+ARG COTTAGE_NITRO_MANIFEST_SIGNATURE
+ARG COTTAGE_RELEASE_PUBLIC_KEY
+ARG COTTAGE_RELEASE_PUBLIC_KEY_FILE
+COPY Cargo.toml Cargo.lock ./
+COPY crates ./crates
+COPY local-proxy ./local-proxy
+COPY measurements ./measurements
+RUN case "$MODE" in \
+        dev) cargo build --locked --release -p cottage-local-proxy --no-default-features --features dev ;; \
+        off) cargo build --locked --release -p cottage-local-proxy --no-default-features --features off ;; \
+        nitro) COTTAGE_NITRO_MANIFEST="${COTTAGE_NITRO_MANIFEST:-/src/measurements/nitro-manifest.json}" \
+               COTTAGE_NITRO_MANIFEST_SIGNATURE="${COTTAGE_NITRO_MANIFEST_SIGNATURE:-}" \
+               COTTAGE_RELEASE_PUBLIC_KEY="${COTTAGE_RELEASE_PUBLIC_KEY:-}" \
+               COTTAGE_RELEASE_PUBLIC_KEY_FILE="${COTTAGE_RELEASE_PUBLIC_KEY_FILE:-}" \
+               cargo build --locked --release -p cottage-local-proxy --no-default-features --features nitro ;; \
+        *) echo "MODE must be dev, nitro, or off (got '${MODE}')" >&2; exit 1 ;; \
+    esac
+
+# debian:bookworm-slim (runtime image; update the digest deliberately).
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+# Copy the CA bundle from the digest-pinned build image instead of running a
+# moving apt-get update/install in the runtime stage.
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+RUN useradd --system --uid 10001 --home-dir /nonexistent --shell /usr/sbin/nologin cottage
+COPY --from=build /src/target/release/cottage-local-proxy /usr/local/bin/cottage-local-proxy
+USER 10001
+EXPOSE 8787
+HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=5 \
+    CMD ["/usr/local/bin/cottage-local-proxy", "--healthcheck"]
+ENTRYPOINT ["/usr/local/bin/cottage-local-proxy"]

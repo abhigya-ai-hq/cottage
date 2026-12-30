@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Dictation records only to feed the on-device recogniser; nothing is
+         written to storage. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Briefly muting the recogniser's start/stop tone needs the normal
+         MODIFY_AUDIO_SETTINGS permission, granted at install with no prompt.
+         The previous stream volumes are restored after every transition. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+</manifest>

@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "algorithm": "ed25519",
+  "key_id": "placeholder-not-a-release-key",
+  "manifest_sha256": "30a9502151f7a7b8c0add83a465a871e8676257d7be6b72ddb731479210576eb",
+  "signature": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+}

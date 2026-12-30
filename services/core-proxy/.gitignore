@@ -1,0 +1,14 @@
+# Rust build output
+/target/
+
+# Local binaries and logs
+/bin/
+*.log
+
+# Local configuration
+.env
+.env.local
+
+# Release inputs staged for container builds. Never commit manifests,
+# signatures, or keys from this directory.
+/measurements/release/

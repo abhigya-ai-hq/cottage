@@ -1,0 +1,85 @@
+{
+  "focus-removed|src/m1/M1Composer.tsx": {
+    "count": 1
+  },
+  "ink-4-as-text|src/m1/chat/M1ChatHeader.tsx": {
+    "count": 1
+  },
+  "ink-4-as-text|src/m1/M1App.tsx": {
+    "count": 1
+  },
+  "ink-4-as-text|src/m1/M1AuthGate.tsx": {
+    "count": 1
+  },
+  "layout-spacing|src/m1/chat/AgentTrace.tsx": {
+    "count": 1,
+    "values": ["2px"]
+  },
+  "layout-spacing|src/m1/chat/M1ChatHeader.tsx": {
+    "count": 1,
+    "values": ["10px"]
+  },
+  "layout-spacing|src/m1/chat/M1Turn.tsx": {
+    "count": 1,
+    "values": ["6px"]
+  },
+  "layout-spacing|src/m1/M1Chat.tsx": {
+    "count": 5,
+    "values": ["6px", "10px", "18px", "56px", "64px"]
+  },
+  "layout-spacing|src/m1/M1Sidebar.tsx": {
+    "count": 7,
+    "values": ["2px", "6px", "10px"]
+  },
+  "margin-spacing|src/m1/DeviceApproval.tsx": {
+    "count": 3,
+    "values": ["2px", "4px"]
+  },
+  "margin-spacing|src/m1/DeviceSessionsSheet.tsx": {
+    "count": 4,
+    "values": ["4px", "8px"]
+  },
+  "margin-spacing|src/m1/M1App.tsx": {
+    "count": 37,
+    "values": ["2px", "6px", "8px", "12px", "16px", "20px", "24px", "32px"]
+  },
+  "margin-spacing|src/m1/M1AuthGate.tsx": {
+    "count": 2,
+    "values": ["2px"]
+  },
+  "margin-spacing|src/m1/M1Chat.tsx": {
+    "count": 3,
+    "values": ["6px"]
+  },
+  "margin-spacing|src/m1/M1Sidebar.tsx": {
+    "count": 2,
+    "values": ["8px"]
+  },
+  "margin-spacing|src/m1/onboarding/M1StepIndicator.tsx": {
+    "count": 1,
+    "values": ["8px"]
+  },
+  "margin-spacing|src/m1/overlays/M1CommandPalette.tsx": {
+    "count": 1,
+    "values": ["18vh"]
+  },
+  "margin-spacing|src/m1/project/ProjectPicker.tsx": {
+    "count": 2,
+    "values": ["4px"]
+  },
+  "margin-spacing|src/m1/Sessions.tsx": {
+    "count": 6,
+    "values": ["2px", "8px"]
+  },
+  "margin-spacing|src/m1/ui/M1Field.tsx": {
+    "count": 3,
+    "values": ["6px"]
+  },
+  "margin-spacing|src/m1/ui/M1Sheet.tsx": {
+    "count": 2,
+    "values": ["2px", "4px"]
+  },
+  "radius|src/m1/m1.css": {
+    "count": 3
+  }
+}

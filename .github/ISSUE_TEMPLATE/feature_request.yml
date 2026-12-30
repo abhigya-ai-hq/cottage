@@ -1,0 +1,49 @@
+name: Feature request
+description: Propose a focused improvement or report a missing capability.
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe the problem you want solved. Do not include secrets,
+        credentials, private keys, personal data, or internal URLs. Security
+        issues belong in the private process described in `SECURITY.md`.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What is hard or impossible today, and who is affected?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+      description: What should happen instead? Keep the scope focused.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Web client
+        - Native shell (desktop)
+        - Native shell (mobile)
+        - Core proxy or protocol
+        - Documentation
+        - Repository tooling
+    validations:
+      required: true
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Public disclosure check
+      options:
+        - label: This request contains no secrets, credentials, private keys, personal data, or internal URLs.
+          required: true

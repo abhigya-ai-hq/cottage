@@ -1,0 +1,156 @@
+import * as React from "react";
+import { ChevronUp, UserRound } from "lucide-react";
+import { cn } from "@/utils/utils";
+
+export type M1AccountStatusTone = "ok" | "pending" | "error";
+
+/** The one colour rule for sync and trust, shared by the trigger and the menu. */
+export function accountStatusToneClass(tone: M1AccountStatusTone): string {
+  return tone === "error"
+    ? "text-m1-danger"
+    : tone === "pending"
+      ? "text-m1-warning"
+      : "text-m1-ink-3";
+}
+
+export interface M1AccountAvatarProps {
+  email: string | null;
+  /** The provider's avatar URL; the monogram stands in when absent or broken. */
+  image?: string | null;
+  className?: string;
+  /** The footer keeps the test id; the menu's copy is decoration, not a hook. */
+  testId?: string | null;
+}
+
+/** The monogram, or a person mark when the native flow never learned an email. */
+export function M1AccountAvatar({
+  email,
+  image,
+  className,
+  testId = "m1-account-avatar"
+}: M1AccountAvatarProps) {
+  const initial = (email?.trim() ?? "").charAt(0).toUpperCase();
+  // A broken URL must not leave an empty circle behind, so the fallback is
+  // remembered per URL: a later account's avatar still gets its chance.
+  const [brokenImage, setBrokenImage] = React.useState<string | null>(null);
+  const avatarUrl = image?.trim() ?? "";
+  const showImage = avatarUrl !== "" && avatarUrl !== brokenImage;
+
+  return (
+    <span
+      {...(testId === null ? {} : { "data-testid": testId })}
+      aria-hidden="true"
+      className={cn(
+        "flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-m1-signal-soft font-sans text-m1-sm font-semibold leading-none text-m1-signal-text",
+        className
+      )}
+    >
+      {showImage ? (
+        <img
+          src={avatarUrl}
+          alt=""
+          draggable={false}
+          referrerPolicy="no-referrer"
+          onError={() => setBrokenImage(avatarUrl)}
+          className="h-full w-full object-cover"
+        />
+      ) : initial === "" ? (
+        <UserRound className="h-3.5 w-3.5" strokeWidth={1.75} />
+      ) : (
+        <span>{initial}</span>
+      )}
+    </span>
+  );
+}
+
+export interface M1AccountButtonProps {
+  email: string | null;
+  /** The provider's avatar URL, when the session carried one. */
+  image?: string | null;
+  statusTone: M1AccountStatusTone;
+  /** Always visible: storage or sync state is text, never a dot alone. */
+  statusLabel: string;
+  /** Full diagnostic for the accessible name and tooltip; defaults to the label. */
+  statusDetail?: string;
+  onClick: () => void;
+  /** Opens the menu from the keyboard without a pointer. */
+  onKeyDown?: React.KeyboardEventHandler<HTMLButtonElement>;
+  /** True while the account menu above this trigger is open. */
+  expanded?: boolean;
+  /** The menu the trigger controls, for assistive technology. */
+  menuId?: string;
+  triggerRef?: React.RefObject<HTMLButtonElement>;
+  className?: string;
+}
+
+/**
+ * The account footer trigger. It opens the account menu, which owns the
+ * destinations; the email and status stay visible, and `aria-describedby`
+ * keeps them in the trigger's description because the accessible name is the
+ * fixed "Account and settings" action label.
+ */
+export function M1AccountButton({
+  email,
+  image,
+  statusTone,
+  statusLabel,
+  statusDetail,
+  onClick,
+  onKeyDown,
+  expanded = false,
+  menuId,
+  triggerRef,
+  className
+}: M1AccountButtonProps) {
+  const id = React.useId();
+  const trimmedEmail = email?.trim() ?? "";
+  const accountName = trimmedEmail === "" ? "Signed in" : trimmedEmail;
+  const detail = statusDetail?.trim() ? statusDetail : statusLabel;
+
+  return (
+    <button
+      ref={triggerRef}
+      type="button"
+      aria-label="Account and settings"
+      aria-haspopup="menu"
+      aria-expanded={expanded}
+      aria-controls={expanded ? menuId : undefined}
+      aria-describedby={`${id}-email ${id}-status`}
+      onClick={onClick}
+      onKeyDown={onKeyDown}
+      className={cn(
+        "m1-press flex h-11 w-full min-w-0 items-center gap-3 rounded-m1-sm px-2 text-left hover:bg-m1-rail-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-m1-signal-text md:h-9",
+        className
+      )}
+    >
+      <M1AccountAvatar email={email} image={image} />
+
+      <span className="flex min-w-0 flex-1 flex-col justify-center">
+        <span id={`${id}-email`} className="truncate text-m1-sm font-medium leading-4 text-m1-ink">
+          {accountName}
+        </span>
+        <span
+          id={`${id}-status`}
+          data-testid="m1-account-status"
+          aria-label={detail}
+          title={detail}
+          className={cn(
+            "truncate text-m1-2xs font-normal leading-4",
+            accountStatusToneClass(statusTone)
+          )}
+        >
+          {statusLabel}
+        </span>
+      </span>
+
+      <ChevronUp
+        aria-hidden="true"
+        strokeWidth={1.75}
+        className={cn(
+          "h-3 w-3 shrink-0 text-m1-ink-3 transition-transform duration-120 ease-m1-out",
+          expanded && "rotate-180"
+        )}
+      />
+    </button>
+  );
+}

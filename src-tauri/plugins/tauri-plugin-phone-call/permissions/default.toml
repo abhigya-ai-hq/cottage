@@ -1,0 +1,9 @@
+[default]
+description = "The phone call's microphone: start, stop, the privacy pause and its clear"
+permissions = [
+    "allow-status",
+    "allow-start",
+    "allow-stop",
+    "allow-pause",
+    "allow-resume",
+]

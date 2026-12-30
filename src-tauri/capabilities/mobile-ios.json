@@ -1,0 +1,50 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "mobile-ios",
+  "description": "Capabilities for iOS",
+  "windows": [
+    "main"
+  ],
+  "platforms": [
+    "iOS"
+  ],
+  "permissions": [
+    "core:default",
+    "core:event:default",
+    "deep-link:default",
+    "dictation:default",
+    "ios-speech:default",
+    "device-actions:default",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        {
+          "url": "mailto:*"
+        },
+        {
+          "url": "https://app.cottage.ai/*"
+        },
+        {
+          "url": "https://cottage.ai/*"
+        },
+        {
+          "url": "https://*.stripe.com/*"
+        },
+        {
+          "url": "https://*.stripe.network/*"
+        },
+        {
+          "url": "https://*.zaprite.com/*"
+        },
+        {
+          "url": "https://www.apple.com/*"
+        },
+        {
+          "url": "https://apps.apple.com/*"
+        }
+      ]
+    },
+    "sign-in-with-apple:default",
+    "iap:default"
+  ]
+}

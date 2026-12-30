@@ -1,0 +1,28 @@
+{
+  "note": "Fixed Ed25519 test root. Public test material, not a production key. Dev only, never deploy: no release binary may trust this root or the measurement below.",
+  "root_seed_hex": "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+  "root_seed_b64url": "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8",
+  "root_seed_b64": "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8=",
+  "root_public_key_b64": "JUO5L_EJVRFHatyDadtt3JM2ZaEZeN2hQE7hBmypVZ0",
+  "root_public_key_b64_std": "JUO5L/EJVRFHatyDadtt3JM2ZaEZeN2hQE7hBmypVZ0=",
+  "root_public_key_hex": "2543b92ff1095511476adc8369db6ddc933665a11978dda1404ee1066ca9559d",
+  "measurement": "dev-measurement-v1",
+  "nonce": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+  "session_id": "oKGio6SlpqeoqaqrrK2urw",
+  "session_public_key": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA",
+  "valid": {
+    "document": "eyJwYXlsb2FkIjoiZXlKMlpYSnphVzl1SWpveExDSnRiMlJsSWpvaVpHVjJJaXdpYm05dVkyVWlPaUpCUVVWRFFYZFJSa0puWTBsRFVXOU1SRUV3VDBSNFFWSkZhRTFWUmxKWldFZENhMkZIZUhka1NHZzRJaXdpYzJWemMybHZibDlwWkNJNkltOUxSMmx2TmxOc2NIRmxiM0ZoY1hKeVN6SjFjbmNpTENKelpYTnphVzl1WDNCMVlteHBZMTlyWlhraU9pSkJVVWxFUWtGVlIwSjNaMHBEWjNOTlJGRTBVRVZDUlZORmVGRldSbWhqV1VkU2IySklRakJsU0hsQklpd2liV1ZoYzNWeVpXMWxiblFpT2lKa1pYWXRiV1ZoYzNWeVpXMWxiblF0ZGpFaUxDSnBjM04xWldSZllYUWlPakUzTURBd01EQXdNREFzSW1WNGNHbHlaWE5mWVhRaU9qRTNNREF3TURBek1EQjkiLCJzaWduYXR1cmUiOiJOT3VmTHhYb1o4ZHgzWTBzcFJFNStHeHhqTUkzM3VIaTB6Sy9iREVLVVNlR2thSldRd2JkVVlORjVzb0ZtbExaa3V1UjE5a29od1BEYkRCUExiNi9CQT09In0=",
+    "issued_at": 1700000000,
+    "expires_at": 1700000300
+  },
+  "expired": {
+    "document": "eyJwYXlsb2FkIjoiZXlKMlpYSnphVzl1SWpveExDSnRiMlJsSWpvaVpHVjJJaXdpYm05dVkyVWlPaUpCUVVWRFFYZFJSa0puWTBsRFVXOU1SRUV3VDBSNFFWSkZhRTFWUmxKWldFZENhMkZIZUhka1NHZzRJaXdpYzJWemMybHZibDlwWkNJNkltOUxSMmx2TmxOc2NIRmxiM0ZoY1hKeVN6SjFjbmNpTENKelpYTnphVzl1WDNCMVlteHBZMTlyWlhraU9pSkJVVWxFUWtGVlIwSjNaMHBEWjNOTlJGRTBVRVZDUlZORmVGRldSbWhqV1VkU2IySklRakJsU0hsQklpd2liV1ZoYzNWeVpXMWxiblFpT2lKa1pYWXRiV1ZoYzNWeVpXMWxiblF0ZGpFaUxDSnBjM04xWldSZllYUWlPakUzTURBd01EQXdNREFzSW1WNGNHbHlaWE5mWVhRaU9qRTNNREF3TURBd01UQjkiLCJzaWduYXR1cmUiOiJvMVdZKzBFNkdyTE5BTGNzbzdQZndYTllackM0ajN5VXZvOVo2dmxUb0NzYUZialBaUGNpeWhMVmI5ckU5dURSS1lldUlDQXhuZnF4SUpBdDRGeWdEUT09In0=",
+    "issued_at": 1700000000,
+    "expires_at": 1700000010
+  },
+  "different_measurement": {
+    "document": "eyJwYXlsb2FkIjoiZXlKMlpYSnphVzl1SWpveExDSnRiMlJsSWpvaVpHVjJJaXdpYm05dVkyVWlPaUpCUVVWRFFYZFJSa0puWTBsRFVXOU1SRUV3VDBSNFFWSkZhRTFWUmxKWldFZENhMkZIZUhka1NHZzRJaXdpYzJWemMybHZibDlwWkNJNkltOUxSMmx2TmxOc2NIRmxiM0ZoY1hKeVN6SjFjbmNpTENKelpYTnphVzl1WDNCMVlteHBZMTlyWlhraU9pSkJVVWxFUWtGVlIwSjNaMHBEWjNOTlJGRTBVRVZDUlZORmVGRldSbWhqV1VkU2IySklRakJsU0hsQklpd2liV1ZoYzNWeVpXMWxiblFpT2lKeWIyZDFaUzF0WldGemRYSmxiV1Z1ZENJc0ltbHpjM1ZsWkY5aGRDSTZNVGN3TURBd01EQXdNQ3dpWlhod2FYSmxjMTloZENJNk1UY3dNREF3TURNd01IMD0iLCJzaWduYXR1cmUiOiJvbjk1amtiSnRTSWhkdVJYd1ZjTGhFWGlhb3A3c1pHdTlhdzExcHJaNXR4YmZ4S3pOcFZpaVBrSU40SUkyNHhiZkFrajFjYkN3V2R2R2xJRnhqWDZCZz09In0=",
+    "issued_at": 1700000000,
+    "expires_at": 1700000300
+  }
+}

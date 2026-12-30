@@ -1,0 +1,681 @@
+# Client and proxy CI. All jobs run on GitHub-hosted runners so fork pull
+# requests get the same read-only checks with no self-managed dependency. No
+# deployment steps.
+#
+# PR runs are gated behind an admin comment `/ci <40-hex-sha>` on the pull
+# request. Push builds on main run without an approval comment. The gate never
+# checks out or executes pull request code; downstream jobs check out only the
+# immutable SHA validated by the gate.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  gate:
+    name: Validate CI approval
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      sha: ${{ steps.validate.outputs.sha }}
+      base: ${{ steps.validate.outputs.base }}
+    steps:
+      # No checkout, no repository secrets, and no PR code execution. The only
+      # credential is the read-only GITHUB_TOKEN used to read the PR head SHA.
+      - name: Validate approval
+        id: validate
+        shell: bash
+        env:
+          ADMIN_USERS: ${{ vars.CI_ADMIN_USERS }}
+          REPO_OWNER: ${{ github.repository_owner }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          fail() {
+            printf 'CI gate rejected: %s\n' "$1" >&2
+            exit 1
+          }
+
+          is_sha() {
+            [[ "$1" =~ ^[0-9a-f]{40}$ ]]
+          }
+
+          if [ "${GITHUB_EVENT_NAME:-}" = "push" ]; then
+            [ "${GITHUB_REF:-}" = "refs/heads/main" ] || fail "push is only allowed on refs/heads/main"
+            is_sha "${GITHUB_SHA:-}" || fail "push SHA is not a 40-hex commit"
+            sha="$GITHUB_SHA"
+            base=""
+          elif [ "${GITHUB_EVENT_NAME:-}" = "issue_comment" ]; then
+            if ! event_info=$(python3 - <<'PY'
+          import json
+          import os
+          import re
+          import sys
+
+          def reject(message):
+              print(f"CI gate rejected: {message}", file=sys.stderr)
+              sys.exit(1)
+
+          path = os.environ.get("GITHUB_EVENT_PATH", "")
+          try:
+              with open(path, encoding="utf-8") as handle:
+                  event = json.load(handle)
+          except Exception:
+              reject("cannot read event payload")
+
+          issue = event.get("issue")
+          comment = event.get("comment")
+          if not isinstance(issue, dict) or not isinstance(comment, dict):
+              reject("event is not a pull request comment")
+
+          if not issue.get("pull_request"):
+              reject("comment is not on a pull request")
+
+          number = issue.get("number")
+          if not isinstance(number, int) or isinstance(number, bool) or number <= 0:
+              reject("missing pull request number")
+
+          body = comment.get("body")
+          if not isinstance(body, str):
+              reject("missing comment body")
+          match = re.fullmatch(r"/ci ([0-9a-f]{40})", body)
+          if not match:
+              reject("comment must be exactly /ci <40-hex-sha>")
+
+          user = comment.get("user")
+          login = user.get("login") if isinstance(user, dict) else None
+          if not isinstance(login, str) or not login.strip():
+              reject("missing comment author")
+
+          owner = os.environ.get("REPO_OWNER", "").strip().lower()
+          admins = [
+              item.strip().lower()
+              for item in os.environ.get("ADMIN_USERS", "").split(",")
+              if item.strip()
+          ]
+          allowed = set(admins)
+          if owner:
+              allowed.add(owner)
+          if login.strip().lower() not in allowed:
+              reject("commenter is not an authorized CI admin")
+
+          print(f"{number} {match.group(1)}")
+          PY
+            ); then
+              exit 1
+            fi
+            read -r pr_number requested_sha <<<"$event_info"
+
+            response_file=$(mktemp)
+            trap 'rm -f "$response_file"' EXIT
+            api_url="https://api.github.com/repos/${GITHUB_REPOSITORY}/pulls/${pr_number}"
+            status=$(curl -sS -o "$response_file" -w '%{http_code}' \
+              -H "Authorization: Bearer ${GH_TOKEN:-}" \
+              -H "Accept: application/vnd.github+json" \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              "$api_url") || fail "pull request API request failed"
+            [ "$status" = "200" ] || fail "pull request API returned HTTP $status"
+
+            if ! api_info=$(python3 - "$response_file" "$requested_sha" <<'PY'
+          import json
+          import re
+          import sys
+
+          def reject(message):
+              print(f"CI gate rejected: {message}", file=sys.stderr)
+              sys.exit(1)
+
+          try:
+              with open(sys.argv[1], encoding="utf-8") as handle:
+                  pull = json.load(handle)
+          except Exception:
+              reject("cannot parse pull request API response")
+
+          requested = sys.argv[2]
+          head = pull.get("head") if isinstance(pull, dict) else None
+          base = pull.get("base") if isinstance(pull, dict) else None
+          head_sha = head.get("sha") if isinstance(head, dict) else None
+          base_sha = base.get("sha") if isinstance(base, dict) else None
+          if not isinstance(head_sha, str) or not re.fullmatch(r"[0-9a-f]{40}", head_sha):
+              reject("pull request head SHA is missing or invalid")
+          if not isinstance(base_sha, str) or not re.fullmatch(r"[0-9a-f]{40}", base_sha):
+              reject("pull request base SHA is missing or invalid")
+          if requested != head_sha:
+              reject("requested SHA does not match the current pull request head")
+
+          print(f"{head_sha} {base_sha}")
+          PY
+            ); then
+              exit 1
+            fi
+            read -r sha base <<<"$api_info"
+            is_sha "$sha" || fail "validated head SHA is invalid"
+            is_sha "$base" || fail "validated base SHA is invalid"
+          else
+            fail "unsupported event"
+          fi
+
+          {
+            printf 'sha=%s\n' "$sha"
+            printf 'base=%s\n' "$base"
+          } >>"$GITHUB_OUTPUT"
+          printf 'CI gate approved commit %s\n' "$sha"
+
+  verify:
+    name: Verify client
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "20.19.5"
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.3.5
+
+      - name: Boundary check
+        run: bash scripts/check-boundaries.sh
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Typecheck
+        run: bun run typecheck
+
+      - name: Lint
+        run: bun run lint
+
+      - name: Format check
+        run: bun run format:check
+
+      - name: Test
+        run: bun run test
+
+      - name: Audit dependencies
+        run: bun audit --audit-level=high
+
+      - name: Build
+        run: bun run build
+
+      - name: Build Storybook
+        run: bun run build-storybook
+
+      - name: UI contract check
+        run: bun run ui:check
+
+      - name: Contrast check
+        run: bun run ui:contrast
+
+      - name: Reference set check
+        run: bun run ui:refs
+
+      - name: Reference freshness
+        if: github.event_name == 'issue_comment'
+        shell: bash
+        env:
+          GATE_BASE: ${{ needs.gate.outputs.base }}
+        run: bun run ui:fresh -- --base "$GATE_BASE"
+
+      - name: Install Chromium
+        run: bunx playwright install chromium
+
+      - name: Geometry and settings tests
+        run: bunx playwright test scripts/ui-tests/geometry.pw.ts scripts/ui-tests/settings.pw.ts
+
+      # J19 is the rail resize/persistence contract the still frames cannot
+      # show. Only that test runs here: J8 in the same file depends on a
+      # macOS-only local("Arial") face and would fail on the Linux runner.
+      - name: Sidebar resize test
+        run: bunx playwright test scripts/ui-tests/shell.pw.ts --grep "the rail resizes"
+
+      - name: Geometry check
+        run: bun run ui:hit
+
+      # The visual-regression suite is intentionally local-only: committed
+      # snapshots are platform-specific, so running them on a Linux runner
+      # against images captured on macOS would fail on font rasterisation
+      # alone. Run `bun run ui:test` before opening a pull request.
+
+  proxy-paths:
+    name: Detect proxy changes
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      proxy: ${{ steps.filter.outputs.proxy }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Filter changed paths
+        id: filter
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_BEFORE: ${{ github.event.before }}
+          REF_NAME: ${{ github.ref_name }}
+          GATE_BASE: ${{ needs.gate.outputs.base }}
+        run: |
+          set -euo pipefail
+          proxy=false
+          case "$EVENT_NAME" in
+            issue_comment)
+              base="$GATE_BASE"
+              ;;
+            push)
+              base="$EVENT_BEFORE"
+              if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
+                base="origin/$REF_NAME~1"
+              fi
+              ;;
+            *)
+              proxy=true
+              ;;
+          esac
+          if [ "$proxy" != "true" ]; then
+            if ! git rev-parse --verify "$base^{commit}" >/dev/null 2>&1; then
+              # Without a base commit, run the proxy checks rather than skip.
+              proxy=true
+            elif [ -n "$(git diff --name-only "$base" HEAD -- services/core-proxy .github/workflows/ci.yml)" ]; then
+              proxy=true
+            fi
+          fi
+          echo "proxy=$proxy" >> "$GITHUB_OUTPUT"
+
+  verify-proxy:
+    name: Verify proxy
+    needs: [gate, proxy-paths]
+    if: needs.proxy-paths.outputs.proxy == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: services/core-proxy
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+        with:
+          driver: docker
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # 1.94.1
+        with:
+          toolchain: 1.94.1
+          components: rustfmt, clippy
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: services/core-proxy
+
+      - name: Rust format
+        run: cargo fmt --all -- --check
+
+      - name: Rust clippy
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+
+      - name: Rust test (dev, default feature)
+        run: cargo test --locked --workspace --all-targets
+
+      - name: Rust test (off)
+        run: cargo test --locked --workspace --all-targets --no-default-features --features off
+
+      - name: Rust test (nitro)
+        run: cargo test --locked --workspace --all-targets --no-default-features --features nitro
+
+      - name: Install Rust audit tools
+        uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2
+        with:
+          tool: cargo-audit,cargo-deny
+
+      - name: Rust audit
+        run: cargo audit
+
+      - name: Rust licenses, bans, and sources
+        run: cargo deny check
+
+      - name: Set up Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: services/core-proxy/go.mod
+          cache: false
+
+      - name: Go format
+        run: test -z "$(gofmt -l core gateway mocks measurements/tool)"
+
+      - name: Go vet
+        run: go vet ./...
+
+      - name: Go test (dev)
+        run: go test ./...
+
+      - name: Go test (off)
+        run: go test -tags off ./...
+
+      - name: Go test (nitro)
+        run: go test -tags nitro ./...
+
+      - name: Go vulnerabilities
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
+
+      - name: End-to-end check
+        run: ./scripts/e2e.sh
+
+      - name: Release check
+        run: ./scripts/check-release.sh
+
+      - name: Docker compose config
+        run: docker compose -f build/compose.yaml --env-file build/.env.example config >/dev/null
+
+  build-proxy-images:
+    name: Build ${{ matrix.image }} image
+    needs: [gate, proxy-paths]
+    if: needs.proxy-paths.outputs.proxy == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: core
+            dockerfile: build/Dockerfile.core
+            mode: dev
+          - image: gateway
+            dockerfile: build/Dockerfile.gateway
+            mode: ""
+          - image: local-proxy
+            dockerfile: build/Dockerfile.local-proxy
+            mode: dev
+          - image: mocks
+            dockerfile: build/Dockerfile.mocks
+            mode: ""
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      - name: Build image (no push)
+        uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83 # v6.18.0
+        with:
+          context: services/core-proxy
+          file: services/core-proxy/${{ matrix.dockerfile }}
+          push: false
+          tags: cottage-${{ matrix.image }}:ci
+          build-args: |
+            MODE=${{ matrix.mode }}
+            SOURCE_DATE_EPOCH=0
+          cache-from: type=gha,scope=proxy-${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=proxy-${{ matrix.image }}
+
+  # Builds the Linux x86_64 remote helper. The desktop bundle carries it as a
+  # resource; the Apple-silicon and Linux-aarch64 helpers are built locally by
+  # `bun run agent:provide`. This job uploads the artifact only: no deploy step.
+  # Rust 1.94.1 matches `rust-version` and the pinned `rust:1.94-bookworm`
+  # digest in scripts/provide-agent-helper.sh.
+  build-agent-linux:
+    name: Build Linux agent helper
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          persist-credentials: false
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.3.5
+
+      - name: Check agent resources
+        run: |
+          bun test ./scripts/agent-resources.test.ts
+          node scripts/agent-resources.mjs --check
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # 1.94.1
+        with:
+          toolchain: 1.94.1
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Build helper
+        run: cargo build --release --manifest-path src-tauri/Cargo.toml -p cottage-agent --target x86_64-unknown-linux-gnu
+
+      - name: Record helper hash
+        working-directory: src-tauri
+        run: sha256sum target/x86_64-unknown-linux-gnu/release/cottage-agent > target/x86_64-unknown-linux-gnu/release/cottage-agent-x86_64-unknown-linux-gnu.sha256
+
+      - name: Upload helper
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: cottage-agent-x86_64-unknown-linux-gnu
+          path: |
+            src-tauri/target/x86_64-unknown-linux-gnu/release/cottage-agent
+            src-tauri/target/x86_64-unknown-linux-gnu/release/cottage-agent-x86_64-unknown-linux-gnu.sha256
+          if-no-files-found: error
+
+  workflow-hygiene:
+    name: Workflow and secret hygiene
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          persist-credentials: false
+
+      - name: Install pinned workflow tools
+        shell: bash
+        env:
+          TOOLS_DIR: ${{ runner.temp }}/workflow-tools
+        run: |
+          set -euo pipefail
+          bash scripts/release/install-workflow-tools.sh "$TOOLS_DIR"
+          echo "$TOOLS_DIR/bin" >> "$GITHUB_PATH"
+
+      - name: Boundary check
+        run: bash scripts/check-boundaries.sh
+
+      - name: Secret scan
+        run: bash scripts/release/secret-scan.sh
+
+      - name: Action pin check
+        run: bash scripts/release/check-action-pins.sh
+
+      - name: Workflow lint
+        run: bash scripts/release/check-workflows.sh
+
+      - name: Release script tests
+        run: |
+          bash scripts/release/test-client-version.sh
+          bash services/core-proxy/scripts/test-release-images.sh
+          bash services/core-proxy/scripts/test-release-promotion.sh
+
+
+  client-rust:
+    name: Verify client Rust crates
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          persist-credentials: false
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # 1.94.1
+        with:
+          toolchain: 1.94.1
+          components: rustfmt
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Client Rust crate format
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml -p cottage -p cottage-security -p cottage-runtime -p cottage-agent -- --check
+
+      # core-proxy, security, and agent crates need no model downloads or
+      # credentials. The workspace-wide fmt check is not run here: unrelated
+      # existing files are not rustfmt-clean yet.
+      - name: Client Rust crate tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked -p cottage-security -p cottage-runtime -p cottage-agent
+
+      - name: Install Rust audit tools
+        uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2
+        with:
+          tool: cargo-audit,cargo-deny
+
+      - name: Client Rust audit
+        working-directory: src-tauri
+        run: cargo audit
+
+      - name: Client Rust deny policy
+        working-directory: src-tauri
+        run: cargo deny check advisories bans
+
+  rust-main:
+    name: Verify main Cottage Rust crate
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          persist-credentials: false
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.3.5
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # 1.94.1
+        with:
+          toolchain: 1.94.1
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Install Linux build dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential curl wget file unzip rpm patchelf pkg-config \
+            libssl-dev libgtk-3-dev libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev librsvg2-dev libxdo-dev \
+            libasound2-dev libdbus-1-dev
+
+      - name: Cache staged test resources
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            src-tauri/models
+            src-tauri/resources/agent
+            src-tauri/onnxruntime-linux
+          key: rust-main-resources-${{ runner.os }}-${{ hashFiles('bun.lock', 'src-tauri/Cargo.lock', 'src-tauri/scripts/onnxruntime-pins.sh', 'src-tauri/scripts/whisper-model-pins.sh', 'src-tauri/scripts/provide-kokoro-model.sh', 'src-tauri/scripts/provide-ocr-model.sh') }}
+          restore-keys: |
+            rust-main-resources-${{ runner.os }}-
+
+      - name: Main crate library tests
+        run: bash scripts/test-rust-main.sh
+
+  # Advisory scanner. This job deliberately does not run the parity contract
+  # test: verify already runs `bun test`, which includes
+  # src/platform/parity.test.ts, and that failure is hard. This job makes new
+  # platform-check drift visible without blocking unrelated work.
+  parity-advisory:
+    name: Parity scan (advisory)
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          persist-credentials: false
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.3.5
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Report platform checks
+        run: |
+          set +e
+          bun run parity:check --report --fail-on-new > parity-report.txt 2>&1
+          status=$?
+          cat parity-report.txt
+          {
+            echo "## Parity scan (advisory)"
+            echo ""
+            echo '```text'
+            cat parity-report.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" -ne 0 ]; then
+            echo "::warning::Parity scanner found new platform checks; see the job summary."
+          fi
+          exit "$status"
+        # Advisory until the integration train flips this gate to required.
+        # Remove when the scanner becomes a required check.
+        continue-on-error: true

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Only the app's own external files directory (Android/data/ai.cottage.app/files)
+       is shareable, never the whole shared external storage. -->
+  <external-files-path name="my_images" path="." />
+  <!-- Kept for Tauri's app-private cache sharing; this maps to the app's cache dir,
+       not external storage. -->
+  <cache-path name="my_cache_images" path="." />
+</paths>

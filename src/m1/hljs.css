@@ -1,0 +1,97 @@
+/* M1 syntax highlighting.
+ *
+ * `rehype-highlight` emits `hljs-*` classes in the Markdown renderer, but the
+ * only `.hljs-*` rules in the repository live in `chat.css`, which the M1 entry
+ * never loads. Code blocks therefore render monochrome in M1. This file is the
+ * M1 skin.
+ *
+ * Colour only. `pre` and `code` layout stays in `m1.css`.
+ *
+ * Design note. DESIGN.md allows one accent and reserves the state hues for
+ * state. A four-hue theme would colour-code groups in the reading column, so
+ * this skin uses the single accent for keywords and the ink ramp for
+ * everything else. Strings, numbers, and identifiers stay at full ink and are
+ * distinguished by position and punctuation, not hue. This is a deliberate
+ * departure from the usual five-hue highlight theme and is recorded here
+ * because it is an exception to the convention, not to DESIGN.md.
+ *
+ * There is no base `.hljs` rule: `CustomCode` in `src/components/markdown.tsx`
+ * renders `<code>` without the className, so `hljs` never reaches the element.
+ * Only the descendant `hljs-*` spans do.
+ *
+ * Dark mode follows the `.dark` token block in `m1.css`; there is no second
+ * palette here. Measured on `--m1-surface-2` (the code plane), dark:
+ * signal-text Lc 60.7, ink 94.8, ink-2 73.8, ink-3 61.5; light: 73.8, 96.9,
+ * 82.6, 70.5. All clear the APCA 60 house floor. WCAG in both themes is at
+ * least 5.07:1.
+ */
+
+/* The single accent: language keywords, literals, links, and substitutions. */
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-keyword,
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-doctag,
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-section,
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-literal,
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-selector-tag,
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-variable.language_,
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-link,
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-subst {
+  color: hsl(var(--m1-signal-text));
+}
+
+/* Comments recede but remain legible: tertiary ink, never a disabled tone. */
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-comment,
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-quote,
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-meta {
+  color: hsl(var(--m1-ink-3));
+}
+
+/* Structure: punctuation, operators, properties, attributes, and selectors. */
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-punctuation,
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-operator,
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-property,
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-params,
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-attribute,
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-attr,
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-selector-attr,
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-selector-class,
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-selector-id,
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-selector-pseudo,
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-template-tag,
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-tag,
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-code,
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-formula {
+  color: hsl(var(--m1-ink-2));
+}
+
+/* Values and names keep full ink: the darkest step is the strongest reading
+ * signal, so strings, numbers, and callables do not need a hue. */
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-string,
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-regexp,
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-symbol,
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-bullet,
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-char.escape_,
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-number,
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-variable,
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-template-variable,
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-built_in,
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-title,
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-title.class_,
+:is([data-m1-app], [data-m1-portal])
+  :is(.markdown-body, .m1-file-preview)
+  .hljs-title.class_.inherited__,
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-title.function_,
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-type,
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-name,
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-addition,
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-deletion {
+  color: hsl(var(--m1-ink));
+}
+
+/* Emphasis and strong are the only non-colour marks the highlighter emits. */
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-emphasis {
+  font-style: italic;
+}
+
+:is([data-m1-app], [data-m1-portal]) :is(.markdown-body, .m1-file-preview) .hljs-strong {
+  font-weight: 600;
+}

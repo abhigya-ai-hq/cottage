@@ -1,0 +1,47 @@
+# Build the Cottage core proxy image.
+#
+# MODE is required and must be one of `dev`, `nitro`, or `off`:
+#   dev    builds the dev attestation harness (not a release);
+#   nitro  builds the enclave image binary: the only release mode, and the only
+#          mode that talks to a verified Tinfoil router;
+#   off    builds the pinned-key local-test binary (not a release).
+# There is no default and no fallback: an unset or unknown MODE fails the build.
+#
+# This file is a build input, not a deployment. Releases must pass MODE=nitro
+# and build the enclave image reproducibly. See ../README.md and
+# ../measurements/README.md.
+
+# golang:1.27.4-trixie, matching the `go 1.27.4` directive in go.mod.
+ARG GO_IMAGE=golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28
+
+FROM ${GO_IMAGE} AS build
+ARG SOURCE_DATE_EPOCH=0
+WORKDIR /src
+ENV CGO_ENABLED=0 \
+    GOFLAGS="-trimpath -buildvcs=false -mod=readonly" \
+    GOTOOLCHAIN=local \
+    SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH}
+ARG MODE
+COPY go.mod go.sum ./
+RUN go mod download
+COPY core ./core
+COPY mocks ./mocks
+RUN case "$MODE" in \
+        dev) go build -ldflags="-s -w -buildid=" -o /out/core ./core/cmd/core ;; \
+        nitro) go build -tags nitro -ldflags="-s -w -buildid=" -o /out/core ./core/cmd/core ;; \
+        off) go build -tags off -ldflags="-s -w -buildid=" -o /out/core ./core/cmd/core ;; \
+        *) echo "MODE must be dev, nitro, or off (got '${MODE}')" >&2; exit 1 ;; \
+    esac
+
+# debian:bookworm-slim (runtime image; update the digest deliberately).
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+# Copy the CA bundle from the digest-pinned build image instead of running a
+# moving apt-get update/install in the runtime stage.
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+RUN useradd --system --uid 10001 --home-dir /nonexistent --shell /usr/sbin/nologin cottage
+COPY --from=build /out/core /usr/local/bin/core
+USER 10001
+EXPOSE 8080
+HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=5 \
+    CMD ["/usr/local/bin/core", "--healthcheck"]
+ENTRYPOINT ["/usr/local/bin/core"]

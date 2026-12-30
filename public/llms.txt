@@ -1,0 +1,7 @@
+# Cottage
+
+Cottage is a client-only workspace interface. This build is a neutral placeholder and does not
+contain product documentation, pricing, or legal terms.
+
+- App: https://app.cottage.ai/
+- Marketing: https://cottage.ai/

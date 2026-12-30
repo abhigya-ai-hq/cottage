@@ -1,0 +1,16 @@
+Cottage
+Copyright (c) 2026 Cottage
+
+This product includes software derived from the upstream client frontend,
+Copyright (c) 2025 Cottage, licensed under the MIT License.
+
+  Upstream repository: https://github.com/MaplePrivacyLabs/Maple
+  Imported tag:        v3.4.10
+  Imported commit:     58bca75907877313b0db0ed969514b1a61ccab13
+
+Third-party components, vendored patches, and asset licensing are described in
+THIRD_PARTY_NOTICES.md. Import provenance and local modifications are described
+in UPSTREAM.md.
+
+"Maple" is used only to identify the upstream project and its authors. No
+endorsement by the upstream authors is implied.
