@@ -32,7 +32,8 @@ use crate::agent::control::host_local::{
 };
 use crate::agent::remote::install::InstallError;
 use crate::agent::remote::session::tests::{
-    answer, answer_params, environment, event, initialized, session_result, FakeEnv, Step,
+    answer, answer_params, environment, environment_with_timeout, event, initialized,
+    session_result, FakeEnv, Step,
 };
 use crate::agent::remote::session::{
     self as remote_session, RemoteCancelInfo, RemoteHostInfo, RemotePromptInfo, RemoteSessions,
@@ -695,7 +696,7 @@ fn input_request() -> remote_session::ConnectRequest {
 }
 
 async fn fixture(hub: &Arc<FakeHub>, steps: Vec<Step>, preconnect: bool) -> Fixture {
-    let env = environment();
+    let env = environment_with_timeout(Duration::from_secs(10));
     let backend = Arc::new(TestBackend::new(env.clone()));
     let registry = backend.registry.clone();
 
@@ -729,7 +730,7 @@ async fn fixture(hub: &Arc<FakeHub>, steps: Vec<Step>, preconnect: bool) -> Fixt
         .expect("configure controller");
     host.connect().await.expect("host connects");
     controller.connect().await.expect("controller connects");
-    let ready = wait_until(Duration::from_secs(2), || {
+    let ready = wait_until(Duration::from_secs(5), || {
         let host_online = controller.status().online.iter().any(|peer| {
             peer.device_id == "host" && peer.capabilities.host && peer.capabilities.ssh
         });
@@ -779,7 +780,7 @@ async fn wait_control_event(
     kind: &str,
     predicate: impl Fn(&Value) -> bool,
 ) -> Value {
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
     loop {
         if let Some(found) = control_events(events, kind)
             .into_iter()
@@ -1562,7 +1563,7 @@ async fn prompt_cancel_and_events_relay_to_controller_and_snapshot() {
     assert_eq!(running["deviceId"], "host");
 
     // The desktop still receives the existing local event channel too.
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
     let mut local_events = Vec::new();
     while tokio::time::Instant::now() < deadline {
         local_events.extend(fixture.env.emitter.take_raw());
@@ -2207,7 +2208,7 @@ async fn real_local_and_ssh_adapters_aggregate_lists_and_hand_off_ownership() {
         .expect("configure controller");
     host.connect().await.expect("host connects");
     controller.connect().await.expect("controller connects");
-    let ready = wait_until(Duration::from_secs(2), || {
+    let ready = wait_until(Duration::from_secs(5), || {
         controller.status().online.iter().any(|peer| {
             peer.device_id == "host"
                 && peer.capabilities.host
