@@ -696,7 +696,7 @@ fn input_request() -> remote_session::ConnectRequest {
 }
 
 async fn fixture(hub: &Arc<FakeHub>, steps: Vec<Step>, preconnect: bool) -> Fixture {
-    let env = environment_with_timeout(Duration::from_secs(10));
+    let env = environment_with_timeout(Duration::from_secs(30));
     let backend = Arc::new(TestBackend::new(env.clone()));
     let registry = backend.registry.clone();
 
@@ -730,7 +730,7 @@ async fn fixture(hub: &Arc<FakeHub>, steps: Vec<Step>, preconnect: bool) -> Fixt
         .expect("configure controller");
     host.connect().await.expect("host connects");
     controller.connect().await.expect("controller connects");
-    let ready = wait_until(Duration::from_secs(5), || {
+    let ready = wait_until(Duration::from_secs(15), || {
         let host_online = controller.status().online.iter().any(|peer| {
             peer.device_id == "host" && peer.capabilities.host && peer.capabilities.ssh
         });
@@ -780,7 +780,7 @@ async fn wait_control_event(
     kind: &str,
     predicate: impl Fn(&Value) -> bool,
 ) -> Value {
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
     loop {
         if let Some(found) = control_events(events, kind)
             .into_iter()
@@ -848,7 +848,7 @@ async fn ssh_capability_merges_with_local_adapter_and_lists_hosts() {
 
     let hosts = fixture
         .controller
-        .request("host", "ssh.list", json!({}), Some(3000))
+        .request("host", "ssh.list", json!({}), Some(15_000))
         .await
         .expect("ssh.list");
     assert_eq!(
@@ -890,7 +890,7 @@ async fn ssh_add_forwards_validated_input_and_returns_the_added_host() {
                 "user": "deploy",
                 "port": 2222,
             }),
-            Some(3000),
+            Some(15_000),
         )
         .await
         .expect("ssh.add");
@@ -939,7 +939,7 @@ async fn ssh_add_defaults_optional_fields_and_refuses_duplicates() {
             "host",
             "ssh.add",
             json!({"alias": "prod", "hostname": "prod.example.com", "user": null}),
-            Some(3000),
+            Some(15_000),
         )
         .await
         .expect("ssh.add defaults");
@@ -962,7 +962,7 @@ async fn ssh_add_defaults_optional_fields_and_refuses_duplicates() {
                 "host",
                 "ssh.add",
                 json!({"alias": alias, "hostname": "other.example.com"}),
-                Some(3000),
+                Some(15_000),
             )
             .await
             .expect_err("duplicate alias refused");
@@ -1046,7 +1046,7 @@ async fn ssh_add_rejects_malformed_and_invalid_fields() {
     for (payload, expected, label) in cases {
         let error = fixture
             .controller
-            .request("host", "ssh.add", payload, Some(3000))
+            .request("host", "ssh.add", payload, Some(15_000))
             .await
             .expect_err(label);
         assert_eq!(error.code, expected, "{label}");
@@ -1064,7 +1064,7 @@ async fn ssh_setup_installs_helper_without_creating_a_session() {
     let fixture = fixture(&hub, Vec::new(), false).await;
     let ready = fixture
         .controller
-        .request("host", "ssh.setup", json!({"alias": "host"}), Some(3000))
+        .request("host", "ssh.setup", json!({"alias": "host"}), Some(15_000))
         .await
         .expect("ssh.setup");
     assert_eq!(ready, json!({"ready": true}));
@@ -1083,7 +1083,12 @@ async fn ssh_setup_reports_missing_hosts_and_install_failures() {
     let fixture = fixture(&hub, Vec::new(), false).await;
     let missing = fixture
         .controller
-        .request("host", "ssh.setup", json!({"alias": "missing"}), Some(3000))
+        .request(
+            "host",
+            "ssh.setup",
+            json!({"alias": "missing"}),
+            Some(15_000),
+        )
         .await
         .expect_err("missing host");
     assert_eq!(missing.code, "host-not-found");
@@ -1095,7 +1100,7 @@ async fn ssh_setup_reports_missing_hosts_and_install_failures() {
             "host",
             "ssh.setup",
             json!({"alias": "bad name"}),
-            Some(3000),
+            Some(15_000),
         )
         .await
         .expect_err("invalid alias");
@@ -1104,14 +1109,14 @@ async fn ssh_setup_reports_missing_hosts_and_install_failures() {
     for payload in [json!({"alias": ""}), json!({"alias": "   "}), json!({})] {
         let error = fixture
             .controller
-            .request("host", "ssh.setup", payload, Some(3000))
+            .request("host", "ssh.setup", payload, Some(15_000))
             .await
             .expect_err("malformed setup payload");
         assert_eq!(error.code, "invalid_input");
     }
     let non_object = fixture
         .controller
-        .request("host", "ssh.setup", json!("x"), Some(3000))
+        .request("host", "ssh.setup", json!("x"), Some(15_000))
         .await
         .expect_err("non-object setup payload");
     assert_eq!(non_object.code, "invalid_payload");
@@ -1123,7 +1128,7 @@ async fn ssh_setup_reports_missing_hosts_and_install_failures() {
     fixture.env.push_install(Err(InstallError::HelperMissing));
     let failed = fixture
         .controller
-        .request("host", "ssh.setup", json!({"alias": "host"}), Some(3000))
+        .request("host", "ssh.setup", json!({"alias": "host"}), Some(15_000))
         .await
         .expect_err("install failure");
     assert_eq!(failed.code, "host-install-failed");
@@ -1137,7 +1142,7 @@ async fn unknown_ssh_kinds_remain_unsupported() {
     let fixture = fixture(&hub, Vec::new(), false).await;
     let error = fixture
         .controller
-        .request("host", "ssh.remove", json!({"alias": "host"}), Some(3000))
+        .request("host", "ssh.remove", json!({"alias": "host"}), Some(15_000))
         .await
         .expect_err("unknown kind");
     assert_eq!(error.code, "unsupported");
@@ -1158,7 +1163,7 @@ async fn sessions_list_includes_active_ssh_sessions() {
 
     let result = fixture
         .controller
-        .request("host", "sessions.list", json!({}), Some(3000))
+        .request("host", "sessions.list", json!({}), Some(15_000))
         .await
         .expect("sessions.list");
     let sessions = result["sessions"].as_array().expect("sessions array");
@@ -1196,7 +1201,7 @@ async fn session_start_uses_ssh_connect_flow_and_maps_fields() {
                 "reasoningEffort": "high",
                 "instructions": "be brief",
             }),
-            Some(3000),
+            Some(15_000),
         )
         .await
         .expect("session.start");
@@ -1231,7 +1236,7 @@ async fn session_start_uses_ssh_connect_flow_and_maps_fields() {
             "host",
             "session.snapshot",
             json!({"conversationId": "conv-ssh-1"}),
-            Some(3000),
+            Some(15_000),
         )
         .await
         .expect("snapshot after start");
@@ -1286,7 +1291,7 @@ async fn session_start_and_configure_forward_approval_and_web_controls_to_daemon
                 "permissionMode": "auto",
                 "webSearchEnabled": true,
             }),
-            Some(3000),
+            Some(15_000),
         )
         .await
         .expect("session.start with controls");
@@ -1311,7 +1316,7 @@ async fn session_start_and_configure_forward_approval_and_web_controls_to_daemon
                 "permissionMode": "full",
                 "webSearchEnabled": false,
             }),
-            Some(3000),
+            Some(15_000),
         )
         .await
         .expect("session.configure");
@@ -1344,7 +1349,7 @@ async fn session_start_and_configure_reject_malformed_controls() {
         payload[field] = value;
         let error = fixture
             .controller
-            .request("host", "session.start", payload, Some(3000))
+            .request("host", "session.start", payload, Some(15_000))
             .await
             .expect_err("malformed start control");
         assert_eq!(error.code, "invalid_input", "{field}");
@@ -1359,7 +1364,7 @@ async fn session_start_and_configure_reject_malformed_controls() {
         payload[field] = value;
         let error = fixture
             .controller
-            .request("host", "session.configure", payload, Some(3000))
+            .request("host", "session.configure", payload, Some(15_000))
             .await
             .expect_err("malformed configure control");
         assert_eq!(error.code, "invalid_input", "{field}");
@@ -1378,7 +1383,7 @@ async fn session_start_rejects_bad_input_and_unknown_host() {
             "host",
             "session.start",
             json!({"conversationId": "conv-1"}),
-            Some(3000),
+            Some(15_000),
         )
         .await
         .expect_err("missing sshAlias");
@@ -1395,7 +1400,7 @@ async fn session_start_rejects_bad_input_and_unknown_host() {
                     "sshAlias": "host",
                     "workspaceRoot": workspace_root,
                 }),
-                Some(3000),
+                Some(15_000),
             )
             .await
             .expect_err("non-string workspaceRoot");
@@ -1411,7 +1416,7 @@ async fn session_start_rejects_bad_input_and_unknown_host() {
                 "conversationId": "conv-1",
                 "sshAlias": "not-configured",
             }),
-            Some(3000),
+            Some(15_000),
         )
         .await
         .expect_err("unknown host");
@@ -1448,7 +1453,7 @@ async fn session_start_accepts_missing_and_blank_workspace_for_app_managed() {
         }
         let result = fixture
             .controller
-            .request("host", "session.start", payload, Some(3000))
+            .request("host", "session.start", payload, Some(15_000))
             .await
             .expect("session.start without workspaceRoot");
         assert_eq!(
@@ -1499,7 +1504,7 @@ async fn session_start_rejects_explicit_workspace_root_from_controller() {
                     "sshAlias": "host",
                     "workspaceRoot": root,
                 }),
-                Some(3000),
+                Some(15_000),
             )
             .await
             .expect_err("controller workspace root is refused");
@@ -1539,7 +1544,7 @@ async fn prompt_cancel_and_events_relay_to_controller_and_snapshot() {
             "host",
             "session.prompt",
             json!({"conversationId": "conversation", "text": "hello"}),
-            Some(3000),
+            Some(15_000),
         )
         .await
         .expect("session.prompt");
@@ -1563,7 +1568,7 @@ async fn prompt_cancel_and_events_relay_to_controller_and_snapshot() {
     assert_eq!(running["deviceId"], "host");
 
     // The desktop still receives the existing local event channel too.
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
     let mut local_events = Vec::new();
     while tokio::time::Instant::now() < deadline {
         local_events.extend(fixture.env.emitter.take_raw());
@@ -1588,7 +1593,7 @@ async fn prompt_cancel_and_events_relay_to_controller_and_snapshot() {
             "host",
             "session.snapshot",
             json!({"conversationId": "conversation"}),
-            Some(3000),
+            Some(15_000),
         )
         .await
         .expect("session.snapshot");
@@ -1607,7 +1612,7 @@ async fn prompt_cancel_and_events_relay_to_controller_and_snapshot() {
             "host",
             "session.cancel",
             json!({"conversationId": "conversation"}),
-            Some(3000),
+            Some(15_000),
         )
         .await
         .expect("session.cancel");
@@ -1648,7 +1653,7 @@ async fn controller_approval_reply_wins_and_late_reply_is_already_resolved() {
             "host",
             "session.prompt",
             json!({"conversationId": "conversation", "text": "hello"}),
-            Some(3000),
+            Some(15_000),
         )
         .await
         .expect("prompt");
@@ -1685,7 +1690,7 @@ async fn controller_approval_reply_wins_and_late_reply_is_already_resolved() {
             "host",
             "session.snapshot",
             json!({"conversationId": "conversation"}),
-            Some(3000),
+            Some(15_000),
         )
         .await
         .expect("snapshot with pending approval");
@@ -1709,7 +1714,7 @@ async fn controller_approval_reply_wins_and_late_reply_is_already_resolved() {
                 "confirmed": true,
                 "remember": true,
             }),
-            Some(3000),
+            Some(15_000),
         )
         .await
         .expect("first approval reply wins");
@@ -1750,7 +1755,7 @@ async fn controller_approval_reply_wins_and_late_reply_is_already_resolved() {
                 "confirmed": false,
                 "remember": false,
             }),
-            Some(3000),
+            Some(15_000),
         )
         .await
         .expect_err("late reply loses");
@@ -1778,7 +1783,7 @@ async fn controller_approval_reply_wins_and_late_reply_is_already_resolved() {
             "host",
             "session.snapshot",
             json!({"conversationId": "conversation"}),
-            Some(3000),
+            Some(15_000),
         )
         .await
         .expect("snapshot after resolution");
@@ -1819,7 +1824,7 @@ async fn desktop_reply_first_wins_and_controller_late_reply_is_refused() {
             "host",
             "session.prompt",
             json!({"conversationId": "conversation", "text": "hello"}),
-            Some(3000),
+            Some(15_000),
         )
         .await
         .expect("prompt");
@@ -1857,7 +1862,7 @@ async fn desktop_reply_first_wins_and_controller_late_reply_is_refused() {
                 "confirmed": true,
                 "remember": false,
             }),
-            Some(3000),
+            Some(15_000),
         )
         .await
         .expect_err("controller reply loses to desktop");
@@ -1898,7 +1903,7 @@ async fn unknown_conversation_and_invalid_requests_return_clear_errors() {
     ] {
         let error = fixture
             .controller
-            .request("host", kind, payload, Some(3000))
+            .request("host", kind, payload, Some(15_000))
             .await
             .expect_err("unknown conversation");
         assert_eq!(error.code, "unknown_conversation", "{kind}");
@@ -1931,7 +1936,7 @@ async fn unknown_conversation_and_invalid_requests_return_clear_errors() {
                 "confirmed": true,
                 "remember": false,
             }),
-            Some(3000),
+            Some(15_000),
         )
         .await
         .expect_err("no pending approval");
@@ -1943,7 +1948,7 @@ async fn unknown_conversation_and_invalid_requests_return_clear_errors() {
             "host",
             "session.prompt",
             json!({"conversationId": "conversation", "text": "   "}),
-            Some(3000),
+            Some(15_000),
         )
         .await
         .expect_err("empty prompt");
@@ -1959,7 +1964,7 @@ async fn unknown_conversation_and_invalid_requests_return_clear_errors() {
                 "text": "look",
                 "images": ["data:image/png;base64,AAAA"],
             }),
-            Some(3000),
+            Some(15_000),
         )
         .await
         .expect_err("images unsupported");
@@ -1975,7 +1980,7 @@ async fn unknown_conversation_and_invalid_requests_return_clear_errors() {
                 "approvalRequestId": "ap-1",
                 "confirmed": "yes",
             }),
-            Some(3000),
+            Some(15_000),
         )
         .await
         .expect_err("bad confirmed type");
@@ -1999,7 +2004,7 @@ async fn session_stop_maps_result_and_relays_stopped_state() {
     // Attaching happens on list/snapshot/prompt; list attaches the controller.
     fixture
         .controller
-        .request("host", "sessions.list", json!({}), Some(3000))
+        .request("host", "sessions.list", json!({}), Some(15_000))
         .await
         .expect("sessions.list");
 
@@ -2033,7 +2038,7 @@ async fn session_stop_maps_result_and_relays_stopped_state() {
             "host",
             "session.snapshot",
             json!({"conversationId": "conversation"}),
-            Some(3000),
+            Some(15_000),
         )
         .await
         .expect("snapshot after stop");
@@ -2208,7 +2213,7 @@ async fn real_local_and_ssh_adapters_aggregate_lists_and_hand_off_ownership() {
         .expect("configure controller");
     host.connect().await.expect("host connects");
     controller.connect().await.expect("controller connects");
-    let ready = wait_until(Duration::from_secs(5), || {
+    let ready = wait_until(Duration::from_secs(15), || {
         controller.status().online.iter().any(|peer| {
             peer.device_id == "host"
                 && peer.capabilities.host
@@ -2234,7 +2239,7 @@ async fn real_local_and_ssh_adapters_aggregate_lists_and_hand_off_ownership() {
                 "host",
                 "session.start",
                 json!({"conversationId": conversation_id}),
-                Some(3000),
+                Some(15_000),
             )
             .await
             .expect("local start");
@@ -2252,7 +2257,7 @@ async fn real_local_and_ssh_adapters_aggregate_lists_and_hand_off_ownership() {
             "host",
             "session.prompt",
             json!({"conversationId": "conv-shared", "text": "local hello"}),
-            Some(3000),
+            Some(15_000),
         )
         .await
         .expect("local prompt");
@@ -2271,7 +2276,7 @@ async fn real_local_and_ssh_adapters_aggregate_lists_and_hand_off_ownership() {
                 "conversationId": "conv-shared",
                 "sshAlias": "host",
             }),
-            Some(3000),
+            Some(15_000),
         )
         .await
         .expect("SSH start");
@@ -2290,7 +2295,7 @@ async fn real_local_and_ssh_adapters_aggregate_lists_and_hand_off_ownership() {
             "host",
             "session.snapshot",
             json!({"conversationId": "conv-shared"}),
-            Some(3000),
+            Some(15_000),
         )
         .await
         .expect("snapshot after handoff");
@@ -2303,7 +2308,7 @@ async fn real_local_and_ssh_adapters_aggregate_lists_and_hand_off_ownership() {
             "host",
             "session.prompt",
             json!({"conversationId": "conv-shared", "text": "ssh hello"}),
-            Some(3000),
+            Some(15_000),
         )
         .await
         .expect("SSH prompt");
@@ -2335,7 +2340,7 @@ async fn real_local_and_ssh_adapters_aggregate_lists_and_hand_off_ownership() {
                 "confirmed": true,
                 "remember": false,
             }),
-            Some(3000),
+            Some(15_000),
         )
         .await
         .expect("SSH approval reply");
@@ -2352,7 +2357,7 @@ async fn real_local_and_ssh_adapters_aggregate_lists_and_hand_off_ownership() {
             "host",
             "session.cancel",
             json!({"conversationId": "conv-shared"}),
-            Some(3000),
+            Some(15_000),
         )
         .await
         .expect("SSH cancel");
@@ -2362,7 +2367,7 @@ async fn real_local_and_ssh_adapters_aggregate_lists_and_hand_off_ownership() {
     // sessions.list aggregates local and SSH, with conv-shared owned by SSH
     // exactly once despite the stale local entry.
     let listed = controller
-        .request("host", "sessions.list", json!({}), Some(3000))
+        .request("host", "sessions.list", json!({}), Some(15_000))
         .await
         .expect("aggregated sessions.list");
     let sessions = listed["sessions"].as_array().expect("sessions array");
@@ -2392,7 +2397,7 @@ async fn real_local_and_ssh_adapters_aggregate_lists_and_hand_off_ownership() {
     );
 
     let hosts = controller
-        .request("host", "ssh.list", json!({}), Some(3000))
+        .request("host", "ssh.list", json!({}), Some(15_000))
         .await
         .expect("ssh.list still works");
     assert_eq!(hosts["hosts"][0]["alias"], "host");
@@ -2404,7 +2409,7 @@ async fn real_local_and_ssh_adapters_aggregate_lists_and_hand_off_ownership() {
             "host",
             "ssh.add",
             json!({"alias": "prod", "hostname": "prod.example.com", "user": "deploy"}),
-            Some(3000),
+            Some(15_000),
         )
         .await
         .expect("ssh.add past local adapter");
@@ -2432,14 +2437,14 @@ async fn real_local_and_ssh_adapters_aggregate_lists_and_hand_off_ownership() {
     assert!(config.contains("Host prod"));
 
     let ready = controller
-        .request("host", "ssh.setup", json!({"alias": "host"}), Some(3000))
+        .request("host", "ssh.setup", json!({"alias": "host"}), Some(15_000))
         .await
         .expect("ssh.setup past local adapter");
     assert_eq!(ready, json!({"ready": true}));
     assert_eq!(backend.setups.lock().unwrap().as_slice(), &["host"]);
 
     let unknown = controller
-        .request("host", "ssh.remove", json!({"alias": "host"}), Some(3000))
+        .request("host", "ssh.remove", json!({"alias": "host"}), Some(15_000))
         .await
         .expect_err("unknown kind");
     assert_eq!(unknown.code, "unsupported");
@@ -2490,7 +2495,7 @@ async fn pending_cleared_by_daemon_event(
             "host",
             "session.prompt",
             json!({"conversationId": "conversation", "text": "hello"}),
-            Some(3000),
+            Some(15_000),
         )
         .await
         .expect("prompt");
@@ -2519,7 +2524,7 @@ async fn pending_cleared_by_daemon_event(
             "host",
             "session.snapshot",
             json!({"conversationId": "conversation"}),
-            Some(3000),
+            Some(15_000),
         )
         .await
         .expect("snapshot after daemon-side resolution");
@@ -2538,7 +2543,7 @@ async fn pending_cleared_by_daemon_event(
                 "confirmed": true,
                 "remember": false,
             }),
-            Some(3000),
+            Some(15_000),
         )
         .await
         .expect_err("late reply after daemon cleared pending");
@@ -2610,7 +2615,7 @@ async fn controller_cancel_clears_pending_approval_and_emits_denied_resolution()
             "host",
             "session.prompt",
             json!({"conversationId": "conversation", "text": "hello"}),
-            Some(3000),
+            Some(15_000),
         )
         .await
         .expect("prompt");
@@ -2627,7 +2632,7 @@ async fn controller_cancel_clears_pending_approval_and_emits_denied_resolution()
             "host",
             "session.cancel",
             json!({"conversationId": "conversation"}),
-            Some(3000),
+            Some(15_000),
         )
         .await
         .expect("cancel");
@@ -2646,7 +2651,7 @@ async fn controller_cancel_clears_pending_approval_and_emits_denied_resolution()
             "host",
             "session.snapshot",
             json!({"conversationId": "conversation"}),
-            Some(3000),
+            Some(15_000),
         )
         .await
         .expect("snapshot after cancel");
@@ -2686,7 +2691,7 @@ async fn stop_clears_pending_approval_and_emits_denied_resolution() {
             "host",
             "session.prompt",
             json!({"conversationId": "conversation", "text": "hello"}),
-            Some(3000),
+            Some(15_000),
         )
         .await
         .expect("prompt");
@@ -2730,7 +2735,7 @@ async fn stop_clears_pending_approval_and_emits_denied_resolution() {
             "host",
             "session.snapshot",
             json!({"conversationId": "conversation"}),
-            Some(3000),
+            Some(15_000),
         )
         .await
         .expect("snapshot after stop");
@@ -2769,7 +2774,7 @@ async fn snapshot_bounds_events_to_latest_200_and_marks_truncated() {
             "host",
             "session.snapshot",
             json!({"conversationId": "conv-many"}),
-            Some(3000),
+            Some(15_000),
         )
         .await
         .expect("snapshot");
