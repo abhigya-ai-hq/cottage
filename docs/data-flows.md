@@ -85,6 +85,13 @@ starts a native flow:
 - Provider marks are shown only to identify the service; see
   `THIRD_PARTY_NOTICES.md`.
 
+Slack and Zoom use a user-supplied OAuth app instead of build credentials. The
+connect sheet collects the app's client ID and secret, the callback is fixed at
+`http://127.0.0.1:53682/auth/callback`, and the credentials are stored in the
+system keychain only after a successful sign-in and removed on disconnect. See
+[`connectors-setup.md`](connectors-setup.md) for build-time credentials,
+redirect URLs, and provider requirements.
+
 Connector credentials never go to the core proxy unless a tool call requires
 the native shell to contact that provider.
 
