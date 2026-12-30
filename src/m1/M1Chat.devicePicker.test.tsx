@@ -1000,6 +1000,8 @@ test("a nested SSH target pulls ssh.list and starts the session with sshAlias", 
   tree.unmount();
 });
 
+// Deliberately waits out two 2 s settle fallbacks; give it headroom beyond the
+// default 5 s test budget so a slow runner does not leave act() overlapping.
 test("switching from a local turn to a control host accepts the host settle and unlocks the run", async () => {
   const fake = fakeControlPort();
   const state = fakeEvolu();
@@ -1047,7 +1049,7 @@ test("switching from a local turn to a control host accepts the host settle and 
   await settle(2100);
   expect(tree.root.findAllByProps({ "aria-label": "Stop generating" })).toHaveLength(0);
   tree.unmount();
-});
+}, 15_000);
 
 test("control approvals answer through the control port and clear when the host resolves them", async () => {
   const fake = fakeControlPort();

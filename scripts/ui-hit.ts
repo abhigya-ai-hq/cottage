@@ -175,6 +175,8 @@ async function inspect(
         if (style.display === "none" || style.visibility === "hidden") continue;
         if (effectiveOpacity(el) < 0.5) continue;
         if (el.closest('[aria-hidden="true"]')) continue;
+        // Controls inside a closed <details> are not painted or interactive.
+        if (el.closest("details:not([open])") && !el.closest("summary")) continue;
 
         const rect = el.getBoundingClientRect();
         if (rect.width < 8 || rect.height < 8) continue;
