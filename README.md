@@ -44,6 +44,3 @@ bun run build
 - [`SECURITY.md`](SECURITY.md) — vulnerability reporting
 - [`RELEASING.md`](RELEASING.md) — release workflow
 - [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE) — license and attribution
-
-> [!NOTE]
-> Development build. No hosted backend is included. The transitional transport is fail-closed and no active trust verification is deployed. Do not use it for sensitive, regulated, or production data.
