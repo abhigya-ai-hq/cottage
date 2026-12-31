@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { ReactElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import type { VerificationReport } from "./coreProxy";
@@ -84,6 +84,7 @@ import {
 import { pairInstructions, QR_REVEAL_WARNING } from "./link/pairing";
 import { concatBytes } from "./relayAuth";
 import { fakeDeviceCert } from "./fixtures/deviceCert";
+import { createFakeWorkspaceAccess, WorkspaceAccessError } from "./workspaceAccess";
 
 const CODE_DIGEST = "ab".repeat(32);
 const fixtureReport = {
@@ -195,23 +196,27 @@ function memoryEnvelopeClient(
 ): EnvelopeClient & {
   readonly records: Map<string, { bytes: Uint8Array; version: number }>;
   readonly puts: number;
+  readonly putScopes: string[];
 } {
   const records = new Map<string, { bytes: Uint8Array; version: number }>();
   for (const entry of initial) {
     records.set(entry.locator, { bytes: entry.bytes, version: entry.version });
   }
   let puts = 0;
+  const putScopes: string[] = [];
   let remainingFailures = options.failPuts ?? 0;
   let remainingPartial = options.partialPuts ?? 0;
   const client = {
     bases: ["test"],
     pendingBases: [],
     records,
+    putScopes,
     get puts() {
       return puts;
     },
-    async put(locator: string, envelope: Uint8Array, version: number) {
+    async put(locator: string, envelope: Uint8Array, version: number, scope?: string) {
       puts += 1;
+      if (scope !== undefined) putScopes.push(scope);
       if (remainingFailures > 0) {
         remainingFailures -= 1;
         throw new EnvelopeClientError("unavailable", "envelope service unavailable", 503);
@@ -1706,9 +1711,7 @@ test("enrollment stores the Account Secret, shows the recovery key once, and con
     await flush(50);
 
     expect(text(root)).toContain("Save your recovery key");
-    expect(text(root)).toContain(
-      "This key is your only way back into your threads. Save it now: if you lose it, nobody can restore your account."
-    );
+    expect(text(root)).toContain("Save this key. You'll need it if you lose your devices.");
     expect(root.root.findAllByProps({ "aria-label": "Step 2 of 3" })).toHaveLength(1);
     expect(visibleText(root.root.findByProps({ "aria-current": "step" }))).toContain(
       "Recovery key"
@@ -7259,4 +7262,264 @@ test("workspace opener composition uses desktop paths, Android picker mode, and 
   expect(resolveWorkspaceOpen("ios", invoke)).toBeNull();
   expect(resolveWorkspaceOpen("web", invoke)).toBeNull();
   expect(resolveWorkspaceOpen("unsupported", invoke)).toBeNull();
+});
+
+describe("one-workspace onboarding gate", () => {
+  async function renderGate(access: ReturnType<typeof createFakeWorkspaceAccess>) {
+    const values = createMemoryAccountSecretKeyValueStore();
+    const root = await renderM1App({
+      auth: accountAuth("user-a", {}),
+      digestStorage: null,
+      createAccountSecretKeyValueStore: () => values,
+      checkAdmission: async () => ({ status: "admitted", mode: "pass" }),
+      workspaceAccess: access
+    });
+    return { root, values };
+  }
+
+  function createPorts(input: {
+    access: ReturnType<typeof createFakeWorkspaceAccess>;
+    values: ReturnType<typeof createMemoryAccountSecretKeyValueStore>;
+    envelopes: ReturnType<typeof memoryEnvelopeClient>;
+    secret: Uint8Array;
+    recovery: Uint8Array;
+    acquired: string[];
+  }): M1AppPorts {
+    return {
+      auth: accountAuth("user-a", {}),
+      connect: async () => connection,
+      streamChat: capturingStream([]),
+      digestStorage: null,
+      createAccountSecretKeyValueStore: () => input.values,
+      envelopeClient: input.envelopes,
+      generateAccountSecret: () => input.secret,
+      generateRecoveryKey: () => input.recovery,
+      checkAdmission: async () => ({ status: "admitted", mode: "pass" }),
+      relayReady: () => true,
+      relayWsUrl: "ws://127.0.0.1:4400/",
+      relayConfigError: null,
+      workspaceAccess: input.access,
+      ...runtimePorts(
+        {
+          name: "fake",
+          appOwner: createM1Owner(input.secret)
+        } as unknown as M1EvoluRuntime["evolu"],
+        input.acquired
+      )
+    };
+  }
+
+  test("none state shows Create workspace without link or recovery", async () => {
+    const access = createFakeWorkspaceAccess({ state: { kind: "none" } });
+    const { root } = await renderGate(access);
+    const t = text(root);
+    expect(t).toContain("Start using Cottage");
+    expect(t).toContain("Create workspace");
+    expect(t).not.toContain("Link this device");
+    expect(t).not.toContain("Use recovery key");
+  });
+
+  test("exists state shows join without create", async () => {
+    const access = createFakeWorkspaceAccess({
+      state: {
+        kind: "exists",
+        devices: [{ label: "Mac", lastSeenAt: "2026-11-28T12:00:00.000Z" }]
+      }
+    });
+    const { root } = await renderGate(access);
+    const t = text(root);
+    expect(t).toContain("Link this device");
+    expect(t).not.toContain("Create workspace");
+    expect(t).not.toContain("Create account");
+  });
+
+  test("setup_incomplete without a local pending record shows the remote copy", async () => {
+    const access = createFakeWorkspaceAccess({ state: { kind: "setup_incomplete" } });
+    const { root } = await renderGate(access);
+    expect(text(root)).toContain("Setup for this account didn't finish.");
+  });
+
+  test("resetting non-retryable shows check-again copy", async () => {
+    const access = createFakeWorkspaceAccess({ state: { kind: "resetting", retryable: false } });
+    const { root } = await renderGate(access);
+    expect(text(root)).toContain("Reset is still in progress. Check again soon.");
+  });
+
+  test("check error shows Retry and never offers create", async () => {
+    const access = createFakeWorkspaceAccess({
+      state: { kind: "none" },
+      stateError: new WorkspaceAccessError("unavailable", "down")
+    });
+    const { root } = await renderGate(access);
+    const t = text(root);
+    expect(t).toContain("Couldn't open your workspace.");
+    expect(t).toContain("Retry");
+    expect(t).not.toContain("Create workspace");
+  });
+
+  test("a local pending record reloads to the pending setup screen", async () => {
+    const secret = fixedBytes(31);
+    const values = createMemoryAccountSecretKeyValueStore();
+    const store = createAccountSecretStore(values, "user-a");
+    await store.create({
+      ...recordFor("user-a", secret),
+      envelopeScope: "scope-x",
+      setupPending: true
+    });
+    const access = createFakeWorkspaceAccess({ state: { kind: "none" } });
+    const root = await renderM1App({
+      auth: accountAuth("user-a", {}),
+      digestStorage: null,
+      createAccountSecretKeyValueStore: () => values,
+      checkAdmission: async () => ({ status: "admitted", mode: "pass" }),
+      workspaceAccess: access
+    });
+    expect(text(root)).toContain("Your setup didn't finish.");
+  });
+
+  test("create runs claim, pending save, PUT with scope, report, then reveal", async () => {
+    const values = createMemoryAccountSecretKeyValueStore();
+    const envelopes = memoryEnvelopeClient();
+    const secret = fixedBytes(31);
+    const recovery = fixedBytes(32);
+    const acquired: string[] = [];
+    const access = createFakeWorkspaceAccess({ state: { kind: "none" } });
+    const root = await renderM1App(
+      createPorts({ access, values, envelopes, secret, recovery, acquired })
+    );
+    await act(async () => {
+      buttonContaining(root, "Create workspace")?.props.onClick();
+    });
+    await flush(50);
+
+    expect(access.claimCalls.length).toBe(1);
+    expect(access.reportCalls.length).toBe(1);
+    expect(envelopes.puts).toBe(1);
+    expect(envelopes.putScopes).toEqual(["scope-test"]);
+    const stored = (await createAccountSecretStore(values, "user-a").load()) as AccountSecretRecord;
+    expect(stored.envelopeScope).toBe("scope-test");
+    expect(stored.setupPending).toBeUndefined();
+    expect(stored.acknowledgedAt).toBeNull();
+    expect(text(root)).toContain("Save your recovery key");
+  });
+
+  test("a workspace_reset report discards the pending record and re-checks", async () => {
+    const values = createMemoryAccountSecretKeyValueStore();
+    const envelopes = memoryEnvelopeClient();
+    const secret = fixedBytes(31);
+    const recovery = fixedBytes(32);
+    const acquired: string[] = [];
+    const access = createFakeWorkspaceAccess({
+      state: { kind: "none" },
+      reportOutcome: "workspace_reset"
+    });
+    const root = await renderM1App(
+      createPorts({ access, values, envelopes, secret, recovery, acquired })
+    );
+    await act(async () => {
+      buttonContaining(root, "Create workspace")?.props.onClick();
+    });
+    await flush(50);
+
+    expect(access.claimCalls.length).toBe(1);
+    expect(access.reportCalls.length).toBe(1);
+    expect(await createAccountSecretStore(values, "user-a").load()).toBeNull();
+    expect(text(root)).toContain("Create workspace");
+  });
+
+  test("a PUT failure after claim keeps the pending record without re-claiming", async () => {
+    const values = createMemoryAccountSecretKeyValueStore();
+    const envelopes = memoryEnvelopeClient([], { failPuts: 1 });
+    const secret = fixedBytes(31);
+    const recovery = fixedBytes(32);
+    const acquired: string[] = [];
+    const access = createFakeWorkspaceAccess({ state: { kind: "none" } });
+    const root = await renderM1App(
+      createPorts({ access, values, envelopes, secret, recovery, acquired })
+    );
+    await act(async () => {
+      buttonContaining(root, "Create workspace")?.props.onClick();
+    });
+    await flush(50);
+
+    expect(text(root)).toContain("Couldn't finish setup. Try again.");
+    expect(access.claimCalls.length).toBe(1);
+    expect(access.reportCalls.length).toBe(0);
+    const stored = (await createAccountSecretStore(values, "user-a").load()) as AccountSecretRecord;
+    expect(stored?.setupPending).toBe(true);
+  });
+
+  test("a pending record with artifacts re-PUTs, reports, and reveals after reload", async () => {
+    const recovery = fixedBytes(32);
+    const secret = fixedBytes(31);
+    const values = createMemoryAccountSecretKeyValueStore();
+    await createAccountSecretStore(values, "user-a").create({
+      ...recordFor("user-a", secret, { locator: deriveLocator(recovery) }),
+      envelopeScope: "scope-x",
+      setupPending: true,
+      pendingRecoveryKey: toBase64Url(recovery),
+      pendingEnvelope: toBase64Url(FIXED_ENVELOPE)
+    });
+    const envelopes = memoryEnvelopeClient();
+    const acquired: string[] = [];
+    const access = createFakeWorkspaceAccess({ state: { kind: "none" } });
+    const root = await renderM1App(
+      createPorts({ access, values, envelopes, secret, recovery, acquired })
+    );
+    await flush(50);
+
+    // The reload lands on the pending setup screen, not onboarding.
+    expect(text(root)).toContain("Your setup didn't finish.");
+
+    await act(async () => {
+      buttonContaining(root, "Try again")?.props.onClick();
+    });
+    await flush(50);
+
+    expect(envelopes.puts).toBe(1);
+    expect(envelopes.putScopes).toEqual(["scope-x"]);
+    expect(access.reportCalls.length).toBe(1);
+    expect(text(root)).toContain("Save your recovery key");
+
+    const stored = (await createAccountSecretStore(values, "user-a").load()) as AccountSecretRecord;
+    expect(stored?.setupPending).toBeUndefined();
+    expect(stored?.pendingRecoveryKey).toBeUndefined();
+    expect(stored?.pendingEnvelope).toBeUndefined();
+    expect(stored?.envelopeScope).toBe("scope-x");
+  });
+
+  test("a PUT failure on resume keeps the pending record and never reveals", async () => {
+    const recovery = fixedBytes(32);
+    const secret = fixedBytes(31);
+    const values = createMemoryAccountSecretKeyValueStore();
+    await createAccountSecretStore(values, "user-a").create({
+      ...recordFor("user-a", secret, { locator: deriveLocator(recovery) }),
+      envelopeScope: "scope-x",
+      setupPending: true,
+      pendingRecoveryKey: toBase64Url(recovery),
+      pendingEnvelope: toBase64Url(FIXED_ENVELOPE)
+    });
+    const envelopes = memoryEnvelopeClient([], { failPuts: 1 });
+    const acquired: string[] = [];
+    const access = createFakeWorkspaceAccess({ state: { kind: "none" } });
+    const root = await renderM1App(
+      createPorts({ access, values, envelopes, secret, recovery, acquired })
+    );
+    await flush(50);
+
+    await act(async () => {
+      buttonContaining(root, "Try again")?.props.onClick();
+    });
+    await flush(50);
+
+    expect(envelopes.puts).toBe(1);
+    expect(access.reportCalls.length).toBe(0);
+    expect(text(root)).not.toContain("Save your recovery key");
+    expect(text(root)).toContain("Your setup didn't finish.");
+
+    const stored = (await createAccountSecretStore(values, "user-a").load()) as AccountSecretRecord;
+    expect(stored?.setupPending).toBe(true);
+    expect(stored?.pendingRecoveryKey).toBe(toBase64Url(recovery));
+    expect(stored?.pendingEnvelope).toBe(toBase64Url(FIXED_ENVELOPE));
+  });
 });

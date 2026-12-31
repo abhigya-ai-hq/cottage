@@ -79,6 +79,10 @@
     "count": 2,
     "values": ["2px", "4px"]
   },
+  "margin-spacing|src/m1/WorkspaceGate.tsx": {
+    "count": 4,
+    "values": ["8px", "16px", "24px"]
+  },
   "radius|src/m1/m1.css": {
     "count": 3
   }

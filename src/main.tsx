@@ -203,13 +203,21 @@ async function initializeApp() {
 
   if (decision === "m1") {
     await loadM1Styles();
-    const [{ M1App }, { ThemeProvider }] = await Promise.all([
+    const [{ M1App }, { ThemeProvider }, { createWorkspaceAccessClient }] = await Promise.all([
       import("./m1/M1App"),
-      import("./contexts/ThemeContext")
+      import("./contexts/ThemeContext"),
+      import("./m1/workspaceAccess")
     ]);
+    const workspaceAccess = createWorkspaceAccessClient();
     App = () => (
       <ThemeProvider>
-        <M1App ports={{ file: platform.file, digestStorage: window.localStorage }} />
+        <M1App
+          ports={{
+            file: platform.file,
+            digestStorage: window.localStorage,
+            workspaceAccess
+          }}
+        />
       </ThemeProvider>
     );
     render(App);

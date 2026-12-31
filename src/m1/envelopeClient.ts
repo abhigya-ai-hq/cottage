@@ -27,6 +27,7 @@ export type EnvelopeClientErrorCode =
   | "rate-limited"
   | "unavailable"
   | "rollback"
+  | "scope-deleted"
   | "bad-response";
 
 export class EnvelopeClientError extends Error {
@@ -57,7 +58,17 @@ export interface EnvelopePutResult {
 
 export interface EnvelopeClient {
   readonly bases: readonly string[];
-  put(locator: string, envelope: Uint8Array, version: number): Promise<EnvelopePutResult>;
+  /**
+   * Stores the sealed envelope. `scope` ties the write to a workspace scope and
+   * is sent as `x-envelope-scope`; a later write without the live scope is
+   * rejected with `410 scope_deleted`.
+   */
+  put(
+    locator: string,
+    envelope: Uint8Array,
+    version: number,
+    scope?: string
+  ): Promise<EnvelopePutResult>;
   /** Services that failed the last put and will be retried on the next update. */
   readonly pendingBases: readonly string[];
   /** Sorted highest version first. A relay that has no envelope is omitted. */
@@ -210,6 +221,13 @@ function errorForStatus(status: number, code: string | null): EnvelopeClientErro
   if (status === 503) {
     return new EnvelopeClientError("unavailable", "The envelope service is unavailable.", status);
   }
+  if (status === 410) {
+    return new EnvelopeClientError(
+      "scope-deleted",
+      "This workspace's envelope scope was deleted.",
+      status
+    );
+  }
   return new EnvelopeClientError("bad-response", "The envelope service returned an error.", status);
 }
 
@@ -279,7 +297,8 @@ export function createEnvelopeClient(options: EnvelopeClientOptions): EnvelopeCl
   async function put(
     locator: string,
     envelope: Uint8Array,
-    version: number
+    version: number,
+    scope?: string
   ): Promise<EnvelopePutResult> {
     if (!LOCATOR_RE.test(locator)) {
       throw new EnvelopeClientError("invalid-request", "Invalid envelope locator.");
@@ -310,7 +329,8 @@ export function createEnvelopeClient(options: EnvelopeClientOptions): EnvelopeCl
           method: "PUT",
           headers: {
             "content-type": "application/octet-stream",
-            "x-envelope-version": versionText
+            "x-envelope-version": versionText,
+            ...(scope === undefined ? {} : { "x-envelope-scope": scope })
           },
           body: new Uint8Array(envelope).buffer
         });
