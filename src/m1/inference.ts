@@ -10,7 +10,8 @@ import {
   type CoreProxyConnection,
   type DigestAssertion,
   type ReleaseErrorCode,
-  type VerificationReport
+  type VerificationReport,
+  type VerificationReportJSON
 } from "./coreProxy";
 import {
   M1_CONTEXT_WINDOW_TOKENS,
@@ -91,13 +92,16 @@ export class ChatFailure extends Error {
   readonly digest?: DigestPinFailure;
   /** For a release-trust failure: the shared code also written to reports. */
   readonly releaseError?: ReleaseErrorCode;
+  /** Verification failure report carrying `verified_facts.release_error`. */
+  readonly releaseReport?: VerificationReportJSON;
 
   constructor(
     category: ChatFailureCategory,
     message: string,
     status?: number,
     digest?: DigestPinFailure,
-    releaseError?: ReleaseErrorCode
+    releaseError?: ReleaseErrorCode,
+    releaseReport?: VerificationReportJSON
   ) {
     super(message);
     this.name = "ChatFailure";
@@ -105,6 +109,7 @@ export class ChatFailure extends Error {
     if (status !== undefined) this.status = status;
     if (digest !== undefined) this.digest = digest;
     if (releaseError !== undefined) this.releaseError = releaseError;
+    if (releaseReport !== undefined) this.releaseReport = releaseReport;
   }
 }
 
@@ -347,7 +352,14 @@ function chatFailureFrom(error: unknown, signal?: AbortSignal): ChatFailure {
   if (error instanceof SseProtocolError) return new ChatFailure("protocol", error.message);
 
   if (error instanceof ReleaseTrustError) {
-    return new ChatFailure("attestation", error.message, undefined, undefined, error.code);
+    return new ChatFailure(
+      "attestation",
+      error.message,
+      undefined,
+      undefined,
+      error.code,
+      error.report?.toJSON()
+    );
   }
   if (error instanceof AttestationError) return new ChatFailure("attestation", error.message);
   if (error instanceof ConfigurationError) return new ChatFailure("configuration", error.message);

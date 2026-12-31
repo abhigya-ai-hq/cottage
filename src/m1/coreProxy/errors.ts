@@ -1,4 +1,5 @@
 import type { DigestPinFailure } from "../trustPin";
+import type { VerificationReport, VerificationReportJSON } from "./types";
 
 /** A failure before a request was sealed: the server could not be trusted. */
 export class AttestationError extends Error {
@@ -27,6 +28,8 @@ export type ReleaseErrorCode = (typeof RELEASE_ERROR_CODES)[number];
 
 export class ReleaseTrustError extends AttestationError {
   readonly code: ReleaseErrorCode;
+  /** Verification failure report carrying `verified_facts.release_error`. */
+  report?: VerificationReport;
 
   constructor(message: string, code: ReleaseErrorCode, layer = "release") {
     super(message, layer, "rejected");
@@ -75,7 +78,7 @@ export type CoreVerificationFailure = {
   readonly reason?: "rejected" | "unavailable" | "invalid";
   readonly message: string;
   readonly layer?: string;
-  readonly report?: unknown;
+  readonly report?: VerificationReportJSON;
   /** Shared release failure code reported in `verified_facts.release_error`. */
   readonly releaseError?: ReleaseErrorCode;
 };
@@ -87,7 +90,8 @@ export function describeCoreVerificationError(error: unknown): CoreVerificationF
       reason: "rejected",
       message: error.message,
       layer: error.layer ?? "release",
-      releaseError: error.code
+      releaseError: error.code,
+      ...(error.report === undefined ? {} : { report: error.report.toJSON() })
     };
   }
   if (error instanceof AttestationError) {

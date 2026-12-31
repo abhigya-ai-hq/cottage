@@ -13,6 +13,7 @@ import {
   utf8
 } from "./bytes";
 import {
+  buildReleaseFailureReport,
   verifyAttestationResponse,
   verifyAttestationQuote,
   NONCE_LENGTH,
@@ -36,13 +37,9 @@ import {
 import type { VerificationReport, VerifiedAttestation } from "./types";
 import type { DigestStorage } from "../attestation";
 import { DigestPinError, digestPinFailure, type DigestCheck } from "../trustPin";
-import {
-  admitViaBrowser,
-  admitViaNativeForConnection,
-  RELEASE_ADMISSION_MAX_RETRIES,
-  releaseAdmissionOwner,
-  type AdmittedSessionRelease
-} from "../releaseTrust/admission";
+import { admitReleaseForConnection } from "../releaseTrust/admissionOwner";
+import { RELEASE_ADMISSION_MAX_RETRIES } from "../releaseTrust/admissionShared";
+import type { AdmittedSessionRelease } from "../releaseTrust/admissionShared";
 import { TRUST_ROOTS, TRUST_ROOTS_RELEASE_BUILD } from "../releaseTrust/trustRoots.generated";
 import type { Invoke } from "../../platform/invoke";
 import type { ReleaseQuote } from "../releaseTrust/verify";
@@ -115,6 +112,14 @@ function normalizeBaseUrl(raw: string): string {
   }
   url.pathname = url.pathname.endsWith("/") ? url.pathname : `${url.pathname}/`;
   return url.toString();
+}
+
+function defaultLegacyStorage(): import("../trustPin").TrustPinStore | null {
+  try {
+    return typeof globalThis.localStorage === "undefined" ? null : globalThis.localStorage;
+  } catch {
+    throw new ReleaseTrustError("legacy trust pin storage is unreadable", "release-storage");
+  }
 }
 
 function routeForUrl(url: URL): CoreRoute | null {
@@ -517,27 +522,15 @@ export class CoreProxyClient {
 
   private async admitRelease(signal?: AbortSignal): Promise<AdmittedSessionRelease> {
     const origin = this.releaseOrigin();
-    if (releaseAdmissionOwner() === "native") {
-      return admitViaNativeForConnection({
-        origin,
-        invoke: this.invoke,
-        fetchQuote: (target, innerSignal) => this.fetchQuoteForAdmission(target, innerSignal),
-        ...(signal ? { signal } : {})
-      });
-    }
-    return admitViaBrowser({
+    return admitReleaseForConnection({
       origin,
+      invoke: this.invoke,
       roots: TRUST_ROOTS,
       releaseBuild: TRUST_ROOTS_RELEASE_BUILD,
       fetchImpl: this.fetchImpl,
       fetchQuote: (target, innerSignal) => this.fetchQuoteForAdmission(target, innerSignal),
-      ...(this.indexedDB ? { indexedDB: this.indexedDB } : {}),
-      legacyStorage:
-        this.legacyStorage !== undefined
-          ? this.legacyStorage
-          : typeof globalThis.localStorage === "undefined"
-            ? null
-            : globalThis.localStorage,
+      ...(this.indexedDB === undefined ? {} : { indexedDB: this.indexedDB }),
+      legacyStorage: this.legacyStorage !== undefined ? this.legacyStorage : defaultLegacyStorage(),
       ...(signal ? { signal } : {})
     });
   }
@@ -550,6 +543,22 @@ export class CoreProxyClient {
       release: admitted.release,
       entries: admitted.entries
     };
+  }
+
+  private async classifyQuote(
+    raw: { readonly text: string; readonly nonce: Uint8Array },
+    signal?: AbortSignal
+  ): Promise<"dev" | "nitro"> {
+    const kind = await verifyAttestationQuote(raw.text, {
+      expectedNonce: raw.nonce,
+      nowMs: this.now(),
+      devRoot: this.devRoot
+    }).catch((error) => {
+      if (error instanceof AttestationError || error instanceof ConfigurationError) throw error;
+      throw new AttestationError("attestation verification failed", "policy");
+    });
+    if (signal?.aborted) throw signal.reason ?? new DOMException("aborted", "AbortError");
+    return kind.mode;
   }
 
   private async verifyRaw(
@@ -585,22 +594,34 @@ export class CoreProxyClient {
     signal?: AbortSignal,
     admissionAttempt = 0
   ): Promise<VerifiedAttestation> {
+    try {
+      return await this.fetchAttestationInner(signal, admissionAttempt);
+    } catch (error) {
+      if (error instanceof ReleaseTrustError) {
+        const report = buildReleaseFailureReport(error.code, {
+          host: this.host,
+          nowMs: this.now()
+        });
+        error.report = report;
+        this.lastReport = report;
+      }
+      throw error;
+    }
+  }
+
+  private async fetchAttestationInner(
+    signal?: AbortSignal,
+    admissionAttempt = 0
+  ): Promise<VerifiedAttestation> {
     const raw = await this.fetchAttestationRaw(signal);
     if (this.sessionRelease === undefined) {
-      const kind = await verifyAttestationQuote(raw.text, {
-        expectedNonce: raw.nonce,
-        nowMs: this.now(),
-        devRoot: this.devRoot
-      }).catch((error) => {
-        if (error instanceof AttestationError || error instanceof ConfigurationError) throw error;
-        throw new AttestationError("attestation verification failed", "policy");
-      });
-      if (kind.mode === "dev") {
+      const mode = await this.classifyQuote(raw, signal);
+      if (mode === "dev") {
         return this.verifyRaw(raw, undefined, signal);
       }
-      const admitted = await this.admitRelease(signal);
-      this.sessionRelease = admitted;
       try {
+        const admitted = await this.admitRelease(signal);
+        this.sessionRelease = admitted;
         return await this.verifyRaw(raw, this.policyContextOf(admitted), signal);
       } catch (error) {
         if (
@@ -623,8 +644,8 @@ export class CoreProxyClient {
       // once more and verify the SAME fresh quote against the new exact policy.
       let reattempt = 0;
       for (;;) {
-        const admitted = await this.admitRelease(signal);
         try {
+          const admitted = await this.admitRelease(signal);
           const verified = await this.verifyRaw(raw, this.policyContextOf(admitted), signal);
           this.sessionRelease = admitted;
           return verified;

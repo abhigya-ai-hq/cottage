@@ -13,6 +13,7 @@ export {
   NONCE_LENGTH,
   SESSION_ID_LENGTH,
   X25519_KEY_LENGTH,
+  buildReleaseFailureReport,
   buildVerificationReport,
   codeDigestFor,
   sameBytes,

@@ -16,7 +16,7 @@
     "lint": "eslint './src/**/*.{ts,tsx}' './.storybook/**/*.{ts,tsx}'",
     "typecheck": "bun run trust-roots:generate && tsc -b && tsc -p tsconfig.storybook.json --noEmit && tsc -p tsconfig.scripts.json --noEmit",
     "test": "bun run trust-roots:generate && bun test --timeout 30000 && bun test --timeout 30000 ./scripts/ui-check.test.ts && bun test --timeout 30000 ./scripts/agent-resources.test.ts && bun test ./scripts/generate-trust-roots.test.ts",
-    "test:coverage": "bun test --coverage",
+    "test:coverage": "bun run trust-roots:generate && bun test --coverage",
     "parity:check": "bun scripts/parity-check.ts",
     "phone-control:smoke": "bun scripts/phone-control-smoke/run.ts",
     "phone-control:smoke:test": "bun test ./scripts/phone-control-smoke/smoke.test.ts",

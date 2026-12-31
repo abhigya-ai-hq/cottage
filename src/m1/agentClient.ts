@@ -30,10 +30,6 @@ import type { Invoke } from "../platform/invoke";
 import type { DeviceToolSpec } from "../ports/deviceActionTools";
 import type { M1ReasoningEffort } from "./models";
 import { splitLegacyPinsForProxy, type TrustPinStore } from "./trustPin";
-import {
-  AGENT_IMPORT_LEGACY_PINS_COMMAND,
-  AGENT_LEGACY_IMPORT_COMPLETE_COMMAND
-} from "./releaseTrust/native";
 
 /** What `agent_start` reports: the session's workspace, tools and model. */
 export type AgentStartInfo = {
@@ -154,15 +150,9 @@ export function createAgentClient(options: AgentClientOptions): AgentClient {
     const split = splitLegacyPinsForProxy(storage, proxyUrl);
     if (split.kind === "unreadable") throw new Error(UNREADABLE_PINS);
 
-    // Browser legacy core records are imported to native as pending migration
-    // constraints before core initialization. The import is marked complete
-    // even with no records so native admission never remains blocked.
-    await invoke(AGENT_IMPORT_LEGACY_PINS_COMMAND, {
-      pins: split.core.map(({ host, pin }) => ({ host, digest: pin.digest })),
-      proxyUrl
-    });
-    await invoke(AGENT_LEGACY_IMPORT_COMPLETE_COMMAND, { proxyUrl });
-
+    // Browser legacy core records were imported once by the trusted app
+    // bootstrap before core admission; the agent path only seeds unrelated
+    // host pins and never supplies a synthetic core digest pin.
     // Sequential on purpose: the order is the caller's, and a rejected seed
     // stops the loop so a later pin cannot mask a failed one.
     for (const { host, pin } of split.unrelated) {

@@ -198,15 +198,9 @@ test("start seeds the accepted pins, then starts with the proxy URL", async () =
 
   const info = await commands.start("conversation");
 
-  expect(calls.map((call) => call.command)).toEqual([
-    "agent_import_legacy_pins",
-    "agent_legacy_import_complete",
-    "agent_seed_pin",
-    "agent_start"
-  ]);
-  expect(calls[0]!.args).toEqual({ pins: [], proxyUrl: PROXY });
-  expect(calls[2]!.args).toEqual({ host: HOST, digest: DIGEST, proxyUrl: PROXY });
-  expect(calls[3]!.args).toEqual({ conversationId: "conversation", proxyUrl: PROXY });
+  expect(calls.map((call) => call.command)).toEqual(["agent_seed_pin", "agent_start"]);
+  expect(calls[0]!.args).toEqual({ host: HOST, digest: DIGEST, proxyUrl: PROXY });
+  expect(calls[1]!.args).toEqual({ conversationId: "conversation", proxyUrl: PROXY });
   expect(info).toEqual(START_INFO);
 });
 
@@ -216,12 +210,8 @@ test("start passes a device-tool manifest through to the start call", async () =
 
   await commands.start("conversation", { deviceTools: DEVICE_TOOLS });
 
-  expect(calls.map((call) => call.command)).toEqual([
-    "agent_import_legacy_pins",
-    "agent_legacy_import_complete",
-    "agent_start"
-  ]);
-  expect(calls[2]!.args.deviceTools).toEqual(DEVICE_TOOLS);
+  expect(calls.map((call) => call.command)).toEqual(["agent_start"]);
+  expect(calls[0]!.args.deviceTools).toEqual(DEVICE_TOOLS);
 });
 
 test("start passes a project folder through to the start call", async () => {
@@ -230,7 +220,7 @@ test("start passes a project folder through to the start call", async () => {
 
   await commands.start("conversation", { workspaceRoot: "/Users/reader/Projects/Pilot" });
 
-  expect(calls[2]!.args.workspaceRoot).toBe("/Users/reader/Projects/Pilot");
+  expect(calls[0]!.args.workspaceRoot).toBe("/Users/reader/Projects/Pilot");
 });
 
 test("start leaves a missing or blank project folder out", async () => {
@@ -251,8 +241,8 @@ test("start passes the instruction block through to the start call", async () =>
   await commands.start("conversation", { instructions: "App instructions:\nBe brief." });
   await commands.start("conversation", { instructions: "   " });
 
-  expect(calls[2]!.args.instructions).toBe("App instructions:\nBe brief.");
-  expect(calls[5]!.args).not.toHaveProperty("instructions");
+  expect(calls[0]!.args.instructions).toBe("App instructions:\nBe brief.");
+  expect(calls[1]!.args).not.toHaveProperty("instructions");
 });
 
 test("photo prompts travel as camelCase image objects", async () => {
@@ -279,7 +269,7 @@ test("a failed seed stops start before agent_start", async () => {
   const commands = commandsFor(invoke, storage);
 
   await expect(commands.start("conversation")).rejects.toThrow("agent-trust-pin-changed");
-  expect(calls.map((call) => call.command)).toEqual(["agent_import_legacy_pins"]);
+  expect(calls.map((call) => call.command)).toEqual(["agent_seed_pin"]);
 });
 
 test("an unreadable trust-pin store refuses start before any invoke", async () => {

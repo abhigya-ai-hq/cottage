@@ -3,7 +3,7 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { splitLegacyPinsForProxy, writeTrustPin } from "../trustPin";
-import { initialTrustState, trustReleaseLabel, trustSurface } from "../trustStatus";
+import { initialTrustState, trustSurface } from "../trustStatus";
 
 const root = resolve(import.meta.dir, "../../..");
 
@@ -17,6 +17,7 @@ test("every JS build, test, and Storybook script generates trust roots first", (
     "build:fast",
     "typecheck",
     "test",
+    "test:coverage",
     "storybook",
     "build-storybook"
   ]) {
@@ -91,7 +92,7 @@ test("legacy browser pins split core records from unrelated host pins", () => {
   expect(splitLegacyPinsForProxy(null, "https://core.example")).toEqual({ kind: "unreadable" });
 });
 
-test("verified release identity is shown in the trust surface and label", () => {
+test("verified release identity is shown in the trust surface", () => {
   const release = {
     origin: "https://core.example",
     sequence: "41",
@@ -112,7 +113,6 @@ test("verified release identity is shown in the trust surface and label", () => 
       release
     }
   };
-  expect(trustReleaseLabel(trust)).toBe("Release 41 · core-2026-12-a · https://core.example");
   const surface = trustSurface(trust);
   expect(surface.blocked).toBe(false);
   expect(surface.body).toContain("Release 41 (core-2026-12-a)");

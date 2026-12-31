@@ -13,6 +13,12 @@ export default defineConfig(({ mode }) => {
   // Tauri builds compile with native release-floor ownership; browser builds
   // compile with IndexedDB ownership. This is fixed at build time.
   const tauriBuild = Boolean(process.env.TAURI_ENV_PLATFORM);
+  const admissionOwnerModule = path.resolve(
+    __dirname,
+    tauriBuild
+      ? "./src/m1/releaseTrust/admissionOwnerNative.ts"
+      : "./src/m1/releaseTrust/admissionOwner.ts"
+  );
   if (releaseBuild) {
     validateReleaseConfigFromEnv(process.env, process.cwd());
   }
@@ -27,14 +33,17 @@ export default defineConfig(({ mode }) => {
 
   return {
     define: {
-      __COTTAGE_RELEASE_BUILD__: JSON.stringify(releaseBuild),
-      __COTTAGE_TAURI_BUILD__: JSON.stringify(tauriBuild)
+      __COTTAGE_RELEASE_BUILD__: JSON.stringify(releaseBuild)
     },
     plugins: [TanStackRouterVite({ autoCodeSplitting: true }), react()],
     resolve: {
-      alias: {
-        "@": path.resolve(__dirname, "./src")
-      }
+      alias: [
+        {
+          find: /^.*releaseTrust\/admissionOwner$/,
+          replacement: admissionOwnerModule
+        },
+        { find: "@", replacement: path.resolve(__dirname, "./src") }
+      ]
     },
     optimizeDeps: {
       // Vite cannot emit the SQLite WASM binary or the Evolu worker URLs from

@@ -113,6 +113,7 @@ import {
   type Message
 } from "./session";
 import { describeCoreVerificationError, type CoreVerificationFailure } from "./coreProxy/errors";
+import { buildReleaseFailureReport } from "./coreProxy/attestation";
 import type { DigestAssertion } from "./coreProxy/client";
 import { cachedMessagePhotos, loadMessagePhotos, type LocalPhoto } from "./photoStore";
 import type { MessageAttachment } from "./attachments";
@@ -8476,7 +8477,14 @@ export function M1Chat({
         failure.category === "network" || (offlineRef.current && failure.category === "unknown")
           ? "unreachable"
           : "failed";
-      setTrust({ ...initialTrustState, status, error: failure });
+      setTrust({
+        ...initialTrustState,
+        status,
+        error: failure,
+        report: failure.report ?? null,
+        summary:
+          failure.report === undefined ? null : summarizeVerificationReport(failure.report, now())
+      });
     }
   }, [connect, digestGuard, digestStorage, now]);
 
@@ -8511,28 +8519,49 @@ export function M1Chat({
     return () => window.removeEventListener("online", retry);
   }, [trust.status, verify]);
 
-  const onTrustLost = useCallback((error: unknown, requestStarted: boolean) => {
-    closeConnection(connectionRef.current);
-    connectionRef.current = null;
-    const failure: CoreVerificationFailure =
-      error instanceof ChatFailure &&
-      (error.category === "attestation" || error.category === "configuration")
-        ? {
-            category: error.category,
-            reason: error.category === "attestation" ? "rejected" : "invalid",
-            message: error.message
-          }
-        : describeCoreVerificationError(error);
-    setTrust({
-      ...initialTrustState,
-      status:
-        failure.category === "network" || (offlineRef.current && failure.category === "unknown")
-          ? "unreachable"
-          : "failed",
-      requestStarted,
-      error: failure
-    });
-  }, []);
+  const onTrustLost = useCallback(
+    (error: unknown, requestStarted: boolean) => {
+      const host = connectionRef.current?.host ?? "";
+      closeConnection(connectionRef.current);
+      connectionRef.current = null;
+      let failure: CoreVerificationFailure;
+      if (
+        error instanceof ChatFailure &&
+        (error.category === "attestation" || error.category === "configuration")
+      ) {
+        const report =
+          error.releaseReport ??
+          (error.releaseError === undefined
+            ? undefined
+            : buildReleaseFailureReport(error.releaseError, {
+                host,
+                nowMs: now().getTime()
+              }).toJSON());
+        failure = {
+          category: error.category,
+          reason: error.category === "attestation" ? "rejected" : "invalid",
+          message: error.message,
+          ...(error.releaseError === undefined ? {} : { releaseError: error.releaseError }),
+          ...(report === undefined ? {} : { report })
+        };
+      } else {
+        failure = describeCoreVerificationError(error);
+      }
+      setTrust({
+        ...initialTrustState,
+        status:
+          failure.category === "network" || (offlineRef.current && failure.category === "unknown")
+            ? "unreachable"
+            : "failed",
+        requestStarted,
+        error: failure,
+        report: failure.report ?? null,
+        summary:
+          failure.report === undefined ? null : summarizeVerificationReport(failure.report, now())
+      });
+    },
+    [now]
+  );
 
   /**
    * A send verified under a digest this browser has not accepted. The digest

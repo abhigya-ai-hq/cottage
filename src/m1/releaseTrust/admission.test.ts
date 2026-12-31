@@ -14,6 +14,7 @@ import {
   importBrowserLegacyPins,
   parseNativeAdmittedRelease
 } from "./native";
+import { bootstrapNativeLegacyPins } from "./nativeLegacy";
 import { legacyDigestFor, type ReleaseRoot, type ReleaseQuote } from "./verify";
 import { releaseErrorCodeOf } from "./verify";
 import { writeTrustPin } from "../trustPin";
@@ -313,11 +314,11 @@ function nativeReply(vector: Vector, overrides: Record<string, unknown> = {}) {
     return {
       origin: identity.origin,
       sequence: identity.sequence,
-      release_id: identity.release_id,
-      key_id: identity.key_id,
-      root_id: identity.root_id,
-      policy_sha256: identity.policy_sha256,
-      policy_bytes: Buffer.from(policyBytes).toString("base64url"),
+      releaseId: identity.release_id,
+      keyId: identity.key_id,
+      rootId: identity.root_id,
+      policySha256: identity.policy_sha256,
+      policyBytes: Buffer.from(policyBytes).toString("base64url"),
       ...overrides
     };
   });
@@ -329,9 +330,21 @@ test("native admission parses exact policy bytes and rejects mismatched identity
   const parsed = parseNativeAdmittedRelease(reply);
   expect(parsed.release.sequence).toBe("42");
   expect(encoderDecoder.decode(parsed.policy_bytes)).toContain('"sequence":"42"');
-  expect(() => parseNativeAdmittedRelease({ ...reply, policy_sha256: "00".repeat(32) })).toThrow(
+  expect(() => parseNativeAdmittedRelease({ ...reply, policySha256: "00".repeat(32) })).toThrow(
     /identity/
   );
+  // The old snake_case wire shape is never accepted as a fallback.
+  expect(() =>
+    parseNativeAdmittedRelease({
+      origin: reply.origin,
+      sequence: reply.sequence,
+      release_id: reply.releaseId,
+      key_id: reply.keyId,
+      root_id: reply.rootId,
+      policy_sha256: reply.policySha256,
+      policy_bytes: reply.policyBytes
+    })
+  ).toThrow(/malformed/);
 
   let caught: unknown;
   try {
@@ -433,4 +446,109 @@ test("native legacy import commands copy browser records and mark import complet
 test("release errors are terminal and never expose a memory fallback", () => {
   const error = new ReleaseTrustError("no store", "release-storage");
   expect(releaseErrorCodeOf(error)).toBe("release-storage");
+});
+
+test("shared native reply fixture pins the camelCase wire contract", async () => {
+  const fixture = JSON.parse(
+    readFileSync(
+      new URL("../../../services/core-proxy/spec/release-trust-native-reply.json", import.meta.url),
+      "utf8"
+    )
+  ) as {
+    readonly command: string;
+    readonly args: { readonly origin: string };
+    readonly reply: Record<string, unknown>;
+    readonly legacy_commands: {
+      readonly import: { readonly command: string; readonly args: Record<string, unknown> };
+      readonly complete: { readonly command: string; readonly args: Record<string, unknown> };
+    };
+  };
+  expect(fixture.command).toBe(RELEASE_FLOOR_ADMIT_COMMAND);
+  expect(Object.keys(fixture.reply)).toEqual([
+    "origin",
+    "sequence",
+    "releaseId",
+    "keyId",
+    "rootId",
+    "policySha256",
+    "policyBytes"
+  ]);
+  const parsed = parseNativeAdmittedRelease(fixture.reply);
+  expect(parsed.release).toEqual({
+    origin: "https://core.example",
+    sequence: "42",
+    release_id: "core-2026-12-a",
+    key_id: "core-example-2026-01-a",
+    root_id: "release-root-dev-2026-01",
+    policy_sha256: "19a11a5cf064363a0ebb3c96aa2a03a857a9345f74c354929de88cd199ac5839"
+  });
+  const calls: { command: string; args: Record<string, unknown> }[] = [];
+  await bootstrapNativeLegacyPins({
+    invoke: async (command, args) => {
+      calls.push({ command, args });
+      return null;
+    },
+    storage: {
+      get length() {
+        return 1;
+      },
+      key: () => "cottage.m1.tinfoil.trust-pin.v1.core.example",
+      getItem: () =>
+        JSON.stringify({
+          version: 1,
+          host: "core.example",
+          digest: "aa".repeat(32),
+          acceptedAt: "2026-12-01T00:00:00.000Z"
+        }),
+      setItem: () => {}
+    },
+    proxyUrl: "https://core.example/"
+  });
+  expect(calls).toEqual([
+    { command: fixture.legacy_commands.import.command, args: fixture.legacy_commands.import.args },
+    {
+      command: fixture.legacy_commands.complete.command,
+      args: fixture.legacy_commands.complete.args
+    }
+  ]);
+});
+
+test("bootstrap legacy import and completion precede the first release_floor_admit and fail closed when unreadable", async () => {
+  const vector = byId("valid-roll-two-entries");
+  const reply = await nativeReply(vector);
+  const storage = new MemoryStore();
+  writeTrustPin(storage, "core.example", "aa".repeat(32), new Date("2026-12-01T00:00:00.000Z"));
+  const calls: string[] = [];
+  const invoke = async (command: string, args: Record<string, unknown>) => {
+    calls.push(command);
+    if (command === RELEASE_FLOOR_ADMIT_COMMAND) return reply;
+    void args;
+    return null;
+  };
+  await bootstrapNativeLegacyPins({ invoke, storage, proxyUrl: "https://core.example/" });
+  await admitViaNativeForConnection({
+    origin: vector.quote.origin,
+    invoke,
+    fetchQuote: async () => vector.quote
+  });
+  expect(calls).toEqual([
+    AGENT_IMPORT_LEGACY_PINS_COMMAND,
+    AGENT_LEGACY_IMPORT_COMPLETE_COMMAND,
+    RELEASE_FLOOR_ADMIT_COMMAND
+  ]);
+
+  const bad = new MemoryStore();
+  bad.setItem(`cottage.m1.tinfoil.trust-pin.v1.${encodeURIComponent("core.example")}`, "{bad");
+  const denied: string[] = [];
+  await expect(
+    bootstrapNativeLegacyPins({
+      invoke: async (command) => {
+        denied.push(command);
+        return null;
+      },
+      storage: bad,
+      proxyUrl: "https://core.example/"
+    })
+  ).rejects.toThrow("The saved trust pin could not be read.");
+  expect(denied).toEqual([]);
 });

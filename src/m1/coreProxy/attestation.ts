@@ -13,7 +13,12 @@ import {
   hexEncode,
   utf8
 } from "./bytes";
-import { AttestationError, ConfigurationError, ReleaseTrustError } from "./errors";
+import {
+  AttestationError,
+  ConfigurationError,
+  ReleaseTrustError,
+  type ReleaseErrorCode
+} from "./errors";
 import { verifyNitroDocument, type NitroPinnedArtifacts } from "./nitro";
 import { PINNED_NITRO_MANIFEST_RAW } from "./pinnedManifest.generated";
 import type {
@@ -309,6 +314,41 @@ export function buildVerificationReport(
     metadata: {
       verifiedAt,
       host: options.host,
+      // Frozen report compatibility verifier name; do not rename.
+      verifier: { name: "confide-core-proxy", version: "1" }
+    },
+    toJSON: () => json
+  };
+}
+
+/** Failure report for every shared release error code, including quote mismatch. */
+export function buildReleaseFailureReport(
+  code: ReleaseErrorCode,
+  options: { readonly host?: string; readonly nowMs?: number } = {}
+): VerificationReport {
+  const nowMs = options.nowMs ?? Date.now();
+  const host = options.host ?? "";
+  const verifiedAt = new Date(nowMs).toISOString();
+  const json: VerificationReportJSON = {
+    schema_version: 1,
+    steps: [
+      { layer: "envelope", status: "not_run" },
+      { layer: "quote", status: "not_run" },
+      { layer: "policy", status: "failed" },
+      { layer: "release", status: "failed" }
+    ],
+    verified_facts: { release_error: code },
+    metadata: {
+      verified_at: verifiedAt,
+      // Frozen report compatibility verifier name; do not rename.
+      verifier: { name: "confide-core-proxy", version: "1" },
+      host
+    }
+  };
+  return {
+    metadata: {
+      verifiedAt,
+      host,
       // Frozen report compatibility verifier name; do not rename.
       verifier: { name: "confide-core-proxy", version: "1" }
     },
