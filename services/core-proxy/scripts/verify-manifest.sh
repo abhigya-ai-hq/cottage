@@ -9,7 +9,7 @@
 #     --public-key-file path/to/measurement-public-key.hex
 #
 # The public key file may hold raw 32 bytes, standard/base64url base64, or 64
-# lowercase hex characters (the tracked pin format).
+# lowercase hex characters (the tracked measurement fixture format).
 
 set -euo pipefail
 

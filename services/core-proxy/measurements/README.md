@@ -37,21 +37,34 @@ runtime fetch of trust roots and no unsigned override.
 
 The Tauri Rust client and TypeScript client still contain legacy synthetic
 manifest verification helpers and shared test vectors for measurement-tool
-coverage. They reject placeholders, invalid signatures, and the public
-test-vector key on those test paths; production Nitro acceptance uses the
-signed release policy and trust roots instead of an embedded compiled-manifest
-pin. The committed placeholder measurement fixture produces a placeholder
-error if a synthetic verification helper is run over it, and dev/test builds
-never treat it as accepted trust material.
+coverage. They reject placeholders and invalid signatures on those test paths.
+The Rust `NitroPolicy::from_signed_manifest_json` path also rejects the public
+test-vector key and dev/test/synthetic `key_id` markers. The TypeScript
+`verifySignedNitroManifest` helper accepts the public test-vector key and
+synthetic test markers for vector coverage; it is not a release-pin gate.
+Production Nitro acceptance uses the signed release policy and trust roots
+instead of an embedded compiled-manifest pin. The committed placeholder
+measurement fixture produces a placeholder error if a synthetic verification
+helper is run over it, and dev/test builds never treat it as accepted trust
+material.
 
 `measurements/test-vectors/` contains fixed **test-only** synthetic signed
 vectors shared by Rust and TypeScript tests: a non-placeholder measurement
 manifest, its sidecar, a test-only public key hex, and the test-only signing
 seed. They are never a trust anchor and must never be used for a release. The
-release trust-root generator rejects every fixture root ID and public-key
-fingerprint from `../spec/fixtures/release-test-keys.json`; measurement signing
-and verification tools reject placeholder/dev/test markers and the public
-test-vector key on release-signing paths.
+Go measurement tool's `sign`/`verify` commands and the TypeScript
+`verifySignedNitroManifest` helper are measurement/test helpers: they accept
+the public test-vector key and test-only/synthetic key IDs for vector coverage
+and do not provide release-pin rejection; the old shell release guards that
+previously rejected them were removed and are not recreated by these helpers.
+Release hygiene lives in the release paths: the release trust-root generator
+and `scripts/release/stage-client-trust-roots.ts` reject every fixture root ID
+and public-key fingerprint from `../spec/fixtures/release-test-keys.json` plus
+placeholder/test-only/synthetic/non-production marker input, and
+`services/core-proxy/scripts/check-measurement-build-input.sh` rejects
+placeholder/dev/test/synthetic/fixture marker classes in the inspected proxy
+measurement fields and known fixture marker literals. These measurement
+helpers must never be used as release trust anchors.
 
 ### Payload schema
 
@@ -100,9 +113,12 @@ Nitro root instead.
 The Go tool, protocol crate, Tauri Rust client, and TypeScript client manifest
 helpers validate the payload strictly: unknown fields and duplicate JSON keys
 are rejected, version must be `1`, `measurement` is 1 to 128 characters, hex
-fields must be lowercase and exact length, PCR keys must be exactly `0`, `1`,
-`2` for a release, and a placeholder is rejected on every
-measurement/release-signing path even if it is validly signed.
+fields must be lowercase and exact length, and PCR keys must be exactly `0`,
+`1`, `2` for a release. The Go `sign`/`verify` commands reject a placeholder
+even if it is validly signed; `validate`/`inspect` accept placeholder manifests
+for schema inspection and placeholder fixture tests. The manifest helpers do
+not enforce release-specific marker rejection; the release proxy check and
+client trust-root staging do.
 
 ### Detached measurement signature sidecar
 
@@ -218,8 +234,12 @@ wanted; neither is required for client trust.
 5. Store the owner-supplied measurement manifest as base64 in the protected
    release environment's `COTTAGE_MEASUREMENT_MANIFEST_B64`. The proxy release
    workflow decodes it to a runner-temp file, stages it only as a local build
-   input, inspects `placeholder=false`, `source_tag`, `source_revision`, and
-   the core digest binding, and fails closed if it is missing or invalid.
+   input, and runs `services/core-proxy/scripts/check-measurement-build-input.sh`
+   to require `placeholder=false` and reject placeholder/dev/test/synthetic/
+   fixture marker classes in every inspected measurement field plus known
+   fixture marker literals. The workflow then checks `source_tag`,
+   `source_revision`, and the core digest binding, and fails closed if the
+   input is missing or invalid.
 6. Run the release-profile check:
 
    ```bash

@@ -323,9 +323,12 @@ inputs are in `build/README.md`.
    by `scripts/verify-release-images.sh`: it compares the built/pushed core
    registry digest with the measurement manifest (bare or `sha256:`-prefixed
    registry inputs are normalized) and fails closed on missing, mismatch, or
-   invalid input. The proxy release workflow inspects the owner-supplied
-   measurement manifest's `source_tag` and `source_revision` against the tag and
-   `HEAD`, and uses `verify-release-images.sh` for the core digest binding.
+   invalid input. The proxy release workflow validates the owner-supplied
+   measurement manifest with `scripts/check-measurement-build-input.sh`
+   (non-placeholder and no placeholder/dev/test/synthetic/fixture marker
+   classes in inspected fields), inspects its `source_tag` and `source_revision`
+   against the tag and `HEAD`, and uses `verify-release-images.sh` for the core
+   digest binding.
 
 2. Optionally sign the exact measurement manifest bytes for measurement
    provenance. The Ed25519 private seed stays outside the repository, CI, and
@@ -366,10 +369,19 @@ inputs are in `build/README.md`.
    ```
 
    The signature covers the exact raw manifest bytes, never normalized JSON.
-   The measurement tool, protocol crate, and test vectors reject duplicate keys,
-   unknown fields, uppercase hex, wrong versions, wrong PCR keys or lengths,
-   placeholder payloads, invalid keys, non-canonical/unpadded or invalid
-   signatures, and dev/test/synthetic markers on measurement-signing paths.
+   The Go measurement tool and legacy TypeScript/Rust manifest helpers reject
+   duplicate keys, unknown fields, uppercase hex, wrong versions, wrong PCR keys
+   or lengths, invalid keys, non-canonical/unpadded or invalid signatures, and
+   placeholders on signing/verification paths. They are measurement/test
+   helpers, not release-pin gates: the Go `sign`/`verify` commands and the
+   TypeScript `verifySignedNitroManifest` helper accept the public test-vector
+   key and test-only/synthetic key IDs for vector coverage, while the Rust
+   `NitroPolicy::from_signed_manifest_json` path rejects those test markers.
+   The old shell release guards were removed and are not recreated by these
+   helpers. Release-path hygiene is enforced by
+   `scripts/release/stage-client-trust-roots.ts` for client trust roots and
+   `services/core-proxy/scripts/check-measurement-build-input.sh` for proxy
+   measurement build inputs.
 
 3. `scripts/check-release.sh` checks that the Nitro release binary carries no
    dev/off trust hooks or dev root material. It builds the Nitro core with those

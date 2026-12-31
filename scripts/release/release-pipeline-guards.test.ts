@@ -136,10 +136,12 @@ describe("release pipeline cleanup guards", () => {
     expect([...workflow.matchAll(/Stage owner release trust roots/g)].length).toBe(2);
   });
 
-  test("proxy release workflow stays measurement-only and fails closed on missing input", () => {
+  test("proxy release workflow stays measurement-only and wires marker rejection", () => {
     const workflow = read(PROXY_WORKFLOW_PATH);
     expect(workflow).toContain(`secrets.${measurementManifestSecret}`);
     expect(workflow).toContain("measurement-manifest.json");
+    expect(workflow).toContain("scripts/check-measurement-build-input.sh");
+    expect(workflow).not.toContain("go run ./measurements/tool inspect");
     expect(workflow).toContain("scripts/verify-release-images.sh");
     expect(workflow).toContain("not a client trust anchor");
     expect(workflow).not.toContain("nitro-manifest");
@@ -201,10 +203,12 @@ describe("release pipeline cleanup guards", () => {
     expect(measurementsDoc).toMatch(/not\*\* a required client\s+or proxy release pin/);
     expect(measurementsDoc).toContain("COTTAGE_MEASUREMENT_MANIFEST_B64");
     expect(measurementsDoc).toContain(trustRootsFileEnv);
+    expect(measurementsDoc).toContain("check-measurement-build-input.sh");
     const testVectorsDoc = read(
       resolve(REPO_ROOT, "services/core-proxy/measurements/test-vectors/README.md")
     );
     expect(testVectorsDoc).toContain("not client trust anchors");
+    expect(testVectorsDoc).toContain("accept this public test-vector key");
     const checkRelease = read(resolve(REPO_ROOT, "services/core-proxy/scripts/check-release.sh"));
     expect(checkRelease).not.toContain(["lib", "release", "pin"].join("-"));
     expect(checkRelease).toContain("docs/release-trust.md");

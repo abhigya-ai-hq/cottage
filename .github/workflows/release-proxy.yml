@@ -174,14 +174,9 @@ jobs:
           mkdir -p "$service/measurements/release"
           manifest="$service/measurements/release/measurement-manifest.json"
           cp "$RUNNER_TEMP/release-inputs/measurement-manifest.json" "$manifest"
-          (
-            cd "$service"
-            go run ./measurements/tool inspect --manifest "$manifest"
-          ) > "$RUNNER_TEMP/manifest.inspect"
-          grep -qx 'placeholder=false' "$RUNNER_TEMP/manifest.inspect" || {
-            echo "measurement manifest build input is not a release manifest" >&2
-            exit 1
-          }
+          "$service/scripts/check-measurement-build-input.sh" \
+            --manifest "$manifest" \
+            --inspect-out "$RUNNER_TEMP/manifest.inspect"
           source_tag=$(sed -n 's/^source_tag=//p' "$RUNNER_TEMP/manifest.inspect" | head -1)
           source_revision=$(sed -n 's/^source_revision=//p' "$RUNNER_TEMP/manifest.inspect" | head -1)
           if [ "$source_tag" != "$RELEASE_TAG" ]; then

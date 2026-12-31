@@ -187,7 +187,7 @@ describe("client release trust-root staging", () => {
     );
   });
 
-  test("release generator CLI fails closed without owner roots and rejects fixture roots", () => {
+  test("release generator CLI fails closed without owner roots, for a nonexistent owner path, and rejects fixture roots", () => {
     const baseEnv: NodeJS.ProcessEnv = { ...process.env, COTTAGE_RELEASE_BUILD: "1" };
     delete baseEnv.COTTAGE_TRUST_ROOTS_FILE;
     const missing = Bun.spawnSync([process.execPath, "scripts/generate-trust-roots.ts"], {
@@ -196,6 +196,14 @@ describe("client release trust-root staging", () => {
     });
     expect(missing.exitCode).not.toBe(0);
     expect(missing.stderr.toString()).toContain("COTTAGE_TRUST_ROOTS_FILE");
+
+    const nonexistentPath = join(tempDir(), "does-not-exist", "trust-roots.json");
+    const nonexistent = Bun.spawnSync([process.execPath, "scripts/generate-trust-roots.ts"], {
+      cwd: REPO_ROOT,
+      env: { ...baseEnv, COTTAGE_TRUST_ROOTS_FILE: nonexistentPath }
+    });
+    expect(nonexistent.exitCode).not.toBe(0);
+    expect(nonexistent.stderr.toString()).toMatch(/cannot read|ENOENT/);
 
     const fixture = Bun.spawnSync([process.execPath, "scripts/generate-trust-roots.ts"], {
       cwd: REPO_ROOT,
