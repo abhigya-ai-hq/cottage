@@ -128,8 +128,9 @@ fabricate values or commit test fixtures:
   `ai.cottage.app`, and Android's
   `https://app.cottage.abhigya.ai/.well-known/assetlinks.json` listing package
   `ai.cottage.app` with the real Android signing certificate SHA-256
-  fingerprint(s). The tracked files under `public/.well-known/` stay empty
-  placeholders until those values exist.
+  fingerprint(s). The tracked `public/.well-known/apple-app-site-association`
+  carries the real Apple app ID and callback component; `assetlinks.json` stays
+  an empty placeholder until the real Android fingerprint exists.
 - **iOS associated domains.** The iOS entitlement
   `com.apple.developer.associated-domains` must list `applinks:app.cottage.abhigya.ai`,
   matching the provisioning profile capability.
