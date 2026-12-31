@@ -2,6 +2,7 @@ import type { ReactElement, ReactNode } from "react";
 import type { Meta, StoryObj } from "@storybook/react";
 import { WorkspaceJoin } from "./WorkspaceJoin";
 import { WorkspaceResetBanner } from "./WorkspaceResetBanner";
+import { WorkspaceResetDialog } from "./WorkspaceResetDialog";
 
 const NOW = Date.parse("2026-12-31T12:00:00.000Z");
 
@@ -30,6 +31,7 @@ function join(overrides: Partial<Parameters<typeof WorkspaceJoin>[0]> = {}): Rea
       busy={false}
       onLink={() => {}}
       onRestored={() => {}}
+      onReset={() => {}}
       nowMs={NOW}
       {...overrides}
     />
@@ -119,6 +121,34 @@ export const ResetBannerDark: Story = {
         <WorkspaceResetBanner onSignOutAndClear={() => {}} />
         <div className="px-4 py-4 text-m1-sm text-m1-ink-2">Local history remains readable.</div>
       </div>,
+      true
+    )
+};
+
+export const JoinResetDialog: Story = {
+  name: "Join with reset dialog open",
+  render: () =>
+    surface(
+      <>
+        {join()}
+        <WorkspaceResetDialog busy={false} error={null} onCancel={() => {}} onConfirm={() => {}} />
+      </>
+    )
+};
+
+export const JoinResetDialogDark: Story = {
+  name: "Join with reset dialog open dark",
+  render: () =>
+    surface(
+      <>
+        {join()}
+        <WorkspaceResetDialog
+          busy={false}
+          error="Reset didn't finish. Try again."
+          onCancel={() => {}}
+          onConfirm={() => {}}
+        />
+      </>,
       true
     )
 };

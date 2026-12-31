@@ -69,6 +69,7 @@ interface RecordedRequest {
   readonly base: string;
   readonly method: string;
   readonly locator: string;
+  readonly scope: string | null;
   readonly body: Uint8Array | null;
 }
 
@@ -112,6 +113,7 @@ function createService(
       base,
       method,
       locator,
+      scope: headers.get("x-envelope-scope"),
       body: bodyBytes(init?.body)
     });
     options.events?.push(`${method} ${locator}`);
@@ -992,4 +994,79 @@ test("rotation errors are typed and never carry key material", () => {
   expect(error.name).toBe("RecoveryKeyRotationError");
   expect(error.code).toBe("prepare-failed");
   expect(error.remainingBases).toEqual([]);
+});
+
+test("rotation keeps the workspace scope on prepare, retryReplication and the moved record", async () => {
+  let allowSecond = false;
+  const { service, store } = await setup({
+    storePut: (base) => base === A || allowSecond
+  });
+  const record: AccountSecretRecord = {
+    ...acknowledgedRecord(),
+    envelopeScope: "scope-rotation"
+  };
+  const memory = recordingStore();
+  await memory.kv.set(accountSecretKey(USER), record);
+  // Replace the store the setup created with one holding the scoped record.
+  const scopedStore = createAccountSecretStore(memory.kv, USER);
+  const client = createEnvelopeClient({
+    urls: BASES,
+    fetchImpl: service.fetchImpl,
+    timeoutMs: 1000,
+    attempts: 1
+  });
+  const rotation = await prepare(scopedStore, client, record);
+  const preparePuts = service.requests.filter(
+    (request) => request.method === "PUT" && request.locator === rotation.locator
+  );
+  expect(preparePuts.length).toBeGreaterThanOrEqual(1);
+  expect(preparePuts.every((request) => request.scope === "scope-rotation")).toBe(true);
+  expect(rotation.replicatedEverywhere).toBe(false);
+
+  allowSecond = true;
+  await rotation.retryReplication();
+  const retryPuts = service.requests.filter(
+    (request) => request.method === "PUT" && request.locator === rotation.locator
+  );
+  expect(retryPuts.some((request) => request.scope === "scope-rotation")).toBe(true);
+  await rotation.confirm({ confirmedSaved: true });
+  const moved = await scopedStore.load();
+  expect(moved?.envelopeScope).toBe("scope-rotation");
+  expect(moved?.locator).toBe(rotation.locator);
+  const deletes = service.requests.filter((request) => request.method === "DELETE");
+  expect(deletes.length).toBeGreaterThan(0);
+  expect(deletes.every((request) => request.scope === null)).toBe(true);
+  expect(await store.load()).not.toBeNull();
+});
+
+test("legacy rotation without a stored scope still uses unscoped PUTs", async () => {
+  const { service, store, client } = await setup();
+  const rotation = await prepare(store, client, acknowledgedRecord());
+  const puts = service.requests.filter(
+    (request) => request.method === "PUT" && request.locator === rotation.locator
+  );
+  expect(puts.length).toBeGreaterThan(0);
+  expect(puts.every((request) => request.scope === null)).toBe(true);
+  await rotation.confirm({ confirmedSaved: true });
+  expect((await store.load())?.envelopeScope).toBeUndefined();
+});
+
+test("an explicit envelopeScope input overrides a legacy record without changing it", async () => {
+  const { service, store, client } = await setup();
+  const record = acknowledgedRecord();
+  const rotation = await prepareRecoveryKeyRotation({
+    accountSecret: SECRET,
+    record,
+    store,
+    envelopeClient: client,
+    envelopeScope: "scope-supplied",
+    randomBytes: seededRandom()
+  });
+  const puts = service.requests.filter(
+    (request) => request.method === "PUT" && request.locator === rotation.locator
+  );
+  expect(puts.length).toBeGreaterThan(0);
+  expect(puts.every((request) => request.scope === "scope-supplied")).toBe(true);
+  await rotation.confirm({ confirmedSaved: true });
+  expect((await store.load())?.envelopeScope).toBeUndefined();
 });

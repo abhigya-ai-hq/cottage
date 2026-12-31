@@ -196,7 +196,14 @@ import { identityFrom, base64UrlEncode } from "./relayAuth";
 import { currentDeviceLabel } from "./deviceLabel";
 import { WorkspaceGate } from "./WorkspaceGate";
 import { WorkspaceJoin } from "./WorkspaceJoin";
-import type { WorkspaceAccess, WorkspaceDevice, WorkspaceStateResult } from "./workspaceAccess";
+import {
+  WorkspaceAccessError,
+  type WorkspaceAccess,
+  type WorkspaceDevice,
+  type WorkspaceStateResult
+} from "./workspaceAccess";
+import { WorkspaceResetDialog } from "./WorkspaceResetDialog";
+import { RESET_SUCCEEDED_CREATE_FAILED_COPY, resetErrorMessage } from "./workspaceResetCopy";
 import { RemovedDeviceScreen } from "./RemovedDeviceScreen";
 import { DeviceLinkNotice } from "./DeviceLinkNotice";
 import { openSessions } from "./overlays/openSessions";
@@ -1436,6 +1443,7 @@ export function Onboarding({
   onCreated,
   onRestored,
   onLink,
+  onReset,
   recoveryOpen = false,
   busy,
   error,
@@ -1446,6 +1454,7 @@ export function Onboarding({
   onCreated: () => void;
   onRestored: (recoveryKey: string) => void;
   onLink: () => void;
+  onReset?: () => void;
   recoveryOpen?: boolean;
   busy: boolean;
   error?: string | null;
@@ -1469,6 +1478,7 @@ export function Onboarding({
           error={error}
           onLink={onLink}
           onRestored={onRestored}
+          onReset={onReset}
         />
       </OwnerPage>
     );
@@ -1813,6 +1823,7 @@ type OwnerView =
       readonly hasLocalPending: boolean;
     }
   | { readonly status: "workspace-resetting"; readonly userId: string; readonly retryable: boolean }
+  | { readonly status: "workspace-reset-claim"; readonly userId: string }
   | {
       readonly status: "workspace-pending";
       readonly userId: string;
@@ -2234,6 +2245,13 @@ export function M1App({
   const reportAttemptedRef = useRef<string | null>(null);
   const reportInFlightRef = useRef<string | null>(null);
   const resetDialogReturnFocusRef = useRef<HTMLElement | null>(null);
+  const [joinResetOpen, setJoinResetOpen] = useState(false);
+  const [joinResetBusy, setJoinResetBusy] = useState(false);
+  const [joinResetError, setJoinResetError] = useState<string | null>(null);
+  const joinResetReturnFocusRef = useRef<HTMLElement | null>(null);
+  const [autoCreateAttempt, setAutoCreateAttempt] = useState(0);
+  const afterResetCreateRef = useRef<string | null>(null);
+  const accessResetDoneRef = useRef<string | null>(null);
   const enterWorkspaceReset = useCallback(() => {
     setWorkspaceReset(true);
     setAdmission({ status: "idle" });
@@ -2308,6 +2326,21 @@ export function M1App({
     },
     [ports.workspaceAccess]
   );
+  const callAccessReset = useCallback(async (): Promise<WorkspaceAccessError | null> => {
+    const access = ports.workspaceAccess;
+    if (access === undefined) return null;
+    try {
+      const result = await access.reset();
+      return result.kind === "ok" ? null : result.error;
+    } catch {
+      return new WorkspaceAccessError("unavailable", "The workspace service could not be reached.");
+    }
+  }, [ports.workspaceAccess]);
+  const startAutoCreate = useCallback((userId: string) => {
+    afterResetCreateRef.current = userId;
+    setOwnerView({ status: "onboarding", userId, mode: "create" });
+    setAutoCreateAttempt((attempt) => attempt + 1);
+  }, []);
   // Linking runs through the relay, so hiding the action when the relay is not
   // admitted or configured is better than opening a screen that can only say
   // "both devices need to be online".
@@ -3065,6 +3098,11 @@ export function M1App({
       setResetConfirmOpen(false);
       setResetClearError(null);
       setResetClearing(false);
+      setJoinResetOpen(false);
+      setJoinResetBusy(false);
+      setJoinResetError(null);
+      afterResetCreateRef.current = null;
+      accessResetDoneRef.current = null;
       reportAttemptedRef.current = null;
       reportInFlightRef.current = null;
       setAuthUserId(userId);
@@ -3114,6 +3152,11 @@ export function M1App({
     setResetConfirmOpen(false);
     setResetClearError(null);
     setResetClearing(false);
+    setJoinResetOpen(false);
+    setJoinResetBusy(false);
+    setJoinResetError(null);
+    afterResetCreateRef.current = null;
+    accessResetDoneRef.current = null;
     reportAttemptedRef.current = null;
     reportInFlightRef.current = null;
 
@@ -3131,12 +3174,6 @@ export function M1App({
         const record = await store.load();
         if (cancelled || !isCurrent()) return;
         setStoreState({ status: "ready", userId: effectUserId, store });
-        // One-workspace onboarding: when no usable local secret exists (or a
-        // create is mid-flight), ask the backend before rendering a gate.
-        if (ports.workspaceAccess !== undefined && record === null) {
-          void refreshWorkspace(effectUserId);
-          return;
-        }
         if (
           ports.workspaceAccess !== undefined &&
           record !== null &&
@@ -3150,12 +3187,21 @@ export function M1App({
           return;
         }
         if (record === null) {
+          // A pre-release local mnemonic still gets its own reset surface, even
+          // with workspace access: reset through the API and fail closed when
+          // the backend refuses legacy workspaces.
           if (await store.hasLegacyMnemonic()) {
             if (cancelled || !isCurrent()) return;
             setOwnerView({ status: "legacy", userId: effectUserId });
             return;
           }
           if (cancelled || !isCurrent()) return;
+          // One-workspace onboarding: when no usable local secret exists (or a
+          // create is mid-flight), ask the backend before rendering a gate.
+          if (ports.workspaceAccess !== undefined) {
+            void refreshWorkspace(effectUserId);
+            return;
+          }
           setOwnerView({ status: "onboarding", userId: effectUserId });
           return;
         }
@@ -3264,7 +3310,10 @@ export function M1App({
     const held =
       replaceIntentRef.current ?? (effectUserId === null ? null : readReplaceIntent(effectUserId));
     if (held !== null && replaceIntentRef.current === null) replaceIntentRef.current = held;
+    // One-workspace onboarding resets through the workspace API and never
+    // replaces the relay registration via a legacy pass intent.
     const pendingReplace =
+      ports.workspaceAccess === undefined &&
       held !== null &&
       held.userId === effectUserId &&
       replaceIntentApplies(held, ownerView.appOwner.id)
@@ -3327,6 +3376,7 @@ export function M1App({
     enterWorkspaceReset,
     ownerView.status,
     passSource,
+    ports.workspaceAccess,
     readyOwnerId,
     relayTargets,
     workspaceReset
@@ -3769,7 +3819,12 @@ export function M1App({
   const create = useCallback(() => {
     const userId = authUserId;
     if (userId === null || storeState.status !== "ready" || storeState.userId !== userId) return;
-    if (ownerView.status !== "onboarding" || ownerUserId !== userId) return;
+    if (
+      (ownerView.status !== "onboarding" && ownerView.status !== "workspace-reset-claim") ||
+      ownerUserId !== userId
+    ) {
+      return;
+    }
     if (envelopeConfigError !== null) {
       setActionError(envelopeConfigError);
       return;
@@ -3829,6 +3884,27 @@ export function M1App({
         return;
       }
 
+      // A leftover replace intent is a user-confirmed reset from the legacy
+      // relay flow. With a workspace access port it must reset the workspace
+      // through the backend before any claim; without that port the old
+      // replace-registration path stays below unchanged.
+      if (accessResetDoneRef.current !== userId) {
+        const staleIntent = replaceIntentRef.current ?? readReplaceIntent(userId);
+        if (staleIntent !== null && staleIntent.userId === userId) {
+          const resetError = await callAccessReset();
+          if (!fence()) return;
+          if (resetError !== null) {
+            setActionError(resetErrorMessage(resetError));
+            return;
+          }
+          accessResetDoneRef.current = userId;
+          afterResetCreateRef.current = userId;
+          clearReplaceIntent(userId);
+          replaceIntentRef.current = null;
+        }
+      }
+      const afterResetCreate = afterResetCreateRef.current === userId;
+
       // One-workspace create: claim → pending record → PUT(scope) → reportDevice
       // (must be active) → clear pending → reveal. Never reveal before active.
       let deviceKey;
@@ -3840,8 +3916,14 @@ export function M1App({
           replaceInvalid: true
         });
       } catch {
-        if (authEpochRef.current === epoch)
-          setActionError("Couldn't create your workspace. Try again.");
+        if (authEpochRef.current === epoch) {
+          if (afterResetCreate) {
+            setActionError(RESET_SUCCEEDED_CREATE_FAILED_COPY);
+            setOwnerView({ status: "workspace-reset-claim", userId });
+          } else {
+            setActionError("Couldn't create your workspace. Try again.");
+          }
+        }
         return;
       }
       const ownerAuthPub = base64UrlEncode(identityFrom(appOwner, accountSecret).ownerAuthPub);
@@ -3853,21 +3935,34 @@ export function M1App({
         const claim = await access.claim({ ownerAuthPub, deviceId: deviceKey.deviceId, label });
         if (claim.kind !== "ok") {
           if (authEpochRef.current !== epoch) return;
-          if (claim.error.code === "workspace_exists") {
+          if (claim.error.code === "workspace_exists" && !afterResetCreate) {
             setActionError(null);
             await refreshWorkspace(userId);
             return;
           }
-          setActionError("Couldn't create your workspace. Try again.");
+          if (afterResetCreate) {
+            setActionError(RESET_SUCCEEDED_CREATE_FAILED_COPY);
+            setOwnerView({ status: "workspace-reset-claim", userId });
+          } else {
+            setActionError("Couldn't create your workspace. Try again.");
+          }
           return;
         }
         scope = claim.envelopeScope;
       } catch {
-        if (authEpochRef.current === epoch)
-          setActionError("Couldn't create your workspace. Try again.");
+        if (authEpochRef.current === epoch) {
+          if (afterResetCreate) {
+            setActionError(RESET_SUCCEEDED_CREATE_FAILED_COPY);
+            setOwnerView({ status: "workspace-reset-claim", userId });
+          } else {
+            setActionError("Couldn't create your workspace. Try again.");
+          }
+        }
         return;
       }
       if (!fence()) return;
+      afterResetCreateRef.current = null;
+      accessResetDoneRef.current = null;
 
       // (3) save the pending local record first, before revealing anything. It
       // carries the recovery key and the sealed envelope so a reload can resume
@@ -3891,7 +3986,12 @@ export function M1App({
         // Never enter the shell without an active verified workspace.
         void access.reset().catch(() => {});
         if (authEpochRef.current === epoch) {
-          setActionError("Couldn't create your workspace. Try again.");
+          if (afterResetCreate) {
+            setActionError(RESET_SUCCEEDED_CREATE_FAILED_COPY);
+            setOwnerView({ status: "workspace-reset-claim", userId });
+          } else {
+            setActionError("Couldn't create your workspace. Try again.");
+          }
         }
         return;
       }
@@ -4015,6 +4115,7 @@ export function M1App({
     });
   }, [
     authUserId,
+    callAccessReset,
     createAccountSecretValues,
     envelopeConfigError,
     newAccountSecret,
@@ -4027,6 +4128,20 @@ export function M1App({
     storeState,
     withBusy
   ]);
+
+  useEffect(() => {
+    if (autoCreateAttempt === 0) return;
+    const userId = authUserId;
+    if (userId === null || afterResetCreateRef.current !== userId) return;
+    if (
+      ownerView.status !== "onboarding" ||
+      ownerView.userId !== userId ||
+      ownerView.mode === "join"
+    ) {
+      return;
+    }
+    create();
+  }, [autoCreateAttempt, authUserId, create, ownerView]);
 
   const retryEnvelope = useCallback(() => {
     if (ownerView.status !== "reveal") return;
@@ -4356,15 +4471,20 @@ export function M1App({
       const access = ports.workspaceAccess;
       if (access === undefined) return;
       void withBusy(authEpochRef.current, async () => {
-        try {
-          await access.reset();
-        } catch {
-          // The reset is best-effort; the re-check below surfaces the outcome.
+        const resetError = await callAccessReset();
+        if (resetError !== null) {
+          setActionError(resetErrorMessage(resetError));
+          await refreshWorkspace(runUserId);
+          return;
         }
+        accessResetDoneRef.current = runUserId;
+        afterResetCreateRef.current = runUserId;
+        clearReplaceIntent(runUserId);
+        replaceIntentRef.current = null;
         await refreshWorkspace(runUserId);
       });
     },
-    [ports.workspaceAccess, refreshWorkspace, withBusy]
+    [callAccessReset, ports.workspaceAccess, refreshWorkspace, withBusy]
   );
 
   const deleteWorkspace = useCallback(
@@ -4372,19 +4492,37 @@ export function M1App({
       const access = ports.workspaceAccess;
       if (access === undefined) return;
       void withBusy(authEpochRef.current, async () => {
-        try {
-          await access.reset();
-        } catch {
-          // Reset is best-effort; clearing locally and re-checking is the goal.
+        if (accessResetDoneRef.current !== runUserId) {
+          const resetError = await callAccessReset();
+          if (resetError !== null) {
+            setActionError(resetErrorMessage(resetError));
+            await refreshWorkspace(runUserId);
+            return;
+          }
+          accessResetDoneRef.current = runUserId;
+          clearReplaceIntent(runUserId);
+          replaceIntentRef.current = null;
         }
         if (storeState.status === "ready" && storeState.userId === runUserId) {
-          await storeState.store.clear().catch(() => {});
+          try {
+            await storeState.store.clear();
+          } catch {
+            setActionError("The local device data could not be deleted.");
+            return;
+          }
           forgetM1WorkspaceOwner(runUserId);
         }
-        await refreshWorkspace(runUserId);
+        startAutoCreate(runUserId);
       });
     },
-    [ports.workspaceAccess, refreshWorkspace, storeState, withBusy]
+    [
+      callAccessReset,
+      ports.workspaceAccess,
+      refreshWorkspace,
+      startAutoCreate,
+      storeState,
+      withBusy
+    ]
   );
 
   const restore = useCallback(
@@ -4592,6 +4730,7 @@ export function M1App({
     }
     const epoch = authEpochRef.current;
     const view = ownerView;
+    const access = ports.workspaceAccess;
     void withBusy(epoch, async () => {
       if (!(await ownerRecordMatches(view, storeState.store))) {
         if (authEpochRef.current === epoch) {
@@ -4600,6 +4739,19 @@ export function M1App({
           );
         }
         return;
+      }
+      if (access !== undefined) {
+        if (accessResetDoneRef.current !== userId) {
+          const resetError = await callAccessReset();
+          if (authEpochRef.current !== epoch || authUserRef.current !== userId) return;
+          if (resetError !== null) {
+            setActionError(resetErrorMessage(resetError));
+            return;
+          }
+          accessResetDoneRef.current = userId;
+          clearReplaceIntent(userId);
+          replaceIntentRef.current = null;
+        }
       }
       // The old owner's database must go while its identity is still known and
       // retryable. A corrupt record has no owner identity, so there is no
@@ -4619,10 +4771,24 @@ export function M1App({
           return;
         }
       }
-      await discardOwnerRecord(view, storeState.store);
+      try {
+        await discardOwnerRecord(view, storeState.store);
+      } catch {
+        if (authEpochRef.current === epoch) {
+          setActionError("The local device data could not be deleted.");
+        }
+        return;
+      }
       forgetM1WorkspaceOwner(userId);
       // The workspace this identity pointed at no longer exists.
       void offlineSession.clear();
+      if (authEpochRef.current !== epoch || authUserRef.current !== userId) return;
+      if (access !== undefined) {
+        clearReplaceIntent(userId);
+        replaceIntentRef.current = null;
+        startAutoCreate(userId);
+        return;
+      }
       // Start-over is the only flow that may replace a relay registration. The
       // intent is user-confirmed and one-shot; it is cleared on admission.
       const intent: ReplaceIntent = {
@@ -4631,16 +4797,18 @@ export function M1App({
       };
       writeReplaceIntent(intent);
       replaceIntentRef.current = intent;
-      if (authEpochRef.current !== epoch || authUserRef.current !== userId) return;
       setOwnerView({ status: "onboarding", userId });
     });
   }, [
     authUserId,
+    callAccessReset,
     deleteOwnerLocalDatabase,
     discardOwnerRecord,
     offlineSession,
     ownerRecordMatches,
     ownerView,
+    ports.workspaceAccess,
+    startAutoCreate,
     storeState,
     withBusy
   ]);
@@ -4656,19 +4824,53 @@ export function M1App({
       return;
     }
     const epoch = authEpochRef.current;
+    const access = ports.workspaceAccess;
     void withBusy(epoch, async () => {
-      await storeState.store.clearLegacyMnemonic();
+      if (access !== undefined) {
+        if (accessResetDoneRef.current !== userId) {
+          const resetError = await callAccessReset();
+          if (authEpochRef.current !== epoch || authUserRef.current !== userId) return;
+          if (resetError !== null) {
+            setActionError(resetErrorMessage(resetError));
+            return;
+          }
+          accessResetDoneRef.current = userId;
+          clearReplaceIntent(userId);
+          replaceIntentRef.current = null;
+        }
+      }
+      try {
+        await storeState.store.clearLegacyMnemonic();
+      } catch {
+        if (authEpochRef.current === epoch) {
+          setActionError("The local device data could not be deleted.");
+        }
+        return;
+      }
       forgetM1WorkspaceOwner(userId);
       void offlineSession.clear();
+      if (authEpochRef.current !== epoch || authUserRef.current !== userId) return;
+      if (access !== undefined) {
+        startAutoCreate(userId);
+        return;
+      }
       // The pre-release reset is an explicit reset too: the account's relay
       // registration is replaced by the new owner on its next admission.
       const intent: ReplaceIntent = { userId, previousOwnerId: null };
       writeReplaceIntent(intent);
       replaceIntentRef.current = intent;
-      if (authEpochRef.current !== epoch || authUserRef.current !== userId) return;
       setOwnerView({ status: "onboarding", userId });
     });
-  }, [authUserId, offlineSession, ownerView.status, storeState, withBusy]);
+  }, [
+    authUserId,
+    callAccessReset,
+    offlineSession,
+    ownerView.status,
+    ports.workspaceAccess,
+    startAutoCreate,
+    storeState,
+    withBusy
+  ]);
 
   const history = useMemo<M1ChatHistory | null>(() => {
     if (
@@ -4834,9 +5036,28 @@ export function M1App({
     if (userId === null || ownerView.status !== "ready") return;
     const view = ownerView;
     const epoch = authEpochRef.current;
+    const access = ports.workspaceAccess;
     // Keep the removed-device view until the deletion settles. On failure the
     // caller still sees the error and can retry with the identity intact.
     void (async () => {
+      if (access !== undefined && accessResetDoneRef.current !== userId) {
+        setBusy(true);
+        setActionError(null);
+        const resetError = await callAccessReset();
+        if (authEpochRef.current !== epoch || authUserRef.current !== userId) {
+          setBusy(false);
+          return;
+        }
+        if (resetError !== null) {
+          setBusy(false);
+          setActionError(resetErrorMessage(resetError));
+          return;
+        }
+        accessResetDoneRef.current = userId;
+        clearReplaceIntent(userId);
+        replaceIntentRef.current = null;
+        setBusy(false);
+      }
       const deleted = await clearLocalDeviceIdentity(view.appOwner, view.accountSecret);
       if (deleted !== "deleted") return;
       if (authEpochRef.current !== epoch || authUserRef.current !== userId) return;
@@ -4847,9 +5068,20 @@ export function M1App({
       clearReplaceIntent(userId);
       replaceIntentRef.current = null;
       setRemovedDevice(null);
-      setOwnerView({ status: "onboarding", userId });
+      if (access !== undefined) {
+        startAutoCreate(userId);
+      } else {
+        setOwnerView({ status: "onboarding", userId });
+      }
     })();
-  }, [authUserId, clearLocalDeviceIdentity, ownerView]);
+  }, [
+    authUserId,
+    callAccessReset,
+    clearLocalDeviceIdentity,
+    ownerView,
+    ports.workspaceAccess,
+    startAutoCreate
+  ]);
 
   const relinkDevice = useCallback(() => {
     const userId = authUserId;
@@ -4987,6 +5219,56 @@ export function M1App({
     })();
   }, [authUserId, clearLocalDeviceIdentity, ownerView, sessionPort]);
 
+  const openJoinReset = useCallback(() => {
+    joinResetReturnFocusRef.current =
+      typeof document !== "undefined" && document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    setJoinResetError(null);
+    setJoinResetOpen(true);
+  }, []);
+
+  useEffect(() => {
+    if (joinResetOpen) return;
+    const target = joinResetReturnFocusRef.current;
+    joinResetReturnFocusRef.current = null;
+    if (target !== null && target.isConnected) target.focus();
+  }, [joinResetOpen]);
+
+  const confirmJoinReset = useCallback(() => {
+    const userId = authUserId;
+    if (userId === null || storeState.status !== "ready" || storeState.userId !== userId) return;
+    if (ports.workspaceAccess === undefined || joinResetBusy) return;
+    const epoch = authEpochRef.current;
+    setJoinResetBusy(true);
+    setJoinResetError(null);
+    void (async () => {
+      const resetError = await callAccessReset();
+      if (authEpochRef.current !== epoch || authUserRef.current !== userId) {
+        setJoinResetBusy(false);
+        return;
+      }
+      if (resetError !== null) {
+        setJoinResetBusy(false);
+        setJoinResetError(resetErrorMessage(resetError));
+        return;
+      }
+      accessResetDoneRef.current = userId;
+      clearReplaceIntent(userId);
+      replaceIntentRef.current = null;
+      setJoinResetOpen(false);
+      setJoinResetBusy(false);
+      startAutoCreate(userId);
+    })();
+  }, [
+    authUserId,
+    callAccessReset,
+    joinResetBusy,
+    ports.workspaceAccess,
+    startAutoCreate,
+    storeState
+  ]);
+
   let ownerGate: ReactNode = null;
   const ownerWarning = ownerView.status === "ready" ? ownerView.warning : null;
   const ownerViewMatchesUser =
@@ -5028,6 +5310,7 @@ export function M1App({
           onCreated={create}
           onRestored={restore}
           onLink={startLinking}
+          onReset={ports.workspaceAccess === undefined ? undefined : openJoinReset}
           recoveryOpen={recoveryOpen}
           busy={busy}
           error={actionError}
@@ -5060,6 +5343,7 @@ export function M1App({
         <WorkspaceGate
           view={{ status: "setup-incomplete", hasLocalPending: ownerView.hasLocalPending }}
           busy={busy}
+          error={actionError}
           onRetryCheck={() => void refreshWorkspace(ownerView.userId)}
           onTryAgain={() => void resumeSetupIncomplete(ownerView.userId)}
           onDelete={() => void deleteWorkspace(ownerView.userId)}
@@ -5070,8 +5354,20 @@ export function M1App({
         <WorkspaceGate
           view={{ status: "resetting", retryable: ownerView.retryable }}
           busy={busy}
+          error={actionError}
           onRetryCheck={() => void refreshWorkspace(ownerView.userId)}
           onTryAgain={() => void finishReset(ownerView.userId)}
+          onDelete={() => {}}
+        />
+      );
+    } else if (ownerView.status === "workspace-reset-claim") {
+      ownerGate = (
+        <WorkspaceGate
+          view={{ status: "reset-create-failed" }}
+          busy={busy}
+          error={null}
+          onRetryCheck={() => {}}
+          onTryAgain={create}
           onDelete={() => {}}
         />
       );
@@ -5328,6 +5624,18 @@ export function M1App({
             setSyncDialogOpen(false);
             replaceRelayRegistration();
           }}
+        />
+      ) : null}
+      {joinResetOpen ? (
+        <WorkspaceResetDialog
+          busy={joinResetBusy}
+          error={joinResetError}
+          onCancel={() => {
+            if (joinResetBusy) return;
+            setJoinResetOpen(false);
+            setJoinResetError(null);
+          }}
+          onConfirm={confirmJoinReset}
         />
       ) : null}
       {resetConfirmOpen && workspaceReset ? (
