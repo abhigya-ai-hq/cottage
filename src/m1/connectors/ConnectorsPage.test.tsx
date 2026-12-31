@@ -13,7 +13,7 @@ import {
   type ConnectorCallbackHandler,
   type ConnectorCallbackSubscribe
 } from "./ConnectorsPage";
-import { connectorMark } from "./connectorMarks";
+import { connectorLocalMark, connectorMark } from "./connectorMarks";
 import {
   connectorKey,
   connectorFailureFor,
@@ -264,11 +264,17 @@ test("the search field carries a clear control only once it has a value", async 
   root.unmount();
 });
 
-test("a provider with no published mark falls back to its monogram", async () => {
-  const root = await render(fakePort());
+test("a provider with no mark falls back to its monogram", async () => {
+  const catalog = [
+    entry("unknown_provider", "Unknown provider", "productivity"),
+    entry("github", "GitHub", "developer")
+  ];
+  const root = await render(fakePort({ catalog }));
 
-  const monogram = root.root.findByProps({ "data-testid": "m1-connector-monogram-monday" });
-  expect(textContent(monogram)).toBe("M");
+  const monogram = root.root.findByProps({
+    "data-testid": "m1-connector-monogram-unknown_provider"
+  });
+  expect(textContent(monogram)).toBe("U");
   expect(
     root.root.findAll((node) => node.props["data-testid"] === "m1-connector-monogram-github")
   ).toHaveLength(0);
@@ -276,7 +282,7 @@ test("a provider with no published mark falls back to its monogram", async () =>
   root.unmount();
 });
 
-test("the new catalog ids draw their published mark or fall back to a monogram", async () => {
+test("the new catalog ids draw their published mark or a local mark", async () => {
   const marked: ReadonlyArray<
     readonly [string, string, ConnectorCatalogEntry["category"], typeof siZoom]
   > = [
@@ -287,24 +293,28 @@ test("the new catalog ids draw their published mark or fall back to a monogram",
     ["loom", "Loom", "communication", siLoom],
     ["zoom", "Zoom", "communication", siZoom]
   ];
-  const unmarked: ReadonlyArray<readonly [string, string, ConnectorCatalogEntry["category"]]> = [
+  const localMarked: ReadonlyArray<readonly [string, string, ConnectorCatalogEntry["category"]]> = [
     ["onedrive", "OneDrive", "productivity"],
     ["outlook", "Outlook", "communication"],
     ["slack", "Slack", "communication"],
     ["microsoft_teams", "Microsoft Teams", "communication"],
-    ["azure", "Azure", "developer"]
+    ["azure", "Azure", "developer"],
+    ["monday", "Monday", "teams"],
+    ["ynab", "YNAB", "productivity"],
+    ["privacy", "Privacy", "productivity"]
   ];
 
   for (const [id, , , icon] of marked) {
     expect(connectorMark(id)).toBe(icon);
   }
-  for (const [id] of unmarked) {
+  for (const [id] of localMarked) {
     expect(connectorMark(id)).toBeNull();
+    expect(connectorLocalMark(id)).not.toBeNull();
   }
 
   const catalog: readonly ConnectorCatalogEntry[] = [
     ...marked.map(([id, name, category]) => entry(id, name, category)),
-    ...unmarked.map(([id, name, category]) => entry(id, name, category))
+    ...localMarked.map(([id, name, category]) => entry(id, name, category))
   ];
   const root = await render(fakePort({ catalog }));
 
@@ -318,12 +328,23 @@ test("the new catalog ids draw their published mark or fall back to a monogram",
     expect(svg).toBeDefined();
     expect(svg!.findAllByType("path")[0]?.props.d).toBe(icon.path);
   }
-  for (const [id, name] of unmarked) {
-    const monogram = root.root.findByProps({ "data-testid": `m1-connector-monogram-${id}` });
-    expect(textContent(monogram)).toBe(name[0]!.toUpperCase());
+  for (const [id] of localMarked) {
     expect(
-      tile(root, id)?.findAll((node) => node.props["data-testid"] === `m1-connector-monogram-${id}`)
-    ).toHaveLength(1);
+      root.root.findAll((node) => node.props["data-testid"] === `m1-connector-monogram-${id}`)
+    ).toHaveLength(0);
+    const tileNode = tile(root, id);
+    expect(tileNode).toBeDefined();
+    const svg = tileNode!.findAllByType("svg")[0];
+    expect(svg).toBeDefined();
+    const local = connectorLocalMark(id);
+    expect(local).not.toBeNull();
+    if (local!.image !== undefined) {
+      expect(svg!.findAllByType("image")[0]?.props.href).toBe(local!.image.href);
+    } else {
+      expect(svg!.findAllByType("path").map((path) => path.props.d)).toEqual(
+        local!.paths.map((path) => path.d)
+      );
+    }
   }
 
   root.unmount();
