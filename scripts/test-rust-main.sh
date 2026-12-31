@@ -7,6 +7,12 @@
 #   scripts/test-rust-main.sh [cargo test args...]
 #   COTTAGE_RUST_RESOURCES_DIR=/path/to/prepared scripts/test-rust-main.sh agent::
 #
+# With no arguments (the CI path), the main library tests run with
+# host_ssh::tests_ssh skipped, then host_ssh::tests_ssh runs in its own serial
+# pass (`--test-threads=1`) so its multi-peer control fixtures are not starved
+# by the rest of the suite. With arguments, a single targeted cargo test
+# invocation is run with those arguments, unchanged.
+#
 # Resource staging:
 #   - `src-tauri/models`, `src-tauri/resources/agent`, and the desktop ONNX
 #     Runtime directory (`src-tauri/onnxruntime-macos` or `-linux`) are
@@ -231,4 +237,9 @@ onnx_ready || {
     exit 1
 }
 
-cargo test --manifest-path src-tauri/Cargo.toml --lib --locked "$@"
+if [ "$#" -gt 0 ]; then
+    cargo test --manifest-path src-tauri/Cargo.toml --lib --locked "$@"
+else
+    cargo test --manifest-path src-tauri/Cargo.toml --lib --locked -- --skip host_ssh::tests_ssh
+    cargo test --manifest-path src-tauri/Cargo.toml --lib --locked host_ssh::tests_ssh -- --test-threads=1
+fi
