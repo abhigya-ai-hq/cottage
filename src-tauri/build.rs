@@ -13,6 +13,7 @@ fn main() {
     println!("cargo:rerun-if-env-changed=VITE_PROXY_URL");
     println!("cargo:rerun-if-changed=tauri.conf.json");
 
+    generate_trust_roots();
     configure_release_proxy();
 
     let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
@@ -27,6 +28,80 @@ fn main() {
     // Re-add it after all plugin build scripts have run.
     if target_os == "ios" {
         ensure_ios_custom_url_scheme();
+    }
+}
+
+fn generate_trust_roots() {
+    println!("cargo:rerun-if-env-changed=COTTAGE_TRUST_ROOTS_FILE");
+    println!("cargo:rerun-if-env-changed=COTTAGE_RELEASE_BUILD");
+
+    let manifest_dir = std::env::var("CARGO_MANIFEST_DIR")
+        .expect("CARGO_MANIFEST_DIR is set by cargo for build scripts");
+    let repo_root = std::path::Path::new(&manifest_dir)
+        .parent()
+        .expect("src-tauri has a repository root parent")
+        .to_path_buf();
+    let profile = std::env::var("PROFILE").unwrap_or_default();
+    let release = profile == "release"
+        || std::env::var("COTTAGE_RELEASE_BUILD").is_ok_and(|value| value == "1");
+
+    let owner = std::env::var("COTTAGE_TRUST_ROOTS_FILE").ok();
+    let selected_input = match owner.as_deref().map(str::trim) {
+        Some(path) if !path.is_empty() => {
+            if std::path::Path::new(path).is_absolute() {
+                std::path::PathBuf::from(path)
+            } else {
+                repo_root.join(path)
+            }
+        }
+        _ if release => std::path::PathBuf::new(),
+        _ => repo_root.join("services/core-proxy/release/trust-roots.dev.json"),
+    };
+    if !selected_input.as_os_str().is_empty() {
+        println!("cargo:rerun-if-changed={}", selected_input.display());
+    }
+    println!(
+        "cargo:rerun-if-changed={}",
+        repo_root
+            .join("services/core-proxy/spec/fixtures/release-test-keys.json")
+            .display()
+    );
+    println!(
+        "cargo:rerun-if-changed={}",
+        repo_root.join("scripts/generate-trust-roots.ts").display()
+    );
+
+    let bun = std::env::var("BUN").unwrap_or_else(|_| "bun".to_string());
+    let mut command = std::process::Command::new(&bun);
+    command
+        .current_dir(&repo_root)
+        .arg(repo_root.join("scripts/generate-trust-roots.ts"));
+    if release {
+        command.arg("--release");
+    }
+    let output = command.output().unwrap_or_else(|error| {
+        panic!(
+            "failed to run {bun} scripts/generate-trust-roots.ts from {}: {error}",
+            repo_root.display()
+        )
+    });
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        panic!(
+            "release trust-root generation failed ({}{}): {}{}",
+            if release {
+                "release build"
+            } else {
+                "debug build"
+            },
+            owner
+                .as_deref()
+                .map(|path| format!(", COTTAGE_TRUST_ROOTS_FILE={path}"))
+                .unwrap_or_default(),
+            stdout,
+            stderr
+        );
     }
 }
 

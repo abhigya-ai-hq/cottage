@@ -110,6 +110,34 @@ impl WebToolFailure {
             "network"
         } else if self.message == WebFailure::Cancelled.message() {
             "cancelled"
+        } else if self.message
+            == WebFailure::Release(crate::core_proxy::ReleaseErrorCode::Missing).message()
+        {
+            "release-missing"
+        } else if self.message
+            == WebFailure::Release(crate::core_proxy::ReleaseErrorCode::Untrusted).message()
+        {
+            "release-untrusted"
+        } else if self.message
+            == WebFailure::Release(crate::core_proxy::ReleaseErrorCode::Mismatch).message()
+        {
+            "release-mismatch"
+        } else if self.message
+            == WebFailure::Release(crate::core_proxy::ReleaseErrorCode::Downgrade).message()
+        {
+            "release-downgrade"
+        } else if self.message
+            == WebFailure::Release(crate::core_proxy::ReleaseErrorCode::Conflict).message()
+        {
+            "release-conflict"
+        } else if self.message
+            == WebFailure::Release(crate::core_proxy::ReleaseErrorCode::MigrationRequired).message()
+        {
+            "release-migration-required"
+        } else if self.message
+            == WebFailure::Release(crate::core_proxy::ReleaseErrorCode::Storage).message()
+        {
+            "release-storage"
         } else if self.message == WebFailure::Unavailable.message() {
             "unavailable"
         } else if self.message == WebFailure::Busy.message() {

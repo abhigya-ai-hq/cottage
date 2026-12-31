@@ -18,6 +18,7 @@ pub mod grants;
 pub mod permission_modes;
 pub mod policy;
 pub mod provider;
+pub mod release_floor;
 pub mod remote;
 pub mod runtime;
 pub mod trust;
