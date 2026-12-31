@@ -156,10 +156,13 @@ def check_static(root: Path) -> None:
         fail("ci.yml: gate job is missing")
         return
 
-    if not re.search(r"^    runs-on:\s*ubuntu-24\.04\s*$", gate, re.M):
-        fail("ci.yml: gate must run on ubuntu-24.04")
-    if "self-hosted" in ci:
-        fail("ci.yml: self-hosted runners are forbidden")
+    if not re.search(r"^    runs-on:\s*\[self-hosted, ci, x64\]\s*$", gate, re.M):
+        fail("ci.yml: gate must use self-hosted ephemeral workers [self-hosted, ci, x64]")
+    for name, body in jobs.items():
+        if name == "gate":
+            continue
+        if not re.search(r"^    runs-on:\s*\[self-hosted, ci, x64\]\s*$", body, re.M):
+            fail(f"ci.yml: job '{name}' must use self-hosted ephemeral workers [self-hosted, ci, x64]")
     if re.search(r"uses:", gate):
         fail("ci.yml: gate must not use actions or check out code")
     if re.search(r"\bwrite\b", gate):

@@ -7,9 +7,9 @@
 # Usage:
 #   scripts/release/install-workflow-tools.sh <destination-dir>
 #
-# Supports Linux x86_64, the GitHub-hosted ubuntu-24.04 runner. Other hosts
-# should use their local package manager; check-workflows.sh fails closed if
-# the tools are missing.
+# Supports Linux x86_64 (Ubuntu 24.04 CI worker image). Other hosts should use
+# their local package manager; check-workflows.sh fails closed if the tools are
+# missing.
 
 set -euo pipefail
 

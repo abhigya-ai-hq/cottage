@@ -427,6 +427,30 @@ PY
     printf '# ci-trusted\n' >>"$REPO/.github/workflows/ci.yml"
     expect_policy_fail "CI gate policy rejects the ci-trusted label" "$REPO" "ci-trusted runner label is forbidden"
 
+    REPO="$WORK/policy-hosted-gate"
+    make_policy_repo "$REPO"
+    python3 - "$REPO/.github/workflows/ci.yml" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = "  gate:\n    name: Validate CI approval\n    runs-on: [self-hosted, ci, x64]\n"
+assert old in text
+open(path, "w", encoding="utf-8").write(text.replace(old, "  gate:\n    name: Validate CI approval\n    runs-on: ubuntu-24.04\n", 1))
+PY
+    expect_policy_fail "CI gate policy rejects a GitHub-hosted gate" "$REPO" "gate must use self-hosted ephemeral workers"
+
+    REPO="$WORK/policy-hosted-job"
+    make_policy_repo "$REPO"
+    python3 - "$REPO/.github/workflows/ci.yml" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = "  verify:\n    name: Verify client\n    needs: gate\n    runs-on: [self-hosted, ci, x64]\n"
+assert old in text
+open(path, "w", encoding="utf-8").write(text.replace(old, "  verify:\n    name: Verify client\n    needs: gate\n    runs-on: ubuntu-24.04\n", 1))
+PY
+    expect_policy_fail "CI gate policy rejects a GitHub-hosted downstream job" "$REPO" "job 'verify' must use self-hosted ephemeral workers"
+
     REPO="$WORK/policy-secrets"
     make_policy_repo "$REPO"
     printf '%s\n' "# \${{ secrets.ANY_TOKEN }}" >>"$REPO/.github/workflows/ci.yml"

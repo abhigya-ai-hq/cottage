@@ -1,2 +1,5 @@
-# All CI and release jobs use GitHub-hosted runners, so no custom runner
-# labels are declared for actionlint.
+# CI jobs run on the self-hosted ephemeral worker pool (`ci` label). Release
+# jobs stay on GitHub-hosted runners.
+self-hosted-runner:
+  labels:
+    - ci
