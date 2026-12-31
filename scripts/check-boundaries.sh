@@ -355,7 +355,7 @@ scan_content() {
                 add_error "possible secret in '$file:$line'. Remove it, rotate the credential, and purge it from history. The matched value is redacted."
                 ;;
             private-backend)
-                add_error "private backend reference in '$file:$line'. Remove private endpoints, internal environment names, and backend schema names; use https://app.cottage.ai or https://cottage.ai for Cottage origins. Match: $text"
+                add_error "private backend reference in '$file:$line'. Remove private endpoints, internal environment names, and backend schema names; use https://app.cottage.abhigya.ai or https://cottage.ai for Cottage origins. Match: $text"
                 ;;
             component)
                 add_error "removed component reference in '$file:$line'. Delete the code/config; only docs may describe the removal. Match: $text"
@@ -394,7 +394,7 @@ How to fix:
     purge it from Git history. Deleting only the working-tree copy is not enough.
   - Private backend references: remove private endpoints, internal environment
     names, routes, headers, and backend schema names. Use the Cottage origins
-    https://app.cottage.ai / https://cottage.ai where an origin is needed.
+    https://app.cottage.abhigya.ai / https://cottage.ai where an origin is needed.
     Protocol constants in AGENTS.md are exempt.
   - Removed components (upstream proxy, updater preferences, legacy TTS
     cleanup): remove the code/config. Documentation may describe the removal.

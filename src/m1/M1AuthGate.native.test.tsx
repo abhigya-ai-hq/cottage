@@ -357,7 +357,7 @@ test("the device grant keeps its code, spinner copy, and cancel", async () => {
     nativeSignIn: native({
       state: "waiting",
       userCode: "ABCD-EFGH",
-      verificationUri: "https://app.cottage.ai/device",
+      verificationUri: "https://app.cottage.abhigya.ai/device",
       onCancel: async () => {
         cancelled += 1;
       }

@@ -245,7 +245,7 @@ pub fn extract_production_csp(config: &str) -> Result<String, String> {
 mod tests {
     use super::*;
 
-    const CSP: &str = "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost https://app.cottage.ai https://proxy.cottage.ai wss://app.cottage.ai; script-src 'self'";
+    const CSP: &str = "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost https://app.cottage.abhigya.ai https://cottage.abhigya.ai https://proxy.cottage.ai wss://app.cottage.abhigya.ai; script-src 'self'";
 
     #[test]
     fn accepts_bare_https_origin() {
@@ -304,6 +304,13 @@ mod tests {
             "https://proxy.cottage.ai"
         )
         .unwrap());
+        assert!(csp_contains_exact_origin(CSP, "https://app.cottage.abhigya.ai").unwrap());
+        assert!(csp_contains_exact_origin(CSP, "wss://app.cottage.abhigya.ai").unwrap());
+        assert!(csp_contains_exact_origin(CSP, "https://cottage.abhigya.ai").unwrap());
+        assert!(!csp_contains_exact_origin(CSP, concat!("https://app.", "cottage.ai")).unwrap());
+        assert!(
+            !csp_contains_exact_origin(CSP, "https://app.cottage.abhigya.ai.evil.example").unwrap()
+        );
         assert!(
             csp_contains_exact_origin("default-src 'self'", "https://proxy.cottage.ai").is_err()
         );

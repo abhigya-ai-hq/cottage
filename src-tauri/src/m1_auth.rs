@@ -26,9 +26,9 @@ use std::{
 use tauri::State;
 use tokio::sync::{watch, Mutex};
 
-const PRODUCTION_API_ORIGIN: &str = "https://app.cottage.ai";
+const PRODUCTION_API_ORIGIN: &str = "https://app.cottage.abhigya.ai";
 const DEVELOPMENT_API_ORIGIN: &str = "http://localhost:3001";
-const PRODUCTION_WEB_ORIGIN: &str = "https://app.cottage.ai";
+const PRODUCTION_WEB_ORIGIN: &str = "https://app.cottage.abhigya.ai";
 const DEVELOPMENT_WEB_ORIGIN: &str = "http://localhost:5173";
 const DEV_AUTH_ORIGIN_ENV: &str = "COTTAGE_M1_DEV_AUTH";
 const DEV_AUTH_ORIGIN_URL_ENV: &str = "COTTAGE_M1_DEV_AUTH_ORIGIN";
@@ -89,7 +89,7 @@ const OAUTH_CALLBACK_PATH: &str = "/callback";
 /// The Android App Link the service redirects to. It is a second accepted
 /// shape, not a replacement: desktop and older builds keep the custom scheme.
 const OAUTH_LINK_SCHEME: &str = "https";
-const OAUTH_LINK_HOST: &str = "app.cottage.ai";
+const OAUTH_LINK_HOST: &str = "app.cottage.abhigya.ai";
 const OAUTH_LINK_PATH: &str = "/api/auth/native/callback";
 const MAX_OAUTH_GRANT_BYTES: usize = 2048;
 const DEVICE_INTERVAL_MAX_SECONDS: u64 = 60;
@@ -3697,8 +3697,8 @@ mod tests {
         json!({
             "device_code": "device-code-never-crosses-ipc",
             "user_code": "ABCD-EFGH",
-            "verification_uri": "https://app.cottage.ai/device",
-            "verification_uri_complete": "https://app.cottage.ai/device?user_code=ABCD-EFGH",
+            "verification_uri": "https://app.cottage.abhigya.ai/device",
+            "verification_uri_complete": "https://app.cottage.abhigya.ai/device?user_code=ABCD-EFGH",
             "expires_in": 600,
             "interval": 5,
         })
@@ -3706,7 +3706,7 @@ mod tests {
 
     #[test]
     fn api_origin_is_pinned_to_two_reviewed_values() {
-        assert_eq!(api_origin(false), "https://app.cottage.ai");
+        assert_eq!(api_origin(false), "https://app.cottage.abhigya.ai");
         assert_eq!(
             dev_api_origin("http://127.0.0.1:3002").as_deref(),
             Some("http://127.0.0.1:3002")
@@ -3720,7 +3720,7 @@ mod tests {
     #[test]
     fn the_auth_surface_only_opens_the_pinned_api_origin() {
         assert!(is_trusted_start_url(
-            "https://app.cottage.ai/api/auth/native/start?challenge=c&client=cottage-app",
+            "https://app.cottage.abhigya.ai/api/auth/native/start?challenge=c&client=cottage-app",
             false
         ));
         assert!(!is_trusted_start_url(
@@ -3728,11 +3728,11 @@ mod tests {
             false
         ));
         assert!(!is_trusted_start_url(
-            "https://app.cottage.ai.evil.example/start",
+            "https://app.cottage.abhigya.ai.evil.example/start",
             false
         ));
         assert!(!is_trusted_start_url(
-            "http://app.cottage.ai/api/auth/native/start",
+            "http://app.cottage.abhigya.ai/api/auth/native/start",
             false
         ));
         // The development origin is http, and it is trusted only when the
@@ -3750,7 +3750,7 @@ mod tests {
     #[test]
     fn only_the_configured_web_origin_approval_page_is_accepted() {
         assert!(verification_uri_allowed(
-            "https://app.cottage.ai/device",
+            "https://app.cottage.abhigya.ai/device",
             false
         ));
         assert!(verification_uri_allowed(
@@ -3766,11 +3766,11 @@ mod tests {
             false
         ));
         assert!(!verification_uri_allowed(
-            "https://app.cottage.ai/other",
+            "https://app.cottage.abhigya.ai/other",
             false
         ));
         assert!(!verification_uri_allowed(
-            "https://app.cottage.ai/device?target=evil",
+            "https://app.cottage.abhigya.ai/device?target=evil",
             false
         ));
         assert!(!verification_uri_allowed(
@@ -3782,7 +3782,7 @@ mod tests {
             true
         ));
         assert!(!verification_uri_allowed(
-            "https://user:pass@app.cottage.ai/device",
+            "https://user:pass@app.cottage.abhigya.ai/device",
             false
         ));
         assert!(!verification_uri_allowed("javascript:alert(1)", true));
@@ -3857,13 +3857,13 @@ mod tests {
     #[test]
     fn oauth_begin_payload_never_includes_the_verifier() {
         let payload = OAuthBegin {
-            url: "https://app.cottage.ai/api/auth/native/start?challenge=c&client=cottage-app"
+            url: "https://app.cottage.abhigya.ai/api/auth/native/start?challenge=c&client=cottage-app"
                 .to_string(),
         };
         assert_eq!(
             serde_json::to_value(payload).unwrap(),
             json!({
-                "url": "https://app.cottage.ai/api/auth/native/start?challenge=c&client=cottage-app",
+                "url": "https://app.cottage.abhigya.ai/api/auth/native/start?challenge=c&client=cottage-app",
             })
         );
     }
@@ -3874,7 +3874,10 @@ mod tests {
         let begin = service.oauth_begin(|_| {}).await.unwrap();
 
         let url = reqwest::Url::parse(&begin.url).unwrap();
-        assert_eq!(url.origin().ascii_serialization(), "https://app.cottage.ai");
+        assert_eq!(
+            url.origin().ascii_serialization(),
+            "https://app.cottage.abhigya.ai"
+        );
         assert_eq!(url.path(), "/api/auth/native/start");
         let params: Vec<(String, String)> = url
             .query_pairs()
@@ -3970,7 +3973,7 @@ mod tests {
     #[tokio::test]
     async fn oauth_rejects_any_callback_that_is_not_ours() {
         let callbacks = [
-            "https://app.cottage.ai/auth/callback?grant=g",
+            "https://app.cottage.abhigya.ai/auth/callback?grant=g",
             "ai.cottage.app://other/callback?grant=g",
             "ai.cottage.app://auth/other?grant=g",
             "ai.cottage.app://auth:9/callback?grant=g",
@@ -4055,7 +4058,7 @@ mod tests {
 
     #[tokio::test]
     async fn oauth_accepts_the_android_app_link_and_keeps_the_shape_strict() {
-        let app_link = "https://app.cottage.ai/api/auth/native/callback";
+        let app_link = "https://app.cottage.abhigya.ai/api/auth/native/callback";
         assert!(is_oauth_callback_url(&format!(
             "{app_link}?grant={OAUTH_GRANT}"
         )));
@@ -4077,20 +4080,20 @@ mod tests {
 
         let rejected = [
             // The service's own paths are not the callback path.
-            "https://app.cottage.ai/auth/callback?grant=g",
-            "https://app.cottage.ai/api/auth/native/other?grant=g",
+            "https://app.cottage.abhigya.ai/auth/callback?grant=g",
+            "https://app.cottage.abhigya.ai/api/auth/native/other?grant=g",
             // Plain http, another host, and a port are different links.
-            "http://app.cottage.ai/api/auth/native/callback?grant=g",
+            "http://app.cottage.abhigya.ai/api/auth/native/callback?grant=g",
             "https://evil.example/api/auth/native/callback?grant=g",
-            "https://app.cottage.ai:8443/api/auth/native/callback?grant=g",
-            "https://user:pass@app.cottage.ai/api/auth/native/callback?grant=g",
+            "https://app.cottage.abhigya.ai:8443/api/auth/native/callback?grant=g",
+            "https://user:pass@app.cottage.abhigya.ai/api/auth/native/callback?grant=g",
             // One of grant or error, once, and nothing beside it.
-            "https://app.cottage.ai/api/auth/native/callback",
-            "https://app.cottage.ai/api/auth/native/callback?grant=",
-            "https://app.cottage.ai/api/auth/native/callback?grant=g&grant=h",
-            "https://app.cottage.ai/api/auth/native/callback?grant=g&error=denied",
-            "https://app.cottage.ai/api/auth/native/callback?grant=g&next=evil",
-            "https://app.cottage.ai/api/auth/native/callback?grant=g#fragment",
+            "https://app.cottage.abhigya.ai/api/auth/native/callback",
+            "https://app.cottage.abhigya.ai/api/auth/native/callback?grant=",
+            "https://app.cottage.abhigya.ai/api/auth/native/callback?grant=g&grant=h",
+            "https://app.cottage.abhigya.ai/api/auth/native/callback?grant=g&error=denied",
+            "https://app.cottage.abhigya.ai/api/auth/native/callback?grant=g&next=evil",
+            "https://app.cottage.abhigya.ai/api/auth/native/callback?grant=g#fragment",
         ];
         for callback in rejected {
             let service = M1AuthService::new(FakeHttp::with(Vec::new()), FakeStore::default());
@@ -4425,7 +4428,7 @@ mod tests {
     fn device_begin_payload_never_includes_the_device_code() {
         let payload = DeviceBegin {
             user_code: "ABCD-EFGH".to_string(),
-            verification_uri: "https://app.cottage.ai/device".to_string(),
+            verification_uri: "https://app.cottage.abhigya.ai/device".to_string(),
             expires_in: 600,
             interval: 5,
         };
@@ -4434,7 +4437,7 @@ mod tests {
             value,
             json!({
                 "userCode": "ABCD-EFGH",
-                "verificationUri": "https://app.cottage.ai/device",
+                "verificationUri": "https://app.cottage.abhigya.ai/device",
                 "expiresIn": 600,
                 "interval": 5,
             })
@@ -4449,7 +4452,10 @@ mod tests {
         let service = M1AuthService::new(http, FakeStore::default());
         let begin = service.device_begin().await.unwrap();
         assert_eq!(begin.user_code, "ABCD-EFGH");
-        assert_eq!(begin.verification_uri, "https://app.cottage.ai/device");
+        assert_eq!(
+            begin.verification_uri,
+            "https://app.cottage.abhigya.ai/device"
+        );
         assert_eq!(begin.expires_in, 600);
         assert_eq!(begin.interval, 5);
         let serialized = serde_json::to_string(&begin).unwrap();

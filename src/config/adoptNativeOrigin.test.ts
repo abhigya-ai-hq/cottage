@@ -16,13 +16,17 @@ const invokeOrigin = (origin: string) => async (command: "m1_web_origin") => {
 
 describe("resolveNativeAppOrigin", () => {
   test("adopts the origin Rust reports", async () => {
-    expect(await resolveNativeAppOrigin(invokeOrigin("https://app.cottage.ai/"))).toBe(true);
-    expect(APP_ORIGIN).toBe("https://app.cottage.ai");
+    expect(await resolveNativeAppOrigin(invokeOrigin("https://app.cottage.abhigya.ai/"))).toBe(
+      true
+    );
+    expect(APP_ORIGIN).toBe("https://app.cottage.abhigya.ai");
   });
 
   test("fails closed on a malformed origin without changing the binding", async () => {
-    expect(await resolveNativeAppOrigin(invokeOrigin("https://app.cottage.ai/path"))).toBe(false);
-    expect(APP_ORIGIN).toBe("https://app.cottage.ai");
+    expect(await resolveNativeAppOrigin(invokeOrigin("https://app.cottage.abhigya.ai/path"))).toBe(
+      false
+    );
+    expect(APP_ORIGIN).toBe("https://app.cottage.abhigya.ai");
   });
 
   test("fails closed when the command rejects", async () => {
@@ -31,6 +35,6 @@ describe("resolveNativeAppOrigin", () => {
         throw new Error("command unavailable");
       })
     ).toBe(false);
-    expect(APP_ORIGIN).toBe("https://app.cottage.ai");
+    expect(APP_ORIGIN).toBe("https://app.cottage.abhigya.ai");
   });
 });

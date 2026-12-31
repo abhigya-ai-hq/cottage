@@ -612,7 +612,7 @@ fn configure_validates_inputs_and_keeps_token_out_of_debug() {
     let mut good = configure_input("host", "user-1");
     good.relay_url = "ws://127.0.0.1:4405/control/v1".into();
     good.push_url = Some("https://push.example.test".into());
-    good.proxy_url = Some("https://app.cottage.ai/".into());
+    good.proxy_url = Some("https://app.cottage.abhigya.ai/".into());
     let status = service.configure(good).unwrap();
     assert!(status.configured);
     assert!(!status.connected);
@@ -622,7 +622,7 @@ fn configure_validates_inputs_and_keeps_token_out_of_debug() {
     assert!(service.status().configured);
     assert_eq!(
         service.host_proxy_url().as_deref(),
-        Some("https://app.cottage.ai/")
+        Some("https://app.cottage.abhigya.ai/")
     );
 }
 

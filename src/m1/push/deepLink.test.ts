@@ -27,7 +27,7 @@ test("parses canonical chat deep links and rejects everything else", () => {
     "ai.cottage.app://chat/con v",
     "ai.cottage.app://auth/callback?grant=opaque",
     "cottage://chat/conv-1",
-    "https://app.cottage.ai/chat/conv-1",
+    "https://app.cottage.abhigya.ai/chat/conv-1",
     `ai.cottage.app://chat/${"a".repeat(201)}`
   ]) {
     expect(parseConversationDeepLink(url)).toBeNull();

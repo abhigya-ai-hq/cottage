@@ -18,7 +18,7 @@ function fakeInvoke(
 
 const BEGIN = {
   userCode: "ABCD-EFGH",
-  verificationUri: "https://app.cottage.ai/device",
+  verificationUri: "https://app.cottage.abhigya.ai/device",
   expiresIn: 600,
   interval: 5
 };
@@ -41,7 +41,7 @@ test("begin returns the code, then open hands off the verification page", async 
   expect(opened).toEqual([]);
   await signIn.open(begin);
   expect(calls).toEqual([{ command: "m1_device_begin" }]);
-  expect(opened).toEqual(["https://app.cottage.ai/device"]);
+  expect(opened).toEqual(["https://app.cottage.abhigya.ai/device"]);
 });
 
 test("wait returns the approved account", async () => {

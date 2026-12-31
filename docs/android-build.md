@@ -156,11 +156,11 @@ will accept as the same app.
 
 The frontend is compiled into the APK, so the build environment must name your
 deployment's service origins. Export them before the Tauri command; the
-`https://app.cottage.ai` value below is the Cottage default example and is
+`https://app.cottage.abhigya.ai` value below is the Cottage default example and is
 configurable at build time:
 
 ```bash
-export VITE_APP_ORIGIN="https://app.cottage.ai"
+export VITE_APP_ORIGIN="https://app.cottage.abhigya.ai"
 # Replace the development defaults with your deployed services.
 export VITE_PROXY_URL="<https origin of the blind inference proxy>"
 export VITE_PROXY_URLS="<https origin of the envelope service, or a comma-separated list>"
@@ -257,11 +257,11 @@ configurable at build time:
 
 ```bash
 export VITE_M1_ENABLED=true
-export VITE_APP_ORIGIN="https://app.cottage.ai"
+export VITE_APP_ORIGIN="https://app.cottage.abhigya.ai"
 export VITE_AUTH_BASE_URL="/api/auth"
-export VITE_PROXY_URL="https://app.cottage.ai/"
+export VITE_PROXY_URL="https://app.cottage.abhigya.ai/"
 export VITE_PROXY_URLS="/envelope"
-export VITE_RELAY_WS_URLS="wss://app.cottage.ai/relay-ws/"
+export VITE_RELAY_WS_URLS="wss://app.cottage.abhigya.ai/relay-ws/"
 export VITE_RELAY_HTTP_URLS="/relay"
 export VITE_RELAY_PASS_URL="<same-origin relay pass endpoint>"
 ```

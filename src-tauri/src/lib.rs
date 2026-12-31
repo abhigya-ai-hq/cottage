@@ -953,8 +953,8 @@ mod deep_link_gate_tests {
         for url in [
             "ai.cottage.app://auth/callback?grant=opaque",
             "ai.cottage.app://auth/callback?error=denied",
-            "https://app.cottage.ai/api/auth/native/callback?grant=opaque",
-            "https://app.cottage.ai/api/auth/native/callback?error=denied",
+            "https://app.cottage.abhigya.ai/api/auth/native/callback?grant=opaque",
+            "https://app.cottage.abhigya.ai/api/auth/native/callback?error=denied",
             "ai.cottage.app://chat/conv-1",
         ] {
             assert!(accepts_deep_link(url), "{url}");
@@ -964,14 +964,14 @@ mod deep_link_gate_tests {
     #[test]
     fn the_shell_gate_drops_every_other_link() {
         for url in [
-            "https://app.cottage.ai/",
-            "https://app.cottage.ai/api/auth/native/other?grant=g",
+            "https://app.cottage.abhigya.ai/",
+            "https://app.cottage.abhigya.ai/api/auth/native/other?grant=g",
             "https://example.test/api/auth/native/callback?grant=g",
-            "http://app.cottage.ai/api/auth/native/callback?grant=g",
+            "http://app.cottage.abhigya.ai/api/auth/native/callback?grant=g",
             "ai.cottage.app://other/callback?grant=g",
             "ai.cottage.app://auth/callback?grant=g&next=evil",
-            "https://app.cottage.ai/api/auth/native/callback?grant=a&grant=b",
-            "https://app.cottage.ai/api/auth/native/callback?grant=g#",
+            "https://app.cottage.abhigya.ai/api/auth/native/callback?grant=a&grant=b",
+            "https://app.cottage.abhigya.ai/api/auth/native/callback?grant=g#",
             "not a url",
             "ai.cottage.app://chat/",
             "ai.cottage.app://chat/conv?x=1",

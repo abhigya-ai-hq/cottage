@@ -5,5 +5,5 @@ Cottage is a client-only workspace interface. This build is a neutral placeholde
 No product documentation, security attestations, pricing, or legal terms are included in this
 build. Replace these placeholder pages and files before publishing a production service.
 
-- App: https://app.cottage.ai/
+- App: https://app.cottage.abhigya.ai/
 - Marketing: https://cottage.ai/

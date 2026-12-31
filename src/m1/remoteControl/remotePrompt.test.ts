@@ -211,7 +211,7 @@ test("prepareRemoteControl configures identity, synced peer keys, and connects",
     userId: "user-1",
     evolu,
     pushUrl: "https://push.example.test",
-    proxyUrl: "https://app.cottage.ai/"
+    proxyUrl: "https://app.cottage.abhigya.ai/"
   });
 
   expect(calls.identity).toBe(1);
@@ -222,7 +222,7 @@ test("prepareRemoteControl configures identity, synced peer keys, and connects",
       deviceId: LOCAL,
       userId: "user-1",
       pushUrl: "https://push.example.test",
-      proxyUrl: "https://app.cottage.ai/"
+      proxyUrl: "https://app.cottage.abhigya.ai/"
     }
   ]);
   // Peer keys come from active Evolu rows only; revoked rows are excluded.

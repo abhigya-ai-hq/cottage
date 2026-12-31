@@ -427,7 +427,7 @@ test("native waiting drops the disabled primary and promotes the browser", async
     nativeSignIn: native({
       state: "waiting",
       userCode: "ABCD-EFGH",
-      verificationUri: "https://app.cottage.ai/device"
+      verificationUri: "https://app.cottage.abhigya.ai/device"
     })
   });
 
@@ -441,7 +441,7 @@ test("native waiting drops the disabled primary and promotes the browser", async
     .findAllByType("a")
     .find((node) => node.props["aria-label"] === "Open the sign-in page");
   expect(open).toBeDefined();
-  expect(open?.props.href).toBe("https://app.cottage.ai/device");
+  expect(open?.props.href).toBe("https://app.cottage.abhigya.ai/device");
   expect(text(tree)).toContain("Approve this device");
   expect(text(tree)).toContain("Your code");
   expect(text(tree)).toContain("Enter this code on the sign-in page.");

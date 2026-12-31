@@ -320,14 +320,14 @@ describe("speech adapter", () => {
     });
     const speech = createBundledSpeechOutput({
       invoke,
-      proxyUrl: "https://app.cottage.ai/"
+      proxyUrl: "https://app.cottage.abhigya.ai/"
     });
 
     expect(await speech.availability()).toEqual({ available: true, reason: null });
     expect(calls).toEqual([
       {
         command: "speech_available",
-        args: { proxyUrl: "https://app.cottage.ai/" }
+        args: { proxyUrl: "https://app.cottage.abhigya.ai/" }
       }
     ]);
   });

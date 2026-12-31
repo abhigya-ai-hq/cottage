@@ -2,7 +2,7 @@ const trimTrailingSlash = (value: string) => value.replace(/\/+$/, "");
 
 /** The web build's origin. Native shells replace it at boot with Rust's origin. */
 const BUILD_APP_ORIGIN = trimTrailingSlash(
-  import.meta.env.VITE_APP_ORIGIN || "https://app.cottage.ai"
+  import.meta.env.VITE_APP_ORIGIN || "https://app.cottage.abhigya.ai"
 );
 
 /**

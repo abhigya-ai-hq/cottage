@@ -6,7 +6,7 @@ Only `apps/maple-research/frontend/` was imported. Backend, proxy, SDK, deployme
 
 ## Cottage changes
 
-- Rebranded to Cottage (`ai.cottage.app`, `app.cottage.ai`, `cottage.ai`).
+- Rebranded to Cottage (`ai.cottage.app`, `app.cottage.abhigya.ai`, `cottage.ai`).
 - Removed the embedded local proxy; the standalone local proxy lives in `services/core-proxy/local-proxy`. The attested proxy service is Cottage code, not upstream.
 - Removed the updater and remote feature flags; behavior is local and build-time.
 - Removed upstream trust roots; no runtime trust anchors. Nitro verification remains; unverifiable trust fails closed.

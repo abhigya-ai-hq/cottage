@@ -11,8 +11,8 @@
 # files must carry the real Apple Team ID / Android signing fingerprint values,
 # and PrivacyInfo.xcprivacy must be added only after the binary API audit.
 # Hosted files live at:
-#   https://app.cottage.ai/.well-known/apple-app-site-association
-#   https://app.cottage.ai/.well-known/assetlinks.json
+#   https://app.cottage.abhigya.ai/.well-known/apple-app-site-association
+#   https://app.cottage.abhigya.ai/.well-known/assetlinks.json
 
 set -euo pipefail
 
@@ -183,10 +183,10 @@ check_ios() {
         fail "$entitlements_rel is missing or empty"
     elif ! grep -Fq 'com.apple.developer.associated-domains' "$entitlements"; then
         fail "$entitlements_rel is missing the com.apple.developer.associated-domains entitlement"
-    elif ! grep -Fq 'applinks:app.cottage.ai' "$entitlements"; then
-        fail "$entitlements_rel must list applinks:app.cottage.ai"
+    elif ! grep -Fq 'applinks:app.cottage.abhigya.ai' "$entitlements"; then
+        fail "$entitlements_rel must list applinks:app.cottage.abhigya.ai"
     else
-        ok "$entitlements_rel declares applinks:app.cottage.ai"
+        ok "$entitlements_rel declares applinks:app.cottage.abhigya.ai"
     fi
 
     check_privacy_manifest "$ROOT"
