@@ -83,6 +83,10 @@
     "count": 4,
     "values": ["8px", "16px", "24px"]
   },
+  "margin-spacing|src/m1/WorkspaceJoin.tsx": {
+    "count": 10,
+    "values": ["6px", "12px", "16px", "32px"]
+  },
   "radius|src/m1/m1.css": {
     "count": 3
   }

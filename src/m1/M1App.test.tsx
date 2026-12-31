@@ -7587,3 +7587,246 @@ describe("one-workspace onboarding gate", () => {
     expect(text(root)).not.toContain("Your setup didn't finish.");
   });
 });
+
+describe("workspace join and read-only reset", () => {
+  async function renderReadyWithWorkspace(
+    options: {
+      readonly access?: ReturnType<typeof createFakeWorkspaceAccess>;
+      readonly checkAdmission?: () => Promise<
+        | {
+            readonly status: "admitted";
+            readonly mode: "pass";
+          }
+        | {
+            readonly status: "blocked";
+            readonly reason: "workspace-reset";
+            readonly message: string;
+          }
+      >;
+      readonly deleteEvoluDatabase?: M1AppPorts["deleteEvoluDatabase"];
+      readonly values?: ReturnType<typeof createMemoryAccountSecretKeyValueStore>;
+      readonly secret?: Uint8Array;
+    } = {}
+  ) {
+    const secret = options.secret ?? fixedBytes(61);
+    const values = options.values ?? createMemoryAccountSecretKeyValueStore();
+    if ((await createAccountSecretStore(values, "user-a").load()) === null) {
+      await createAccountSecretStore(values, "user-a").save(recordFor("user-a", secret));
+    }
+    const acquired: string[] = [];
+    const root = await renderM1App({
+      auth: accountAuth("user-a", {}),
+      digestStorage: null,
+      createAccountSecretKeyValueStore: () => values,
+      envelopeClient: memoryEnvelopeClient(),
+      checkAdmission:
+        options.checkAdmission ?? (async () => ({ status: "admitted", mode: "pass" })),
+      relayReady: () => true,
+      relayWsUrl: "ws://127.0.0.1:4400/",
+      relayConfigError: null,
+      workspaceAccess: options.access,
+      ...(options.deleteEvoluDatabase === undefined
+        ? {}
+        : { deleteEvoluDatabase: options.deleteEvoluDatabase }),
+      ...runtimePorts(
+        { name: "fake", appOwner: createM1Owner(secret) } as unknown as M1EvoluRuntime["evolu"],
+        acquired
+      )
+    });
+    return { root, values, secret, acquired };
+  }
+
+  test("join screen shows the heading, email, roster, and inline recovery errors", async () => {
+    const access = createFakeWorkspaceAccess({
+      state: {
+        kind: "exists",
+        devices: [
+          { label: "Safari on iPhone", lastSeenAt: "2026-12-10T12:00:00.000Z" },
+          { label: "Chrome on macOS", lastSeenAt: "2026-12-31T10:00:00.000Z" }
+        ]
+      }
+    });
+    const values = createMemoryAccountSecretKeyValueStore();
+    const root = await renderM1App({
+      auth: accountAuthAs("user-a", "you@example.com"),
+      digestStorage: null,
+      createAccountSecretKeyValueStore: () => values,
+      checkAdmission: async () => ({ status: "admitted", mode: "pass" }),
+      workspaceAccess: access
+    });
+    const t = screenText(root);
+    expect(t).toContain("Your account is already set up");
+    expect(t).toContain("you@example.com");
+    expect(t).toContain("Chrome on macOS");
+    expect(t).toContain("Safari on iPhone");
+    expect(t.indexOf("Chrome on macOS")).toBeLessThan(t.indexOf("Safari on iPhone"));
+    expect(t).not.toContain("Create workspace");
+    expect(t).not.toContain("Start using Cottage");
+
+    const toggle = root.root
+      .findAllByType("button")
+      .find((node) => visibleText(node).includes("Use recovery key"));
+    await act(async () => {
+      toggle?.props.onClick();
+    });
+    const textarea = root.root.findByProps({ id: "m1-recovery-key-input" });
+    expect(textarea.props.placeholder).toBe("Paste recovery key");
+    await act(async () => {
+      textarea.props.onChange({ target: { value: "not-a-real-key" } });
+    });
+    const useKey = root.root
+      .findAllByType("button")
+      .find((node) => visibleText(node).trim() === "Use key");
+    await act(async () => {
+      useKey?.props.onClick();
+    });
+    await flush(30);
+    expect(screenText(root)).toContain("That key didn't work. Check you pasted all of it.");
+    expect(screenText(root)).not.toContain(
+      "Your account is already set up".replace("already ", "not ")
+    );
+  });
+
+  test("a ready workspace reports in the background and saves the returned scope", async () => {
+    const access = createFakeWorkspaceAccess({
+      state: { kind: "none" },
+      reportEnvelopeScope: "scope-background"
+    });
+    const secret = fixedBytes(62);
+    const { root, values } = await renderReadyWithWorkspace({ access, secret });
+    await pollUntil(() => access.reportCalls.length === 1, "the background report");
+    await flush(20);
+    expect(access.reportCalls.length).toBe(1);
+    const call = access.reportCalls[0]!;
+    expect(call.ownerAuthPub.length).toBe(43);
+    expect(call.deviceId.length).toBeGreaterThan(0);
+    expect(call.label.length).toBeGreaterThan(0);
+    const record = await createAccountSecretStore(values, "user-a").load();
+    expect(record?.envelopeScope).toBe("scope-background");
+    expect(record?.acknowledgedAt).not.toBeNull();
+    root.unmount();
+  });
+
+  test("a report reset switches to read-only and preserves the visible draft", async () => {
+    let resolveReport!: (result: { kind: "workspace_reset" }) => void;
+    const reportPromise = new Promise<{ kind: "workspace_reset" }>((resolve) => {
+      resolveReport = resolve;
+    });
+    const access = {
+      getState: async () => ({ kind: "ok" as const, state: { kind: "none" as const } }),
+      claim: async () => ({
+        kind: "error" as const,
+        error: new WorkspaceAccessError("unavailable", "x")
+      }),
+      reportDevice: () => reportPromise,
+      reset: async () => ({ kind: "ok" as const })
+    };
+    const { root } = await renderReadyWithWorkspace({
+      access: access as unknown as ReturnType<typeof createFakeWorkspaceAccess>
+    });
+    const textarea = await waitFor(
+      () =>
+        root.root
+          .findAllByType("textarea")
+          .find((node) => node.props["aria-label"] === "Message Cottage"),
+      "the message textarea"
+    );
+    await act(async () => {
+      textarea.props.onChange({ target: { value: "keep this draft" } });
+    });
+    await act(async () => {
+      resolveReport({ kind: "workspace_reset" });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const t = screenText(root);
+    expect(t).toContain("Your workspace was reset on another device.");
+    expect(t).toContain("This device is read-only.");
+    const banner = root.root.findByProps({ "data-testid": "m1-workspace-reset-banner" });
+    expect(banner.props.role).toBe("status");
+    const after = root.root
+      .findAllByType("textarea")
+      .find((node) => node.props["aria-label"] === "Message Cottage");
+    expect(after?.props.value).toBe("keep this draft");
+    expect(after?.props.disabled).toBe(true);
+    root.unmount();
+  });
+
+  test("a blocked admission with workspace-reset enters read-only", async () => {
+    const { root } = await renderReadyWithWorkspace({
+      checkAdmission: async () => ({
+        status: "blocked",
+        reason: "workspace-reset",
+        message: "This workspace was reset on another device."
+      })
+    });
+    await pollUntil(
+      () => root.root.findAllByProps({ "data-testid": "m1-workspace-reset-banner" }).length > 0,
+      "the reset banner"
+    );
+    expect(screenText(root)).toContain("This device is read-only.");
+    root.unmount();
+  });
+
+  test("sign out and clear confirms, keeps state on failure, then clears on success", async () => {
+    const access = createFakeWorkspaceAccess({
+      state: { kind: "none" },
+      reportOutcome: "workspace_reset"
+    });
+    let failDelete = true;
+    let deletes = 0;
+    const { root, values } = await renderReadyWithWorkspace({
+      access,
+      deleteEvoluDatabase: async () => {
+        deletes += 1;
+        return failDelete ? { ok: false, message: "locked" } : { ok: true };
+      }
+    });
+    await pollUntil(
+      () => root.root.findAllByProps({ "data-testid": "m1-workspace-reset-banner" }).length > 0,
+      "the reset banner"
+    );
+    const banner = root.root.findByProps({ "data-testid": "m1-workspace-reset-banner" });
+    const bannerButton = banner
+      .findAllByType("button")
+      .find((node) => visibleText(node).includes("Sign out and clear"));
+    await act(async () => {
+      bannerButton?.props.onClick();
+    });
+    let dialog = root.root.findByProps({ "data-testid": "m1-sign-out-clear-dialog" });
+    expect(dialog.props.role).toBe("alertdialog");
+    const cancel = dialog
+      .findAllByType("button")
+      .find((node) => visibleText(node).trim() === "Cancel");
+    await act(async () => {
+      cancel?.props.onClick();
+    });
+    expect(root.root.findAllByProps({ "data-testid": "m1-sign-out-clear-dialog" }).length).toBe(0);
+
+    await act(async () => {
+      bannerButton?.props.onClick();
+    });
+    dialog = root.root.findByProps({ "data-testid": "m1-sign-out-clear-dialog" });
+    const confirm = () =>
+      root.root
+        .findByProps({ "data-testid": "m1-sign-out-clear-dialog" })
+        .findAllByType("button")
+        .find((node) => visibleText(node).trim() === "Sign out and clear");
+    await act(async () => {
+      confirm()?.props.onClick();
+    });
+    await flush(30);
+    expect(deletes).toBe(1);
+    expect(screenText(root)).toContain("Couldn't clear this device. Try again.");
+    expect(root.root.findAllByProps({ "data-testid": "m1-sign-out-clear-dialog" }).length).toBe(1);
+    expect(await createAccountSecretStore(values, "user-a").load()).not.toBeNull();
+
+    failDelete = false;
+    await act(async () => {
+      confirm()?.props.onClick();
+    });
+    await flush(30);
+    expect(deletes).toBe(2);
+    expect(await createAccountSecretStore(values, "user-a").load()).toBeNull();
+    root.unmount();
+  });
+});

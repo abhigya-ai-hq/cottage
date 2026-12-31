@@ -471,6 +471,7 @@ export interface FakeWorkspaceAccess extends WorkspaceAccess {
   claimError: WorkspaceAccessError | null;
   reportOutcome: "active" | "workspace_reset" | "error";
   reportError: WorkspaceAccessError | null;
+  reportEnvelopeScope: string | null;
   resetError: WorkspaceAccessError | null;
   readonly claimCalls: WorkspaceClaimInput[];
   readonly reportCalls: WorkspaceReportInput[];
@@ -483,6 +484,7 @@ export function createFakeWorkspaceAccess(options?: {
   claimError?: WorkspaceAccessError | null;
   reportOutcome?: FakeWorkspaceAccess["reportOutcome"];
   reportError?: WorkspaceAccessError | null;
+  reportEnvelopeScope?: string | null;
   resetError?: WorkspaceAccessError | null;
 }): FakeWorkspaceAccess {
   const fake: FakeWorkspaceAccess = {
@@ -491,6 +493,7 @@ export function createFakeWorkspaceAccess(options?: {
     claimError: options?.claimError ?? null,
     reportOutcome: options?.reportOutcome ?? "active",
     reportError: options?.reportError ?? null,
+    reportEnvelopeScope: options?.reportEnvelopeScope ?? "scope-test",
     resetError: options?.resetError ?? null,
     claimCalls: [],
     reportCalls: [],
@@ -510,7 +513,11 @@ export function createFakeWorkspaceAccess(options?: {
       if (fake.reportOutcome === "error" && fake.reportError !== null) {
         return { kind: "error", error: fake.reportError };
       }
-      return { kind: "active", workspaceId: "ws-test", envelopeScope: "scope-test" };
+      return {
+        kind: "active",
+        workspaceId: "ws-test",
+        envelopeScope: fake.reportEnvelopeScope
+      };
     },
     async reset() {
       fake.resetCalls += 1;

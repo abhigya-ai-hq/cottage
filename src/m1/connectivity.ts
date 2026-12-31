@@ -209,6 +209,8 @@ export function m1AdmissionBlockedReasonText(reason?: AdmissionBlockedReason): s
       return "this device has a different sync registration; other devices must be linked again or restored with your current recovery key";
     case "pass-refused":
       return "our servers refused this request; try again";
+    case "workspace-reset":
+      return "this workspace was reset on another device";
     default:
       return "this device hasn't been approved yet";
   }

@@ -41,7 +41,9 @@ export type AdmissionBlockedReason =
   /** The control plane holds a current key and will not mint a register pass. */
   | "replace-required"
   /** A pass request was refused with no readable reason; retrying will not help. */
-  | "pass-refused";
+  | "pass-refused"
+  /** The workspace was reset on another device; this device is read-only. */
+  | "workspace-reset";
 
 /** A relay that answered with a verdict that will not heal by retrying. */
 export interface AdmissionBlockedRelay {
@@ -477,6 +479,13 @@ export async function registerRelayOwner(
   }
 
   const code = errorBody(registrationBody);
+  if (registrationResponse.status === 409 && code === "stale_token") {
+    return {
+      status: "blocked",
+      reason: "workspace-reset",
+      message: "This workspace was reset on another device. This device is read-only."
+    };
+  }
   if (registrationResponse.status === 409 && code === "already_registered") {
     // The relay returns 200, not 409, for an exact same-identity retry. A 409
     // here means quota, token sequence, owner-auth or write-key mismatch; do
@@ -664,6 +673,9 @@ export async function checkRelayAdmission(options: {
         if (error instanceof PassSourceError) {
           if (error.code === "rate-limited") return retryable("rate-limited", error.message);
           if (error.code === "unavailable") return retryable("pass-source", error.message);
+          if (error.code === "workspace_reset") {
+            return { status: "blocked", reason: "workspace-reset", message: error.message };
+          }
           if (error.code === "replace-required") {
             return { status: "blocked", reason: "replace-required", message: error.message };
           }
