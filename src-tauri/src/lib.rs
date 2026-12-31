@@ -517,6 +517,9 @@ pub fn run() {
             agent::runtime::agent_permission_mode_get,
             agent::runtime::agent_permission_mode_set,
             agent::runtime::agent_seed_pin,
+            agent::runtime::release_floor_admit,
+            agent::runtime::agent_import_legacy_pins,
+            agent::runtime::agent_legacy_import_complete,
             agent::runtime::agent_workspace_entries,
             agent::runtime::agent_workspace_preview,
             agent::runtime::agent_workspace_read,
@@ -738,6 +741,9 @@ pub fn run() {
             agent::runtime::agent_permission_mode_get,
             agent::runtime::agent_permission_mode_set,
             agent::runtime::agent_seed_pin,
+            agent::runtime::release_floor_admit,
+            agent::runtime::agent_import_legacy_pins,
+            agent::runtime::agent_legacy_import_complete,
             agent::runtime::agent_workspace_entries,
             agent::runtime::agent_workspace_preview,
             agent::runtime::agent_workspace_read,
@@ -863,6 +869,9 @@ pub fn run() {
             agent::runtime::agent_permission_mode_get,
             agent::runtime::agent_permission_mode_set,
             agent::runtime::agent_seed_pin,
+            agent::runtime::release_floor_admit,
+            agent::runtime::agent_import_legacy_pins,
+            agent::runtime::agent_legacy_import_complete,
             agent::runtime::agent_workspace_entries,
             agent::runtime::agent_workspace_preview,
             agent::runtime::agent_workspace_read,
@@ -1092,6 +1101,26 @@ mod agent_registration_tests {
                 assert!(
                     !handler.contains(&needle),
                     "phone handler {index} exposes {command}"
+                );
+            }
+        }
+    }
+
+    const RELEASE_TRUST_COMMANDS: [&str; 3] = [
+        "release_floor_admit",
+        "agent_import_legacy_pins",
+        "agent_legacy_import_complete",
+    ];
+
+    #[test]
+    fn every_shell_registers_the_release_floor_commands() {
+        let handlers = handler_lists();
+        assert_eq!(handlers.len(), 3, "desktop, Android and iOS handlers");
+        for (index, handler) in handlers.iter().enumerate() {
+            for command in RELEASE_TRUST_COMMANDS {
+                assert!(
+                    handler.contains(&format!("agent::runtime::{command}")),
+                    "handler {index} omits {command}"
                 );
             }
         }

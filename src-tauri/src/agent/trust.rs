@@ -15,6 +15,9 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::agent::release_floor::ReleaseFloors;
+use crate::core_proxy::release::{canonical_origin, ReleaseError};
+
 /// Why a pin check failed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PinError {
@@ -136,20 +139,165 @@ pub fn is_proxy_origin(value: &str) -> bool {
 /// exists, a changed proxy origin fails closed.
 pub const CORE_PIN_HOST: &str = "core-proxy";
 
-/// The pin file, one JSON object keyed by router host.
+/// One legacy browser pin record handed to native bootstrap.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LegacyPinRecord {
+    pub host: String,
+    pub digest: String,
+}
+
+/// The read-only native legacy core record after canonicalization.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LegacyCoreRecord {
+    pub origin: String,
+    pub digest: String,
+}
+
+/// The pin file, one JSON object keyed by router host, plus this install's
+/// owned release floor store. Both live beside each other under app data.
 pub struct TrustPins {
     path: PathBuf,
+    floors: std::sync::Arc<ReleaseFloors>,
 }
 
 impl TrustPins {
     pub fn new(path: impl Into<PathBuf>) -> Self {
-        Self { path: path.into() }
+        let path = path.into();
+        let floor_path = path
+            .parent()
+            .map(|dir| dir.join("release-floors.json"))
+            .unwrap_or_else(|| PathBuf::from("release-floors.json"));
+        Self {
+            path,
+            floors: std::sync::Arc::new(ReleaseFloors::new(floor_path)),
+        }
+    }
+
+    /// The install's durable release floor store; every native and webview
+    /// admission shares this one owner.
+    pub fn release_floors(&self) -> &ReleaseFloors {
+        &self.floors
+    }
+
+    /// Canonical origins owned by native configuration (the build's configured
+    /// proxy origin plus the native-owned server settings file). JavaScript and
+    /// remote-control input can never expand this set.
+    pub fn allowed_origins(&self) -> Result<Vec<String>, ReleaseError> {
+        let mut allowed = Vec::new();
+        if let Ok(url) = crate::agent::provider::configured_proxy_url() {
+            if let Ok(origin) = crate::agent::provider::proxy_origin(&url) {
+                if let Some(canonical) = canonical_origin(&origin) {
+                    if !allowed.contains(&canonical) {
+                        allowed.push(canonical);
+                    }
+                }
+            }
+        }
+        let settings_path = self
+            .path
+            .parent()
+            .map(|dir| dir.join("native-servers.json"))
+            .unwrap_or_else(|| PathBuf::from("native-servers.json"));
+        let bytes = match std::fs::read(&settings_path) {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(allowed),
+            Err(_) => return Err(ReleaseError::storage("native server settings unreadable")),
+        };
+        let text = std::str::from_utf8(&bytes)
+            .map_err(|_| ReleaseError::storage("native server settings utf8"))?;
+        let value: serde_json::Value = serde_json::from_str(text)
+            .map_err(|_| ReleaseError::storage("native server settings shape"))?;
+        let object = value
+            .as_object()
+            .ok_or_else(|| ReleaseError::storage("native server settings shape"))?;
+        if object.len() != 2 || object.get("version").and_then(|v| v.as_u64()) != Some(1) {
+            return Err(ReleaseError::storage("native server settings shape"));
+        }
+        let origins = object
+            .get("origins")
+            .and_then(|v| v.as_array())
+            .ok_or_else(|| ReleaseError::storage("native server settings shape"))?;
+        for value in origins {
+            let raw = value
+                .as_str()
+                .ok_or_else(|| ReleaseError::storage("native server settings origin"))?;
+            let canonical = canonical_origin(raw)
+                .filter(|canonical| canonical == raw)
+                .ok_or_else(|| ReleaseError::storage("native server settings origin"))?;
+            if !allowed.contains(&canonical) {
+                allowed.push(canonical);
+            }
+        }
+        Ok(allowed)
+    }
+
+    /// Read the legacy native `CORE_PIN_HOST` record read-only, validating the
+    /// stored origin and digest shape. Unreadable storage fails closed.
+    pub fn native_legacy_core_record(&self) -> Result<Option<LegacyCoreRecord>, ReleaseError> {
+        let pins = self
+            .read()
+            .map_err(|_| ReleaseError::storage("legacy native pins unreadable"))?;
+        let Some(record) = pins.get(CORE_PIN_HOST) else {
+            return Ok(None);
+        };
+        let Some(origin) = canonical_origin(&record.proxy_origin) else {
+            return Err(ReleaseError::storage("legacy native origin not canonical"));
+        };
+        if !is_code_digest(&record.digest) {
+            return Err(ReleaseError::storage("legacy native digest shape"));
+        }
+        Ok(Some(LegacyCoreRecord {
+            origin,
+            digest: record.digest.clone(),
+        }))
+    }
+
+    /// Bootstrap step 1: validate browser legacy pins and the native legacy
+    /// `CORE_PIN_HOST` record for the proxy's canonical origin, and durably
+    /// store them as pending migration constraints. Does not mark import
+    /// complete; admission stays closed until [`Self::mark_legacy_import_complete`].
+    pub fn import_legacy_pins(
+        &self,
+        proxy_url: &str,
+        browser: &[LegacyPinRecord],
+    ) -> Result<(), ReleaseError> {
+        let origin = proxy_canonical_origin(proxy_url)?;
+        let authority = proxy_authority_host(proxy_url);
+        let mut digests = Vec::new();
+        for record in browser {
+            if !is_host(&record.host) || record.host.eq_ignore_ascii_case(CORE_PIN_HOST) {
+                return Err(ReleaseError::storage("legacy pin host shape"));
+            }
+            if !is_code_digest(&record.digest) {
+                return Err(ReleaseError::storage("legacy pin digest shape"));
+            }
+            // Only records for this proxy's authority host are legacy core
+            // pins; router-host pins are unrelated and keep their behavior.
+            if authority
+                .as_deref()
+                .is_some_and(|host| host.eq_ignore_ascii_case(&record.host))
+            {
+                digests.push(record.digest.clone());
+            }
+        }
+        if let Some(native) = self.native_legacy_core_record()? {
+            if native.origin == origin {
+                digests.push(native.digest);
+            }
+        }
+        self.floors.store_pending_constraints(&origin, &digests)
+    }
+
+    /// Bootstrap step 2: mark the legacy import complete for the proxy's
+    /// canonical origin. Native admission stays closed until this is durable.
+    pub fn mark_legacy_import_complete(&self, proxy_url: &str) -> Result<(), ReleaseError> {
+        let origin = proxy_canonical_origin(proxy_url)?;
+        self.floors.mark_import_complete(&origin)
     }
 
     /// Record the host if it has no pin, otherwise require the digest and the
-    /// proxy to match. This is the only path that writes, and it writes on
-    /// first use only: once any host is pinned, a new host does not join the
-    /// set silently.
+    /// proxy to match. Test-only helper; production core admission uses the
+    /// release floor store instead.
     #[cfg(test)]
     pub fn pin_or_check(
         &self,
@@ -164,8 +312,6 @@ impl TrustPins {
                 Ok(())
             }
             Some(_) => Err(PinError::Changed),
-            // A pin the webview seeded for another host is the accepted set;
-            // discovery choosing a different host is a re-route, not first use.
             None if !pins.is_empty() => Err(PinError::Changed),
             None => {
                 pins.insert(host.to_string(), record(proxy_origin, host, digest));
@@ -174,8 +320,7 @@ impl TrustPins {
         }
     }
 
-    /// Require `host` to be pinned to `digest` through `proxy_origin`. A host
-    /// without a pin after the first use is unreadable, not first use.
+    /// Require `host` to be pinned to `digest` through `proxy_origin`.
     #[cfg(test)]
     pub fn check(&self, proxy_origin: &str, host: &str, digest: &str) -> Result<(), PinError> {
         validate(proxy_origin, host, digest)?;
@@ -189,30 +334,6 @@ impl TrustPins {
         }
     }
 
-    /// Record or check the verified core measurement. This is the native core
-    /// proxy pin: it is keyed under [`CORE_PIN_HOST`], never shares a record
-    /// with a legacy router host, and lets a legacy-only store migrate on the
-    /// first verified core use without discarding the legacy records. A
-    /// matching proxy-host webview seed also writes this record. An unreadable
-    /// store fails closed, and a changed digest or proxy origin is `Changed`.
-    pub fn pin_or_check_core(&self, proxy_origin: &str, digest: &str) -> Result<(), PinError> {
-        validate_proxy_digest(proxy_origin, digest)?;
-        let mut pins = self.read()?;
-        match pins.get(CORE_PIN_HOST) {
-            Some(record) if record.digest == digest && record.proxy_origin == proxy_origin => {
-                Ok(())
-            }
-            Some(_) => Err(PinError::Changed),
-            None => {
-                pins.insert(
-                    CORE_PIN_HOST.to_string(),
-                    record(proxy_origin, CORE_PIN_HOST, digest),
-                );
-                self.write(&pins)
-            }
-        }
-    }
-
     /// Seed a pin from the webview, replacing the digest one the person
     /// accepted before.
     ///
@@ -220,11 +341,8 @@ impl TrustPins {
     /// through another proxy is a change of trust, not a re-pin, even when the
     /// webview asks. Only the digest may move, and only for the same proxy.
     ///
-    /// When `host` is the authority host of `proxy_origin` (the same host:port
-    /// form a browser URL exposes, including a non-default port), the native
-    /// [`CORE_PIN_HOST`] record is also validated and updated, so a changed
-    /// measurement accepted by the webview reaches the native guard. Unrelated
-    /// legacy router-host seeds never touch the core record.
+    /// Seeds store unrelated host pins only; they never write the synthetic
+    /// [`CORE_PIN_HOST`] record, which is legacy read-only migration input.
     pub fn seed(&self, proxy_origin: &str, host: &str, digest: &str) -> Result<(), PinError> {
         validate(proxy_origin, host, digest)?;
         let mut pins = self.read()?;
@@ -233,22 +351,10 @@ impl TrustPins {
                 return Err(PinError::Changed);
             }
         }
-        let seeds_core = proxy_authority_host(proxy_origin)
-            .is_some_and(|authority| authority.eq_ignore_ascii_case(host));
-        if seeds_core {
-            if let Some(existing) = pins.get(CORE_PIN_HOST) {
-                if existing.proxy_origin != proxy_origin {
-                    return Err(PinError::Changed);
-                }
-            }
-        }
+        // New seeds never write or update the synthetic core digest record;
+        // release admission owns core trust now. Unrelated host pins keep their
+        // existing behavior.
         pins.insert(host.to_string(), record(proxy_origin, host, digest));
-        if seeds_core {
-            pins.insert(
-                CORE_PIN_HOST.to_string(),
-                record(proxy_origin, CORE_PIN_HOST, digest),
-            );
-        }
         self.write(&pins)
     }
 
@@ -276,6 +382,26 @@ impl TrustPins {
             .map(|record| record.host))
     }
 
+    /// Authorize an exact canonical origin for webview admission. Returns the
+    /// stored canonical origin only when it is already owned by native build
+    /// configuration or native settings; alternative textual forms reject.
+    pub fn authorize_origin(&self, origin: &str) -> Result<String, ReleaseError> {
+        let Some(canonical) = canonical_origin(origin) else {
+            return Err(ReleaseError::mismatch("origin not canonical"));
+        };
+        if canonical != origin {
+            return Err(ReleaseError::mismatch("origin not exact canonical"));
+        }
+        if !self
+            .allowed_origins()?
+            .iter()
+            .any(|allowed| allowed == &canonical)
+        {
+            return Err(ReleaseError::mismatch("origin not configured"));
+        }
+        Ok(canonical)
+    }
+
     fn read(&self) -> Result<BTreeMap<String, PinRecord>, PinError> {
         match std::fs::read(&self.path) {
             Ok(bytes) => parse(&bytes),
@@ -295,15 +421,27 @@ impl TrustPins {
     }
 }
 
-/// The host:port authority a browser URL exposes for `proxy_origin`.
-///
-/// A default scheme port is omitted, matching `URL.host`; any non-default port
-/// is retained. Returns `None` when the origin cannot be parsed as a URL.
-fn proxy_authority_host(proxy_origin: &str) -> Option<String> {
-    let url = reqwest::Url::parse(proxy_origin).ok()?;
+/// Canonical origin of an absolute http/https proxy URL, rejecting credentials,
+/// queries, fragments, and non-canonical origins.
+fn proxy_canonical_origin(proxy_url: &str) -> Result<String, ReleaseError> {
+    let url =
+        reqwest::Url::parse(proxy_url.trim()).map_err(|_| ReleaseError::storage("proxy url"))?;
+    if !matches!(url.scheme(), "http" | "https")
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return Err(ReleaseError::storage("proxy url"));
+    }
+    let serialized = url.origin().ascii_serialization();
+    canonical_origin(&serialized).ok_or_else(|| ReleaseError::storage("proxy origin"))
+}
+
+/// The host:port authority a browser URL exposes for `proxyUrl`.
+fn proxy_authority_host(proxy_url: &str) -> Option<String> {
+    let url = reqwest::Url::parse(proxy_url.trim()).ok()?;
     let raw = url.host_str()?;
-    // Browser URL.host keeps brackets around IPv6 authorities; normalize a
-    // bare IPv6 host string to that same bracketed form.
     let host = if raw.contains(':') && !raw.starts_with('[') {
         format!("[{raw}]")
     } else {
@@ -568,46 +706,86 @@ mod tests {
     }
 
     #[test]
-    fn a_legacy_router_pin_migrates_to_a_core_record_and_then_locks_it() {
-        let (_dir, pins) = store();
-        pins.seed(PROXY, "router.example", &digest(0x01))
-            .expect("the webview seeds a legacy router pin");
-
-        // The first native core verification pins its own record even though
-        // the legacy set is non-empty; the legacy record is preserved.
-        pins.pin_or_check_core(PROXY, &digest(0xaa))
-            .expect("first core verification pins");
-        assert_eq!(
-            pins.record_for("router.example").unwrap().unwrap().digest,
-            digest(0x01)
+    fn legacy_native_and_browser_core_pins_are_combined_for_migration() {
+        let (dir, pins) = store();
+        let browser_digest = digest(0x21);
+        let native_digest = digest(0x22);
+        let legacy = format!(
+            r#"{{"{}":{{"proxyOrigin":"https://core.example","host":"{}","digest":"{}"}}}}"#,
+            CORE_PIN_HOST, CORE_PIN_HOST, native_digest
         );
+        std::fs::write(dir.path().join("trust-pins.json"), legacy).unwrap();
+        pins.import_legacy_pins(
+            "https://core.example/",
+            &[LegacyPinRecord {
+                host: "core.example".to_string(),
+                digest: browser_digest.clone(),
+            }],
+        )
+        .unwrap();
+        pins.mark_legacy_import_complete("https://core.example/")
+            .unwrap();
+        let pending = pins
+            .release_floors()
+            .pending_digests("https://core.example")
+            .unwrap();
+        assert!(pending.contains(&browser_digest));
+        assert!(pending.contains(&native_digest));
+        // Legacy records stay untouched and readable.
         assert_eq!(
             pins.record_for(CORE_PIN_HOST).unwrap().unwrap().digest,
-            digest(0xaa)
-        );
-
-        pins.pin_or_check_core(PROXY, &digest(0xaa))
-            .expect("the same measurement matches");
-        assert_eq!(
-            pins.pin_or_check_core(PROXY, &digest(0xbb)),
-            Err(PinError::Changed),
-            "a changed core measurement blocks"
-        );
-        assert_eq!(
-            pins.pin_or_check_core(OTHER_PROXY, &digest(0xaa)),
-            Err(PinError::Changed),
-            "a changed proxy origin blocks"
+            native_digest
         );
     }
 
     #[test]
-    fn an_unreadable_store_blocks_core_pinning() {
+    fn unreadable_native_or_bad_browser_legacy_import_fails_closed() {
         let (dir, pins) = store();
         std::fs::write(dir.path().join("trust-pins.json"), b"{broken").unwrap();
         assert_eq!(
-            pins.pin_or_check_core(PROXY, &digest(0x01)),
-            Err(PinError::Unreadable)
+            pins.import_legacy_pins("https://proxy.example/", &[])
+                .unwrap_err()
+                .code,
+            crate::core_proxy::ReleaseErrorCode::Storage
         );
+        let (_dir2, pins2) = store();
+        assert_eq!(
+            pins2
+                .import_legacy_pins(
+                    "https://proxy.example/",
+                    &[LegacyPinRecord {
+                        host: "proxy.example".to_string(),
+                        digest: "not-a-digest".to_string(),
+                    }],
+                )
+                .unwrap_err()
+                .code,
+            crate::core_proxy::ReleaseErrorCode::Storage
+        );
+    }
+
+    #[test]
+    fn only_native_owned_exact_canonical_origins_are_authorized() {
+        let (dir, pins) = store();
+        let settings = dir.path().join("native-servers.json");
+        std::fs::write(
+            &settings,
+            br#"{"version":1,"origins":["https://core.example"]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            pins.authorize_origin("https://core.example").unwrap(),
+            "https://core.example"
+        );
+        for bad in [
+            "https://Core.example",
+            "https://core.example/",
+            "https://core.example:443",
+            "https://other.example",
+            "https://core.example/v1",
+        ] {
+            assert!(pins.authorize_origin(bad).is_err(), "accepted {bad}");
+        }
     }
 
     #[test]
@@ -632,74 +810,18 @@ mod tests {
         pins.check(PROXY, "router.example", &digest(0x02)).unwrap();
     }
     #[test]
-    fn seeding_the_proxy_host_updates_the_core_pin_and_unrelated_seeds_do_not() {
+    fn seeding_never_writes_the_synthetic_core_pin_and_preserves_other_hosts() {
         let (_dir, pins) = store();
-        let first = digest(0x0a);
-        let changed = digest(0x0b);
-        pins.seed(PROXY, "proxy.example", &first).unwrap();
-        assert_eq!(
-            pins.record_for(CORE_PIN_HOST).unwrap().unwrap().digest,
-            first
-        );
-        pins.pin_or_check_core(PROXY, &first)
-            .expect("the seeded proxy-host pin allows the core guard digest");
-
-        // The webview later accepts a changed measurement for the same proxy.
-        pins.seed(PROXY, "proxy.example", &changed).unwrap();
-        assert_eq!(
-            pins.record_for(CORE_PIN_HOST).unwrap().unwrap().digest,
-            changed
-        );
-        pins.pin_or_check_core(PROXY, &changed)
-            .expect("the re-seeded digest reaches the core guard");
-
-        // Seeding another host leaves the core pin unchanged.
+        pins.seed(PROXY, "proxy.example", &digest(0x0a)).unwrap();
+        assert!(pins.record_for(CORE_PIN_HOST).unwrap().is_none());
         pins.seed(PROXY, "router.example", &digest(0x0c)).unwrap();
         assert_eq!(
-            pins.record_for(CORE_PIN_HOST).unwrap().unwrap().digest,
-            changed
-        );
-    }
-
-    #[test]
-    fn seeding_a_proxy_host_matches_url_host_with_a_non_default_port() {
-        let (_dir, pins) = store();
-        let origin = "https://proxy.example:8443";
-        let value = digest(0x0d);
-        assert_eq!(
-            proxy_authority_host(origin).as_deref(),
-            Some("proxy.example:8443")
-        );
-        pins.seed(origin, "proxy.example", &value).unwrap();
-        assert_eq!(
-            pins.record_for(CORE_PIN_HOST)
-                .unwrap()
-                .map(|record| record.digest),
-            None,
-            "a bare host must not match a non-default port origin"
-        );
-        pins.seed(origin, "proxy.example:8443", &value).unwrap();
-        assert_eq!(
-            pins.record_for(CORE_PIN_HOST).unwrap().unwrap().digest,
-            value
+            pins.record_for("proxy.example").unwrap().unwrap().digest,
+            digest(0x0a)
         );
         assert_eq!(
-            proxy_authority_host("https://proxy.example:443").as_deref(),
-            Some("proxy.example")
-        );
-    }
-
-    #[test]
-    fn seeding_the_proxy_host_rejects_a_changed_core_proxy_origin() {
-        let (_dir, pins) = store();
-        pins.pin_or_check_core(PROXY, &digest(0x0e)).unwrap();
-        assert_eq!(
-            pins.seed(OTHER_PROXY, "other.example", &digest(0x0f)),
-            Err(PinError::Changed)
-        );
-        assert_eq!(
-            pins.record_for(CORE_PIN_HOST).unwrap().unwrap().digest,
-            digest(0x0e)
+            pins.record_for("router.example").unwrap().unwrap().digest,
+            digest(0x0c)
         );
     }
 
@@ -721,29 +843,16 @@ mod tests {
     }
 
     #[test]
-    fn seeding_ipv6_loopback_proxy_host_updates_core_pin() {
+    fn seeding_ipv6_loopback_hosts_keeps_them_as_unrelated_pins() {
         for (origin, host) in [
+            ("http://[::1]", "[::1]"),
             ("http://[::1]", "[::1]"),
             ("http://[::1]:8080", "[::1]:8080"),
         ] {
             let (_dir, pins) = store();
-            assert_eq!(proxy_authority_host(origin).as_deref(), Some(host));
-            let first = digest(0x10);
-            let changed = digest(0x11);
-            pins.seed(origin, host, &first).unwrap();
-            assert_eq!(
-                pins.record_for(CORE_PIN_HOST).unwrap().unwrap().digest,
-                first
-            );
-            pins.pin_or_check_core(origin, &first)
-                .expect("the IPv6 proxy-host seed reaches the core pin");
-            pins.seed(origin, host, &changed).unwrap();
-            assert_eq!(
-                pins.record_for(CORE_PIN_HOST).unwrap().unwrap().digest,
-                changed
-            );
-            pins.pin_or_check_core(origin, &changed)
-                .expect("the IPv6 re-seed reaches the core pin");
+            pins.seed(origin, host, &digest(0x10)).unwrap();
+            assert!(pins.record_for(CORE_PIN_HOST).unwrap().is_none());
+            assert_eq!(pins.record_for(host).unwrap().unwrap().digest, digest(0x10));
         }
     }
 
@@ -781,11 +890,15 @@ mod tests {
     }
 
     #[test]
-    fn public_seed_cannot_overwrite_the_reserved_core_pin() {
-        let (_dir, pins) = store();
+    fn public_seed_cannot_write_the_reserved_core_pin() {
+        let (dir, pins) = store();
         let accepted = digest(0x21);
         let attempt = digest(0x22);
-        pins.pin_or_check_core(PROXY, &accepted).unwrap();
+        let legacy = format!(
+            r#"{{"{}":{{"proxyOrigin":"https://proxy.example","host":"{}","digest":"{}"}}}}"#,
+            CORE_PIN_HOST, CORE_PIN_HOST, accepted
+        );
+        std::fs::write(dir.path().join("trust-pins.json"), legacy).unwrap();
         assert_eq!(
             pins.seed(PROXY, CORE_PIN_HOST, &attempt),
             Err(PinError::InvalidHost)
@@ -801,7 +914,5 @@ mod tests {
         let core = pins.record_for(CORE_PIN_HOST).unwrap().unwrap();
         assert_eq!(core.digest, accepted);
         assert_eq!(core.proxy_origin, PROXY);
-        pins.pin_or_check_core(PROXY, &accepted)
-            .expect("internal core pin load/store still works");
     }
 }

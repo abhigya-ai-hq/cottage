@@ -12,6 +12,10 @@ use futures_util::StreamExt;
 use tokio_util::sync::CancellationToken;
 
 use super::attestation::{nonce_parameter, Verifier};
+use super::release::{
+    verify_and_admit, verify_release_bundle, Admission, PinnedRoots, QuoteResponse, ReleaseError,
+    ReleaseErrorCode,
+};
 use super::session::{
     encode_url, random_bytes, ClientSession, FrameDecoder, ResponseHead, Route, SealedError,
     NONCE_LEN,
@@ -31,6 +35,7 @@ pub enum CoreError {
     Framing(&'static str),
     Sealed { code: String, status: u16 },
     Pin(PinError),
+    Release(ReleaseError),
 }
 
 /// One raw HTTP response whose body streams as chunks.
@@ -60,6 +65,18 @@ pub struct ReqwestCoreHttp {
 impl ReqwestCoreHttp {
     pub fn new(timeout: Duration) -> Result<Self, CoreError> {
         let client = crate::tls::client(timeout).map_err(|_| CoreError::Configuration)?;
+        Ok(Self { client })
+    }
+
+    /// Transport for admission fetches: every redirect is rejected, so a
+    /// cross-origin redirect can never be followed.
+    pub fn new_no_redirect(timeout: Duration) -> Result<Self, CoreError> {
+        let builder = reqwest::Client::builder()
+            .timeout(timeout)
+            .redirect(reqwest::redirect::Policy::none());
+        let builder =
+            crate::tls::configure_transport_tls(builder).map_err(|_| CoreError::Configuration)?;
+        let client = builder.build().map_err(|_| CoreError::Configuration)?;
         Ok(Self { client })
     }
 
@@ -119,9 +136,18 @@ impl CoreHttp for ReqwestCoreHttp {
     }
 }
 
-/// The install's trust-pin check for the verified core measurement.
+/// The install's trust check for a fresh release admission. Implementations
+/// delegate to the one `TrustPins`-owned `ReleaseFloors`; callers cannot pass
+/// raw sequences, hashes, or bundles.
 pub trait TrustPinCheck: Send + Sync {
-    fn accept(&self, proxy_origin: &str, measurement: &super::Measurement) -> Result<(), PinError>;
+    fn admit_release(
+        &self,
+        proxy_origin: &str,
+        release: &super::release::VerifiedRelease,
+        quote: &QuoteResponse<'_>,
+        expected_nonce: &str,
+        now: i64,
+    ) -> Result<Admission, ReleaseError>;
 }
 
 /// A verified response: the real upstream status, allowlisted headers, and a
@@ -249,6 +275,16 @@ impl SealedClient {
         let nonce: [u8; NONCE_LEN] = random_bytes::<NONCE_LEN>()?;
         let nonce_string = nonce_parameter(&nonce);
         let base = self.proxy_url.trim_end_matches('/');
+        let roots = PinnedRoots::generated().map_err(CoreError::Release)?;
+        let bundle_url = format!("{base}/release/v1/bundle");
+        let (bundle_status, bundle_body) = cancellable(cancel, self.http.get(&bundle_url))
+            .await?
+            .map_err(|_| CoreError::Network)?;
+        if bundle_status != 200 {
+            return Err(CoreError::Release(ReleaseErrorCode::Missing.into()));
+        }
+        let verified_release =
+            verify_release_bundle(&bundle_body, &roots).map_err(CoreError::Release)?;
         let attestation_url = format!("{base}/attestation?nonce={nonce_string}");
         let (status, attestation_body) = cancellable(cancel, self.http.get(&attestation_url))
             .await?
@@ -260,12 +296,25 @@ impl SealedClient {
             .duration_since(UNIX_EPOCH)
             .map_err(|_| CoreError::Random)?
             .as_secs() as i64;
-        let verified = self
+        let mut verified = self
             .verifier
             .verify_response(&attestation_body, &nonce_string, now)?;
-        self.trust
-            .accept(&self.proxy_origin, &verified.measurement)
-            .map_err(CoreError::Pin)?;
+        let quote = QuoteResponse {
+            origin: &self.proxy_origin,
+            body: &attestation_body,
+            verifier: &self.verifier,
+        };
+        let admission = self
+            .trust
+            .admit_release(
+                &self.proxy_origin,
+                &verified_release,
+                &quote,
+                &nonce_string,
+                now,
+            )
+            .map_err(CoreError::Release)?;
+        verified.release = Some(admission.identity().clone());
 
         let mut session =
             ClientSession::establish(&verified.session_public_key, &verified.session_id)?;
@@ -329,29 +378,63 @@ impl SealedClient {
     }
 }
 
+/// Fetch a fresh release bundle and attestation quote from one exact canonical
+/// origin and perform quote-bound admission against the install's shared floor
+/// store. Used by the native command for the webview; the caller must have
+/// already checked that `origin` is allowed by native configuration.
+pub async fn admit_origin(
+    origin: &str,
+    http: Arc<dyn CoreHttp>,
+    verifier: &Verifier,
+    floors: &crate::agent::release_floor::ReleaseFloors,
+) -> Result<Admission, CoreError> {
+    if super::release::canonical_origin(origin).as_deref() != Some(origin) {
+        return Err(CoreError::InvalidRequest("origin"));
+    }
+    let nonce: [u8; NONCE_LEN] = random_bytes::<NONCE_LEN>()?;
+    let nonce_string = nonce_parameter(&nonce);
+    let roots = PinnedRoots::generated().map_err(CoreError::Release)?;
+    let bundle_url = format!("{origin}/release/v1/bundle");
+    let (bundle_status, bundle_body) = http
+        .get(&bundle_url)
+        .await
+        .map_err(|_| CoreError::Network)?;
+    if bundle_status != 200 {
+        return Err(CoreError::Release(ReleaseErrorCode::Missing.into()));
+    }
+    let release = verify_release_bundle(&bundle_body, &roots).map_err(CoreError::Release)?;
+    let attestation_url = format!("{origin}/attestation?nonce={nonce_string}");
+    let (attestation_status, attestation_body) = http
+        .get(&attestation_url)
+        .await
+        .map_err(|_| CoreError::Network)?;
+    if attestation_status != 200 {
+        return Err(CoreError::Attestation("attestation status"));
+    }
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| CoreError::Random)?
+        .as_secs() as i64;
+    let quote = QuoteResponse {
+        origin,
+        body: &attestation_body,
+        verifier,
+    };
+    verify_and_admit(&release, &quote, &nonce_string, now, floors).map_err(CoreError::Release)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::core_proxy::attestation::NitroPolicy;
     use crate::core_proxy::session::MAX_FRAME_BODY;
-    use crate::core_proxy::test_support::{dev_verifier, MockCore};
-
-    struct AcceptAll;
-    impl TrustPinCheck for AcceptAll {
-        fn accept(
-            &self,
-            _origin: &str,
-            _measurement: &super::super::Measurement,
-        ) -> Result<(), PinError> {
-            Ok(())
-        }
-    }
+    use crate::core_proxy::test_support::{dev_verifier, test_trust, MockCore};
 
     fn client(core: Arc<MockCore>, verifier: Verifier) -> SealedClient {
         SealedClient::new(
             "https://proxy.example",
             "https://proxy.example",
-            Arc::new(AcceptAll),
+            test_trust(),
             verifier,
             core,
         )
@@ -651,5 +734,66 @@ mod tests {
                 .await,
             Err(CoreError::Attestation(_))
         ));
+    }
+    #[tokio::test]
+    async fn admission_fetches_reject_redirects() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut socket, _)) = listener.accept().await else {
+                    break;
+                };
+                let mut buffer = [0u8; 1024];
+                let _ = tokio::io::AsyncReadExt::read(&mut socket, &mut buffer).await;
+                let response = b"HTTP/1.1 302 Found\r\nLocation: https://other.example/release/v1/bundle\r\nContent-Length: 0\r\n\r\n";
+                let _ = tokio::io::AsyncWriteExt::write_all(&mut socket, response).await;
+            }
+        });
+        let http = ReqwestCoreHttp::new_no_redirect(Duration::from_secs(5)).unwrap();
+        let (status, body) = http
+            .get(&format!("http://{address}/release/v1/bundle"))
+            .await
+            .unwrap();
+        assert_eq!(status, 302);
+        assert!(body.is_empty());
+    }
+
+    #[tokio::test]
+    async fn admit_origin_verifies_bundle_and_quote_and_shares_one_floor() {
+        let core = Arc::new(MockCore::new());
+        let dir = tempfile::tempdir().unwrap();
+        let pins = crate::agent::trust::TrustPins::new(dir.path().join("agent-trust-pins.json"));
+        pins.mark_legacy_import_complete("https://proxy.example")
+            .unwrap();
+        let admission = admit_origin(
+            "https://proxy.example",
+            core.clone(),
+            &dev_verifier(),
+            pins.release_floors(),
+        )
+        .await
+        .expect("fresh bundle and quote admit");
+        assert_eq!(admission.identity().release_id, "dev-test-release");
+        assert_eq!(
+            pins.release_floors()
+                .current_floor("https://proxy.example")
+                .unwrap()
+                .unwrap()
+                .sequence,
+            "1"
+        );
+        // A wrong or non-canonical origin rejects before any network fetch.
+        let before = core.attestations();
+        for bad in ["https://proxy.example/", "https://Core.example"] {
+            let error = admit_origin(bad, core.clone(), &dev_verifier(), pins.release_floors())
+                .await
+                .expect_err("bad origin rejects");
+            assert!(matches!(
+                error,
+                CoreError::InvalidRequest("origin") | CoreError::Release(_)
+            ));
+        }
+        assert_eq!(core.attestations(), before);
     }
 }

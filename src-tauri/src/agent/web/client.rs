@@ -254,7 +254,7 @@ fn map_core_error(error: CoreError) -> WebFailure {
         CoreError::TooLarge(_) => WebFailure::TooLarge,
         CoreError::InvalidRequest(_) => WebFailure::Invalid,
         CoreError::Framing(_) => WebFailure::Rejected,
-        CoreError::Pin(_) => WebFailure::Attestation,
+        CoreError::Pin(_) | CoreError::Release(_) => WebFailure::Attestation,
         CoreError::Sealed { code, status } => map_sealed(&code, status),
     }
 }
@@ -282,18 +282,9 @@ mod tests {
     use futures_util::StreamExt;
 
     use super::*;
-    use crate::agent::trust::PinError;
     use crate::core_proxy::attestation::Verifier;
-    use crate::core_proxy::client::{CoreHttp, RawResponse, TrustPinCheck};
-    use crate::core_proxy::test_support::{dev_verifier, MockCore};
-    use crate::core_proxy::Measurement;
-
-    struct AcceptAll;
-    impl TrustPinCheck for AcceptAll {
-        fn accept(&self, _origin: &str, _measurement: &Measurement) -> Result<(), PinError> {
-            Ok(())
-        }
-    }
+    use crate::core_proxy::client::{CoreHttp, RawResponse};
+    use crate::core_proxy::test_support::{dev_verifier, test_trust, MockCore};
 
     struct StaticToken(Option<&'static str>);
     #[async_trait]
@@ -319,7 +310,7 @@ mod tests {
         let sealed = SealedClient::new(
             "https://proxy.example",
             "https://proxy.example",
-            Arc::new(AcceptAll),
+            test_trust(),
             dev_verifier(),
             core,
         );
@@ -620,7 +611,7 @@ mod tests {
         let sealed = SealedClient::new(
             "https://proxy.example",
             "https://proxy.example",
-            Arc::new(AcceptAll),
+            test_trust(),
             dev_verifier(),
             core.clone(),
         );
@@ -656,7 +647,7 @@ mod tests {
         let sealed = SealedClient::new(
             "https://proxy.example",
             "https://proxy.example",
-            Arc::new(AcceptAll),
+            test_trust(),
             Verifier::none(),
             core.clone(),
         );

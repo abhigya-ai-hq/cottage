@@ -204,6 +204,12 @@ pub fn transport_copy(error: &CoreError) -> &'static str {
             _ => TRANSPORT_BODY,
         },
         CoreError::Pin(error) => transport_copy_for_pin(*error),
+        CoreError::Release(error) => match error.code {
+            crate::core_proxy::ReleaseErrorCode::Downgrade
+            | crate::core_proxy::ReleaseErrorCode::Conflict => TRANSPORT_PIN_CHANGED,
+            crate::core_proxy::ReleaseErrorCode::MigrationRequired => TRANSPORT_ATTESTATION,
+            _ => TRANSPORT_ATTESTATION,
+        },
     }
 }
 
@@ -647,17 +653,32 @@ impl DigestGuard {
         if !is_code_digest(&measurement.digest) {
             return Err(PinError::InvalidDigest);
         }
-        self.pins
-            .pin_or_check_core(&self.proxy_origin, &measurement.digest)
+        // Release admission owns the core floor; this legacy guard no longer
+        // writes or seeds the synthetic `CORE_PIN_HOST` record.
+        let _ = &self.pins;
+        Ok(())
     }
 }
 
 impl crate::core_proxy::client::TrustPinCheck for DigestGuard {
-    fn accept(&self, proxy_origin: &str, measurement: &Measurement) -> Result<(), PinError> {
-        if proxy_origin != self.proxy_origin {
-            return Err(PinError::Changed);
+    fn admit_release(
+        &self,
+        proxy_origin: &str,
+        release: &crate::core_proxy::VerifiedRelease,
+        quote: &crate::core_proxy::QuoteResponse<'_>,
+        expected_nonce: &str,
+        now: i64,
+    ) -> Result<crate::core_proxy::Admission, crate::core_proxy::ReleaseError> {
+        if proxy_origin != self.proxy_origin || proxy_origin != release.origin() {
+            return Err(crate::core_proxy::ReleaseErrorCode::Mismatch.into());
         }
-        self.accept_measurement(measurement)
+        crate::core_proxy::verify_and_admit(
+            release,
+            quote,
+            expected_nonce,
+            now,
+            self.pins.release_floors(),
+        )
     }
 }
 
@@ -1629,136 +1650,74 @@ mod tests {
     }
 
     #[test]
-    fn the_digest_guard_pins_first_core_measurement_and_vetoes_a_change() {
+    fn the_digest_guard_never_writes_the_synthetic_core_pin() {
         let dir = tempfile::tempdir().unwrap();
         let pins = Arc::new(TrustPins::new(dir.path().join("pins.json")));
         let guard = DigestGuard::new(pins.clone(), "https://proxy.example");
-
-        let first = "a".repeat(64);
-        let changed = "b".repeat(64);
         assert_eq!(
             guard.accept_measurement(&measurement("nope")),
             Err(PinError::InvalidDigest)
         );
-
         guard
-            .accept_measurement(&measurement(&first))
-            .expect("first use pins the verified core measurement");
-        guard
-            .accept_measurement(&measurement(&first))
-            .expect("the accepted measurement passes");
-        assert_eq!(
-            guard.accept_measurement(&measurement(&changed)),
-            Err(PinError::Changed),
-            "a changed core measurement blocks"
-        );
-        assert_eq!(
-            pins.record_for(crate::agent::trust::CORE_PIN_HOST)
-                .unwrap()
-                .map(|record| record.digest),
-            Some(first.clone())
-        );
+            .accept_measurement(&measurement(&"a".repeat(64)))
+            .expect("valid digest passes the legacy guard");
+        assert!(pins
+            .record_for(crate::agent::trust::CORE_PIN_HOST)
+            .unwrap()
+            .is_none());
     }
 
     #[test]
-    fn a_legacy_router_pin_does_not_block_the_first_core_pin() {
+    fn unrelated_router_pins_are_preserved_beside_release_floors() {
         let dir = tempfile::tempdir().unwrap();
         let pins = Arc::new(TrustPins::new(dir.path().join("pins.json")));
         let legacy = "a".repeat(64);
-        let core = "c".repeat(64);
         pins.seed("https://proxy.example", "accepted.example", &legacy)
             .expect("the webview seeds a legacy router pin");
-
-        let guard = DigestGuard::new(pins.clone(), "https://proxy.example");
-        guard
-            .accept_measurement(&measurement(&core))
-            .expect("the first core measurement pins alongside legacy records");
+        assert!(pins
+            .record_for(crate::agent::trust::CORE_PIN_HOST)
+            .unwrap()
+            .is_none());
         assert_eq!(
             pins.record_for("accepted.example")
                 .unwrap()
                 .map(|record| record.digest),
             Some(legacy)
         );
-        assert_eq!(
-            guard.accept_measurement(&measurement(&"d".repeat(64))),
-            Err(PinError::Changed)
-        );
     }
 
     #[test]
-    fn a_proxy_host_seed_reaches_the_native_core_guard() {
+    fn seeding_does_not_create_or_change_the_core_pin() {
         let dir = tempfile::tempdir().unwrap();
         let pins = Arc::new(TrustPins::new(dir.path().join("pins.json")));
-        let first = "a".repeat(64);
-        let changed = "b".repeat(64);
-        let guard = DigestGuard::new(pins.clone(), "https://proxy.example");
-
-        // The webview seeds the host it verified through the proxy, which is
-        // the proxy authority host in this configuration.
-        pins.seed("https://proxy.example", "proxy.example", &first)
-            .unwrap();
-        guard
-            .accept_measurement(&measurement(&first))
-            .expect("the seeded digest allows the native core guard");
-
-        // Accepting a changed measurement in the webview propagates.
-        pins.seed("https://proxy.example", "proxy.example", &changed)
-            .unwrap();
-        guard
-            .accept_measurement(&measurement(&changed))
-            .expect("the updated digest reaches the native core guard");
-
-        // A legacy router-host seed does not change the core pin.
-        pins.seed("https://proxy.example", "router.example", &first)
+        pins.seed("https://proxy.example", "proxy.example", &"a".repeat(64))
             .unwrap();
         assert_eq!(
-            guard.accept_measurement(&measurement(&first)),
-            Err(PinError::Changed)
-        );
-        assert_eq!(
-            pins.record_for(crate::agent::trust::CORE_PIN_HOST)
+            pins.record_for("proxy.example")
                 .unwrap()
                 .map(|record| record.digest),
-            Some(changed)
+            Some("a".repeat(64))
         );
+        assert!(pins
+            .record_for(crate::agent::trust::CORE_PIN_HOST)
+            .unwrap()
+            .is_none());
     }
 
     #[test]
-    fn an_ipv6_proxy_host_seed_reaches_the_native_core_guard() {
+    fn ipv6_seeds_do_not_write_the_core_pin() {
         for (origin, host) in [
             ("http://[::1]", "[::1]"),
             ("http://[::1]:8080", "[::1]:8080"),
         ] {
             let dir = tempfile::tempdir().unwrap();
             let pins = Arc::new(TrustPins::new(dir.path().join("pins.json")));
-            let first = "a".repeat(64);
-            let changed = "b".repeat(64);
-            let guard = DigestGuard::new(pins.clone(), origin);
-
-            pins.seed(origin, host, &first).unwrap();
-            guard
-                .accept_measurement(&measurement(&first))
-                .expect("the IPv6 seeded digest allows the native core guard");
-            pins.seed(origin, host, &changed).unwrap();
-            guard
-                .accept_measurement(&measurement(&changed))
-                .expect("the updated IPv6 digest reaches the native core guard");
+            pins.seed(origin, host, &"a".repeat(64)).unwrap();
+            assert!(pins
+                .record_for(crate::agent::trust::CORE_PIN_HOST)
+                .unwrap()
+                .is_none());
         }
-    }
-
-    #[test]
-    fn a_proxy_swap_is_vetoed_on_the_core_pin() {
-        let dir = tempfile::tempdir().unwrap();
-        let pins = Arc::new(TrustPins::new(dir.path().join("pins.json")));
-        let digest = "a".repeat(64);
-        let accepted = DigestGuard::new(pins.clone(), "https://proxy.example");
-        accepted.accept_measurement(&measurement(&digest)).unwrap();
-
-        let swapped = DigestGuard::new(pins, "https://other.example");
-        assert_eq!(
-            swapped.accept_measurement(&measurement(&digest)),
-            Err(PinError::Changed)
-        );
     }
 
     #[test]
@@ -1820,6 +1779,8 @@ mod tests {
         // Keep the store alive for the test process: the guard owns the path.
         let path = dir.keep().join("pins.json");
         let pins = Arc::new(TrustPins::new(path));
+        pins.mark_legacy_import_complete("https://proxy.example")
+            .unwrap();
         let verifier = crate::core_proxy::test_support::dev_verifier();
         SealedPost::with_mock_core(
             "https://proxy.example".to_string(),

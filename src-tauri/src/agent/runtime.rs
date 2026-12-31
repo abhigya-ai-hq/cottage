@@ -3429,6 +3429,99 @@ async fn set_permission_mode(
     Ok(saved)
 }
 
+/// What the webview receives from `release_floor_admit`: the complete verified
+/// policy bytes, their hash, and the typed release identity.
+#[derive(Clone, Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AdmissionEvidence {
+    pub origin: String,
+    pub sequence: String,
+    pub release_id: String,
+    pub key_id: String,
+    pub root_id: String,
+    pub policy_sha256: String,
+    /// Canonical unpadded base64url of the exact signed policy payload bytes.
+    pub policy_bytes: String,
+}
+
+/// Bootstrap step 1: import browser legacy trust pins and the native legacy
+/// `CORE_PIN_HOST` record for `proxy_url` as pending migration constraints.
+/// Admission stays closed until `agent_legacy_import_complete` marks the
+/// origin complete.
+#[tauri::command]
+pub async fn agent_import_legacy_pins(
+    state: tauri::State<'_, AgentState>,
+    pins: Vec<crate::agent::trust::LegacyPinRecord>,
+    proxy_url: String,
+) -> Result<(), String> {
+    let trust = state.pins()?;
+    trust
+        .import_legacy_pins(&proxy_url, &pins)
+        .map_err(|error| error.code.as_str().to_string())
+}
+
+/// Bootstrap step 2: mark legacy import complete for the canonical origin of
+/// `proxy_url`. Admission fails closed until this marker is durable.
+#[tauri::command]
+pub async fn agent_legacy_import_complete(
+    state: tauri::State<'_, AgentState>,
+    proxy_url: String,
+) -> Result<(), String> {
+    let trust = state.pins()?;
+    trust
+        .mark_legacy_import_complete(&proxy_url)
+        .map_err(|error| error.code.as_str().to_string())
+}
+
+/// Native-owned admission for the webview. Accepts only an exact canonical
+/// origin already owned by native build configuration or native settings; no
+/// bundle, sequence, hash, or nonce is accepted from JavaScript.
+#[tauri::command]
+pub async fn release_floor_admit(
+    state: tauri::State<'_, AgentState>,
+    origin: String,
+) -> Result<AdmissionEvidence, String> {
+    let pins = state.pins()?;
+    let origin = pins
+        .authorize_origin(&origin)
+        .map_err(|error| error.code.as_str().to_string())?;
+    let http: std::sync::Arc<dyn crate::core_proxy::CoreHttp> = std::sync::Arc::new(
+        crate::core_proxy::ReqwestCoreHttp::new_no_redirect(std::time::Duration::from_secs(30))
+            .map_err(|_| {
+                crate::core_proxy::ReleaseErrorCode::Missing
+                    .as_str()
+                    .to_string()
+            })?,
+    );
+    let verifier = crate::core_proxy::Verifier::from_env().map_err(|_| {
+        crate::core_proxy::ReleaseErrorCode::Untrusted
+            .as_str()
+            .to_string()
+    })?;
+    let admission =
+        crate::core_proxy::client::admit_origin(&origin, http, &verifier, pins.release_floors())
+            .await
+            .map_err(|error| match error {
+                crate::core_proxy::CoreError::Release(error) => error.code.as_str().to_string(),
+                _ => crate::core_proxy::ReleaseErrorCode::Missing
+                    .as_str()
+                    .to_string(),
+            })?;
+    use base64::Engine as _;
+    let policy_bytes =
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(admission.release().policy_bytes());
+    let identity = admission.identity();
+    Ok(AdmissionEvidence {
+        origin: identity.origin.clone(),
+        sequence: identity.sequence.clone(),
+        release_id: identity.release_id.clone(),
+        key_id: identity.key_id.clone(),
+        root_id: identity.root_id.clone(),
+        policy_sha256: identity.policy_sha256.clone(),
+        policy_bytes,
+    })
+}
+
 /// Seed the trust pin for a router host from the webview.
 ///
 /// The webview sends the proxy its chat surface uses, so the pin is bound to
@@ -6089,5 +6182,74 @@ mod preview_dimension_tests {
         assert_eq!(image_dimensions(&bmp), Some((320, 200)));
 
         assert_eq!(image_dimensions(b"not an image"), None);
+    }
+}
+
+#[cfg(test)]
+mod release_trust_contract_tests {
+    use super::AdmissionEvidence;
+    use crate::agent::trust::LegacyPinRecord;
+
+    #[test]
+    fn admit_reply_serializes_exact_camel_case_keys() {
+        let evidence = AdmissionEvidence {
+            origin: "https://core.example".to_string(),
+            sequence: "41".to_string(),
+            release_id: "core-2026-12-a".to_string(),
+            key_id: "core-example-2026-01-a".to_string(),
+            root_id: "release-root-2026-01".to_string(),
+            policy_sha256: "a".repeat(64),
+            policy_bytes: "eyJ2ZXJzaW9uIjoyfQ".to_string(),
+        };
+        let value = serde_json::to_value(&evidence).unwrap();
+        let object = value.as_object().unwrap();
+        let mut keys: Vec<&str> = object.keys().map(String::as_str).collect();
+        keys.sort_unstable();
+        assert_eq!(
+            keys,
+            vec![
+                "keyId",
+                "origin",
+                "policyBytes",
+                "policySha256",
+                "releaseId",
+                "rootId",
+                "sequence",
+            ]
+        );
+        assert!(object.get("policy_sha256").is_none());
+        assert!(object.get("release_id").is_none());
+        assert!(object.get("policy").is_none());
+        assert_eq!(object["policyBytes"], "eyJ2ZXJzaW9uIjoyfQ");
+        assert_eq!(object["sequence"], "41");
+    }
+
+    #[test]
+    fn legacy_import_command_argument_shapes_match_the_contract() {
+        #[derive(serde::Deserialize)]
+        #[serde(rename_all = "camelCase", deny_unknown_fields)]
+        struct ImportArgs {
+            pins: Vec<LegacyPinRecord>,
+            proxy_url: String,
+        }
+        #[derive(serde::Deserialize)]
+        #[serde(rename_all = "camelCase", deny_unknown_fields)]
+        struct CompleteArgs {
+            proxy_url: String,
+        }
+        let parsed: ImportArgs = serde_json::from_str(
+            r#"{"pins":[{"host":"proxy.example","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}],"proxyUrl":"https://proxy.example/"}"#,
+        )
+        .unwrap();
+        assert_eq!(parsed.pins.len(), 1);
+        assert_eq!(parsed.pins[0].host, "proxy.example");
+        assert_eq!(parsed.proxy_url, "https://proxy.example/");
+        let parsed: CompleteArgs =
+            serde_json::from_str(r#"{"proxyUrl":"https://proxy.example/"}"#).unwrap();
+        assert_eq!(parsed.proxy_url, "https://proxy.example/");
+        assert!(
+            serde_json::from_str::<CompleteArgs>(r#"{"proxy_url":"https://proxy.example/"}"#)
+                .is_err()
+        );
     }
 }

@@ -525,6 +525,7 @@ fn map_core_error(error: CoreError) -> CloudError {
         | CoreError::InvalidRequest(_)
         | CoreError::Framing(_)
         | CoreError::Pin(_)
+        | CoreError::Release(_)
         | CoreError::Configuration => CloudError::Unreachable,
     }
 }
@@ -1926,6 +1927,8 @@ mod tests {
         let pins = Arc::new(crate::agent::trust::TrustPins::new(
             dir.keep().join("pins.json"),
         ));
+        pins.mark_legacy_import_complete("https://proxy.example")
+            .unwrap();
         resolve_endpoint(
             Some("https://proxy.example/".to_string()),
             || Err("no build value".to_string()),

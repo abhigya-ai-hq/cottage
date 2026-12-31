@@ -1,11 +1,12 @@
 //! Test-only mock core implementing the protocol server half for native tests.
 
 use std::collections::VecDeque;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use aes_gcm::aead::{Aead as _, AeadCore, KeyInit as _, Payload};
 use aes_gcm::Aes256Gcm;
 use async_trait::async_trait;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
 use bytes::Bytes;
 use ed25519_dalek::{Signer as _, SigningKey};
@@ -18,8 +19,10 @@ use hpke::{
 use sha2::Sha256;
 
 use super::attestation::{Verifier, DEV_MEASUREMENT};
-use super::client::{CoreError, CoreHttp, RawResponse};
+use super::client::{CoreError, CoreHttp, RawResponse, TrustPinCheck};
+use super::release::{verify_and_admit, Admission, QuoteResponse, ReleaseError};
 use super::session::{encode_url, random_bytes, C2S_INFO, EXPORT_LABEL, HPKE_INFO, S2C_INFO};
+use sha2::Digest as _;
 
 #[derive(Clone, Debug)]
 pub struct CallRecord {
@@ -178,6 +181,75 @@ impl MockCore {
 
     pub fn calls(&self) -> Vec<CallRecord> {
         self.state.lock().unwrap().calls.clone()
+    }
+
+    fn bundle(&self) -> Vec<u8> {
+        use ed25519_dalek::Signer as _;
+        let root_signature = self.signing.sign(
+            &[
+                b"cottage-core-release-key-v1\0".as_slice(),
+                self.certificate_json().as_bytes(),
+            ]
+            .concat(),
+        );
+        // Test-only release key fixture seed from the published fixture file.
+        let release_server = SigningKey::from_bytes(&decode_fixture_seed(
+            "_4TTDRsH6TyVjbx4nj-_mxFwtEyYP-dDhW6cEppCKCs",
+        ));
+        let policy = self.policy_json();
+        let policy_signature = release_server.sign(
+            &[
+                b"cottage-core-release-policy-v1\0".as_slice(),
+                policy.as_bytes(),
+            ]
+            .concat(),
+        );
+        let root_public = self.signing.verifying_key().to_bytes();
+        let _fingerprint = format!("{:x}", Sha256::digest(root_public));
+        serde_json::to_vec(&serde_json::json!({
+            "version": 1,
+            "root_id": "release-root-dev-2026-01",
+            "certificate": URL_SAFE_NO_PAD.encode(self.certificate_json().as_bytes()),
+            "certificate_signature": URL_SAFE_NO_PAD.encode(root_signature.to_bytes()),
+            "policy": URL_SAFE_NO_PAD.encode(policy.as_bytes()),
+            "policy_signature": URL_SAFE_NO_PAD.encode(policy_signature.to_bytes()),
+        }))
+        .unwrap()
+    }
+
+    fn certificate_json(&self) -> String {
+        serde_json::to_string(&serde_json::json!({
+            "version": 1,
+            "purpose": "cottage-core-release-key-v1",
+            "service": "core-proxy",
+            "origin": "https://proxy.example",
+            "root_id": "release-root-dev-2026-01",
+            "key_id": "core-example-2026-01-a",
+            "release_public_key": "mn3lEdUBPOisdhyonobLSfVXqcZtPCeW4XwmZM-UwsQ",
+            "min_sequence": "1",
+            "max_sequence": "100",
+        }))
+        .unwrap()
+    }
+
+    fn policy_json(&self) -> String {
+        serde_json::to_string(&serde_json::json!({
+            "version": 2,
+            "purpose": "cottage-core-release-policy-v1",
+            "origin": "https://proxy.example",
+            "sequence": "1",
+            "entries": [{
+                "release_id": "dev-test-release",
+                "image_sha256": "a1".repeat(32),
+                "measurement": DEV_MEASUREMENT,
+                "pcrs": {
+                    "0": "a0".repeat(48),
+                    "1": "b1".repeat(48),
+                    "2": "c2".repeat(48),
+                },
+            }],
+        }))
+        .unwrap()
     }
 
     fn attestation(&self, nonce: &str) -> Vec<u8> {
@@ -357,6 +429,9 @@ impl MockCore {
 impl CoreHttp for MockCore {
     async fn get(&self, url: &str) -> Result<(u16, Vec<u8>), CoreError> {
         let parsed = reqwest::Url::parse(url).map_err(|_| CoreError::Network)?;
+        if parsed.path() == "/release/v1/bundle" {
+            return Ok((200, self.bundle()));
+        }
         assert_eq!(parsed.path(), "/attestation");
         let nonce = parsed
             .query_pairs()
@@ -413,4 +488,50 @@ impl CoreHttp for MockCore {
 pub fn dev_verifier() -> Verifier {
     let core = MockCore::new();
     Verifier::dev(core.dev_root())
+}
+
+fn decode_fixture_seed(value: &str) -> [u8; 32] {
+    URL_SAFE_NO_PAD
+        .decode(value.as_bytes())
+        .expect("fixture seed")
+        .try_into()
+        .expect("32-byte seed")
+}
+
+/// Test trust owner backed by one real `TrustPins` floor store with bootstrap
+/// import already complete.
+pub fn test_trust() -> Arc<dyn TrustPinCheck> {
+    let dir = tempfile::tempdir().unwrap().keep();
+    let pins = Arc::new(crate::agent::trust::TrustPins::new(
+        dir.join("agent-trust-pins.json"),
+    ));
+    pins.mark_legacy_import_complete("https://proxy.example")
+        .unwrap();
+    Arc::new(TestTrust { pins })
+}
+
+struct TestTrust {
+    pins: Arc<crate::agent::trust::TrustPins>,
+}
+
+impl TrustPinCheck for TestTrust {
+    fn admit_release(
+        &self,
+        origin: &str,
+        release: &super::release::VerifiedRelease,
+        quote: &QuoteResponse<'_>,
+        expected_nonce: &str,
+        now: i64,
+    ) -> Result<Admission, ReleaseError> {
+        if origin != release.origin() {
+            return Err(super::release::ReleaseErrorCode::Mismatch.into());
+        }
+        verify_and_admit(
+            release,
+            quote,
+            expected_nonce,
+            now,
+            self.pins.release_floors(),
+        )
+    }
 }
