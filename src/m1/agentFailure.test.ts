@@ -90,10 +90,7 @@ describe("agentFailureMessage", () => {
         "release-untrusted",
         "The release policy for the sealed model service couldn't be verified."
       ],
-      [
-        "release-mismatch",
-        "The sealed model service didn't match its verified release policy."
-      ],
+      ["release-mismatch", "The sealed model service didn't match its verified release policy."],
       [
         "release-downgrade",
         "The sealed model service is older than the version this device accepts."
