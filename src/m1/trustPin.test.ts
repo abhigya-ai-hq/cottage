@@ -11,6 +11,8 @@ import {
   evaluateObservedDigest,
   listTrustPins,
   readTrustPin,
+  reportRelease,
+  splitLegacyPinsForProxy,
   trustPinKey,
   writeTrustPin
 } from "./trustPin";
@@ -458,4 +460,43 @@ test("the same host listed twice makes the store unreadable", () => {
   };
 
   expect(listTrustPins(duplicated)).toEqual({ kind: "unreadable" });
+});
+
+test("legacy pins split core records from unrelated host pins", () => {
+  const storage = new MemoryStorage();
+  const core = new MemoryStorage();
+  writeTrustPin(core, "core.example", DIGEST, NOW);
+  writeTrustPin(storage, "core.example", DIGEST, NOW);
+  writeTrustPin(storage, OTHER_HOST, OTHER_DIGEST, NOW);
+  const split = splitLegacyPinsForProxy(storage, "https://core.example/release");
+  expect(split).toEqual({
+    kind: "ok",
+    core: [{ host: "core.example", pin: { digest: DIGEST, acceptedAt: NOW.toISOString() } }],
+    unrelated: [{ host: OTHER_HOST, pin: { digest: OTHER_DIGEST, acceptedAt: NOW.toISOString() } }]
+  });
+  expect(splitLegacyPinsForProxy(null, "https://core.example")).toEqual({ kind: "unreadable" });
+  expect(splitLegacyPinsForProxy(storage, "not a url")).toEqual({ kind: "unreadable" });
+  expect(readTrustPin(core, "core.example").kind).toBe("pinned");
+});
+
+test("a report carrying a release identity is recognized as release-owned", () => {
+  const report = {
+    toJSON: () => ({
+      schema_version: 1,
+      steps: [],
+      verified_facts: {
+        release: {
+          origin: "https://core.example",
+          sequence: "41",
+          release_id: "core-2026-11-a",
+          key_id: "core-example-2026-01-a",
+          root_id: "release-root-dev-2026-01",
+          policy_sha256: "aa".repeat(32)
+        }
+      },
+      metadata: { verified_at: "2026-12-01T00:00:00.000Z", host: "core.example" }
+    })
+  } as unknown as VerificationReport;
+  expect(reportRelease(report)).toBe(true);
+  expect(reportRelease(reportOf(DIGEST))).toBe(false);
 });

@@ -12,13 +12,20 @@ import {
   readU32be,
   utf8
 } from "./bytes";
-import { verifyAttestationResponse, NONCE_LENGTH } from "./attestation";
+import {
+  buildReleaseFailureReport,
+  verifyAttestationResponse,
+  verifyAttestationQuote,
+  NONCE_LENGTH,
+  type ReleasePolicyContext
+} from "./attestation";
 import {
   AttestationError,
   ConfigurationError,
   NetworkError,
   PayloadTooLargeError,
-  ProtocolError
+  ProtocolError,
+  ReleaseTrustError
 } from "./errors";
 import {
   deriveSessionKeys,
@@ -28,7 +35,14 @@ import {
   setupBaseS
 } from "./hpke";
 import type { VerificationReport, VerifiedAttestation } from "./types";
+import type { DigestStorage } from "../attestation";
 import { DigestPinError, digestPinFailure, type DigestCheck } from "../trustPin";
+import { admitReleaseForConnection } from "../releaseTrust/admissionOwner";
+import { RELEASE_ADMISSION_MAX_RETRIES } from "../releaseTrust/admissionShared";
+import type { AdmittedSessionRelease } from "../releaseTrust/admissionShared";
+import { TRUST_ROOTS, TRUST_ROOTS_RELEASE_BUILD } from "../releaseTrust/trustRoots.generated";
+import type { Invoke } from "../../platform/invoke";
+import type { ReleaseQuote } from "../releaseTrust/verify";
 
 export type ProxyFetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
@@ -46,6 +60,12 @@ export type CoreProxyClientOptions = {
   readonly fetchImpl?: ProxyFetch;
   /** Injectable random source for request nonce/session; defaults to crypto. */
   readonly signal?: AbortSignal;
+  /** Native command bridge for Tauri-owned admission; defaults to Tauri invoke. */
+  readonly invoke?: Invoke;
+  /** Injectable IndexedDB factory for browser-owned admission tests. */
+  readonly indexedDB?: IDBFactory | null;
+  /** Injectable browser legacy pin store for migration tests. */
+  readonly legacyStorage?: import("../trustPin").TrustPinStore | null;
 };
 
 export type CoreProxyConnection = {
@@ -92,6 +112,14 @@ function normalizeBaseUrl(raw: string): string {
   }
   url.pathname = url.pathname.endsWith("/") ? url.pathname : `${url.pathname}/`;
   return url.toString();
+}
+
+function defaultLegacyStorage(): import("../trustPin").TrustPinStore | null {
+  try {
+    return typeof globalThis.localStorage === "undefined" ? null : globalThis.localStorage;
+  } catch {
+    throw new ReleaseTrustError("legacy trust pin storage is unreadable", "release-storage");
+  }
 }
 
 function routeForUrl(url: URL): CoreRoute | null {
@@ -402,7 +430,11 @@ export class CoreProxyClient {
   private readonly assertDigest: DigestAssertion | undefined;
   private readonly now: () => number;
   private readonly fetchImpl: ProxyFetch;
+  private readonly invoke: Invoke;
+  private readonly indexedDB: IDBFactory | null | undefined;
+  private readonly legacyStorage: import("../trustPin").TrustPinStore | null | undefined;
   private lastReport: VerificationReport | undefined;
+  private sessionRelease: AdmittedSessionRelease | undefined;
 
   constructor(options: CoreProxyClientOptions) {
     this.baseURL = normalizeBaseUrl(options.proxyUrl);
@@ -414,6 +446,14 @@ export class CoreProxyClient {
     this.assertDigest = options.assertDigest;
     this.now = options.now ?? (() => Date.now());
     this.fetchImpl = options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
+    this.invoke =
+      options.invoke ??
+      (async (command, args) => {
+        const api = await import("../../platform/invoke");
+        return api.defaultInvoke(command, args);
+      });
+    this.indexedDB = options.indexedDB;
+    this.legacyStorage = options.legacyStorage;
   }
 
   async close(): Promise<void> {
@@ -424,7 +464,13 @@ export class CoreProxyClient {
     return this.lastReport;
   }
 
-  private async fetchAttestation(signal?: AbortSignal): Promise<VerifiedAttestation> {
+  private releaseOrigin(): string {
+    return new URL(this.baseURL).origin;
+  }
+
+  private async fetchAttestationRaw(
+    signal?: AbortSignal
+  ): Promise<{ readonly text: string; readonly nonce: Uint8Array }> {
     const nonce = randomBytes(NONCE_LENGTH);
     const url = new URL(`attestation?nonce=${base64urlEncode(nonce)}`, this.baseURL).toString();
     let response: Response;
@@ -452,21 +498,171 @@ export class CoreProxyClient {
     } catch {
       throw new NetworkError("the attestation response was interrupted");
     }
+    return { text, nonce };
+  }
+
+  private async fetchQuoteForAdmission(
+    origin: string,
+    signal?: AbortSignal
+  ): Promise<ReleaseQuote> {
+    const raw = await this.fetchAttestationRaw(signal);
+    const quote = await verifyAttestationQuote(raw.text, {
+      expectedNonce: raw.nonce,
+      nowMs: this.now(),
+      devRoot: this.devRoot
+    });
+    if (quote.mode !== "nitro") {
+      throw new ReleaseTrustError(
+        "dev attestation does not carry a release quote",
+        "release-missing"
+      );
+    }
+    return { origin, pcrs: quote.pcrs };
+  }
+
+  private async admitRelease(signal?: AbortSignal): Promise<AdmittedSessionRelease> {
+    const origin = this.releaseOrigin();
+    return admitReleaseForConnection({
+      origin,
+      invoke: this.invoke,
+      roots: TRUST_ROOTS,
+      releaseBuild: TRUST_ROOTS_RELEASE_BUILD,
+      fetchImpl: this.fetchImpl,
+      fetchQuote: (target, innerSignal) => this.fetchQuoteForAdmission(target, innerSignal),
+      ...(this.indexedDB === undefined ? {} : { indexedDB: this.indexedDB }),
+      legacyStorage: this.legacyStorage !== undefined ? this.legacyStorage : defaultLegacyStorage(),
+      ...(signal ? { signal } : {})
+    });
+  }
+
+  private policyContextOf(admitted: AdmittedSessionRelease): ReleasePolicyContext {
+    return {
+      origin: admitted.origin,
+      sequence: admitted.sequence,
+      policy_sha256: admitted.policy_sha256,
+      release: admitted.release,
+      entries: admitted.entries
+    };
+  }
+
+  private async classifyQuote(
+    raw: { readonly text: string; readonly nonce: Uint8Array },
+    signal?: AbortSignal
+  ): Promise<"dev" | "nitro"> {
+    const kind = await verifyAttestationQuote(raw.text, {
+      expectedNonce: raw.nonce,
+      nowMs: this.now(),
+      devRoot: this.devRoot
+    }).catch((error) => {
+      if (error instanceof AttestationError || error instanceof ConfigurationError) throw error;
+      throw new AttestationError("attestation verification failed", "policy");
+    });
+    if (signal?.aborted) throw signal.reason ?? new DOMException("aborted", "AbortError");
+    return kind.mode;
+  }
+
+  private async verifyRaw(
+    raw: { readonly text: string; readonly nonce: Uint8Array },
+    releasePolicy?: ReleasePolicyContext,
+    signal?: AbortSignal
+  ): Promise<VerifiedAttestation> {
     let verified: VerifiedAttestation;
     try {
-      verified = await verifyAttestationResponse(text, {
-        expectedNonce: nonce,
+      verified = await verifyAttestationResponse(raw.text, {
+        expectedNonce: raw.nonce,
         nowMs: this.now(),
         devRoot: this.devRoot,
         ...(this.nitroManifest === undefined ? {} : { nitroManifest: this.nitroManifest }),
-        host: this.host
+        host: this.host,
+        ...(releasePolicy === undefined ? {} : { releasePolicy })
       });
     } catch (error) {
       if (error instanceof AttestationError || error instanceof ConfigurationError) throw error;
       throw new AttestationError("attestation verification failed", "policy");
     }
+    if (signal?.aborted) throw signal.reason ?? new DOMException("aborted", "AbortError");
     this.lastReport = verified.report;
     return verified;
+  }
+
+  /**
+   * Verifies a fresh attestation under the session's exact admitted policy.
+   * A quote mismatch asks the owner for fresh admission and verifies the same
+   * fresh quote against that new exact policy, bounded to fail closed.
+   */
+  private async fetchAttestation(
+    signal?: AbortSignal,
+    admissionAttempt = 0
+  ): Promise<VerifiedAttestation> {
+    try {
+      return await this.fetchAttestationInner(signal, admissionAttempt);
+    } catch (error) {
+      if (error instanceof ReleaseTrustError) {
+        const report = buildReleaseFailureReport(error.code, {
+          host: this.host,
+          nowMs: this.now()
+        });
+        error.report = report;
+        this.lastReport = report;
+      }
+      throw error;
+    }
+  }
+
+  private async fetchAttestationInner(
+    signal?: AbortSignal,
+    admissionAttempt = 0
+  ): Promise<VerifiedAttestation> {
+    const raw = await this.fetchAttestationRaw(signal);
+    if (this.sessionRelease === undefined) {
+      const mode = await this.classifyQuote(raw, signal);
+      if (mode === "dev") {
+        return this.verifyRaw(raw, undefined, signal);
+      }
+      try {
+        const admitted = await this.admitRelease(signal);
+        this.sessionRelease = admitted;
+        return await this.verifyRaw(raw, this.policyContextOf(admitted), signal);
+      } catch (error) {
+        if (
+          error instanceof ReleaseTrustError &&
+          error.code === "release-mismatch" &&
+          admissionAttempt < RELEASE_ADMISSION_MAX_RETRIES &&
+          !signal?.aborted
+        ) {
+          return this.fetchAttestation(signal, admissionAttempt + 1);
+        }
+        throw error;
+      }
+    }
+
+    try {
+      return await this.verifyRaw(raw, this.policyContextOf(this.sessionRelease), signal);
+    } catch (error) {
+      if (!(error instanceof ReleaseTrustError) || error.code !== "release-mismatch") throw error;
+      // The session's policy no longer matches this fresh quote: ask the owner
+      // once more and verify the SAME fresh quote against the new exact policy.
+      let reattempt = 0;
+      for (;;) {
+        try {
+          const admitted = await this.admitRelease(signal);
+          const verified = await this.verifyRaw(raw, this.policyContextOf(admitted), signal);
+          this.sessionRelease = admitted;
+          return verified;
+        } catch (reError) {
+          if (
+            reError instanceof ReleaseTrustError &&
+            reError.code === "release-mismatch" &&
+            reattempt < RELEASE_ADMISSION_MAX_RETRIES &&
+            !signal?.aborted
+          ) {
+            reattempt += 1;
+            continue;
+          }
+          throw reError;
+        }
+      }
+    }
   }
 
   async ensureVerified(options?: { signal?: AbortSignal }): Promise<VerificationReport> {
@@ -648,6 +844,9 @@ export async function connectCoreProxy(options: {
   /** @deprecated Unsigned overrides are rejected; production uses the embedded signed pin. */
   readonly nitroManifest?: unknown;
   readonly assertDigest?: DigestAssertion;
+  readonly invoke?: Invoke;
+  readonly indexedDB?: IDBFactory | null;
+  readonly legacyStorage?: DigestStorage | null;
   readonly signal?: AbortSignal;
   readonly now?: () => number;
   readonly fetchImpl?: ProxyFetch;
@@ -657,6 +856,9 @@ export async function connectCoreProxy(options: {
     ...(options.devRoot === undefined ? {} : { devRoot: options.devRoot }),
     ...(options.nitroManifest === undefined ? {} : { nitroManifest: options.nitroManifest }),
     ...(options.assertDigest === undefined ? {} : { assertDigest: options.assertDigest }),
+    ...(options.invoke === undefined ? {} : { invoke: options.invoke }),
+    ...(options.indexedDB === undefined ? {} : { indexedDB: options.indexedDB }),
+    ...(options.legacyStorage === undefined ? {} : { legacyStorage: options.legacyStorage }),
     ...(options.now === undefined ? {} : { now: options.now }),
     ...(options.fetchImpl === undefined ? {} : { fetchImpl: options.fetchImpl }),
     ...(options.signal === undefined ? {} : { signal: options.signal })
