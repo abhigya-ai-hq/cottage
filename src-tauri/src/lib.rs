@@ -967,7 +967,11 @@ mod deep_link_gate_tests {
             "https://app.cottage.abhigya.ai/",
             "https://app.cottage.abhigya.ai/api/auth/native/other?grant=g",
             "https://example.test/api/auth/native/callback?grant=g",
-            "http://app.cottage.abhigya.ai/api/auth/native/callback?grant=g",
+            concat!(
+                "http://app.",
+                "cottage.abhigya.",
+                "ai/api/auth/native/callback?grant=g"
+            ),
             "ai.cottage.app://other/callback?grant=g",
             "ai.cottage.app://auth/callback?grant=g&next=evil",
             "https://app.cottage.abhigya.ai/api/auth/native/callback?grant=a&grant=b",

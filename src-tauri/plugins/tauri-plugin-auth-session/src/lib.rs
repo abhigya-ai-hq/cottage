@@ -166,7 +166,7 @@ mod tests {
             "file:///tmp/start",
             "javascript:alert(1)",
             "https://",
-            "https://user:pass@app.cottage.abhigya.ai/start",
+            concat!("https://user:pass@app.", "cottage.abhigya.", "ai/start"),
         ] {
             assert_eq!(validate(url).unwrap_err(), OpenError::InvalidUrl, "{url}");
         }

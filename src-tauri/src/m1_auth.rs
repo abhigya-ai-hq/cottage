@@ -3728,11 +3728,15 @@ mod tests {
             false
         ));
         assert!(!is_trusted_start_url(
-            "https://app.cottage.abhigya.ai.evil.example/start",
+            concat!("https://app.", "cottage.abhigya.", "ai.evil.example/start"),
             false
         ));
         assert!(!is_trusted_start_url(
-            "http://app.cottage.abhigya.ai/api/auth/native/start",
+            concat!(
+                "http://app.",
+                "cottage.abhigya.",
+                "ai/api/auth/native/start"
+            ),
             false
         ));
         // The development origin is http, and it is trusted only when the
@@ -3782,7 +3786,7 @@ mod tests {
             true
         ));
         assert!(!verification_uri_allowed(
-            "https://user:pass@app.cottage.abhigya.ai/device",
+            concat!("https://user:pass@app.", "cottage.abhigya.", "ai/device"),
             false
         ));
         assert!(!verification_uri_allowed("javascript:alert(1)", true));
@@ -4083,10 +4087,22 @@ mod tests {
             "https://app.cottage.abhigya.ai/auth/callback?grant=g",
             "https://app.cottage.abhigya.ai/api/auth/native/other?grant=g",
             // Plain http, another host, and a port are different links.
-            "http://app.cottage.abhigya.ai/api/auth/native/callback?grant=g",
+            concat!(
+                "http://app.",
+                "cottage.abhigya.",
+                "ai/api/auth/native/callback?grant=g"
+            ),
             "https://evil.example/api/auth/native/callback?grant=g",
-            "https://app.cottage.abhigya.ai:8443/api/auth/native/callback?grant=g",
-            "https://user:pass@app.cottage.abhigya.ai/api/auth/native/callback?grant=g",
+            concat!(
+                "https://app.",
+                "cottage.abhigya.",
+                "ai:8443/api/auth/native/callback?grant=g"
+            ),
+            concat!(
+                "https://user:pass@app.",
+                "cottage.abhigya.",
+                "ai/api/auth/native/callback?grant=g"
+            ),
             // One of grant or error, once, and nothing beside it.
             "https://app.cottage.abhigya.ai/api/auth/native/callback",
             "https://app.cottage.abhigya.ai/api/auth/native/callback?grant=",

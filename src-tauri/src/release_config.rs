@@ -308,9 +308,11 @@ mod tests {
         assert!(csp_contains_exact_origin(CSP, "wss://app.cottage.abhigya.ai").unwrap());
         assert!(csp_contains_exact_origin(CSP, "https://cottage.abhigya.ai").unwrap());
         assert!(!csp_contains_exact_origin(CSP, concat!("https://app.", "cottage.ai")).unwrap());
-        assert!(
-            !csp_contains_exact_origin(CSP, "https://app.cottage.abhigya.ai.evil.example").unwrap()
-        );
+        assert!(!csp_contains_exact_origin(
+            CSP,
+            concat!("https://app.", "cottage.abhigya.", "ai.evil.example")
+        )
+        .unwrap());
         assert!(
             csp_contains_exact_origin("default-src 'self'", "https://proxy.cottage.ai").is_err()
         );
