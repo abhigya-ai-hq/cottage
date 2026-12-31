@@ -3341,11 +3341,15 @@ mod tests {
         )
         .await;
 
-        // The token verified and the account stored; the native action module
-        // is a stub in this build, so refresh reports Unsupported.
-        assert!(
-            matches!(result, Ok(ConnectorStatus::Unsupported { ref provider, .. }) if provider == "outlook"),
-            "{result:?}"
+        // The token verified and the account stored; Outlook has a native
+        // implementation in this build, so refresh registers its six actions.
+        assert_eq!(
+            result,
+            Ok(ConnectorStatus::Ready {
+                provider: "outlook".to_string(),
+                account_id: "attempt-1".to_string(),
+                actions: Some(6),
+            })
         );
         assert_eq!(
             *calls.lock().expect("calls"),
