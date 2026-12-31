@@ -4,8 +4,8 @@ import type { ConnectorCatalogEntry, ConnectorStatus, ConnectorsPort } from "./u
 
 /**
  * A representative slice of the closed catalog: one category each and one
- * provider without a published mark (Monday). The real catalog carries all 25
- * entries the build can connect.
+ * provider without a published mark (Monday). The real catalog carries 39
+ * visible entries (41 with the hidden address entries).
  */
 const CATALOG: readonly ConnectorCatalogEntry[] = [
   {
@@ -14,7 +14,9 @@ const CATALOG: readonly ConnectorCatalogEntry[] = [
     summary: "Workspace pages, databases, and search.",
     category: "productivity",
     kind: "remoteMcp",
-    auth: "mcpDcr"
+    auth: "mcpDcr",
+    available: true,
+    setup: null
   },
   {
     id: "todoist",
@@ -22,23 +24,29 @@ const CATALOG: readonly ConnectorCatalogEntry[] = [
     summary: "Tasks, projects, and due dates.",
     category: "productivity",
     kind: "remoteMcp",
-    auth: "mcpDcr"
+    auth: "mcpDcr",
+    available: true,
+    setup: null
   },
   {
     id: "monday",
     name: "Monday",
     summary: "Boards, items, and columns.",
-    category: "productivity",
+    category: "teams",
     kind: "remoteMcp",
-    auth: "mcpDcr"
+    auth: "mcpDcr",
+    available: true,
+    setup: null
   },
   {
     id: "linear",
     name: "Linear",
     summary: "Issues, projects, and cycles.",
-    category: "teams",
+    category: "developer",
     kind: "remoteMcp",
-    auth: "mcpDcr"
+    auth: "mcpDcr",
+    available: true,
+    setup: null
   },
   {
     id: "stripe",
@@ -46,7 +54,9 @@ const CATALOG: readonly ConnectorCatalogEntry[] = [
     summary: "Payments, customers, and invoices.",
     category: "business",
     kind: "remoteMcp",
-    auth: "mcpDcr"
+    auth: "mcpDcr",
+    available: true,
+    setup: null
   },
   {
     id: "intercom",
@@ -54,7 +64,9 @@ const CATALOG: readonly ConnectorCatalogEntry[] = [
     summary: "Customer conversations and contacts.",
     category: "business",
     kind: "remoteMcp",
-    auth: "mcpDcr"
+    auth: "mcpDcr",
+    available: true,
+    setup: null
   },
   {
     id: "github",
@@ -62,7 +74,9 @@ const CATALOG: readonly ConnectorCatalogEntry[] = [
     summary: "Repositories, issues, and code search.",
     category: "developer",
     kind: "native",
-    auth: "apiKey"
+    auth: "apiKey",
+    available: true,
+    setup: null
   },
   {
     id: "vercel",
@@ -70,7 +84,9 @@ const CATALOG: readonly ConnectorCatalogEntry[] = [
     summary: "Projects, deployments, and logs.",
     category: "developer",
     kind: "remoteMcp",
-    auth: "mcpDcr"
+    auth: "mcpDcr",
+    available: true,
+    setup: null
   }
 ];
 
@@ -225,7 +241,9 @@ export const LongNames: Story = {
           summary: "Virtual cards and card transactions.",
           category: "productivity",
           kind: "remoteMcp",
-          auth: "mcpDcr"
+          auth: "mcpDcr",
+          available: true,
+          setup: null
         },
         {
           id: "cloudflare",
@@ -233,7 +251,9 @@ export const LongNames: Story = {
           summary: "Zones, DNS records, and workers.",
           category: "developer",
           kind: "remoteMcp",
-          auth: "mcpDcr"
+          auth: "mcpDcr",
+          available: true,
+          setup: null
         }
       ]}
     />

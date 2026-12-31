@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, Loader2 } from "lucide-react";
+import { AlertCircle, ExternalLink, Loader2 } from "lucide-react";
+import { openExternalUrl } from "@/utils/openUrl";
 import { cn } from "@/utils/utils";
 import { useM1Copy } from "../chat/useM1Copy";
 import { M1Button } from "../ui/M1Button";
@@ -9,6 +10,7 @@ import { sectionNote, textAction } from "../settings/settingsChrome";
 import { ConnectorMark } from "./ConnectorMark";
 import {
   API_KEY_REFUSAL,
+  connectorFailureFor,
   type ConnectorCatalogEntry,
   type ConnectorFailure,
   type ConnectorStatus,
@@ -47,7 +49,50 @@ function signInPlace(entry: ConnectorCatalogEntry): string {
 const TRUST_COPY =
   "Cottage signs in from this device. Your sign-in is saved here and never sent to Cottage.";
 
+/** The same sentence the native refusal writes, used when a setup field is empty. */
+const APP_CREDENTIALS_COPY = connectorFailureFor("appCredentials").error;
+
+/** One factual requirement sentence per provider that has a precondition. */
+const REQUIREMENT_NOTES: Readonly<Record<string, string>> = {
+  microsoft_teams:
+    "Microsoft Teams needs a work or school account, and some permissions also need an administrator's consent.",
+  google_meet:
+    "Recording and transcript features need a Google Workspace edition or add-on that includes them.",
+  loom: "Loom signs in with Atlassian and needs a Loom workspace linked to an Atlassian site.",
+  google_cloud:
+    "Enable the Cloud APIs and MCP servers you use in your Google Cloud project before connecting.",
+  zoom: "Some Zoom actions need a paid plan or license.",
+  slack: "Slack connects as a workspace app, and a workspace admin may need to approve it."
+};
+
+const SLACK_SETUP_URL = "https://api.slack.com/apps";
+const ZOOM_SETUP_URL = "https://marketplace.zoom.us/develop/create";
+
+/** An official setup page: selectable, copyable as text, and opens externally. */
+function GuideLink({ url }: { readonly url: string }) {
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={(event) => {
+        event.preventDefault();
+        void openExternalUrl(url);
+      }}
+      className="inline-flex min-w-0 items-center gap-1 rounded-m1-xs font-medium text-m1-signal-text underline underline-offset-[3px] transition-colors duration-120 ease-m1-out hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-m1-signal-text"
+    >
+      <span className="select-all break-all">{url}</span>
+      <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" strokeWidth={1.75} />
+    </a>
+  );
+}
+
 type View =
+  | {
+      readonly kind: "setup";
+      readonly entry: ConnectorCatalogEntry;
+      readonly error: string | null;
+    }
   | {
       readonly kind: "consent";
       readonly entry: ConnectorCatalogEntry;
@@ -108,28 +153,47 @@ export function ConnectSheet({
 }: ConnectSheetProps) {
   const [view, setView] = useState<View | null>(null);
   const [token, setToken] = useState("");
+  const [appClientId, setAppClientId] = useState("");
+  const [appClientSecret, setAppClientSecret] = useState("");
   const [busy, setBusy] = useState(false);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const { state: copyState, copy } = useM1Copy();
+  const { state: setupCopyState, copy: copySetup } = useM1Copy();
 
   // The sheet opens on the chosen provider's first step. A tile with an API key
-  // asks for the token instead of starting a browser round trip.
+  // asks for the token instead of starting a browser round trip; a provider
+  // with a user-supplied OAuth app starts with its setup guide.
   useEffect(() => {
     if (!open || entry === null) return;
     setToken("");
+    setAppClientId("");
+    setAppClientSecret("");
     setBusy(false);
     setView(
       entry.auth === "apiKey"
         ? { kind: "token", entry, error: null }
-        : { kind: "consent", entry, error: null }
+        : entry.setup !== null
+          ? { kind: "setup", entry, error: null }
+          : { kind: "consent", entry, error: null }
     );
   }, [entry, open]);
 
-  // The Continue control is gone once the wait starts, so focus moves to the
-  // sheet's close control: the Tab trap must keep reaching the dialog.
+  // Leaving the sheet drops the app secret from component state at once.
   useEffect(() => {
-    if (view?.kind === "waiting") closeButtonRef.current?.focus();
-  }, [view?.kind]);
+    if (open && entry !== null) return;
+    setAppClientId("");
+    setAppClientSecret("");
+  }, [entry, open]);
+
+  const viewKind = view?.kind ?? null;
+
+  // A step transition unmounts the control that was pressed, so focus parks on
+  // the sheet's close control; the Tab trap always has a focusable node inside
+  // the dialog.
+  useEffect(() => {
+    if (viewKind === null || viewKind === "token") return;
+    closeButtonRef.current?.focus();
+  }, [viewKind]);
 
   const waitingAttemptId = view?.kind === "waiting" ? view.attemptId : null;
 
@@ -154,22 +218,53 @@ export function ConnectSheet({
   const title = "Connect an app";
   const waitingHost = view?.kind === "waiting" ? authorizeHost(view.authorizeUrl) : null;
 
+  function clearAppCredentials(): void {
+    setAppClientId("");
+    setAppClientSecret("");
+  }
+
   function close(): void {
     // Once the callback is dispatched the attempt is already consumed, so a
     // cancel would be a no-op. Closing then leaves the exchange to finish.
     if (view?.kind === "waiting" && !callbackDispatched) void cancel(view.attemptId);
+    clearAppCredentials();
     onOpenChange(false);
+  }
+
+  function continueSetup(current: ConnectorCatalogEntry): void {
+    const clientId = appClientId.trim();
+    const clientSecret = appClientSecret.trim();
+    if (clientId === "" || clientSecret === "") {
+      setView({ kind: "setup", entry: current, error: APP_CREDENTIALS_COPY });
+      return;
+    }
+    setAppClientId(clientId);
+    setAppClientSecret(clientSecret);
+    setView({ kind: "consent", entry: current, error: null });
   }
 
   async function continueOAuth(current: ConnectorCatalogEntry): Promise<void> {
     if (busy) return;
     setBusy(true);
-    const result = await begin(current.id);
+    // Only a provider with a setup step receives app credentials. They stay in
+    // component state and are handed to the native command for this attempt.
+    const app =
+      current.setup === null
+        ? undefined
+        : { clientId: appClientId.trim(), clientSecret: appClientSecret.trim() };
+    const result = await begin(current.id, app);
     setBusy(false);
     if (!result.ok) {
-      setView({ kind: "consent", entry: current, error: result.error });
+      if (result.kind === "appCredentials" && current.setup !== null) {
+        setView({ kind: "setup", entry: current, error: result.error });
+      } else {
+        setView({ kind: "consent", entry: current, error: result.error });
+      }
       return;
     }
+
+    // The attempt holds what it needs; the secret leaves component state.
+    if (current.setup !== null) clearAppCredentials();
 
     // The native command already handed the URL to the browser. Its `opened`
     // answer is the only claim this sheet may make about what happened.
@@ -242,8 +337,10 @@ export function ConnectSheet({
       return;
     }
     onConnected(result.value);
-    onOpenChange(false);
+    close();
   }
+
+  const setup = view?.kind === "setup" ? view.entry.setup : null;
 
   return (
     <M1Sheet
@@ -260,6 +357,152 @@ export function ConnectSheet({
       closeButtonRef={closeButtonRef}
       describedBy={view?.kind === "waiting" ? "m1-connector-wait-status" : undefined}
     >
+      {view?.kind === "setup" && setup !== null ? (
+        <div data-testid="m1-connector-setup" className="flex flex-col gap-6">
+          <div className="flex flex-col gap-4">
+            <div className="flex min-w-0 items-center gap-2">
+              <ConnectorMark id={view.entry.id} name={view.entry.name} />
+              <h3
+                data-testid="m1-connector-setup-name"
+                className="min-w-0 truncate text-m1-title font-semibold text-m1-ink"
+              >
+                {view.entry.name}
+              </h3>
+            </div>
+
+            <ol className="flex list-decimal flex-col gap-3 pl-5 text-m1-sm leading-5 text-m1-ink">
+              <li className="pl-1">
+                {view.entry.id === "slack" ? (
+                  <>
+                    Open <GuideLink url={SLACK_SETUP_URL} /> and create or open an internal app for
+                    the workspace.
+                  </>
+                ) : (
+                  <>
+                    Open <GuideLink url={ZOOM_SETUP_URL} /> and create or open a General App.
+                  </>
+                )}
+              </li>
+              <li className="flex flex-col gap-2 pl-1">
+                <p>
+                  {view.entry.id === "slack"
+                    ? "Add this callback URL under OAuth & Permissions:"
+                    : "Add this callback URL under Basic Information:"}
+                </p>
+                <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
+                  <code
+                    data-testid="m1-connector-callback-url"
+                    className="m1-mono min-w-0 select-all break-all rounded-m1-xs border border-m1-line bg-m1-surface-2 px-2 py-1 text-m1-xs leading-4 text-m1-ink"
+                  >
+                    {setup.callbackUrl}
+                  </code>
+                  <button
+                    type="button"
+                    className={textAction}
+                    data-testid="m1-connector-copy-callback"
+                    onClick={() => void copySetup(setup.callbackUrl)}
+                  >
+                    {setupCopyState === "copied" ? "Copied" : "Copy"}
+                  </button>
+                </div>
+                {setupCopyState === "error" ? (
+                  <p role="alert" className="text-m1-xs leading-5 text-m1-danger">
+                    Could not copy. Select the link instead.
+                  </p>
+                ) : null}
+              </li>
+              <li className="flex flex-col gap-2 pl-1">
+                <p>
+                  {view.entry.id === "slack"
+                    ? "Add these scopes under User Token Scopes:"
+                    : "Add these scopes in Scopes:"}
+                </p>
+                <ul data-testid="m1-connector-scopes" className="flex flex-wrap gap-1.5">
+                  {setup.scopes.map((scope) => (
+                    <li key={scope}>
+                      <code className="m1-mono inline-block select-all break-all rounded-m1-xs border border-m1-line bg-m1-surface-2 px-1.5 py-0.5 text-m1-2xs leading-4 text-m1-ink">
+                        {scope}
+                      </code>
+                    </li>
+                  ))}
+                </ul>
+              </li>
+              <li className="pl-1">
+                {view.entry.id === "slack"
+                  ? "From Basic Information, copy Client ID and Client Secret into the fields below."
+                  : "Copy Client ID and Client Secret into the fields below."}
+              </li>
+            </ol>
+
+            <p className={sectionNote}>
+              {view.entry.id === "slack"
+                ? "A workspace admin may need to approve or install the app."
+                : "Some Zoom features need a paid plan or license."}
+            </p>
+
+            <M1Field
+              label="Client ID"
+              size="md"
+              type="text"
+              autoComplete="off"
+              spellCheck={false}
+              value={appClientId}
+              data-testid="m1-connector-client-id"
+              onChange={(event) => {
+                setAppClientId(event.target.value);
+                if (view.error !== null) {
+                  setView({ kind: "setup", entry: view.entry, error: null });
+                }
+              }}
+            />
+
+            <M1Field
+              label="Client Secret"
+              size="md"
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              value={appClientSecret}
+              data-testid="m1-connector-client-secret"
+              onChange={(event) => {
+                setAppClientSecret(event.target.value);
+                if (view.error !== null) {
+                  setView({ kind: "setup", entry: view.entry, error: null });
+                }
+              }}
+            />
+
+            <p className={sectionNote}>{TRUST_COPY}</p>
+          </div>
+
+          {view.error === null ? null : (
+            <p
+              role="alert"
+              data-testid="m1-connector-setup-error"
+              className="text-m1-sm leading-5 text-m1-danger"
+            >
+              {view.error}
+            </p>
+          )}
+
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            <M1Button type="button" variant="secondary" size="md" onClick={close}>
+              Cancel
+            </M1Button>
+            <M1Button
+              type="button"
+              variant="primary"
+              size="md"
+              disabled={busy}
+              aria-busy={busy}
+              onClick={() => continueSetup(view.entry)}
+            >
+              Continue
+            </M1Button>
+          </div>
+        </div>
+      ) : null}
+
       {view?.kind === "consent" ? (
         <div className="flex flex-col gap-6">
           <div className="flex flex-col gap-4">
@@ -276,6 +519,11 @@ export function ConnectSheet({
               {consentRead(view.entry)}
             </p>
             <p className={sectionNote}>{signInPlace(view.entry)}</p>
+            {REQUIREMENT_NOTES[view.entry.id] === undefined ? null : (
+              <p data-testid="m1-connector-requirement" className={sectionNote}>
+                {REQUIREMENT_NOTES[view.entry.id]}
+              </p>
+            )}
             <p className={sectionNote}>{TRUST_COPY}</p>
           </div>
 
@@ -285,25 +533,33 @@ export function ConnectSheet({
             </p>
           )}
 
-          <div className="flex flex-wrap items-center justify-end gap-3">
-            <M1Button
-              type="button"
-              variant="secondary"
-              size="md"
-              onClick={() => onOpenChange(false)}
-            >
-              Cancel
-            </M1Button>
-            <M1Button
-              type="button"
-              variant="primary"
-              size="md"
-              disabled={busy}
-              aria-busy={busy}
-              onClick={() => void continueOAuth(view.entry)}
-            >
-              Continue
-            </M1Button>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {view.entry.setup === null ? (
+              <span />
+            ) : (
+              <button
+                type="button"
+                className={textAction}
+                onClick={() => setView({ kind: "setup", entry: view.entry, error: null })}
+              >
+                Back
+              </button>
+            )}
+            <div className="flex flex-wrap items-center justify-end gap-3">
+              <M1Button type="button" variant="secondary" size="md" onClick={close}>
+                Cancel
+              </M1Button>
+              <M1Button
+                type="button"
+                variant="primary"
+                size="md"
+                disabled={busy}
+                aria-busy={busy}
+                onClick={() => void continueOAuth(view.entry)}
+              >
+                Continue
+              </M1Button>
+            </div>
           </div>
         </div>
       ) : null}
@@ -437,12 +693,7 @@ export function ConnectSheet({
           )}
 
           <div className="flex flex-wrap items-center justify-end gap-3">
-            <M1Button
-              type="button"
-              variant="secondary"
-              size="md"
-              onClick={() => onOpenChange(false)}
-            >
+            <M1Button type="button" variant="secondary" size="md" onClick={close}>
               Cancel
             </M1Button>
             <M1Button

@@ -1,12 +1,14 @@
 import { expect, test } from "bun:test";
 import {
   API_KEY_REFUSAL,
+  catalogEntryState,
   connectorFailureFor,
   connectorFailureKind,
   createConnectorsPort,
   parseStatus,
   statusAccount,
   statusState,
+  type ConnectorCatalogEntry,
   type ConnectorStatus
 } from "./useConnectors";
 
@@ -30,7 +32,7 @@ const UNSUPPORTED: ConnectorStatus = {
 test("each status shape writes one state word", () => {
   expect(statusState(READY)).toBe("Connected");
   expect(statusState(EXPIRED)).toBe("Reconnect needed");
-  expect(statusState(UNSUPPORTED)).toBe("Not available yet");
+  expect(statusState(UNSUPPORTED)).toBe("Not available on this build");
 
   expect(statusAccount(READY)).toBe("acct-studio");
   expect(statusAccount(EXPIRED)).toBe("acct-personal");
@@ -201,4 +203,137 @@ test("a native refusal is read from its token, not its English prose", () => {
   expect(connectorFailureFor("browser").error).toBe("The browser did not open. Try again.");
   expect(connectorFailureFor("unreadable").error).toBe("Could not read the app list. Try again.");
   expect(connectorFailureFor("remove").error).toBe("That connection could not be removed.");
+});
+
+test("the app credential refusal and port refusal use their fixed sentences", () => {
+  expect(connectorFailureKind("appCredentials: any sentence")).toBe("appCredentials");
+  expect(connectorFailureKind("port: any sentence")).toBe("port");
+  expect(connectorFailureFor("appCredentials").error).toBe(
+    "Add this app's client ID and secret to connect."
+  );
+  expect(connectorFailureFor("port").error).toBe(
+    "The local sign-in port is in use. Close the other sign-in and try again."
+  );
+});
+
+test("begin passes app credentials and sends nulls when there is no app", async () => {
+  const calls: Array<[string, Record<string, unknown>]> = [];
+  const port = createConnectorsPort({
+    invoke: async (command, args) => {
+      calls.push([command, args]);
+      return {
+        attemptId: "attempt-1",
+        authorizeUrl: "https://provider.example/authorize",
+        opened: true
+      };
+    }
+  });
+
+  await port.begin("notion");
+  await port.begin("slack", { clientId: "client-id", clientSecret: "client-secret" });
+
+  expect(calls).toEqual([
+    ["connectors_begin", { provider: "notion", appClientId: null, appClientSecret: null }],
+    [
+      "connectors_begin",
+      { provider: "slack", appClientId: "client-id", appClientSecret: "client-secret" }
+    ]
+  ]);
+});
+
+test("catalog parsing requires available and setup on every entry", async () => {
+  const base: ConnectorCatalogEntry = {
+    id: "slack",
+    name: "Slack",
+    summary: "Messages, channels, and search in Slack.",
+    category: "communication",
+    kind: "remoteMcp",
+    auth: "oauth2",
+    available: true,
+    setup: {
+      callbackUrl: "http://127.0.0.1:53682/auth/callback",
+      scopes: ["channels:read", "chat:write"]
+    }
+  };
+  const port = (value: unknown) =>
+    createConnectorsPort({
+      invoke: async () => value
+    }).catalog();
+
+  expect(await port([base])).toEqual({ ok: true, value: [base] });
+  expect(await port([{ ...base, available: false, setup: null }])).toEqual({
+    ok: true,
+    value: [{ ...base, available: false, setup: null }]
+  });
+
+  // Missing or malformed fields are refused, never guessed.
+  const missingAvailable: Record<string, unknown> = { ...base };
+  delete missingAvailable.available;
+  expect(await port([missingAvailable])).toEqual({
+    ok: false,
+    kind: "unreadable",
+    error: "Could not read the app list. Try again."
+  });
+  expect(await port([{ ...base, available: "true" }])).toEqual({
+    ok: false,
+    kind: "unreadable",
+    error: "Could not read the app list. Try again."
+  });
+  const missingSetup: Record<string, unknown> = { ...base };
+  delete missingSetup.setup;
+  expect(await port([missingSetup])).toEqual({
+    ok: false,
+    kind: "unreadable",
+    error: "Could not read the app list. Try again."
+  });
+  expect(await port([{ ...base, setup: { callbackUrl: "", scopes: [] } }])).toEqual({
+    ok: false,
+    kind: "unreadable",
+    error: "Could not read the app list. Try again."
+  });
+  // A setup step with an empty scope list is refused rather than drawn empty.
+  expect(
+    await port([
+      {
+        ...base,
+        setup: { callbackUrl: "http://127.0.0.1:53682/auth/callback", scopes: [] }
+      }
+    ])
+  ).toEqual({
+    ok: false,
+    kind: "unreadable",
+    error: "Could not read the app list. Try again."
+  });
+  expect(
+    await port([
+      { ...base, setup: { callbackUrl: "http://127.0.0.1:53682/auth/callback", scopes: [1] } }
+    ])
+  ).toEqual({
+    ok: false,
+    kind: "unreadable",
+    error: "Could not read the app list. Try again."
+  });
+  expect(await port([{ ...base, category: "unknown" }])).toEqual({
+    ok: false,
+    kind: "unreadable",
+    error: "Could not read the app list. Try again."
+  });
+});
+
+test("an unavailable catalog entry has the build-unavailable state and an available one has none", () => {
+  const available: ConnectorCatalogEntry = {
+    id: "notion",
+    name: "Notion",
+    summary: "Workspace pages, databases, and search.",
+    category: "productivity",
+    kind: "remoteMcp",
+    auth: "mcpDcr",
+    available: true,
+    setup: null
+  };
+  expect(catalogEntryState(available)).toBeNull();
+  expect(catalogEntryState({ ...available, available: false })).toBe("Not available on this build");
+  expect(catalogEntryState({ ...available, kind: "address", auth: "none" })).toBe(
+    "Not available on this build"
+  );
 });

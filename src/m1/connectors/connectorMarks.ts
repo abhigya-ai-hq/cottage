@@ -18,11 +18,16 @@ import {
   siGithub,
   siGitlab,
   siGmail,
+  siGooglecalendar,
+  siGooglecloud,
   siGoogledocs,
   siGoogledrive,
+  siGooglemeet,
+  siGooglesheets,
   siHomeassistant,
   siIntercom,
   siLinear,
+  siLoom,
   siMiro,
   siNotion,
   siPaypal,
@@ -35,14 +40,16 @@ import {
   siWix,
   siWordpress,
   siZapier,
+  siZoom,
   type SimpleIcon
 } from "simple-icons";
 
 /**
- * The 30 catalog ids the native side publishes. Twenty-six have a published
- * mark; `monday`, `privacy`, `vana` and `ynab` do not, so they render a
- * monogram. Adding an id here without a mark is allowed: the tile still names
- * the provider.
+ * The 41 catalog ids the native side publishes (39 visible; Vana and Home
+ * Assistant are hidden address entries). Thirty-two have a published mark;
+ * `monday`, `privacy`, `vana`, `ynab`, `onedrive`, `outlook`, `slack`,
+ * `microsoft_teams` and `azure` do not, so they render a monogram. Adding an
+ * id here without a mark is allowed: the tile still names the provider.
  */
 const MARKS: Readonly<Record<string, SimpleIcon>> = {
   airtable: siAirtable,
@@ -54,11 +61,16 @@ const MARKS: Readonly<Record<string, SimpleIcon>> = {
   github: siGithub,
   gitlab: siGitlab,
   gmail: siGmail,
+  google_calendar: siGooglecalendar,
+  google_cloud: siGooglecloud,
   google_docs: siGoogledocs,
   google_drive: siGoogledrive,
+  google_meet: siGooglemeet,
+  google_sheets: siGooglesheets,
   home_assistant: siHomeassistant,
   intercom: siIntercom,
   linear: siLinear,
+  loom: siLoom,
   miro: siMiro,
   notion: siNotion,
   paypal: siPaypal,
@@ -70,7 +82,8 @@ const MARKS: Readonly<Record<string, SimpleIcon>> = {
   vercel: siVercel,
   wix: siWix,
   wordpress: siWordpress,
-  zapier: siZapier
+  zapier: siZapier,
+  zoom: siZoom
 };
 
 /** The brand mark for a catalog id, or null when the brand publishes none. */

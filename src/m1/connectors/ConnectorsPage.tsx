@@ -18,8 +18,9 @@ import { M1IconButton } from "../ui/M1IconButton";
 import { sectionNote } from "../settings/settingsChrome";
 import { ConnectSheet } from "./ConnectSheet";
 import { ConnectorMark } from "./ConnectorMark";
-import { connectorGroups, needsAddress, providerName } from "./connectorCatalog";
+import { connectorGroups, providerName } from "./connectorCatalog";
 import {
+  catalogEntryState,
   connectorKey,
   statusAccount,
   statusState,
@@ -453,14 +454,15 @@ export function ConnectorsPage({
               </h2>
               <ul className={GRID_CLASS}>
                 {group.entries.map((entry) => {
-                  const connectable = !needsAddress(entry);
+                  const state = catalogEntryState(entry);
+                  const connectable = state === null;
                   return (
                     <li key={entry.id}>
                       <ConnectorTile
                         testId={`m1-connector-tile-${entry.id}`}
                         id={entry.id}
                         name={entry.name}
-                        state={connectable ? null : "Not available yet"}
+                        state={state}
                         action={connectable ? "Connect" : null}
                         summary={entry.summary}
                         buttonRef={

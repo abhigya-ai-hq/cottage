@@ -1,10 +1,19 @@
 import { expect, test } from "bun:test";
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from "react-test-renderer";
 import {
+  siGooglecalendar,
+  siGooglecloud,
+  siGooglemeet,
+  siGooglesheets,
+  siLoom,
+  siZoom
+} from "simple-icons";
+import {
   ConnectorsPage,
   type ConnectorCallbackHandler,
   type ConnectorCallbackSubscribe
 } from "./ConnectorsPage";
+import { connectorMark } from "./connectorMarks";
 import {
   connectorKey,
   connectorFailureFor,
@@ -27,6 +36,8 @@ function entry(
     category,
     kind: "remoteMcp",
     auth: "mcpDcr",
+    available: true,
+    setup: null,
     ...overrides
   };
 }
@@ -35,6 +46,7 @@ const CATALOG: readonly ConnectorCatalogEntry[] = [
   entry("notion", "Notion", "productivity"),
   entry("todoist", "Todoist", "productivity"),
   entry("monday", "Monday", "productivity"),
+  entry("gmail", "Gmail", "communication"),
   entry("linear", "Linear", "teams"),
   entry("stripe", "Stripe", "business"),
   entry("github", "GitHub", "developer", { kind: "native", auth: "apiKey" })
@@ -197,13 +209,15 @@ test("the catalog groups by category in reading order and keeps catalog order", 
     .findAllByType("h2")
     .map((node) => textContent(node))
     .filter((text) => text !== "");
-  expect(headings).toEqual(["Productivity", "Teams", "Business", "Developer"]);
+  expect(headings).toEqual(["Productivity", "Communication", "Teams", "Business", "Developer"]);
 
   // The catalog order is preserved: every Provider keeps its native order.
   const page = allText(root);
   expect(page).not.toContain("Apps Cottage can use for you on this device.");
   expect(page.indexOf("Notion")).toBeLessThan(page.indexOf("Todoist"));
   expect(page.indexOf("Todoist")).toBeLessThan(page.indexOf("Monday"));
+  expect(page.indexOf("Monday")).toBeLessThan(page.indexOf("Gmail"));
+  expect(page.indexOf("Gmail")).toBeLessThan(page.indexOf("Linear"));
 
   root.unmount();
 });
@@ -262,6 +276,59 @@ test("a provider with no published mark falls back to its monogram", async () =>
   root.unmount();
 });
 
+test("the new catalog ids draw their published mark or fall back to a monogram", async () => {
+  const marked: ReadonlyArray<
+    readonly [string, string, ConnectorCatalogEntry["category"], typeof siZoom]
+  > = [
+    ["google_calendar", "Google Calendar", "productivity", siGooglecalendar],
+    ["google_sheets", "Google Sheets", "productivity", siGooglesheets],
+    ["google_cloud", "Google Cloud", "developer", siGooglecloud],
+    ["google_meet", "Google Meet", "communication", siGooglemeet],
+    ["loom", "Loom", "communication", siLoom],
+    ["zoom", "Zoom", "communication", siZoom]
+  ];
+  const unmarked: ReadonlyArray<readonly [string, string, ConnectorCatalogEntry["category"]]> = [
+    ["onedrive", "OneDrive", "productivity"],
+    ["outlook", "Outlook", "communication"],
+    ["slack", "Slack", "communication"],
+    ["microsoft_teams", "Microsoft Teams", "communication"],
+    ["azure", "Azure", "developer"]
+  ];
+
+  for (const [id, , , icon] of marked) {
+    expect(connectorMark(id)).toBe(icon);
+  }
+  for (const [id] of unmarked) {
+    expect(connectorMark(id)).toBeNull();
+  }
+
+  const catalog: readonly ConnectorCatalogEntry[] = [
+    ...marked.map(([id, name, category]) => entry(id, name, category)),
+    ...unmarked.map(([id, name, category]) => entry(id, name, category))
+  ];
+  const root = await render(fakePort({ catalog }));
+
+  for (const [id, , , icon] of marked) {
+    expect(
+      root.root.findAll((node) => node.props["data-testid"] === `m1-connector-monogram-${id}`)
+    ).toHaveLength(0);
+    const tileNode = tile(root, id);
+    expect(tileNode).toBeDefined();
+    const svg = tileNode!.findAllByType("svg")[0];
+    expect(svg).toBeDefined();
+    expect(svg!.findAllByType("path")[0]?.props.d).toBe(icon.path);
+  }
+  for (const [id, name] of unmarked) {
+    const monogram = root.root.findByProps({ "data-testid": `m1-connector-monogram-${id}` });
+    expect(textContent(monogram)).toBe(name[0]!.toUpperCase());
+    expect(
+      tile(root, id)?.findAll((node) => node.props["data-testid"] === `m1-connector-monogram-${id}`)
+    ).toHaveLength(1);
+  }
+
+  root.unmount();
+});
+
 test("a tile writes its state and never relies on hover", async () => {
   const root = await render(
     fakePort({
@@ -284,7 +351,7 @@ test("a tile writes its state and never relies on hover", async () => {
   expect(todoist).toContain("Disconnect");
 
   const monday = textContent(tile(root, "monday:")!);
-  expect(monday).toContain("Not available yet");
+  expect(monday).toContain("Not available on this build");
   expect(monday).not.toContain("Disconnect");
 
   // A connected provider is not offered a second time in the catalog.
@@ -318,9 +385,34 @@ test("an address-only entry says it is unavailable instead of offering Connect",
 
   const unavailable = tile(root, "home-assistant");
   expect(unavailable).toBeDefined();
-  expect(textContent(unavailable!)).toContain("Not available yet");
+  expect(textContent(unavailable!)).toContain("Not available on this build");
   expect(textContent(unavailable!)).not.toContain("Connect");
   expect(unavailable?.type).toBe("div");
+
+  root.unmount();
+});
+
+test("a catalog entry unavailable on this build is inert and writes the state", async () => {
+  const catalog = [
+    entry("notion", "Notion", "productivity"),
+    entry("slack", "Slack", "communication", { available: false }),
+    entry("stripe", "Stripe", "business")
+  ];
+  const root = await render(fakePort({ catalog }));
+
+  const slack = tile(root, "slack");
+  expect(slack).toBeDefined();
+  expect(slack?.type).toBe("div");
+  expect(slack?.props.onClick).toBeUndefined();
+  expect(slack?.props["aria-haspopup"]).toBeUndefined();
+  const face = textContent(slack!);
+  expect(face).toContain("Not available on this build");
+  // The summary is replaced by the written state.
+  expect(face).not.toContain("Notes about slack.");
+  expect(face).not.toContain("Connect");
+  expect(root.root.findAllByProps({ "data-testid": "m1-connector-disconnect-slack" })).toHaveLength(
+    0
+  );
 
   root.unmount();
 });
