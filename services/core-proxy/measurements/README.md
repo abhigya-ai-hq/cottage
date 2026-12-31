@@ -7,7 +7,7 @@ manifests describe that decision.
 
 The reference dev harness. It names the dev root id and the measurement
 `dev-measurement-v1`, and it pins nothing: the dev root is generated per run and
-handed to the local proxy through `COTTAGE_DEV_ROOT`. A dev build trusts whoever
+handed to the client through `COTTAGE_DEV_ROOT`. A dev build trusts whoever
 holds that root. There is no production key here, and there is no protection:
 dev mode exists to prove the protocol plumbing.
 
@@ -27,16 +27,6 @@ The placeholder values are deliberately fake. All three files are embedded at
 build time by every client; **there is no runtime manifest fetch, cache, or
 trust-on-first-use**:
 
-- **Local proxy / protocol crate**: `local-proxy/build.rs` reads the manifest
-  (default `../measurements/nitro-manifest.json`), the sidecar (default
-  `../measurements/nitro-manifest.sig.json`), and the public key (default
-  `../measurements/release-public-key.hex`, or `COTTAGE_RELEASE_PUBLIC_KEY`
-  base64 matching the 32 raw bytes). It embeds the exact manifest bytes
-  (base64 internally so signed whitespace survives), the sidecar, and the key.
-  For a non-placeholder manifest it verifies the sidecar schema, digest, and
-  Ed25519 signature over the exact manifest bytes with the key at build time;
-  a missing or invalid sidecar/key, an all-zero/placeholder key, the public
-  test-vector key, or a synthetic/dev `key_id` fails the build.
 - **Tauri Rust client**: `src-tauri/src/core_proxy/attestation.rs` includes the
   same three files with `include_bytes!`/`include_str!`.
   `Verifier::from_env()` returns a `Result`. In release builds (`cfg(not(debug_assertions))`)
@@ -70,12 +60,10 @@ trust-on-first-use**:
   rejects a placeholder, missing, invalid, or public test-vector-key signed pin
   before building.
 
-The local proxy with the placeholder compiles and then refuses to start with
-`startup_failed`. The Tauri client with a debug placeholder build may still
-construct the dev verifier when `COTTAGE_DEV_ROOT` is set, but Nitro fails
-closed; a release Tauri build or `COTTAGE_RELEASE_BUILD=1` rejects the
-placeholder at startup. CI and local Nitro tests need no real signature or
-real key to compile the placeholder.
+The Tauri client with a debug placeholder build may still construct the dev
+verifier when `COTTAGE_DEV_ROOT` is set, but Nitro fails closed; a release Tauri
+build or `COTTAGE_RELEASE_BUILD=1` rejects the placeholder at startup. CI and
+local Nitro tests need no real signature or real key to compile the placeholder.
 
 `measurements/test-vectors/` contains fixed **test-only** synthetic signed
 vectors shared by Rust and TypeScript tests: a non-placeholder manifest, its
@@ -99,7 +87,7 @@ fields:
 | `placeholder` | `true` only in the in-repo template; a release requires `false`. |
 | `source_revision` | Git revision the image was built from, 7 to 64 lowercase hex characters. |
 | `image_sha256` | Digest of the enclave image (EIF) / measurement artifact, 64 lowercase hex characters. |
-| `oci_image_digest` | OCI registry digest of the measured **core** proxy image, `sha256:` followed by 64 lowercase hex characters. Binds only the core image; the `local-proxy` digest is recorded separately and never compared with this field. |
+| `oci_image_digest` | OCI registry digest of the measured **core** proxy image, `sha256:` followed by 64 lowercase hex characters. Binds only the core image. |
 | `source_tag` | Exact proxy release tag, matching `^core-proxy-v[0-9][0-9A-Za-z.+-]*$`. |
 | `build_recipe_sha256` | SHA-256 of the reproducible build recipe inputs, 64 lowercase hex characters. |
 | `lockfile_hashes` | Non-empty object mapping repository-relative lockfile paths to 64 lowercase hex SHA-256 values. Paths use `/` segments matching `^[A-Za-z0-9_+-][A-Za-z0-9._+-]*(/[A-Za-z0-9_+-][A-Za-z0-9._+-]*)*$` (no leading slash, no `..`, no empty segment), for example `bun.lock`, `src-tauri/Cargo.lock`, `services/core-proxy/go.sum`, `services/core-proxy/Cargo.lock`. |
@@ -108,10 +96,8 @@ fields:
 `image_sha256` identifies the measured EIF/measurement artifact;
 `oci_image_digest` identifies the OCI registry digest of the measured **core**
 image only. They are different bindings and both are required for a release.
-The `local-proxy` image embeds the signed manifest, so its digest is never
-compared with `oci_image_digest`; the `local-proxy` digest is recorded as
-separate release metadata. `source_revision` binds the source
-commit, `source_tag` the exact release tag, and
+`source_revision` binds the source commit, `source_tag` the exact release tag,
+and
 `build_recipe_sha256`/`lockfile_hashes` record the build recipe and lockfile
 inputs used for a reproducible build.
 
@@ -121,8 +107,7 @@ it belongs to. Release image binding is enforced by
 `scripts/verify-release-images.sh`, which compares the manifest
 `oci_image_digest` with the built/pushed **core** registry digest (accepting
 either `sha256:<64 lowercase hex>` or bare 64 lowercase hex for registry
-inputs), fails closed on a missing or mismatched core digest, and records the
-`local-proxy` digest separately without comparing it to the manifest.
+inputs), and fails closed on a missing, invalid, or mismatched core digest.
 
 `PCR0` covers the enclave image, `PCR1` the kernel and bootstrap, and `PCR2`
 the application. The verifier requires all three and refuses a document with a
@@ -139,15 +124,12 @@ it is validly signed.
 
 ### Detached signature sidecar
 
-The signature lives in a separate JSON file. The build default is
-`../measurements/nitro-manifest.sig.json` relative to `local-proxy/` (that is
-`services/core-proxy/measurements/nitro-manifest.sig.json`), and
+The signature lives in a separate JSON file.
 `scripts/check-release.sh` defaults to `measurements/nitro-manifest.sig.json`
-from `services/core-proxy`. These defaults do **not** follow a custom
-`COTTAGE_NITRO_MANIFEST` path, and the build never derives a sidecar path from
-the manifest path: for any custom manifest, set
-`COTTAGE_NITRO_MANIFEST_SIGNATURE` explicitly (absolute, or relative to
-`local-proxy/` for `cargo build` and to `services/core-proxy/` for
+from `services/core-proxy`. The default does **not** follow a custom
+`COTTAGE_NITRO_MANIFEST` path, and no build derives a sidecar path from the
+manifest path: for any custom manifest, set `COTTAGE_NITRO_MANIFEST_SIGNATURE`
+explicitly (absolute, or relative to `services/core-proxy/` for
 `scripts/check-release.sh`). The payload stays flat and compatible with clients
 that read `nitro-manifest.json`. Its schema is `nitro-manifest.sig.schema.json`:
 
@@ -165,8 +147,8 @@ All five fields are required and no others are allowed. `key_id` matches
 `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`, `manifest_sha256` is 64 lowercase hex
 characters, and `signature` is canonical standard padded base64 (exactly 88
 characters: 86 base64 alphabet characters ending `==`) of exactly 64 bytes.
-All verifiers (Go tool, protocol crate, Tauri client, TS client, and the
-local-proxy build script) enforce this shape.
+All verifiers (Go tool, protocol crate, Tauri client, and TS client) enforce
+this shape.
 
 **The signature is over the exact raw bytes of the manifest file, never
 normalized or re-serialized JSON.** A whitespace change, key reorder, or
@@ -182,10 +164,10 @@ and algorithm `ed25519`, rejects an empty, zero, or wrong-length public key,
 checks `manifest_sha256`, verifies Ed25519 over the exact manifest bytes with
 the 32-byte release public key, then validates the payload and rejects a
 placeholder even when it is validly signed. The unsigned payload parser is
-private/test-only; production paths call the signed verifier. The local proxy
-embeds the signed pin at build time and verifies it at startup; the Tauri client
-calls `Verifier::from_env()` over its embedded pin; the TypeScript client calls
-`verifySignedNitroManifest` over its generated embedded pin.
+private/test-only; production paths call the signed verifier. The Tauri client
+embeds the signed pin at build time and calls `Verifier::from_env()` over it;
+the TypeScript client calls `verifySignedNitroManifest` over its generated
+embedded pin.
 
 ## Tooling
 
@@ -238,14 +220,12 @@ public key and detached signature are published or handed to builds.
 
 ## Release process
 
-1. Build the enclave image and the core and local-proxy release images
-   reproducibly from a tagged clean commit. Record the commit in
-   `source_revision`, the exact tag in `source_tag`, the EIF digest in
-   `image_sha256`, the measured **core** image's OCI registry digest in
-   `oci_image_digest`, the recipe hash in `build_recipe_sha256`, and the
-   lockfile file hashes in `lockfile_hashes`. Record the local-proxy registry
-   digest separately, never in `oci_image_digest`. See `build/README.md` for
-   the reproducibility flags and double-build script.
+1. Build the enclave image and the core release image reproducibly from a
+   tagged clean commit. Record the commit in `source_revision`, the exact tag
+   in `source_tag`, the EIF digest in `image_sha256`, the measured **core**
+   image's OCI registry digest in `oci_image_digest`, the recipe hash in
+   `build_recipe_sha256`, and the lockfile file hashes in `lockfile_hashes`.
+   See `build/README.md` for the reproducibility flags and double-build script.
 2. Read the PCRs from a booted enclave of that image
    (`nitro-cli describe-enclaves` or the NSM document). Never copy a PCR from
    another release.
@@ -297,11 +277,11 @@ public key and detached signature are published or handed to builds.
    then atomically installs the exact manifest/sidecar bytes and canonical key
    hex over the three tracked pin files in the working tree, regenerates
    `src/m1/coreProxy/pinnedManifest.generated.ts`, runs `verify-release-pin.sh`,
-   builds the TS client with `COTTAGE_RELEASE_BUILD=1 bun run build`, and runs a
-   Nitro local-proxy `cargo check`. Missing, invalid, placeholder, dev/test, or
-   test-vector-key inputs fail before any file is replaced. If a later build
-   check fails, an exit trap restores the original pin files and generated TS
-   module. On success the real pins remain in the working tree only; restore
+   and builds the TS client with `COTTAGE_RELEASE_BUILD=1 bun run build`.
+   Missing, invalid, placeholder, dev/test, or test-vector-key inputs fail
+   before any file is replaced. If a later build check fails, an exit trap
+   restores the original pin files and generated TS module. On success the
+   real pins remain in the working tree only; restore
    the placeholder pin files (and generated module) before committing. Real
    release pins belong in release artifacts, not in this public repository.
 
@@ -323,64 +303,33 @@ public key and detached signature are published or handed to builds.
    and `COTTAGE_RELEASE_PUBLIC_KEY_FILE`, rejects placeholders/dev/test markers
    and the public test-vector key, requires a clean git worktree, verifies the
    signature with the Go tool, checks `source_revision`/`source_tag` and any
-   supplied OCI/EIF bindings, and builds the Nitro local proxy with the exact
-   manifest, sidecar, and canonical public key from the pin. It never
-   needs the private signing key. With the in-repo placeholder it keeps the
-   explicit dev/test behavior: no key or signature is required and the release
-   proxy must refuse the placeholder at startup. To require a signed pin even
+   supplied OCI/EIF bindings, and builds the Nitro core. It never needs the
+   private signing key. With the in-repo placeholder it keeps the explicit
+   dev/test behavior: no key or signature is required. To require a signed pin even
    when the tracked placeholder is present, use `verify-release-pin.sh` (or set
    `COTTAGE_NITRO_MANIFEST`/`COTTAGE_NITRO_MANIFEST_SIGNATURE`/`COTTAGE_RELEASE_PUBLIC_KEY_FILE`
    to real release inputs and run `COTTAGE_RELEASE_BUILD=1 bun run build` for
    the clients).
 
 8. Verify the release image digests before promotion. The manifest
-   `oci_image_digest` binds only the measured core image; never compare the
-   manifest with the local-proxy image digest:
+   `oci_image_digest` binds the measured core image:
 
    ```bash
    ./scripts/verify-release-images.sh \
      --manifest /secure/release/nitro-manifest.json \
      --core-digest sha256:<core-registry-digest> \
-     --local-proxy-digest sha256:<local-proxy-registry-digest> \
      --out image-digests.json
    ```
 
    The script validates the manifest schema strictly, accepts registry digest
    inputs as either `sha256:<64 lowercase hex>` or bare 64 lowercase hex, and
    fails closed when the core digest is missing, invalid, or does not match
-   `oci_image_digest`. It records the local-proxy digest separately as a
-   key=value stdout summary and optional JSON file for release assets. The
-   local-proxy image embeds the signed manifest, so comparing its
-   digest to `oci_image_digest` would be circular and is never done.
+   `oci_image_digest`. It records the manifest and core digests as a key=value
+   stdout summary and optional JSON file for release assets.
 
-9. Build the release binaries by hand when needed:
-
-   ```bash
-   COTTAGE_NITRO_MANIFEST=/secure/release/nitro-manifest.json \
-   COTTAGE_NITRO_MANIFEST_SIGNATURE=/secure/release/nitro-manifest.sig.json \
-   COTTAGE_RELEASE_PUBLIC_KEY_FILE=/secure/release/release-public-key.hex \
-     cargo build --locked --release -p cottage-local-proxy \
-       --no-default-features --features nitro
-   ```
-
-   `local-proxy/build.rs` reads `COTTAGE_NITRO_MANIFEST` (default
-   `../measurements/nitro-manifest.json` from `local-proxy/`),
-   `COTTAGE_NITRO_MANIFEST_SIGNATURE` (default
-   `../measurements/nitro-manifest.sig.json` from `local-proxy/`, independent of
-   the manifest path), and `COTTAGE_RELEASE_PUBLIC_KEY` (base64/base64url of 32
-   bytes) or `COTTAGE_RELEASE_PUBLIC_KEY_FILE` (default
-   `../measurements/release-public-key.hex`, 64 lowercase hex characters). It
-   requires the sidecar and key for a non-placeholder manifest and verifies the
-   strict signature schema, digest, and Ed25519 signature over the exact
-   manifest bytes at build time; all-zero/placeholder keys, the public
-   test-vector key, and dev/test/synthetic `key_id`s fail the build. Always
-   pass both env vars explicitly for a custom manifest. It embeds the exact
-   manifest bytes, the signature sidecar, and the public key in the binary.
-   **There is no runtime manifest fetch, no cache, and no trust-on-first-use.**
-
-10. Publish the manifest SHA-256 from the sidecar, the public key, the core
-    image digest bound by `oci_image_digest`, and the separately recorded
-    local-proxy digest and EIF digest in the release notes.
+9. Publish the manifest SHA-256 from the sidecar, the public key, the core
+   image digest bound by `oci_image_digest`, and the EIF digest in the release
+   notes.
 
 ### Reproducibility scope and honest gaps
 
@@ -388,8 +337,7 @@ public key and detached signature are published or handed to builds.
   `apt-get update/install` in the runtime stage: the CA bundle is copied from
   the digest-pinned build image. Go uses `CGO_ENABLED=0`,
   `GOFLAGS="-trimpath -buildvcs=false -mod=readonly"`, `GOTOOLCHAIN=local`,
-  `SOURCE_DATE_EPOCH`, and `-ldflags="-s -w -buildid="`. Rust uses `--locked`,
-  `CARGO_INCREMENTAL=0`, `--remap-path-prefix`, and `SOURCE_DATE_EPOCH`.
+  `SOURCE_DATE_EPOCH`, and `-ldflags="-s -w -buildid="`.
 - `scripts/verify-reproducible-build.sh` double-builds one Dockerfile with
   `--no-cache --provenance=false --sbom=false`, rewrites layer timestamps to
   `SOURCE_DATE_EPOCH`, and compares image IDs. It requires Docker BuildKit
@@ -405,10 +353,10 @@ public key and detached signature are published or handed to builds.
   `build_recipe_sha256` and `lockfile_hashes` values are not recomputed by
   `check-release.sh`. Release operators must compute and record them.
   `scripts/verify-release-images.sh` compares a supplied built/pushed core
-  registry digest with `oci_image_digest` and records the local-proxy digest
-  separately; external EIF binding requires supplied
-  `COTTAGE_EIF_SHA256`/`COTTAGE_EIF_FILE` (and `COTTAGE_OCI_IMAGE_DIGEST` for
-  the pin scripts) or double-building the tagged commit.
+  registry digest with `oci_image_digest`; external EIF binding requires
+  supplied `COTTAGE_EIF_SHA256`/`COTTAGE_EIF_FILE` (and
+  `COTTAGE_OCI_IMAGE_DIGEST` for the pin scripts) or double-building the tagged
+  commit.
 - The manifest and signature do not cover the host, network, or Tinfoil's own
   enclave.
 

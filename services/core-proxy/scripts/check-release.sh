@@ -8,23 +8,19 @@
 # has a control that proves the check can actually see it:
 #
 #   dev core   -> dev-measurement-v1, COTTAGE_SESSION_PRIVATE_KEY, COTTAGE_KAGI_BASE_URL
-#   dev proxy  -> dev-measurement-v1, COTTAGE_DEV_ROOT
 #   off core   -> COTTAGE_OFF_PRIVATE_KEY
-#   off proxy  -> COTTAGE_OFF_PUBLIC_KEY
 #   mock Kagi  -> Deterministic mock search result, mock_kagi_started
 #
 # The dev root public key has no control in a binary because no binary embeds
-# it: the dev root arrives in COTTAGE_DEV_ROOT at runtime. For that pattern the
-# control is the vector file, which does contain the key, so the matcher is
-# proven against a real occurrence.
+# it: the dev root arrives at runtime. For that pattern the control is the
+# vector file, which does contain the key, so the matcher is proven against a
+# real occurrence.
 #
-# The Nitro manifest is either the in-repo placeholder (the release proxy must
-# refuse it at startup) or a non-placeholder release manifest. For a release
-# manifest, this script requires a detached Ed25519 signature and the pinned
-# release public key (COTTAGE_RELEASE_PUBLIC_KEY_FILE), verifies the signature
-# chain with the Go tool, and only then builds the Nitro proxy with the signed
-# manifest, signature, and public key embedded. It never needs the private
-# signing key.
+# The Nitro manifest is either the in-repo placeholder or a non-placeholder
+# release manifest. For a release manifest, this script requires a detached
+# Ed25519 signature and the pinned release public key
+# (COTTAGE_RELEASE_PUBLIC_KEY_FILE) and verifies the signature chain with the
+# Go tool. It never needs the private signing key.
 
 set -euo pipefail
 
@@ -66,27 +62,17 @@ forbidden_pattern() {
     fi
 }
 
-step "locate the toolchains"
+step "locate the toolchain"
 GO=$(command -v go) || fail "go is not on PATH: install Go 1.27 or set PATH"
-CARGO=$(command -v cargo) || fail "cargo is not on PATH: install Rust or set PATH"
-export CARGO_TERM_COLOR="${CARGO_TERM_COLOR:-never}"
 pass "go: $GO"
-pass "cargo: $CARGO"
 
 step "build the dev binaries (positive control)"
 "$GO" build -o "$work/core-dev" ./core/cmd/core
-"$CARGO" build --locked --release -p cottage-local-proxy --no-default-features --features dev --quiet
-proxy_dev="$service_dir/target/release/cottage-local-proxy"
-[ -x "$proxy_dev" ] || fail "the dev proxy binary is missing"
 
 contains "$work/core-dev" "dev-measurement-v1" \
     || fail "the dev core does not contain dev-measurement-v1: the check is not looking at the right bytes"
 contains "$work/core-dev" "COTTAGE_SESSION_PRIVATE_KEY" \
     || fail "the dev core does not contain the dev key override"
-contains "$proxy_dev" "dev-measurement-v1" \
-    || fail "the dev proxy does not contain dev-measurement-v1: the check is not looking at the right bytes"
-contains "$proxy_dev" "COTTAGE_DEV_ROOT" \
-    || fail "the dev proxy does not contain COTTAGE_DEV_ROOT"
 contains "$work/core-dev" "COTTAGE_KAGI_BASE_URL" \
     || fail "the dev core does not contain the dev Kagi base URL override"
 "$GO" build -o "$work/mock-kagi" ./mocks/cmd/mock-kagi
@@ -98,14 +84,9 @@ pass "the dev binaries carry the dev measurement, the dev hooks, and the dev Kag
 
 step "build the off binaries (positive control for the off hooks)"
 "$GO" build -tags off -o "$work/core-off" ./core/cmd/core
-"$CARGO" build --locked -p cottage-local-proxy --no-default-features --features off --quiet
-proxy_off="$service_dir/target/debug/cottage-local-proxy"
-[ -x "$proxy_off" ] || fail "the off proxy binary is missing"
 
 contains "$work/core-off" "COTTAGE_OFF_PRIVATE_KEY" \
     || fail "the off core does not contain COTTAGE_OFF_PRIVATE_KEY"
-contains "$proxy_off" "COTTAGE_OFF_PUBLIC_KEY" \
-    || fail "the off proxy does not contain COTTAGE_OFF_PUBLIC_KEY"
 pass "the off binaries carry the off hooks"
 
 step "pin the dev root seed and public key from the published vector"
@@ -168,14 +149,13 @@ manifest=${COTTAGE_NITRO_MANIFEST:-measurements/nitro-manifest.json}
 inspect_manifest_to_file "$manifest" "$work/manifest.inspect"
 manifest_is_placeholder=$(manifest_value "$work/manifest.inspect" placeholder)
 manifest_signature=""
-release_public_key_file=""
 if [ "$manifest_is_placeholder" = "true" ]; then
     [ "$(manifest_value "$work/manifest.inspect" measurement)" = "unreleased-placeholder" ] \
         || fail "the placeholder manifest must carry the unreleased-placeholder measurement"
-    pass "the pinned Nitro manifest is the in-repo dev placeholder: a release build must refuse it"
+    pass "the pinned Nitro manifest is the in-repo dev placeholder"
 else
     [ "$manifest_is_placeholder" = "false" ] || fail "the Nitro manifest has no valid placeholder field"
-    pass "a non-placeholder Nitro manifest is pinned: a release build must verify against it"
+    pass "a non-placeholder Nitro manifest is pinned"
 
     step "verify the signed Nitro manifest release chain"
     manifest_signature=${COTTAGE_NITRO_MANIFEST_SIGNATURE:-measurements/nitro-manifest.sig.json}
@@ -185,64 +165,35 @@ else
     [ -n "$public_key_file" ] \
         || fail "the non-placeholder Nitro manifest needs COTTAGE_RELEASE_PUBLIC_KEY_FILE (the release Ed25519 public key; never a private key)"
     verify_release_pin_bindings "$manifest" "$manifest_signature" "$public_key_file" "$work"
-    # Cargo runs the build script with local-proxy/ as its working directory,
-    # so pass absolute paths for the manifest and its sidecar.
-    manifest="$(cd "$(dirname "$manifest")" && pwd)/$(basename "$manifest")"
-    manifest_signature="$(cd "$(dirname "$manifest_signature")" && pwd)/$(basename "$manifest_signature")"
-    release_public_key_file="$VERIFIED_KEY_HEX_FILE"
     pass "the Nitro manifest signature verifies against the pinned release public key"
 fi
 
-step "build the release binaries (nitro only)"
+step "build the release binary (nitro only)"
 "$GO" build -tags nitro -o "$work/core-release" ./core/cmd/core
-if [ "$manifest_is_placeholder" = true ]; then
-    "$CARGO" build --locked --release -p cottage-local-proxy --no-default-features --features nitro --quiet
-else
-    # The non-placeholder release build pins the manifest, its detached
-    # signature, and the release public key. No private key is needed.
-    COTTAGE_NITRO_MANIFEST="$manifest" \
-        COTTAGE_NITRO_MANIFEST_SIGNATURE="$manifest_signature" \
-        COTTAGE_RELEASE_PUBLIC_KEY_FILE="$release_public_key_file" \
-        COTTAGE_RELEASE_PUBLIC_KEY="" \
-        "$CARGO" build --locked --release -p cottage-local-proxy --no-default-features --features nitro --quiet
-fi
-proxy_release="$service_dir/target/release/cottage-local-proxy"
-[ -x "$proxy_release" ] || fail "the release proxy binary is missing"
 
-step "the release binaries carry no dev or off trust"
-for binary in "$work/core-release" "$proxy_release"; do
-    forbidden_pattern "$binary" "dev-measurement-v1" "dev measurement"
-    forbidden_pattern "$binary" "COTTAGE_DEV_ROOT" "dev root hook"
-    forbidden_pattern "$binary" "COTTAGE_SESSION_PRIVATE_KEY" "session key override"
-    forbidden_pattern "$binary" "COTTAGE_OFF_PRIVATE_KEY" "off session key override"
-    forbidden_pattern "$binary" "COTTAGE_OFF_PUBLIC_KEY" "off public key hook"
-    forbidden_pattern "$binary" "COTTAGE_KAGI_BASE_URL" "dev Kagi base URL override"
-    forbidden_pattern "$binary" "Deterministic mock search result" "mock Kagi search marker"
-    forbidden_pattern "$binary" "mock_kagi_started" "mock Kagi server marker"
-    forbidden_pattern "$binary" "$seed_hex" "dev root seed (hex)"
-    forbidden_pattern "$binary" "$seed_b64url" "dev root seed (base64url)"
-    forbidden_pattern "$binary" "$seed_b64" "dev root seed (base64)"
-    forbidden_pattern "$binary" "$public_b64url" "dev root public key (base64url)"
-    forbidden_pattern "$binary" "$public_b64" "dev root public key (base64)"
-    forbidden_pattern "$binary" "$public_hex" "dev root public key (hex)"
-    if contains_file "$binary" "$work/seed.raw"; then
-        fail "$(basename "$binary") embeds the dev root seed bytes"
-    fi
-    if contains_file "$binary" "$work/root.pub"; then
-        fail "$(basename "$binary") embeds the dev root public key bytes"
-    fi
-done
-pass "no dev measurement, no dev root seed or key, no key overrides, no dev Kagi override or mock marker, in either release binary"
-
-if [ "$manifest_is_placeholder" = true ]; then
-    step "the release proxy refuses the placeholder manifest"
-    if COTTAGE_CORE_URL="http://127.0.0.1:1" COTTAGE_LISTEN="127.0.0.1:0" "$proxy_release" >"$work/placeholder.log" 2>&1; then
-        fail "the release proxy started with the placeholder manifest"
-    fi
-    grep -q "startup_failed" "$work/placeholder.log" \
-        || fail "the release proxy failed without reporting a startup failure: $(cat "$work/placeholder.log")"
-    pass "a placeholder manifest is rejected at startup"
+step "the release binary carries no dev or off trust"
+binary="$work/core-release"
+forbidden_pattern "$binary" "dev-measurement-v1" "dev measurement"
+forbidden_pattern "$binary" "COTTAGE_DEV_ROOT" "dev root hook"
+forbidden_pattern "$binary" "COTTAGE_SESSION_PRIVATE_KEY" "session key override"
+forbidden_pattern "$binary" "COTTAGE_OFF_PRIVATE_KEY" "off session key override"
+forbidden_pattern "$binary" "COTTAGE_OFF_PUBLIC_KEY" "off public key hook"
+forbidden_pattern "$binary" "COTTAGE_KAGI_BASE_URL" "dev Kagi base URL override"
+forbidden_pattern "$binary" "Deterministic mock search result" "mock Kagi search marker"
+forbidden_pattern "$binary" "mock_kagi_started" "mock Kagi server marker"
+forbidden_pattern "$binary" "$seed_hex" "dev root seed (hex)"
+forbidden_pattern "$binary" "$seed_b64url" "dev root seed (base64url)"
+forbidden_pattern "$binary" "$seed_b64" "dev root seed (base64)"
+forbidden_pattern "$binary" "$public_b64url" "dev root public key (base64url)"
+forbidden_pattern "$binary" "$public_b64" "dev root public key (base64)"
+forbidden_pattern "$binary" "$public_hex" "dev root public key (hex)"
+if contains_file "$binary" "$work/seed.raw"; then
+    fail "$(basename "$binary") embeds the dev root seed bytes"
 fi
+if contains_file "$binary" "$work/root.pub"; then
+    fail "$(basename "$binary") embeds the dev root public key bytes"
+fi
+pass "no dev measurement, no dev root seed or key, no key overrides, no dev Kagi override or mock marker in the release binary"
 
 step "the release core refuses to start without a Tinfoil key"
 if COTTAGE_LISTEN="127.0.0.1:0" \

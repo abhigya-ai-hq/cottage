@@ -1,8 +1,8 @@
 # Core proxy protocol v1
 
 This document is the wire contract for the Cottage attested proxy. The code in
-`crates/protocol`, `core`, and `local-proxy` implements it; the test vectors in
-`spec/vectors` and `spec/fixtures` are checked against it.
+`crates/protocol`, the app clients, and `core` implements it; the test vectors
+in `spec/vectors` and `spec/fixtures` are checked against it.
 
 Normative language: **MUST**, **MUST NOT**, **SHOULD**, and **MAY** are used as
 in RFC 2119.
@@ -23,17 +23,16 @@ under it, so a peer that implements an older revision is not compatible.
 ## 1. Roles
 
 ```text
-client -> local proxy -> core (enclave) -> Tinfoil
-                                    \--> Kagi API v1 (web routes only)
+client -> core (enclave) -> Tinfoil
+                       \--> Kagi API v1 (web routes only)
 ```
 
-- The **local proxy** is the OpenAI-compatible local endpoint. It verifies the
-  core's attestation and seals requests. It never talks to Tinfoil or Kagi.
+- The **client** (the Cottage app) verifies the core's attestation and seals
+  requests. It should verify attestation on every request, decrypts the
+  response, and never talks to Tinfoil or Kagi.
 - The **core** runs inside the TEE. It decrypts the request, checks the
   entitlement token, calls Tinfoil for model routes or Kagi API v1 for web
   routes, and seals the response.
-- The **client** (the Cottage app) talks to the local proxy, or to the core
-  directly if it implements this protocol itself.
 
 Only the core sees plaintext, the entitlement token, the Tinfoil API key, and
 the Kagi API key in the same trust domain. Any untrusted forwarder in the path
@@ -129,13 +128,13 @@ decoded bytes, then parse them; it MUST NOT re-serialize the JSON before
 verifying. Field order is therefore not part of the contract, but the bytes are.
 
 The dev root is an Ed25519 public key (32 raw bytes, base64) supplied to the
-local proxy out of band, for example by `COTTAGE_DEV_ROOT`. **A local proxy in
-`dev` mode MUST fail closed when no root is configured.** There is no default
-root and no fallback root.
+client out of band, for example by `COTTAGE_DEV_ROOT`. **A client in `dev` mode
+MUST fail closed when no root is configured.** There is no default root and no
+fallback root.
 
 Dev mode is a test harness. `measurement` is `dev-measurement-v1` in the
-reference harness, and the local proxy pins that value at build time. A document
-with any other measurement is rejected.
+reference harness, and clients pin that value at build time. A document with
+any other measurement is rejected.
 
 ### 3.4 Nitro document
 
@@ -158,7 +157,7 @@ request.
 
 ### 4.1 Establishment
 
-The local proxy:
+The client:
 
 1. reads `session_public_key` (`core_pk`) and `session_id` from §3.2;
 2. runs HPKE `SetupBaseS(core_pk, info = "confide/core/v1")`, which returns
@@ -224,14 +223,14 @@ of this JSON:
 - Key: `c2s_key`.
 - Nonce: 4 zero bytes followed by the 8-byte big-endian sequence number `0`.
 - AAD: `session_id` bytes followed by the ASCII bytes `req`.
-- `body` MUST be embedded without re-serialisation. The local proxy builds the
-  envelope by concatenating bytes around the client's original body so that
-  the upstream receives an identical byte string. For the web routes the body
-  is the Cottage web JSON object in §4.6, not an OpenAI request.
+- `body` MUST be embedded without re-serialisation. The client builds the
+  envelope by concatenating bytes around the original request body so that the
+  upstream receives an identical byte string. For the web routes the body is
+  the Cottage web JSON object in §4.6, not an OpenAI request.
 - Whitespace **after** the JSON object is not part of the value and cannot
-  survive the envelope, so the local proxy trims trailing spaces, tabs, CR, and
-  LF before embedding. Everything inside the object is preserved byte for
-  byte, and the core forwards exactly the `body` value bytes.
+  survive the envelope, so the client trims trailing spaces, tabs, CR, and LF
+  before embedding. Everything inside the object is preserved byte for byte,
+  and the core forwards exactly the `body` value bytes.
 - The sealed body MUST be at most 4 MiB. A larger body is rejected.
 
 One request per session. The request nonce is fixed at `0`, so a second request
@@ -548,8 +547,8 @@ bytes**. The core:
    `chat` for every active sealed route: `/v1/chat/completions`, `/v1/models`,
    and `/v1/audio/speech`.
 
-Any failure, including a missing public key, is `unauthorized`. The local proxy
-does **not** verify the token; it forwards the string inside the sealed envelope
+Any failure, including a missing public key, is `unauthorized`. The client
+does **not** verify the token; it sends the string inside the sealed envelope
 only, and never logs it.
 
 ## 7. Modes and build policy
@@ -558,12 +557,11 @@ only, and never logs it.
 | --- | --- | --- | --- |
 | `dev` | dev document, Ed25519 root from the environment | core generates an X25519 key per boot | rejected |
 | `nitro` | real Nitro document | core generates an X25519 key per boot, NSM signs it | only accepted release mode |
-| `off` | none; `/attestation` reports `mode: "off"` | X25519 key pinned by `COTTAGE_OFF_PUBLIC_KEY` / `COTTAGE_OFF_PRIVATE_KEY` | rejected |
+| `off` | none; `/attestation` reports `mode: "off"` | core X25519 key from `COTTAGE_OFF_PRIVATE_KEY` | rejected |
 
 The mode is chosen at build time:
 
 ```bash
-cargo build --release -p cottage-local-proxy --no-default-features --features nitro
 go build -tags nitro ./core/cmd/core
 ```
 
@@ -585,7 +583,7 @@ override.
 
 ## 8. HTTP surface
 
-Core:
+The core serves:
 
 | Method | Path | Purpose |
 | --- | --- | --- |
@@ -597,45 +595,23 @@ Core:
 | `POST` | `/v1/tools/web/open` | §4.6, `route: "web_open"` |
 | `GET` | `/healthz` | liveness, no user data |
 
-Local proxy:
-
-| Method | Path | Purpose |
-| --- | --- | --- |
-| `POST` | `/v1/chat/completions` | sealed OpenAI-compatible chat, streaming and non-streaming |
-| `POST` | `/v1/models` | sealed model catalog from the upstream |
-| `POST` | `/v1/audio/speech` | sealed speech synthesis, binary WAV response |
-| `GET` | `/v1/models` | static model list from configuration |
-| `GET` | `/healthz` | liveness |
-
 Every sealed POST route accepts only a JSON object body and carries its matching
-`route` in the envelope. The proxy decrypts the first response frame: a sealed
-error uses the existing error mapping; a response head becomes the local HTTP
-status, with `Content-Type` from the head or a route fallback (`text/event-stream`
-for streaming chat, otherwise `application/json`; `application/json` for
-models; `audio/wav` for speech). It copies allowlisted `Retry-After` and
-`X-Tinfoil-Usage-Metrics`, sets `Cache-Control: no-store`, adds
-`X-Accel-Buffering: no` for SSE, and streams body frames unchanged, including
-binary WAV bytes. Unknown `/v1/*` paths return an OpenAI `not_found` JSON 404.
-
-The local proxy verifies attestation on **every** request. It keeps no verified
-session cache: a cache would let a stale measurement or a rotated session be
-reused, and the extra round trip is one request to the configured core origin.
-
-The proxy listens on loopback and serves only loopback names. On every route,
-`Host` MUST be `127.0.0.1`, `localhost`, or `[::1]` with an optional port, and an
-`Origin`, when present, MUST be `http://` with one of those hosts; anything else
-is refused with a `forbidden` 403. The rule defeats DNS rebinding, where the
-rebind makes an attacker page same-origin so no CORS check applies. Native
-clients send no `Origin`; a webview origin such as `tauri://localhost` is
-refused, and so is a trailing-dot authority (`localhost.`).
+`route` in the envelope. The client decrypts the first response frame: a sealed
+error uses the error mapping in §5; a response head carries the upstream HTTP
+status and allowlisted headers (`Content-Type`, `Retry-After`, and
+`X-Tinfoil-Usage-Metrics`), followed by body frames unchanged, including binary
+WAV bytes. A missing `Content-Type` may fall back to `text/event-stream` for a
+streaming chat request and `application/json` otherwise. A client MUST verify
+attestation on **every** request. It keeps no verified session cache: a cache
+would let a stale measurement or a rotated session be reused.
 
 ## 9. Limits
 
 | Limit | Value |
 | --- | --- |
-| Local proxy chat request body (`/v1/chat/completions`) | 4 MiB - 4096 |
-| Local proxy models request body (`POST /v1/models`) | 64 KiB |
-| Local proxy speech request body (`POST /v1/audio/speech`) | 16 KiB |
+| Client chat request body (`/v1/chat/completions`) | 4 MiB - 4096 |
+| Client models request body (`POST /v1/models`) | 64 KiB |
+| Client speech request body (`POST /v1/audio/speech`) | 16 KiB |
 | Sealed request body accepted by the core | 4 MiB |
 | Envelope `body` accepted by the core | 4 MiB - 4096 |
 | Response frame plaintext | 32 KiB (writer) |

@@ -36,9 +36,8 @@ export type NitroPolicy = {
   readonly image_sha256: string;
   /**
    * OCI registry digest of the measured core proxy image (`sha256:<64hex>`).
-   * Binds only the core image; the local-proxy digest is recorded separately
-   * and never compared with this field. The client validates the format only
-   * and cannot identify which image the digest belongs to.
+   * Binds only the core image. The client validates the format only and cannot
+   * identify which image the digest belongs to.
    */
   readonly oci_image_digest: string;
   readonly source_tag: string;

@@ -400,7 +400,7 @@ How to fix:
   - Server, proxy, database, migration, and deployment code: keep only the
     open-source attested proxy under services/core-proxy/. It is intentionally
     public for reproducible image verification. Do not add any other server
-    code in this repository or embed a local proxy in the client.
+    code in this repository or add a local proxy.
   - Secrets or signing material: remove the file, rotate the credential, and
     purge it from Git history. Deleting only the working-tree copy is not enough.
   - Private backend references: remove private endpoints, internal environment

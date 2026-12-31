@@ -17,13 +17,12 @@ and opened page URLs leave the enclave to Kagi under Kagi's policy. Cottage
 keeps no search logs, no query, URL, or page-content logs, and no storage.
 
 ```text
-client -> local proxy -> core (enclave) -> Tinfoil
-                                    \--> Kagi API v1 (web routes)
+client -> core (enclave) -> Tinfoil
+                       \--> Kagi API v1 (web routes only)
 ```
 
-- The **local proxy** is the client-facing OpenAI-compatible endpoint. It
-  verifies the core's attestation, seals the request, and decrypts the response.
-  It never talks to Tinfoil.
+- The **client** verifies the core's attestation, seals the request, and
+  decrypts the response. It never talks to Tinfoil or Kagi.
 - The **core** runs inside the TEE: unseal, entitlement check, Tinfoil or Kagi,
   re-seal.
 
@@ -34,10 +33,9 @@ The wire contract is [`spec/protocol.md`](spec/protocol.md); the reasoning is
 
 ```text
 crates/protocol/   Rust protocol library: attestation, HPKE session, framing
-local-proxy/       Rust OpenAI-compatible local endpoint
 core/              Go core: unseal, entitlement, upstream, re-seal
 core/cmd/core      the core binary
-mocks/             Go dev harness: attestor, upstream, mock Kagi, keys, tokens, replay probe
+mocks/             Go dev harness: attestor, upstream, mock Kagi, keys, tokens, request and replay probes
 spec/              protocol, threat model, vectors, fixtures
 build/             container build inputs (dev stack; not a deployment)
 measurements/      dev manifest, Nitro manifest schema, release process
@@ -56,21 +54,16 @@ encryption. There is no runtime switch and no fallback between modes.
 | `off` | a pinned X25519 key for local tests, no attestation | rejected |
 
 ```bash
-cargo build --locked --release -p cottage-local-proxy --no-default-features --features nitro
 go build -tags nitro ./core/cmd/core
 ./scripts/check-release.sh
 ```
 
+The release Nitro manifest is verified and pinned in the Cottage clients, not
+in the core image. The core uses the Nitro attestation root directly at runtime.
 For a release manifest, pass the signed manifest, its detached signature
-sidecar, and the pinned public key to the build and release check:
+sidecar, and the pinned public key to the release check:
 
 ```bash
-COTTAGE_NITRO_MANIFEST=/secure/release/nitro-manifest.json \
-COTTAGE_NITRO_MANIFEST_SIGNATURE=/secure/release/nitro-manifest.sig.json \
-COTTAGE_RELEASE_PUBLIC_KEY="$(tr -d '[:space:]' </secure/release/release-2026-01.pub)" \
-  cargo build --locked --release -p cottage-local-proxy \
-    --no-default-features --features nitro
-
 COTTAGE_NITRO_MANIFEST=/secure/release/nitro-manifest.json \
 COTTAGE_NITRO_MANIFEST_SIGNATURE=/secure/release/nitro-manifest.sig.json \
 COTTAGE_RELEASE_PUBLIC_KEY_FILE=/secure/release/release-2026-01.pub \
@@ -78,55 +71,46 @@ COTTAGE_RELEASE_PUBLIC_KEY_FILE=/secure/release/release-2026-01.pub \
 ```
 
 `COTTAGE_NITRO_MANIFEST_SIGNATURE` defaults to
-`../measurements/nitro-manifest.sig.json` relative to `local-proxy/` in
-`local-proxy/build.rs` (and `measurements/nitro-manifest.sig.json` in
-`scripts/check-release.sh`). Those defaults do not follow a custom
-`COTTAGE_NITRO_MANIFEST`, so always set `COTTAGE_NITRO_MANIFEST` and
-`COTTAGE_NITRO_MANIFEST_SIGNATURE` explicitly for a custom manifest.
+`measurements/nitro-manifest.sig.json` in `scripts/check-release.sh`. That
+default does not follow a custom `COTTAGE_NITRO_MANIFEST`, so always set
+`COTTAGE_NITRO_MANIFEST` and `COTTAGE_NITRO_MANIFEST_SIGNATURE` explicitly for a
+custom manifest.
 
 `scripts/check-release.sh` fails when a release binary still contains the dev
 measurement, the dev root, or any dev/off environment hook. With the in-repo
-placeholder manifest it requires no signature or key and fails when a release
-proxy starts with the placeholder. With a non-placeholder manifest it requires
-the detached signature sidecar and `COTTAGE_RELEASE_PUBLIC_KEY_FILE`, rejects
-placeholder/dev/test markers and the public test-vector key, requires a clean
-git worktree, verifies the signature chain with the Go tool before building,
-and fails when either artifact is missing or invalid. `local-proxy/build.rs`
-also verifies the strict sidecar schema, digest, and Ed25519 signature over the
-exact manifest bytes at build time and rejects all-zero/placeholder/test-vector
-keys. It builds the dev and off binaries as positive controls and
-decodes the dev root key to raw bytes with bash alone, so the raw-byte checks
-always run. The live Tinfoil adapter (`core/upstream_tinfoil.go`, `nitro` build)
-is not exercised offline: it needs a Tinfoil API key and network access to a
-verified router.
+placeholder manifest it requires no signature or key. With a non-placeholder
+manifest it requires the detached signature sidecar and
+`COTTAGE_RELEASE_PUBLIC_KEY_FILE`, rejects placeholder/dev/test markers and the
+public test-vector key, verifies the signature chain with the Go tool before
+building, and fails when either artifact is missing or invalid. It builds the
+dev and off binaries as positive controls and decodes the dev root key to raw
+bytes with bash alone, so the raw-byte checks always run. The live Tinfoil
+adapter (`core/upstream_tinfoil.go`, `nitro` build) is not exercised offline: it
+needs a Tinfoil API key and network access to a verified router.
 
 ## Container build inputs
 
-`build/Dockerfile.core` and `build/Dockerfile.local-proxy` require an explicit
-`MODE` build argument: `dev`, `nitro`, or `off`. There is no default and an
-unset or unknown `MODE` fails the build; `MODE=off` builds the off harness, not
-dev. Only `MODE=nitro` is a release build, and the local proxy embeds its signed
-`COTTAGE_NITRO_MANIFEST`, `COTTAGE_NITRO_MANIFEST_SIGNATURE`, and
-`COTTAGE_RELEASE_PUBLIC_KEY` into the binary (placeholder builds need no
-signature or key and refuse to start). Base images and toolchains are pinned
-by digest: Go `golang:1.27.5-trixie` (matching `go.mod`), Rust
-`rust:1.94.1-bookworm` (matching the CI toolchain and `Cargo.lock`), and runtime
-`debian:bookworm-slim`. Exact digests, mode table, and build commands are in
-`build/README.md`.
+`build/Dockerfile.core` requires an explicit `MODE` build argument: `dev`,
+`nitro`, or `off`. There is no default and an unset or unknown `MODE` fails the
+build; `MODE=off` builds the off harness, not dev. Only `MODE=nitro` is a
+release build. Base images are pinned by digest: Go `golang:1.27.5-trixie`
+(matching `go.mod`) and runtime `debian:bookworm-slim`. The Rust protocol crate
+is tested in CI with toolchain 1.94.1 and `Cargo.lock`. Exact digests, mode
+table, and build commands are in `build/README.md`.
 
-The core and local proxy binaries accept `--healthcheck`. It probes
-the local `/healthz` on `COTTAGE_LISTEN` using only loopback TCP, reads no
-token or key, never contacts the metrics listener, and exits 0 only on HTTP 200
-with `"status":"ok"`. Each Dockerfile has a `HEALTHCHECK` with that flag and
-`build/compose.yaml` wires the same probe with `interval: 10s`, `timeout: 3s`,
-`retries: 5`, and `start_period: 5s`. The mocks image is clearly marked
-non-deployable and declares `HEALTHCHECK NONE`.
+The core binary accepts `--healthcheck`. It probes the local `/healthz` on
+`COTTAGE_LISTEN` using only loopback TCP, reads no token or key, never contacts
+the metrics listener, and exits 0 only on HTTP 200 with `"status":"ok"`. Its
+Dockerfile has a `HEALTHCHECK` with that flag and `build/compose.yaml` wires the
+same probe with `interval: 10s`, `timeout: 3s`, `retries: 5`, and
+`start_period: 5s`. The mocks image is clearly marked non-deployable and
+declares `HEALTHCHECK NONE`.
 
 ## Running it locally
 
 The end-to-end script builds everything, generates a dev root and an entitlement
-key, starts the mock upstream, the core, and the local proxy on loopback, and
-asserts the good path and the failure paths:
+key, starts the mock upstream, mock Kagi, and the core on loopback, and drives
+sealed requests through the Go reference client:
 
 ```bash
 ./scripts/e2e.sh
@@ -146,17 +130,23 @@ COTTAGE_UPSTREAM_URL=http://127.0.0.1:8081 \
 KAGI_API_KEY=test-kagi-key \
 COTTAGE_KAGI_BASE_URL=http://127.0.0.1:8082/api/v1 \
   go run ./core/cmd/core &
-
-COTTAGE_CORE_URL=http://127.0.0.1:8080 \
-COTTAGE_DEV_ROOT="$DEV_ROOT_PUBLIC" \
-  cargo run -p cottage-local-proxy &
 ```
 
-Then point any OpenAI client at `http://127.0.0.1:8787/v1`. The proxy serves
-`POST /v1/chat/completions`, `POST /v1/models` (sealed upstream catalog),
-`POST /v1/audio/speech`, a static `GET /v1/models`, and `GET /healthz`. Unknown
-`/v1/*` paths answer an OpenAI JSON 404. The core also accepts the sealed
-`POST /v1/tools/web/search` and `POST /v1/tools/web/open` routes.
+The core serves `GET /healthz`, `GET /attestation?nonce=...`, and the sealed
+routes `POST /v1/chat/completions`, `POST /v1/models`,
+`POST /v1/audio/speech`, `POST /v1/tools/web/search`, and
+`POST /v1/tools/web/open`. Prove a request with the reference client command:
+
+```bash
+go run ./mocks/cmd/probe \
+  --core http://127.0.0.1:8080 \
+  --root "$DEV_ROOT_PUBLIC" \
+  --token "$COTTAGE_TOKEN" \
+  --route models \
+  --body-file /tmp/models.json \
+  --head /tmp/models.head \
+  --out /tmp/models.out
+```
 
 ## Configuration
 
@@ -214,24 +204,6 @@ entitlement and replay failure reasons, and upstream duration and failures. No
 token, subject, email, request id, path, query, header, body, prompt, Kagi key,
 web query, URL, or upstream error text is a label.
 
-Local proxy:
-
-| Variable | Meaning |
-| --- | --- |
-| `COTTAGE_CORE_URL` | core origin, required |
-| `COTTAGE_TOKEN` | fallback entitlement token; a bearer token wins |
-| `COTTAGE_DEV_ROOT` | dev root public key, required in `dev` |
-| `COTTAGE_OFF_PUBLIC_KEY` | pinned X25519 key, required in `off` |
-| `COTTAGE_LISTEN` | listen address, default `127.0.0.1:8787` |
-| `COTTAGE_MODELS` | comma-separated model list for `/v1/models` |
-
-Every route accepts only a loopback `Host` (`127.0.0.1`, `localhost`, `[::1]`,
-optional port) and a loopback `http://` `Origin` when one is sent, and answers
-`forbidden` 403 otherwise. That defeats DNS rebinding. Native clients send no
-`Origin`; app webview origins (`tauri://localhost`, `http://tauri.localhost`)
-and a trailing-dot `localhost.` are refused by design, so call the proxy from a
-native HTTP client or a local bridge.
-
 ## Checks
 
 ```bash
@@ -255,12 +227,11 @@ docker build -f build/Dockerfile.core -t cottage-core:dev --build-arg MODE=dev .
 The Go commands run from the repository root or from `services/core-proxy`;
 the Rust, script, compose, and docker commands run from `services/core-proxy`.
 `scripts/e2e.sh` and `scripts/check-release.sh` are non-interactive, keep
-scratch files in a temporary directory that is removed on exit, build with
-`--locked`, and exercise the `--healthcheck` flag (pass on a healthy listener,
-fail on a closed port). Cargo writes its normal gitignored `target/` build
-output. CI runs the same checks in `.github/workflows/ci.yml` on changes under
-`services/core-proxy/**` or the workflow file, plus a build-only matrix for all
-four container images.
+scratch files in a temporary directory that is removed on exit, and exercise
+the `--healthcheck` flag (pass on a healthy listener, fail on a closed port).
+Cargo writes its normal gitignored `target/` build output. CI runs the same
+checks in `.github/workflows/ci.yml` on changes under `services/core-proxy/**`
+or the workflow file, plus a build-only matrix for both container images.
 
 `build/.env.example` holds placeholders; fill in dev keys before `up`. See
 `build/README.md` for the generation command, pinned digests, and the published
@@ -297,9 +268,9 @@ absent. Everything else in the checks above runs offline.
 
 ## Limits and logging
 
-4 MiB sealed request body at the core, 4 MiB - 4096 chat body at the proxy
-(the envelope adds the request id, token, and tag), 64 KiB for sealed
-`POST /v1/models`, and 16 KiB for sealed `POST /v1/audio/speech`. Web routes
+4 MiB sealed request body at the core, leaving at most 4 MiB - 4096 bytes of
+chat body before the envelope adds the request id, token, and tag, 64 KiB for
+sealed `POST /v1/models`, and 16 KiB for sealed `POST /v1/audio/speech`. Web routes
 accept at most 8 KiB (`web_search`) or 4 KiB (`web_open`) request bodies:
 search queries are 1..512 trimmed characters with no control characters,
 `limit` is 1..8 (default 5), URLs are public HTTPS only (at most 2048 bytes, no
@@ -317,8 +288,7 @@ at capacity. The core adds `X-Tinfoil-Model` when the body names a model and
 chat-only output/usage hints on chat; it logs a request id, outcome, upstream
 status, frame count, duration, and sanitized usage metrics when present, and for
 web routes the route label, outcome, status, byte/frame counts, and duration.
-The local proxy logs route, outcome, status, mode, stream flag, stage, and
-duration. Neither logs a prompt, a completion, a token, the Kagi key, a web
+The client must never log a prompt, a completion, a token, the Kagi key, a web
 query, a result URL, an opened URL, page content, a body, or upstream content.
 `spec/threat-model.md` explains why.
 
@@ -345,14 +315,12 @@ The Nitro measurement manifest is a signed release chain:
 
    `oci_image_digest` binds only the measured core image; the schema and
    measurement tool validate its `sha256:<64 lowercase hex>` format and cannot
-   identify which image a digest belongs to. The local-proxy image embeds the
-   signed manifest, so its digest is never compared with `oci_image_digest`.
-   Release image binding is enforced by `scripts/verify-release-images.sh`:
-   it compares the built/pushed core registry digest with the manifest (bare or
-   `sha256:`-prefixed registry inputs are normalized), fails closed on
-   missing/mismatch/invalid input, and records the local-proxy digest
-   separately. Client pin staging verifies signature, source tag, and source
-   ancestry; proxy release enforces the core digest binding.
+   identify which image a digest belongs to. Release image binding is enforced
+   by `scripts/verify-release-images.sh`: it compares the built/pushed core
+   registry digest with the manifest (bare or `sha256:`-prefixed registry
+   inputs are normalized) and fails closed on missing, mismatch, or invalid
+   input. Client pin staging verifies signature, source tag, and source
+   ancestry; the release gate enforces the core digest binding.
 
 2. Sign the exact manifest file bytes. The Ed25519 private seed stays outside
    the repository, CI, and build artifacts; it is read only from the file named
@@ -393,8 +361,8 @@ The signature covers the exact raw manifest bytes, never normalized JSON. JSON
 duplicate keys, unknown fields, uppercase hex, wrong versions, wrong PCR keys
 or lengths, placeholder payloads, invalid keys, non-canonical/unpadded or
 invalid signatures, and dev/test/synthetic `key_id`s are rejected by the Go
-tool, protocol crate, Tauri Rust client, TypeScript client, and local-proxy
-build script. The TypeScript client verifies Ed25519 with `zip215: false`
+tool, protocol crate, Tauri Rust client, and TypeScript client. The TypeScript
+client verifies Ed25519 with `zip215: false`
 (strict, matching Rust `verify_strict`) and exposes only the embedded signed
 pin through `verifyAttestationResponse`; synthetic signed tests use the
 test-support module `attestationTestSupport.ts` (not exported from the package
@@ -419,36 +387,28 @@ exact git tag, or supplied OCI/EIF digest mismatches. It checks OCI/EIF
 bindings when `COTTAGE_OCI_IMAGE_DIGEST` (the **core** image digest),
 `COTTAGE_EIF_SHA256`, or `COTTAGE_EIF_FILE` are supplied and says when they
 are not. `scripts/verify-release-images.sh` is the release gate that compares
-the manifest to the built/pushed core registry digest and records the
-local-proxy digest separately; it never compares the manifest with the
-local-proxy digest.
+the manifest to the built/pushed core registry digest.
 `scripts/prepare-release-pin.sh` requires a clean worktree, validates real
 inputs, installs the exact manifest/sidecar bytes and canonical public key hex
 over the tracked placeholder pin files in the working tree, regenerates the TS
-pin module, and runs client and Nitro proxy build checks. If a later check
-fails, its exit trap restores the original pin files and generated module. Real
-pins must never be committed; restore the placeholders before committing.
+pin module, and runs client pin build checks. If a later check fails, its exit
+trap restores the original pin files and generated module. Real pins must never
+be committed; restore the placeholders before committing.
 
 `scripts/check-release.sh` keeps the explicit placeholder/dev path for the
-in-repo placeholder (no key or signature required; the release proxy must
-refuse it at startup) and for a non-placeholder manifest requires
-`COTTAGE_NITRO_MANIFEST_SIGNATURE` and `COTTAGE_RELEASE_PUBLIC_KEY_FILE`,
-verifies the signature with the Go tool, checks clean-worktree and
-digest bindings, and builds the Nitro local proxy with the signed pin embedded.
-It accepts public key files in raw, base64, or lowercase hex form. Build and check with
-`COTTAGE_NITRO_MANIFEST`, `COTTAGE_NITRO_MANIFEST_SIGNATURE`, and
-`COTTAGE_RELEASE_PUBLIC_KEY` (base64/base64url 32 bytes) or
-`COTTAGE_RELEASE_PUBLIC_KEY_FILE` (64 lowercase hex characters) for
-`cargo build`; `COTTAGE_RELEASE_PUBLIC_KEY_FILE` is also accepted by
-`build/Dockerfile.local-proxy` as a path inside the build stage. The public key
-is pinned at build time and embedded; there is no runtime fetch or override.
+in-repo placeholder (no key or signature required) and for a non-placeholder
+manifest requires `COTTAGE_NITRO_MANIFEST_SIGNATURE` and
+`COTTAGE_RELEASE_PUBLIC_KEY_FILE`, verifies the signature with the Go tool,
+checks its bindings, and builds the Nitro core with the checks above. It accepts
+public key files in raw, base64, or lowercase hex form. Client builds pin the
+public key at build time and embed it; there is no runtime fetch or override.
 Rotating keys means generating a new key pair, assigning a fresh `key_id` (for
 example `release-2026-07`), and rebuilding clients with the new public key
 pinned; never reuse a `key_id` for a different key.
 
 The Dockerfiles pin base images by digest, avoid moving runtime `apt-get`
 installs (copying the CA bundle from the pinned build image instead), and set
-deterministic Go/Rust flags. `scripts/verify-reproducible-build.sh <target>`
+deterministic Go flags. `scripts/verify-reproducible-build.sh <target>`
 double-builds one Dockerfile and compares image IDs after rewriting layer
 timestamps to `SOURCE_DATE_EPOCH`; it requires Docker BuildKit using the
 `docker` driver (local image store) and is not run automatically. Remaining

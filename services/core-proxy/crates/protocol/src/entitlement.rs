@@ -1,7 +1,7 @@
 //! Entitlement tokens.
 //!
-//! The core verifies these. The local proxy forwards the token inside the
-//! sealed envelope and never parses or logs it. This implementation exists so
+//! The core verifies these. The client sends the token inside the sealed
+//! envelope and never logs it. This implementation exists so
 //! the vectors are checked in both languages and so the format has one written
 //! definition.
 
