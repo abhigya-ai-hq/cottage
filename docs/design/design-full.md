@@ -101,14 +101,15 @@ is an escalation, not a design decision:
 | ----- | ------------------------------------ | ---------- | ---------------------------------------------------- |
 | Hero  | `text-m1-hero` · `text-m1-hero-lg`   | 36 / 44 px | `M1EmptyState`, the `AuthPageLayout` brand statement |
 | Code  | `text-m1-code`                       | 26 px      | Recovery-key display                                 |
-| Brand | `text-m1-brand` · `text-m1-brand-lg` | 24 / 30 px | `M1Wordmark`                                         |
+| Brand | official horizontal lockup         | 17 / 24 / 30 px | `M1Wordmark`                                         |
 
 Weights: **400 / 500 / 600** (`font-normal`, `font-medium`, `font-semibold`),
 plus **700** (`font-bold`) on the display face only. No others.
 
 **Faces.** Body and interface text is Archivo at 400 / 500 / 600. Display —
-h1–h3, the wordmark and markdown headings — is Bricolage Grotesque at 700,
-carried by `--m1-font-display`.
+h1–h3 and markdown headings — is Bricolage Grotesque at 700, carried by
+`--m1-font-display`. The wordmark is the official SVG horizontal lockup, not
+type.
 
 **One role, one size.** A page `<h1>` is `display`. A sheet, dialog, alert or
 section title is `title`. A description is `body`; a hint, timestamp or
@@ -141,11 +142,11 @@ the Settings 22/15/13 split, and that no heading outside Settings takes the
   | ------------------------ | ------------------------------- |
   | The auth brand statement | `AuthPageLayout`, both variants |
 
-  The wordmark, h1–h3, screen titles, sheet titles, the empty-state hero,
-  markdown headings, account monograms, buttons, labels, inputs and navigation
-  take a sans face: Bricolage Grotesque for the wordmark, h1–h3 and markdown
-  headings, Archivo for the rest. An additional serif role is an escalation,
-  not a style choice.
+  The wordmark is the official SVG horizontal lockup. h1–h3, screen titles,
+  sheet titles, the empty-state hero, markdown headings, account monograms,
+  buttons, labels, inputs and navigation take a sans face: Bricolage Grotesque
+  for h1–h3 and markdown headings, Archivo for the rest. An additional serif
+  role is an escalation, not a style choice.
   `### Serif` below states the weight and face.
 
 - Mono (`--m1-font-mono`) is for codes, digests, and uppercase micro labels.

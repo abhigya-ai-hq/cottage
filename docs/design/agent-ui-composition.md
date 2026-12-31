@@ -14,7 +14,7 @@ usually needs a new arrangement of old ones.
 | `M1Field`, `M1Textarea` | Label + input (or textarea) + helper + error | Recreate label markup locally |
 | `M1Sheet` | Panel, dialog, mobile sheet; `variant="viewer"` for full-screen media | Build a second overlay system |
 | `M1Seal` | Verification seal | Use as decoration |
-| `M1Wordmark` | Brand mark | Recreate with text |
+| `M1Wordmark` | Official horizontal brand lockup | Recreate with text |
 
 ### `src/m1/chat/`
 

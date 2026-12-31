@@ -5,13 +5,13 @@ export type M1WordmarkSize = "sm" | "md" | "lg";
 export interface M1WordmarkProps {
   className?: string;
   /**
-   * `sm` is the 17/22 rail lockup; `md` is the 24/30 auth and onboarding
-   * lockup; `lg` is the 30/38 auth brand panel lockup.
+   * `sm` is the 17 px rail lockup; `md` is the 24 px auth and onboarding
+   * lockup; `lg` is the 30 px auth brand panel lockup.
    */
   size?: M1WordmarkSize;
   /**
-   * @deprecated The v2 imprint has no arc mark. Kept so existing call sites
-   * keep compiling; it renders nothing.
+   * @deprecated The official horizontal lockup always includes the mark. Kept
+   * so existing call sites keep compiling; it has no effect.
    */
   mark?: boolean;
   /** Element used for the lockup. Defaults to a `div`. */
@@ -19,33 +19,40 @@ export interface M1WordmarkProps {
 }
 
 const sizeClasses: Record<M1WordmarkSize, string> = {
-  sm: "text-m1-title leading-[1.375rem]",
-  md: "text-m1-brand leading-[1.875rem]",
-  lg: "text-m1-brand-lg leading-[2.375rem]"
+  sm: "h-[17px]",
+  md: "h-6",
+  lg: "h-[30px]"
 };
 
 /**
- * The M1 imprint: `cottage` in the display face at 700, with tight tracking and
- * a coral full stop as its own span. It is a publisher's mark, not an app icon,
- * so there is no arc and nothing to draw. The accessible name is always
- * "Cottage"; the visible text and period are decorative to assistive tech.
- * On the ink auth brand panel, pass `className="text-m1-auth-ink"`.
+ * The Cottage horizontal lockup: the fingerprint C mark followed by the
+ * ExtraLight wordmark, from the official brand set. The light and dark SVGs
+ * are separate assets, swapped by the `.dark` root class. The accessible name
+ * is always "Cottage"; the artwork is decorative to assistive tech.
  */
 export function M1Wordmark({ className, size = "md", as: Component = "div" }: M1WordmarkProps) {
+  const imageClasses = cn("block w-auto select-none", sizeClasses[size]);
+
   return (
     <Component
       role="img"
       aria-label="Cottage"
-      className={cn(
-        "inline-flex select-none items-baseline whitespace-nowrap m1-wordmark tracking-[-0.04em] text-m1-ink",
-        sizeClasses[size],
-        className
-      )}
+      className={cn("m1-wordmark inline-flex shrink-0 items-center select-none", className)}
     >
-      <span aria-hidden="true">cottage</span>
-      <span aria-hidden="true" className="text-m1-signal">
-        .
-      </span>
+      <img
+        src="/brand/cottage-wordmark-light.svg"
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+        className={cn(imageClasses, "dark:hidden")}
+      />
+      <img
+        src="/brand/cottage-wordmark-dark.svg"
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+        className={cn(imageClasses, "hidden dark:block")}
+      />
     </Component>
   );
 }

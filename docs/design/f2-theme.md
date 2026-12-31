@@ -59,7 +59,8 @@ is only its reference.
 ## Type
 
 Archivo is the body and interface face at 400 / 500 / 600. Bricolage Grotesque
-is the display face at 700: h1–h3, the wordmark and markdown headings. Manrope
+is the display face at 700: h1–h3 and markdown headings. The wordmark is the
+official SVG horizontal lockup. Manrope
 is removed; F2 replaces it. The six type steps and the four scoped roles are
 unchanged, and so is the rule that the serif is the auth brand statement only.
 
