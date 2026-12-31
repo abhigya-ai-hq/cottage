@@ -61,6 +61,9 @@ type Config struct {
 	ReplayCapacity int
 	// Metrics is the collector set. Nil creates a private registry.
 	Metrics *Metrics
+	// ReleaseBundlePath is the runtime file served at GET/HEAD
+	// /release/v1/bundle. Empty leaves the route answering 503.
+	ReleaseBundlePath string
 }
 
 // Server serves the core HTTP surface.
@@ -79,6 +82,7 @@ type Server struct {
 	logger           *slog.Logger
 	now              func() time.Time
 	metrics          *Metrics
+	bundlePath       string
 }
 
 // New validates the configuration and builds a server.
@@ -133,6 +137,7 @@ func New(config Config) (*Server, error) {
 		logger:           logger,
 		now:              now,
 		metrics:          metrics,
+		bundlePath:       config.ReleaseBundlePath,
 	}, nil
 }
 
@@ -146,12 +151,13 @@ func (s *Server) SessionPublicKey() []byte {
 	return append([]byte(nil), s.sessionPublicKey...)
 }
 
-// Handler returns the core routes: /attestation, the sealed POST routes
-// /v1/chat/completions, /v1/models, /v1/audio/speech, /v1/tools/web/search,
-// /v1/tools/web/open, and /healthz.
+// Handler returns the core routes: /attestation, GET and HEAD
+// /release/v1/bundle, the sealed POST routes /v1/chat/completions, /v1/models,
+// /v1/audio/speech, /v1/tools/web/search, /v1/tools/web/open, and /healthz.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /attestation", s.handleAttestation)
+	mux.HandleFunc(releaseBundlePath, s.handleReleaseBundle)
 	for _, route := range []Route{RouteChat, RouteModels, RouteSpeech, RouteWebSearch, RouteWebOpen} {
 		mux.HandleFunc("POST "+route.Path(), s.handleSealed(route))
 	}
