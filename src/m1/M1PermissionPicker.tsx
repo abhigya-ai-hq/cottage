@@ -113,7 +113,7 @@ export function M1PermissionPicker({
     placePanel();
     window.addEventListener("resize", placePanel);
     return () => window.removeEventListener("resize", placePanel);
-  }, [open, tray]);
+  }, [mounted, open, tray]);
 
   useEffect(() => {
     const panel = panelRef.current;
