@@ -1,5 +1,5 @@
-# CI jobs run on the self-hosted ephemeral worker pool (`ci` label). Release
-# jobs stay on GitHub-hosted runners.
+# CI jobs and the proxy release workflow run on the self-hosted ephemeral
+# worker pool (`ci` label). Client release jobs stay on GitHub-hosted runners.
 self-hosted-runner:
   labels:
     - ci
