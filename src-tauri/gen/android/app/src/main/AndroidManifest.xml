@@ -54,7 +54,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" />
-                <data android:host="app.cottage.ai" />
+                <data android:host="app.cottage.abhigya.ai" />
                 <data android:path="/api/auth/native/callback" />
                 
                 

@@ -12,8 +12,12 @@ afterAll(() => {
 
 describe("normalizeAppOrigin", () => {
   test("accepts an https origin and strips its trailing slash", () => {
-    expect(normalizeAppOrigin("https://app.cottage.ai")).toBe("https://app.cottage.ai");
-    expect(normalizeAppOrigin("  https://app.cottage.ai/  ")).toBe("https://app.cottage.ai");
+    expect(normalizeAppOrigin("https://app.cottage.abhigya.ai")).toBe(
+      "https://app.cottage.abhigya.ai"
+    );
+    expect(normalizeAppOrigin("  https://app.cottage.abhigya.ai/  ")).toBe(
+      "https://app.cottage.abhigya.ai"
+    );
   });
 
   test("accepts a loopback http origin only in a dev build", () => {
@@ -37,13 +41,13 @@ describe("normalizeAppOrigin", () => {
       "",
       "   ",
       "not a url",
-      "https://app.cottage.ai/path",
-      "https://app.cottage.ai?query=1",
-      "https://app.cottage.ai#fragment",
-      "https://app.cottage.ai:99999",
+      "https://app.cottage.abhigya.ai/path",
+      "https://app.cottage.abhigya.ai?query=1",
+      "https://app.cottage.abhigya.ai#fragment",
+      "https://app.cottage.abhigya.ai:99999",
       "tauri://localhost",
-      "wss://app.cottage.ai",
-      "http://app.cottage.ai"
+      "wss://app.cottage.abhigya.ai",
+      "http://app.cottage.abhigya.ai"
     ]) {
       expect(normalizeAppOrigin(value, { dev: true })).toBeNull();
       expect(normalizeAppOrigin(value, { dev: false })).toBeNull();
@@ -61,21 +65,21 @@ describe("adoptAppOrigin", () => {
   });
 
   test("replaces the origin for every later reader", () => {
-    expect(adoptAppOrigin("https://app.cottage.ai/", { dev: false })).toBe(true);
-    expect(APP_ORIGIN).toBe("https://app.cottage.ai");
-    expect(appUrl("/terms")).toBe("https://app.cottage.ai/terms");
-    expect(appUrl()).toBe("https://app.cottage.ai/");
+    expect(adoptAppOrigin("https://app.cottage.abhigya.ai/", { dev: false })).toBe(true);
+    expect(APP_ORIGIN).toBe("https://app.cottage.abhigya.ai");
+    expect(appUrl("/terms")).toBe("https://app.cottage.abhigya.ai/terms");
+    expect(appUrl()).toBe("https://app.cottage.abhigya.ai/");
     // Cross-module readers resolve the live binding at call time.
-    expect(nativeAuthOrigin()).toBe("https://app.cottage.ai");
+    expect(nativeAuthOrigin()).toBe("https://app.cottage.abhigya.ai");
     expect(resolveServiceUrls(["/envelope", "/relay"], APP_ORIGIN, true)).toEqual([
-      "https://app.cottage.ai/envelope",
-      "https://app.cottage.ai/relay"
+      "https://app.cottage.abhigya.ai/envelope",
+      "https://app.cottage.abhigya.ai/relay"
     ]);
   });
 
   test("a rejected adoption after a good one keeps the adopted origin", () => {
-    expect(adoptAppOrigin("https://app.cottage.ai", { dev: false })).toBe(true);
-    expect(adoptAppOrigin("//app.cottage.ai", { dev: false })).toBe(false);
-    expect(APP_ORIGIN).toBe("https://app.cottage.ai");
+    expect(adoptAppOrigin("https://app.cottage.abhigya.ai", { dev: false })).toBe(true);
+    expect(adoptAppOrigin("//app.cottage.abhigya.ai", { dev: false })).toBe(false);
+    expect(APP_ORIGIN).toBe("https://app.cottage.abhigya.ai");
   });
 });

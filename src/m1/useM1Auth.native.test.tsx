@@ -126,7 +126,7 @@ async function mount(
 const idleDevice: NativeDeviceSignIn = {
   begin: async () => ({
     userCode: "ABCD-EFGH",
-    verificationUri: "https://app.cottage.ai/device",
+    verificationUri: "https://app.cottage.abhigya.ai/device",
     expiresIn: 600,
     interval: 5
   }),
@@ -155,7 +155,7 @@ test("native sign-in waits for approval, then enters the session from the entitl
   const nativeSignIn: NativeDeviceSignIn = {
     begin: async () => ({
       userCode: "ABCD-EFGH",
-      verificationUri: "https://app.cottage.ai/device",
+      verificationUri: "https://app.cottage.abhigya.ai/device",
       expiresIn: 600,
       interval: 5
     }),
@@ -179,7 +179,7 @@ test("native sign-in waits for approval, then enters the session from the entitl
   });
   expect(latest?.nativeState).toBe("waiting");
   expect(latest?.nativeUserCode).toBe("ABCD-EFGH");
-  expect(latest?.nativeVerificationUri).toBe("https://app.cottage.ai/device");
+  expect(latest?.nativeVerificationUri).toBe("https://app.cottage.abhigya.ai/device");
 
   await act(async () => {
     approve?.({ userId: "user-1", entitled: true });
@@ -201,7 +201,7 @@ test("approval before the handoff timer does not open the browser", async () => 
   const nativeSignIn: NativeDeviceSignIn = {
     begin: async () => ({
       userCode: "ABCD-EFGH",
-      verificationUri: "https://app.cottage.ai/device",
+      verificationUri: "https://app.cottage.abhigya.ai/device",
       expiresIn: 600,
       interval: 5
     }),
@@ -234,7 +234,7 @@ test("a stalled browser handoff does not block the code or the poll", async () =
   const nativeSignIn: NativeDeviceSignIn = {
     begin: async () => ({
       userCode: "ABCD-EFGH",
-      verificationUri: "https://app.cottage.ai/device",
+      verificationUri: "https://app.cottage.abhigya.ai/device",
       expiresIn: 600,
       interval: 5
     }),
@@ -271,7 +271,7 @@ test("a rejected browser handoff leaves the code waiting", async () => {
   const nativeSignIn: NativeDeviceSignIn = {
     begin: async () => ({
       userCode: "ABCD-EFGH",
-      verificationUri: "https://app.cottage.ai/device",
+      verificationUri: "https://app.cottage.abhigya.ai/device",
       expiresIn: 600,
       interval: 5
     }),
@@ -303,7 +303,7 @@ test("cancelling the flow returns to idle without signing in", async () => {
   const nativeSignIn: NativeDeviceSignIn = {
     begin: async () => ({
       userCode: "ABCD-EFGH",
-      verificationUri: "https://app.cottage.ai/device",
+      verificationUri: "https://app.cottage.abhigya.ai/device",
       expiresIn: 600,
       interval: 5
     }),
@@ -340,7 +340,7 @@ test("denied device sign-in shows fixed copy and no account", async () => {
   const nativeSignIn: NativeDeviceSignIn = {
     begin: async () => ({
       userCode: "ABCD-EFGH",
-      verificationUri: "https://app.cottage.ai/device",
+      verificationUri: "https://app.cottage.abhigya.ai/device",
       expiresIn: 600,
       interval: 5
     }),
@@ -910,8 +910,9 @@ test("a cancelled attempt is silent, not an error row", async () => {
 });
 
 const OAUTH_CALLBACK = "ai.cottage.app://auth/callback";
-const APP_LINK = "https://app.cottage.ai/api/auth/native/callback";
-const OAUTH_URL = "https://app.cottage.ai/api/auth/native/start?challenge=c&client=cottage-app";
+const APP_LINK = "https://app.cottage.abhigya.ai/api/auth/native/callback";
+const OAUTH_URL =
+  "https://app.cottage.abhigya.ai/api/auth/native/start?challenge=c&client=cottage-app";
 
 /** No foreground bridge; the platform timeout is the only backstop. */
 const silentFocus: AppFocusSource = { watch: async () => () => {} };

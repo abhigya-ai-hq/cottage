@@ -26,7 +26,7 @@
         },
         {
           "scheme": ["https"],
-          "host": "app.cottage.ai",
+          "host": "app.cottage.abhigya.ai",
           "path": ["/api/auth/native/callback"]
         }
       ]

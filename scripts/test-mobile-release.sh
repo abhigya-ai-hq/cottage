@@ -50,7 +50,7 @@ make_entitlements() {
 <dict>
 	<key>com.apple.developer.associated-domains</key>
 	<array>
-		<string>applinks:app.cottage.ai</string>
+		<string>applinks:app.cottage.abhigya.ai</string>
 	</array>
 </dict>
 </plist>

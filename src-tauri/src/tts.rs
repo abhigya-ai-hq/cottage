@@ -7904,7 +7904,7 @@ mod tests {
         // APK, so the build fallback refuses. The proxy the webview names is
         // what resolves the origin, and the availability question carries it
         // exactly as a reply does, so the control is offered on a phone.
-        let voice = availability_voice(Some("https://app.cottage.ai/".into()));
+        let voice = availability_voice(Some("https://app.cottage.abhigya.ai/".into()));
         let directory = tempfile::tempdir().expect("a temporary directory");
         let pins = Arc::new(crate::agent::trust::TrustPins::new(
             directory.keep().join("pins.json"),
@@ -7916,8 +7916,8 @@ mod tests {
         )
         .expect("the webview's proxy is enough on its own");
 
-        assert_eq!(endpoint.proxy_url, "https://app.cottage.ai/");
-        assert_eq!(endpoint.proxy_origin, "https://app.cottage.ai");
+        assert_eq!(endpoint.proxy_url, "https://app.cottage.abhigya.ai/");
+        assert_eq!(endpoint.proxy_origin, "https://app.cottage.abhigya.ai");
     }
 
     #[test]

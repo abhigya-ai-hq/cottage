@@ -538,7 +538,9 @@ test("the runtime decides which extractor runs", () => {
     documentExtractionTarget({ location: { protocol: "http:", hostname: "tauri.localhost" } })
   ).toBe("native");
   expect(
-    documentExtractionTarget({ location: { protocol: "https:", hostname: "app.cottage.ai" } })
+    documentExtractionTarget({
+      location: { protocol: "https:", hostname: "app.cottage.abhigya.ai" }
+    })
   ).toBe("web");
   expect(documentExtractionTarget(null)).toBe("web");
 });

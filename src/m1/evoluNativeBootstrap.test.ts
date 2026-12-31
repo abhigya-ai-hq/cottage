@@ -23,7 +23,7 @@ test("both Tauri webview origins count as native", () => {
 test("web keeps the multi-tab SharedWorker transport", () => {
   const scope = {
     SharedWorker: FakeSharedWorker,
-    location: { protocol: "https:", hostname: "app.cottage.ai" }
+    location: { protocol: "https:", hostname: "app.cottage.abhigya.ai" }
   };
   expect(applyEvoluNativeBootstrap(scope)).toBe(false);
   expect(scope.SharedWorker).toBe(FakeSharedWorker);

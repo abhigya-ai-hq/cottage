@@ -16,7 +16,7 @@ const CALLBACK_PATH = "/callback";
  * shape, not a replacement: desktop and older builds keep the custom scheme.
  */
 const APP_LINK_SCHEME = "https";
-const APP_LINK_HOST = "app.cottage.ai";
+const APP_LINK_HOST = "app.cottage.abhigya.ai";
 const APP_LINK_PATH = "/api/auth/native/callback";
 /**
  * The loopback return a Windows or Linux flow registers. It is one listener on

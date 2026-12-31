@@ -13,7 +13,7 @@ the native shells adopt the origin reported by the Rust auth client so the
 webview and auth client cannot point at different deployments.
 
 - `VITE_APP_ORIGIN` sets the primary app/auth origin (target default
-  `https://app.cottage.ai`).
+  `https://app.cottage.abhigya.ai`).
 - `VITE_MARKETING_ORIGIN` sets the marketing origin (target default
   `https://cottage.ai`).
 - `VITE_AUTH_BASE_URL` sets the auth base path, default `/api/auth`.
@@ -116,15 +116,15 @@ Mobile releases additionally require these real, audited prerequisites; do not
 fabricate values or commit test fixtures:
 
 - **Universal links and App Links.** Publish Apple's
-  `https://app.cottage.ai/.well-known/apple-app-site-association` with non-empty
+  `https://app.cottage.abhigya.ai/.well-known/apple-app-site-association` with non-empty
   `applinks.details` built from the real Apple Team ID and bundle ID
   `ai.cottage.app`, and Android's
-  `https://app.cottage.ai/.well-known/assetlinks.json` listing package
+  `https://app.cottage.abhigya.ai/.well-known/assetlinks.json` listing package
   `ai.cottage.app` with the real Android signing certificate SHA-256
   fingerprint(s). The tracked files under `public/.well-known/` stay empty
   placeholders until those values exist.
 - **iOS associated domains.** The iOS entitlement
-  `com.apple.developer.associated-domains` must list `applinks:app.cottage.ai`,
+  `com.apple.developer.associated-domains` must list `applinks:app.cottage.abhigya.ai`,
   matching the provisioning profile capability.
 - **Apple privacy manifest.** Add `PrivacyInfo.xcprivacy` only after the
   required binary API and collected-data audit; its declarations and the App

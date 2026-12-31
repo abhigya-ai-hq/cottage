@@ -173,7 +173,7 @@ describe("MarkdownContent images", () => {
         "![remote](https://example.com/tracker.png)",
         "![relative](/local-image.png)",
         "![data](data:image/png;base64,abc)",
-        "![blob](blob:https://app.cottage.ai/image-id)"
+        "![blob](blob:https://app.cottage.abhigya.ai/image-id)"
       ].join("\n\n")
     );
 
@@ -189,9 +189,9 @@ describe("MarkdownContent images", () => {
   });
 
   it("continues to render ordinary links", () => {
-    const rendered = renderMarkdown("[Cottage](https://app.cottage.ai)");
+    const rendered = renderMarkdown("[Cottage](https://app.cottage.abhigya.ai)");
 
-    expect(rendered).toContain('href="https://app.cottage.ai"');
+    expect(rendered).toContain('href="https://app.cottage.abhigya.ai"');
     expect(rendered).toContain(">Cottage</a>");
   });
 
