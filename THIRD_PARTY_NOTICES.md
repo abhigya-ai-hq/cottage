@@ -254,12 +254,12 @@ the AARs carry their own license files.
 
 ## Evolu sync
 
-| Component            | Version       | Copyright           | License            |
-| -------------------- | ------------- | ------------------- | ------------------ |
-| `@evolu/common`      | 8.30.0        | Daniel Steigerwald  | MIT                |
-| `@evolu/web`         | 3.9.1         | Daniel Steigerwald  | MIT                |
-| `@evolu/sqlite-wasm` | 3.54.1-build4 | Evolu               | MIT                |
-| `fake-indexeddb`     | 6.2.8         | Jeremy Stucki       | Apache License 2.0 |
+| Component            | Version       | Copyright          | License            |
+| -------------------- | ------------- | ------------------ | ------------------ |
+| `@evolu/common`      | 8.30.0        | Daniel Steigerwald | MIT                |
+| `@evolu/web`         | 3.9.1         | Daniel Steigerwald | MIT                |
+| `@evolu/sqlite-wasm` | 3.54.1-build4 | Evolu              | MIT                |
+| `fake-indexeddb`     | 6.2.8         | Jeremy Stucki      | Apache License 2.0 |
 
 - `ws` is a transitive WebSocket implementation where other dependencies still
   resolve it.
@@ -294,8 +294,9 @@ When adding a dependency:
 - Status: an ordinary npm dependency of the client. The connector page imports
   an explicit set of brand icon paths and uses each icon's published brand hex
   colour from Simple Icons (`src/m1/connectors/connectorMarks.ts` and
-  `ConnectorMark.tsx`; near-black marks fall back to the ink colour). No
-  wordmark or raster logo is bundled and no logo is scraped.
+  `ConnectorMark.tsx`; near-black marks fall back to the ink colour). The
+  remaining local marks live in `src/m1/connectors/connectorLocalMarks.ts` and
+  are attributed below.
 
 Simple Icons' CC0 dedication covers the path data and the published colour
 metadata, not the trademarks. The brand marks themselves are trademarks of
@@ -303,6 +304,44 @@ their respective owners. They are used nominatively, only to identify the
 service a connector belongs to; their use does not imply affiliation,
 sponsorship, or endorsement by the mark owner, and no permission is granted to
 reuse them for any other purpose.
+
+### Simple Icons 11.15.0 (connector local marks)
+
+- Copyright (c) the Simple Icons contributors
+- License: CC0 1.0 Universal (public domain dedication)
+- Upstream: https://github.com/simple-icons/simple-icons
+- Status: path data copied from the named `simple-icons@11.15.0` icons for
+  Slack, Microsoft Teams, Microsoft Outlook, Microsoft OneDrive, and Microsoft
+  Azure into `src/m1/connectors/connectorLocalMarks.ts`. The marks remain
+  trademarks of their owners, used nominatively as described above.
+
+### SVG Logos by Gil Barbara (Monday mark)
+
+- Copyright (c) Gil Barbara
+- License: CC0 1.0 Universal (public domain dedication)
+- Upstream: https://github.com/gilbarbara/logos
+- Status: the Monday icon (`logos:monday-icon`) is copied into
+  `src/m1/connectors/connectorLocalMarks.ts`. The Monday name and mark remain
+  trademarks of monday.com Ltd.
+
+### selfh.st Icons (YNAB mark)
+
+- Copyright (c) selfh.st
+- License: Creative Commons Attribution 4.0 International (CC BY 4.0),
+  https://creativecommons.org/licenses/by/4.0/
+- Upstream: https://github.com/selfhst/icons
+- Status: the YNAB icon (`selfhst:ynab`) is copied unchanged into
+  `src/m1/connectors/connectorLocalMarks.ts`. The YNAB name and mark remain
+  trademarks of YNAB.
+
+### Privacy.com favicon
+
+- Source: https://privacy.com (official favicon, 32 x 32 PNG)
+- Status: embedded as a base64 data URI in
+  `src/m1/connectors/connectorLocalMarks.ts` to identify the Privacy.com
+  connector. This is not an open-source icon and no license is claimed; the
+  Privacy.com name and mark remain trademarks of Privacy.com, used nominatively
+  only.
 
 ### `rmcp` 3.12.1
 

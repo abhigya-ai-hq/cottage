@@ -1,5 +1,10 @@
 import { cn } from "@/utils/utils";
-import { connectorBrand, connectorMark, connectorMonogram } from "./connectorMarks";
+import {
+  connectorBrand,
+  connectorLocalMark,
+  connectorMark,
+  connectorMonogram
+} from "./connectorMarks";
 
 export interface ConnectorMarkProps {
   /** The catalog id. An unknown id falls back to the name's first letter. */
@@ -22,6 +27,7 @@ export interface ConnectorMarkProps {
  */
 export function ConnectorMark({ id, name, className, variant = "inline" }: ConnectorMarkProps) {
   const icon = connectorMark(id);
+  const local = connectorLocalMark(id);
   const brand = connectorBrand(id);
   const housing = variant === "housing";
   const box = cn(
@@ -29,6 +35,32 @@ export function ConnectorMark({ id, name, className, variant = "inline" }: Conne
     housing ? "h-11 w-11 rounded-m1-xs border border-m1-line bg-m1-surface" : "h-6 w-6",
     className
   );
+
+  if (local !== null) {
+    return (
+      <span
+        aria-hidden="true"
+        className={box}
+        style={brand === null ? undefined : { color: brand }}
+      >
+        <svg
+          viewBox={local.viewBox}
+          role="presentation"
+          focusable="false"
+          fill="currentColor"
+          className={housing ? "h-6 w-6" : "h-5 w-5"}
+        >
+          {local.image === undefined ? (
+            local.paths.map((path) => (
+              <path key={path.d} d={path.d} fill={path.fill} fillRule={path.fillRule} />
+            ))
+          ) : (
+            <image href={local.image.href} width={local.image.width} height={local.image.height} />
+          )}
+        </svg>
+      </span>
+    );
+  }
 
   if (icon === null) {
     return (

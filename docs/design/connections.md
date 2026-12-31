@@ -98,25 +98,28 @@ build cannot refresh.
 ## Provider marks
 
 Each tile carries the provider's mark in a 44 px housing. Marks are drawn from
-`currentColor`, 24 px inside the housing, and carry the brand's own colour where
-the brand publishes one.
+`currentColor` inside the housing, where the shape is monochrome, and carry the
+brand's own colour where the brand publishes one.
 
-- The paths come from **Simple Icons** (CC0-1.0), a build dependency recorded in
-  `THIRD_PARTY_NOTICES.md`. No raster logos are bundled and no logo is scraped.
+- The simple-icon paths come from **Simple Icons** (CC0-1.0), a build dependency
+  recorded in `THIRD_PARTY_NOTICES.md`. The remaining marks are local paths or an
+  embedded 32 px raster from the sources recorded there. No logo is fetched at
+  runtime.
 - A mark is drawn in the brand's published hex. A near-black mark (Notion,
   GitHub, Vercel) is drawn in the surrounding ink instead, so it stays visible in
   dark. Simple Icons publishes one path, so a mark is one flat colour: Gmail is
-  red, never four-colour.
-- The map is explicit, id → icon, for the 41 catalog ids. Thirty-two map to an
-  icon in the installed Simple Icons package: Airtable, Atlassian, ClickUp,
+  red, never four-colour. Monday keeps its three brand colours.
+- The map is explicit, id → icon, for the 41 catalog ids. Thirty-two ids use an
+  icon from the installed Simple Icons package: Airtable, Atlassian, ClickUp,
   Cloudflare, Dropbox, Evernote, Gmail, GitHub, GitLab, Google Calendar, Google
   Cloud, Google Docs, Google Drive, Google Meet, Google Sheets, Home Assistant,
   Intercom, Linear, Loom, Miro, Notion, PayPal, Sentry, Square, Stripe,
   Supabase, Todoist, Vercel, Wix, WordPress, Zapier, Zoom.
-- `monday`, `privacy`, `vana` and `ynab` publish no mark in Simple Icons.
-  `microsoft_teams`, `onedrive`, `outlook`, `slack` and `azure` have no usable
-  icon in the installed Simple Icons version, and an unknown id has none by
-  definition. Those tiles use a monogram: the provider's initial in the
+- Eight more visible ids use local marks from `connectorLocalMarks.ts`: OneDrive,
+  Outlook, Microsoft Teams, Azure and Slack (Simple Icons 11.15.0 paths), Monday
+  (SVG Logos), YNAB (selfh.st Icons), and Privacy.com (official favicon PNG,
+  embedded as a data URI). All 39 visible ids therefore have a mark. Hidden Vana
+  and unknown ids have none and use a monogram: the provider's initial in the
   housing, at the micro step, uppercase.
 - The mark is decorative; the tile always writes the name beside it, so the svg
   carries no accessible name.
