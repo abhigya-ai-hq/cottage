@@ -437,8 +437,6 @@ jobs:
           build-args: |
             MODE=${{ matrix.mode }}
             SOURCE_DATE_EPOCH=0
-          cache-from: type=gha,scope=proxy-${{ matrix.image }}
-          cache-to: type=gha,mode=max,scope=proxy-${{ matrix.image }}
 
   # Builds the Linux x86_64 remote helper. The desktop bundle carries it as a
   # resource; the Apple-silicon and Linux-aarch64 helpers are built locally by
