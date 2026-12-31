@@ -132,10 +132,11 @@ COTTAGE_KAGI_BASE_URL=http://127.0.0.1:8082/api/v1 \
   go run ./core/cmd/core &
 ```
 
-The core serves `GET /healthz`, `GET /attestation?nonce=...`, and the sealed
-routes `POST /v1/chat/completions`, `POST /v1/models`,
-`POST /v1/audio/speech`, `POST /v1/tools/web/search`, and
-`POST /v1/tools/web/open`. Prove a request with the reference client command:
+The core serves `GET /healthz`, `GET /attestation?nonce=...`, the unauthenticated
+release bundle route `GET` and `HEAD /release/v1/bundle`, and the sealed routes
+`POST /v1/chat/completions`, `POST /v1/models`, `POST /v1/audio/speech`,
+`POST /v1/tools/web/search`, and `POST /v1/tools/web/open`. Prove a request
+with the reference client command:
 
 ```bash
 go run ./mocks/cmd/probe \
@@ -169,10 +170,24 @@ Core:
 | `COTTAGE_NSM_DEVICE` | NSM device path, default `/dev/nsm` |
 | `CORE_PROXY_USAGE_SINK_URL` | optional public usage sink base URL: `https`, or loopback `http` for local development only, with no credentials, query, or fragment; unset disables usage metering and keeps local behavior unchanged; never logged |
 | `CORE_PROXY_USAGE_SINK_TOKEN` | required when `CORE_PROXY_USAGE_SINK_URL` is set; sent as `Authorization: Bearer` on usage sink calls, never logged; `CORE_PROXY_USAGE_SINK_TOKEN_FILE` names a file holding the same value; setting the token without the URL fails startup |
+| `COTTAGE_RELEASE_BUNDLE_PATH` | optional operator-supplied path to a runtime-mounted signed release bundle served at `GET` and `HEAD /release/v1/bundle`; read per request and capped at 16 KiB; empty, unset, missing, unreadable, empty, or oversized files fail closed with 503 |
 
 For each variable that has a `_FILE` form, set either the plain variable or the
 `_FILE` variable, not both. The file value is trimmed of surrounding whitespace
 and must not be empty.
+
+The release bundle is supplied only at runtime and is never copied into the
+core image, the binary, or measured code. The route is unauthenticated and
+outside every sealed and entitlement check; no session header is required.
+`GET` returns the file's exact bytes with `Cache-Control: no-store`, `HEAD`
+returns the same headers with no body, and other methods return 405. The core
+does not parse or validate the bundle: the content is unmeasured runtime data
+and remains untrusted until clients verify its signature and floor checks.
+Replace the file atomically (write a temporary file, then rename) to publish a
+new bundle without restarting the core. The Dockerfiles do not copy a bundle
+into the image; an operator mounts it read-only at `COTTAGE_RELEASE_BUNDLE_PATH`.
+`build/compose.yaml` is a dev harness and mounts none, so the route answers 503
+there unless a bundle is mounted.
 
 The optional public usage sink is a generic configurable integration; the
 implementation owns pricing, plans, quotas, holds, and balances. When
