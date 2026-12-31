@@ -40,7 +40,7 @@ pub const STREAM_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
 /// Startup configuration.
 #[derive(Clone)]
 pub struct Config {
-    /// Core or gateway origin, without a trailing slash.
+    /// Core origin, without a trailing slash.
     pub core_url: String,
     /// Fallback entitlement token. A request's bearer token wins.
     pub token: Option<Zeroizing<String>>,

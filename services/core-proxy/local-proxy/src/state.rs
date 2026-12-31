@@ -9,7 +9,7 @@ use crate::modes::Policy;
 
 /// Everything a request handler needs.
 pub struct AppState {
-    /// Core or gateway origin, without a trailing slash.
+    /// Core origin, without a trailing slash.
     pub core_url: String,
     /// Fallback entitlement token.
     pub token: Option<Zeroizing<String>>,

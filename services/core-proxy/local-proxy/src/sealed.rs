@@ -48,7 +48,7 @@ impl Established {
 ///
 /// Attestation happens on every request. There is no verified-session cache: a
 /// cache would let a stale measurement or a rotated session be reused, and the
-/// extra round trip only crosses a local gateway.
+/// extra round trip only crosses the local proxy to the configured core.
 pub async fn establish(
     http: &reqwest::Client,
     core_url: &str,

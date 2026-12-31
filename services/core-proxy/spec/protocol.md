@@ -1,8 +1,8 @@
 # Core proxy protocol v1
 
 This document is the wire contract for the Cottage attested proxy. The code in
-`crates/protocol`, `core`, `gateway`, and `local-proxy` implements it; the test
-vectors in `spec/vectors` and `spec/fixtures` are checked against it.
+`crates/protocol`, `core`, and `local-proxy` implements it; the test vectors in
+`spec/vectors` and `spec/fixtures` are checked against it.
 
 Normative language: **MUST**, **MUST NOT**, **SHOULD**, and **MAY** are used as
 in RFC 2119.
@@ -23,14 +23,12 @@ under it, so a peer that implements an older revision is not compatible.
 ## 1. Roles
 
 ```text
-client -> local proxy -> gateway -> core (enclave) -> Tinfoil
-                                                \--> Kagi API v1 (web routes only)
+client -> local proxy -> core (enclave) -> Tinfoil
+                                    \--> Kagi API v1 (web routes only)
 ```
 
 - The **local proxy** is the OpenAI-compatible local endpoint. It verifies the
   core's attestation and seals requests. It never talks to Tinfoil or Kagi.
-- The **gateway** is an untrusted byte forwarder. It cannot read or write
-  plaintext, and it holds no session keys.
 - The **core** runs inside the TEE. It decrypts the request, checks the
   entitlement token, calls Tinfoil for model routes or Kagi API v1 for web
   routes, and seals the response.
@@ -38,8 +36,8 @@ client -> local proxy -> gateway -> core (enclave) -> Tinfoil
   directly if it implements this protocol itself.
 
 Only the core sees plaintext, the entitlement token, the Tinfoil API key, and
-the Kagi API key in the same trust domain. The gateway sees sealed bytes plus
-the headers in §3.4.
+the Kagi API key in the same trust domain. Any untrusted forwarder in the path
+sees sealed bytes plus the headers in §3.4.
 
 ## 2. Primitives
 
@@ -434,7 +432,8 @@ These failures are answered in plaintext, because no session exists yet:
 | `POST` on an active sealed route without usable `X-Confide-Session` / `X-Confide-Enc` | 400 | `{"error":{"code":"sealed_session_required","message":"..."}}` |
 | Unknown path | 404 | `{"error":{"code":"not_found","message":"..."}}` |
 
-These bodies contain no user data. The gateway passes them through.
+These bodies contain no user data. An untrusted forwarder passes them through
+unchanged.
 
 ### 5.2 Sealed errors
 
@@ -586,7 +585,7 @@ override.
 
 ## 8. HTTP surface
 
-Core and gateway:
+Core:
 
 | Method | Path | Purpose |
 | --- | --- | --- |
@@ -620,7 +619,7 @@ binary WAV bytes. Unknown `/v1/*` paths return an OpenAI `not_found` JSON 404.
 
 The local proxy verifies attestation on **every** request. It keeps no verified
 session cache: a cache would let a stale measurement or a rotated session be
-reused, and the extra round trip is one request to a local gateway.
+reused, and the extra round trip is one request to the configured core origin.
 
 The proxy listens on loopback and serves only loopback names. On every route,
 `Host` MUST be `127.0.0.1`, `localhost`, or `[::1]` with an optional port, and an

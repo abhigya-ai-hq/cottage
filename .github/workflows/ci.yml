@@ -375,7 +375,7 @@ jobs:
           cache: false
 
       - name: Go format
-        run: test -z "$(gofmt -l core gateway mocks measurements/tool)"
+        run: test -z "$(gofmt -l core mocks measurements/tool)"
 
       - name: Go vet
         run: go vet ./...
@@ -414,9 +414,6 @@ jobs:
           - image: core
             dockerfile: build/Dockerfile.core
             mode: dev
-          - image: gateway
-            dockerfile: build/Dockerfile.gateway
-            mode: ""
           - image: local-proxy
             dockerfile: build/Dockerfile.local-proxy
             mode: dev

@@ -17,14 +17,13 @@ and opened page URLs leave the enclave to Kagi under Kagi's policy. Cottage
 keeps no search logs, no query, URL, or page-content logs, and no storage.
 
 ```text
-client -> local proxy -> gateway -> core (enclave) -> Tinfoil
-                                                \--> Kagi API v1 (web routes)
+client -> local proxy -> core (enclave) -> Tinfoil
+                                    \--> Kagi API v1 (web routes)
 ```
 
 - The **local proxy** is the client-facing OpenAI-compatible endpoint. It
   verifies the core's attestation, seals the request, and decrypts the response.
   It never talks to Tinfoil.
-- The **gateway** forwards sealed bytes. It has no keys and cannot read a body.
 - The **core** runs inside the TEE: unseal, entitlement check, Tinfoil or Kagi,
   re-seal.
 
@@ -38,7 +37,6 @@ crates/protocol/   Rust protocol library: attestation, HPKE session, framing
 local-proxy/       Rust OpenAI-compatible local endpoint
 core/              Go core: unseal, entitlement, upstream, re-seal
 core/cmd/core      the core binary
-gateway/           Go untrusted sealed-byte routing, rate limits, metrics
 mocks/             Go dev harness: attestor, upstream, mock Kagi, keys, tokens, replay probe
 spec/              protocol, threat model, vectors, fixtures
 build/             container build inputs (dev stack; not a deployment)
@@ -116,7 +114,7 @@ by digest: Go `golang:1.27.5-trixie` (matching `go.mod`), Rust
 `debian:bookworm-slim`. Exact digests, mode table, and build commands are in
 `build/README.md`.
 
-The core, gateway, and local proxy binaries accept `--healthcheck`. It probes
+The core and local proxy binaries accept `--healthcheck`. It probes
 the local `/healthz` on `COTTAGE_LISTEN` using only loopback TCP, reads no
 token or key, never contacts the metrics listener, and exits 0 only on HTTP 200
 with `"status":"ok"`. Each Dockerfile has a `HEALTHCHECK` with that flag and
@@ -127,8 +125,8 @@ non-deployable and declares `HEALTHCHECK NONE`.
 ## Running it locally
 
 The end-to-end script builds everything, generates a dev root and an entitlement
-key, starts the mock upstream, the core, the gateway, and the local proxy on
-loopback, and asserts the good path and the failure paths:
+key, starts the mock upstream, the core, and the local proxy on loopback, and
+asserts the good path and the failure paths:
 
 ```bash
 ./scripts/e2e.sh
@@ -157,8 +155,8 @@ COTTAGE_DEV_ROOT="$DEV_ROOT_PUBLIC" \
 Then point any OpenAI client at `http://127.0.0.1:8787/v1`. The proxy serves
 `POST /v1/chat/completions`, `POST /v1/models` (sealed upstream catalog),
 `POST /v1/audio/speech`, a static `GET /v1/models`, and `GET /healthz`. Unknown
-`/v1/*` paths answer an OpenAI JSON 404. The core and gateway also accept the
-sealed `POST /v1/tools/web/search` and `POST /v1/tools/web/open` routes.
+`/v1/*` paths answer an OpenAI JSON 404. The core also accepts the sealed
+`POST /v1/tools/web/search` and `POST /v1/tools/web/open` routes.
 
 ## Configuration
 
@@ -216,29 +214,11 @@ entitlement and replay failure reasons, and upstream duration and failures. No
 token, subject, email, request id, path, query, header, body, prompt, Kagi key,
 web query, URL, or upstream error text is a label.
 
-Gateway:
-
-| Variable | Meaning |
-| --- | --- |
-| `CORE_URL` | core origin, default `http://127.0.0.1:8080` |
-| `COTTAGE_LISTEN` | listen address, default `127.0.0.1:8088` |
-| `COTTAGE_METRICS_LISTEN` | metrics address, default `127.0.0.1:9090` |
-| `COTTAGE_RATE_PER_SECOND` | per-peer rate, default `50` |
-| `COTTAGE_RATE_BURST` | per-peer burst, default `100` |
-| `COTTAGE_ALLOWED_ORIGINS` | comma-separated exact CORS origin allowlist, default empty (no CORS headers) |
-| `COTTAGE_TRUSTED_PROXIES` | comma-separated proxy IP/CIDR list trusted for `X-Forwarded-For`, default empty (TCP peer only) |
-
-The gateway keys rate limits by the derived client IP. It trusts `X-Forwarded-For`
-only when the TCP peer is in `COTTAGE_TRUSTED_PROXIES`, walks the header
-right-to-left skipping trusted proxies, and falls back to the TCP peer on
-malformed input. It never forwards a client-controlled `X-Forwarded-For` to the
-core. CORS preflight is answered by the gateway without reaching the core.
-
 Local proxy:
 
 | Variable | Meaning |
 | --- | --- |
-| `COTTAGE_CORE_URL` | core or gateway origin, required |
+| `COTTAGE_CORE_URL` | core origin, required |
 | `COTTAGE_TOKEN` | fallback entitlement token; a bearer token wins |
 | `COTTAGE_DEV_ROOT` | dev root public key, required in `dev` |
 | `COTTAGE_OFF_PUBLIC_KEY` | pinned X25519 key, required in `off` |
@@ -255,7 +235,7 @@ native HTTP client or a local bridge.
 ## Checks
 
 ```bash
-gofmt -l core gateway mocks measurements/tool
+gofmt -l core mocks measurements/tool
 go vet ./...
 go test ./...
 go test -tags off ./...
@@ -338,10 +318,9 @@ chat-only output/usage hints on chat; it logs a request id, outcome, upstream
 status, frame count, duration, and sanitized usage metrics when present, and for
 web routes the route label, outcome, status, byte/frame counts, and duration.
 The local proxy logs route, outcome, status, mode, stream flag, stage, and
-duration; the gateway logs a route, status, and byte count (unknown `/v1/*`
-paths stay `other`). None logs a prompt, a completion, a token, the Kagi key, a
-web query, a result URL, an opened URL, page content, a body, or upstream
-content. `spec/threat-model.md` explains why.
+duration. Neither logs a prompt, a completion, a token, the Kagi key, a web
+query, a result URL, an opened URL, page content, a body, or upstream content.
+`spec/threat-model.md` explains why.
 
 ## Releases
 
@@ -371,9 +350,9 @@ The Nitro measurement manifest is a signed release chain:
    Release image binding is enforced by `scripts/verify-release-images.sh`:
    it compares the built/pushed core registry digest with the manifest (bare or
    `sha256:`-prefixed registry inputs are normalized), fails closed on
-   missing/mismatch/invalid input, and records local-proxy and optional gateway
-   digests separately. Client pin staging verifies signature, source tag, and
-   source ancestry; proxy release enforces the core digest binding.
+   missing/mismatch/invalid input, and records the local-proxy digest
+   separately. Client pin staging verifies signature, source tag, and source
+   ancestry; proxy release enforces the core digest binding.
 
 2. Sign the exact manifest file bytes. The Ed25519 private seed stays outside
    the repository, CI, and build artifacts; it is read only from the file named
@@ -440,9 +419,9 @@ exact git tag, or supplied OCI/EIF digest mismatches. It checks OCI/EIF
 bindings when `COTTAGE_OCI_IMAGE_DIGEST` (the **core** image digest),
 `COTTAGE_EIF_SHA256`, or `COTTAGE_EIF_FILE` are supplied and says when they
 are not. `scripts/verify-release-images.sh` is the release gate that compares
-the manifest to the built/pushed core registry digest and records local-proxy
-and optional gateway digests separately; it never compares the manifest with
-the local-proxy digest.
+the manifest to the built/pushed core registry digest and records the
+local-proxy digest separately; it never compares the manifest with the
+local-proxy digest.
 `scripts/prepare-release-pin.sh` requires a clean worktree, validates real
 inputs, installs the exact manifest/sidecar bytes and canonical public key hex
 over the tracked placeholder pin files in the working tree, regenerates the TS
