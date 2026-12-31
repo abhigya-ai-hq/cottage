@@ -28,7 +28,7 @@ const LONG = "0123456789abcdefghij";
 const HOST = normalizeCapabilities({ host: true, agent: true });
 const HOST_SSH = normalizeCapabilities({ host: true, agent: true, ssh: true });
 
-test("readLinkedDevices keeps active rows with trimmed labels and drops revoked/deleted", async () => {
+test("readLinkedDevices keeps rows with trimmed labels and drops deleted", async () => {
   const rows = [
     { deviceId: LOCAL, label: "  My laptop  ", revokedAt: null, isDeleted: 0 },
     { deviceId: DESKTOP, label: null, revokedAt: null, isDeleted: 0 },
@@ -60,8 +60,59 @@ test("readLinkedDevices keeps active rows with trimmed labels and drops revoked/
       machineId: null,
       platform: null,
       signedAt: null
+    },
+    {
+      deviceId: "revoked",
+      label: "Gone",
+      revokedAt: "2026-01-01T00:00:00.000Z",
+      state: "revoked",
+      machineId: null,
+      platform: null,
+      signedAt: null
     }
   ]);
+});
+
+test("buildExecutionDevices keeps a revoked row's label for an online presence-only device", () => {
+  const entries = buildExecutionDevices({
+    localDeviceId: LOCAL,
+    isWeb: false,
+    devices: [
+      {
+        deviceId: DESKTOP,
+        label: "Mac mini",
+        platform: "macos",
+        revokedAt: "2026-01-01T00:00:00.000Z",
+        state: "revoked"
+      }
+    ],
+    presence: { online: [{ deviceId: DESKTOP, capabilities: HOST }] }
+  });
+
+  expect(entries.find((entry) => entry.deviceId === DESKTOP)).toMatchObject({
+    key: `host:${DESKTOP}`,
+    label: "Mac mini",
+    platform: "macos",
+    online: true,
+    available: true
+  });
+});
+
+test("buildExecutionDevices still hides an offline revoked device", () => {
+  const entries = buildExecutionDevices({
+    localDeviceId: LOCAL,
+    isWeb: false,
+    devices: [
+      {
+        deviceId: DESKTOP,
+        label: "Mac mini",
+        revokedAt: "2026-01-01T00:00:00.000Z",
+        state: "revoked"
+      }
+    ]
+  });
+
+  expect(entries.some((entry) => entry.deviceId === DESKTOP)).toBe(false);
 });
 
 test("readLinkedDevices carries trimmed identity fields and signing order", async () => {
