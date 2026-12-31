@@ -4,7 +4,9 @@
  * The Account Secret is the root of the local owner, but it is not the
  * recovery key. It is stored in IndexedDB under an account-scoped key and
  * nowhere else: no localStorage, no cookie, no server, no log. The recovery
- * key is never stored at all.
+ * key is never stored at all — except inside a pending one-workspace create
+ * record (`setupPending`), where it is sealed with the same AES-GCM wrap as
+ * the Account Secret so a reload can finish the create and reveal the key.
  *
  * The record is sealed before it is written: the 32 secret bytes are encrypted
  * with a non-extractable AES-GCM wrapping key generated when the record is first
@@ -27,7 +29,12 @@
  * reset instead.
  */
 
-import { ACCOUNT_SECRET_BYTES, ENVELOPE_VERSION, toBase64Url } from "./accountSecret";
+import {
+  ACCOUNT_SECRET_BYTES,
+  ENVELOPE_BYTES,
+  ENVELOPE_VERSION,
+  toBase64Url
+} from "./accountSecret";
 import {
   accountSecretBytesEqual,
   canWrapAccountSecret,
@@ -87,6 +94,31 @@ export interface AccountSecretRecord {
    * It never equals `locator`: a record must never target its current envelope.
    */
   readonly retiredLocator?: string | null;
+  /**
+   * The workspace scope the envelope write is tied to. Present after a
+   * one-workspace `claim`; a linked or legacy record omits it.
+   */
+  readonly envelopeScope?: string | null;
+  /**
+   * True only while a fresh-workspace create is mid-flight (claimed, not yet
+   * verified active). On this marker the record may hold a secret whose
+   * recovery key was never revealed, and reload resumes the pending create
+   * instead of opening a workspace.
+   */
+  readonly setupPending?: true;
+  /**
+   * Pending-create only: the 32-byte recovery key, base64url encoded. Present
+   * only while `setupPending` is true, so a reload can resume and reveal the
+   * key. Sealed with the same wrap as the Account Secret; never written as
+   * plaintext when sealing is available.
+   */
+  readonly pendingRecoveryKey?: string | null;
+  /**
+   * Pending-create only: the sealed envelope (ciphertext), base64url encoded.
+   * Present only while `setupPending` is true so a reload can re-PUT it if the
+   * original write was not confirmed.
+   */
+  readonly pendingEnvelope?: string | null;
   readonly createdAt: string;
   /** Set only after the user confirms they stored the recovery key. */
   readonly acknowledgedAt: string | null;
@@ -160,8 +192,28 @@ function secretBytes(accountSecret: string): Uint8Array {
   return Uint8Array.from(binary, (character) => character.charCodeAt(0));
 }
 
+/** A base64url blob that must decode to exactly `expectedBytes` bytes. */
+function decodeFixedBlob(value: unknown, expectedBytes: number): string | null {
+  if (typeof value !== "string") return null;
+  if (!/^[A-Za-z0-9_-]+$/.test(value)) return null;
+  let binary: string;
+  try {
+    binary = atob(value.replace(/-/g, "+").replace(/_/g, "/"));
+  } catch {
+    return null;
+  }
+  if (binary.length !== expectedBytes) return null;
+  const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+  return toBase64Url(bytes) === value ? value : null;
+}
+
+/** The pending sealed envelope: base64url, exactly `ENVELOPE_BYTES` bytes. */
+function decodeEnvelope(value: unknown): string | null {
+  return decodeFixedBlob(value, ENVELOPE_BYTES);
+}
+
 /** The metadata every stored record carries, in the form the API returns. */
-type StoredMetadata = Omit<AccountSecretRecord, "userId" | "accountSecret">;
+type StoredMetadata = Omit<AccountSecretRecord, "userId" | "accountSecret" | "pendingRecoveryKey">;
 
 function parseMetadata(value: Record<string, unknown>): StoredMetadata {
   // Envelope-backed records carry both fields. A linked record carries neither;
@@ -215,20 +267,63 @@ function parseMetadata(value: Record<string, unknown>): StoredMetadata {
     throw new AccountSecretStoreError("corrupt");
   }
 
+  // Optional one-workspace fields poison into `undefined` so the stored shape of
+  // a record that never used them stays byte-identical.
+  let envelopeScope: string | null | undefined;
+  if (value.envelopeScope === null) {
+    envelopeScope = null;
+  } else if (typeof value.envelopeScope === "string") {
+    if (value.envelopeScope.length === 0 || value.envelopeScope.length > 256) {
+      throw new AccountSecretStoreError("corrupt");
+    }
+    envelopeScope = value.envelopeScope;
+  } else if (value.envelopeScope !== undefined) {
+    throw new AccountSecretStoreError("corrupt");
+  }
+
+  let setupPending: true | undefined;
+  if (value.setupPending !== undefined) {
+    if (value.setupPending !== true) throw new AccountSecretStoreError("corrupt");
+    setupPending = true;
+  }
+
+  // Optional pending envelope: base64url ciphertext (already sealed), written
+  // only while `setupPending` is true.
+  let pendingEnvelope: string | null | undefined;
+  if (value.pendingEnvelope === null) {
+    pendingEnvelope = null;
+  } else if (typeof value.pendingEnvelope === "string") {
+    const decoded = decodeEnvelope(value.pendingEnvelope);
+    if (decoded === null) throw new AccountSecretStoreError("corrupt");
+    pendingEnvelope = decoded;
+  } else if (value.pendingEnvelope !== undefined) {
+    throw new AccountSecretStoreError("corrupt");
+  }
+
   return {
     locator,
     envelopeVersion,
     pinnedEnvelopeVersion,
     ...(retiredLocator === null ? {} : { retiredLocator }),
+    ...(envelopeScope === undefined ? {} : { envelopeScope }),
+    ...(setupPending === undefined ? {} : { setupPending }),
+    ...(pendingEnvelope === undefined ? {} : { pendingEnvelope }),
     createdAt: value.createdAt,
     acknowledgedAt: value.acknowledgedAt as string | null
   };
 }
 
-/** Which form the secret took in the stored record. */
+/** The sealed forms of a record's secrets: the Account Secret, and — while a
+ * create is pending — the recovery key. */
+interface StoredSeals {
+  readonly secret: SealedAccountSecret;
+  readonly recoveryKey: SealedAccountSecret | null;
+}
+
+/** Which form the secrets took in the stored record. */
 type StoredSecretForm =
   | { readonly form: "plaintext" }
-  | { readonly form: "sealed"; readonly sealed: SealedAccountSecret };
+  | { readonly form: "sealed"; readonly sealed: StoredSeals };
 
 interface StoredRecord {
   readonly record: AccountSecretRecord;
@@ -238,7 +333,7 @@ interface StoredRecord {
 /** A record left at the staging key by an interrupted upgrade. */
 interface StagedRecord {
   readonly record: AccountSecretRecord;
-  readonly sealed: SealedAccountSecret;
+  readonly sealed: StoredSeals;
 }
 
 /**
@@ -257,28 +352,60 @@ async function parseStored(value: unknown, userId: string, scope: unknown): Prom
   if (sealedFields) {
     if (value.accountSecret !== undefined) throw new AccountSecretStoreError("corrupt");
     let sealed: SealedAccountSecret;
+    let recoveryKey: SealedAccountSecret | null = null;
     let accountSecret: Uint8Array;
+    let pendingRecoveryKey: string | undefined;
     try {
       sealed = parseSealedAccountSecret(value);
       accountSecret = await openSealedAccountSecret({ userId, sealed, scope });
+      // The recovery key is present only while a create is pending. Its two
+      // fields travel together, like the secret's; one without the other is a
+      // corrupt record, not a key-less one.
+      if (value.wrappedRecoverySecret !== undefined || value.wrappingRecoveryKey !== undefined) {
+        recoveryKey = parseSealedAccountSecret({
+          wrappedSecret: value.wrappedRecoverySecret,
+          wrappingKey: value.wrappingRecoveryKey
+        });
+        const recoveryBytes = await openSealedAccountSecret({ userId, sealed: recoveryKey, scope });
+        pendingRecoveryKey = toBase64Url(recoveryBytes);
+      }
     } catch {
       // A cleared key store, a foreign key, a moved record and a corrupted
       // ciphertext all land here. None of them may yield an owner.
       throw new AccountSecretStoreError("corrupt");
     }
     return {
-      record: { userId, accountSecret: toBase64Url(accountSecret), ...metadata },
-      stored: { form: "sealed", sealed }
+      record: {
+        userId,
+        accountSecret: toBase64Url(accountSecret),
+        ...metadata,
+        ...(pendingRecoveryKey === undefined ? {} : { pendingRecoveryKey })
+      },
+      stored: { form: "sealed", sealed: { secret: sealed, recoveryKey } }
     };
   }
 
   const accountSecret = decodeSecret(value.accountSecret);
   if (accountSecret === null) throw new AccountSecretStoreError("corrupt");
-  return { record: { userId, accountSecret, ...metadata }, stored: { form: "plaintext" } };
+  let pendingRecoveryKey: string | undefined;
+  if (value.pendingRecoveryKey !== undefined) {
+    const decoded = decodeSecret(value.pendingRecoveryKey);
+    if (decoded === null) throw new AccountSecretStoreError("corrupt");
+    pendingRecoveryKey = decoded;
+  }
+  return {
+    record: {
+      userId,
+      accountSecret,
+      ...metadata,
+      ...(pendingRecoveryKey === undefined ? {} : { pendingRecoveryKey })
+    },
+    stored: { form: "plaintext" }
+  };
 }
 
 /** The stored form of one record: sealed when possible, plaintext otherwise. */
-function storedValue(record: AccountSecretRecord, sealed: SealedAccountSecret | null): unknown {
+function storedValue(record: AccountSecretRecord, sealed: StoredSeals | null): unknown {
   const base = {
     userId: record.userId,
     locator: record.locator,
@@ -290,11 +417,35 @@ function storedValue(record: AccountSecretRecord, sealed: SealedAccountSecret | 
     ...(record.retiredLocator === undefined || record.retiredLocator === null
       ? {}
       : { retiredLocator: record.retiredLocator }),
+    // Same omission rule for the one-workspace fields: a record that never used
+    // them still writes the exact shape the old build wrote.
+    ...(record.envelopeScope === undefined ? {} : { envelopeScope: record.envelopeScope }),
+    ...(record.setupPending === undefined ? {} : { setupPending: record.setupPending }),
+    ...(record.pendingEnvelope === undefined ? {} : { pendingEnvelope: record.pendingEnvelope }),
     createdAt: record.createdAt,
     acknowledgedAt: record.acknowledgedAt
   };
-  if (sealed === null) return { ...base, accountSecret: record.accountSecret };
-  return { ...base, wrappedSecret: sealed.wrappedSecret, wrappingKey: sealed.wrappingKey };
+  if (sealed === null) {
+    return {
+      ...base,
+      accountSecret: record.accountSecret,
+      // A pending recovery key goes out beside the plaintext secret, never alone.
+      ...(record.pendingRecoveryKey === undefined || record.pendingRecoveryKey === null
+        ? {}
+        : { pendingRecoveryKey: record.pendingRecoveryKey })
+    };
+  }
+  return {
+    ...base,
+    wrappedSecret: sealed.secret.wrappedSecret,
+    wrappingKey: sealed.secret.wrappingKey,
+    ...(sealed.recoveryKey === null
+      ? {}
+      : {
+          wrappedRecoverySecret: sealed.recoveryKey.wrappedSecret,
+          wrappingRecoveryKey: sealed.recoveryKey.wrappingKey
+        })
+  };
 }
 
 /** A minimal async key/value contract for deterministic adapter tests. */
@@ -430,7 +581,37 @@ export function createAccountSecretStore(
    * Seals a record for writing. Returns null when this context cannot produce a
    * wrapping key; the caller then writes the plaintext form and reports once.
    */
-  async function sealFor(record: AccountSecretRecord): Promise<SealedAccountSecret | null> {
+  async function sealFor(record: AccountSecretRecord): Promise<StoredSeals | null> {
+    if (!canWrapAccountSecret(scope)) {
+      reportUnsealed();
+      return null;
+    }
+    try {
+      const secret = await wrapAccountSecret({
+        userId,
+        accountSecret: secretBytes(record.accountSecret),
+        scope
+      });
+      const recoveryKey =
+        record.pendingRecoveryKey === undefined || record.pendingRecoveryKey === null
+          ? null
+          : await wrapAccountSecret({
+              userId,
+              accountSecret: secretBytes(record.pendingRecoveryKey),
+              scope
+            });
+      return { secret, recoveryKey };
+    } catch {
+      reportUnsealed();
+      return null;
+    }
+  }
+
+  /** Seals just the recovery key of a pending create, reusing no existing seal. */
+  async function sealRecoveryKeyFor(
+    record: AccountSecretRecord
+  ): Promise<SealedAccountSecret | null> {
+    if (record.pendingRecoveryKey === undefined || record.pendingRecoveryKey === null) return null;
     if (!canWrapAccountSecret(scope)) {
       reportUnsealed();
       return null;
@@ -438,7 +619,7 @@ export function createAccountSecretStore(
     try {
       return await wrapAccountSecret({
         userId,
-        accountSecret: secretBytes(record.accountSecret),
+        accountSecret: secretBytes(record.pendingRecoveryKey),
         scope
       });
     } catch {
@@ -537,7 +718,16 @@ export function createAccountSecretStore(
       if (record.accountSecret !== current.record.accountSecret) {
         throw new AccountSecretStoreError("exists");
       }
-      return storedValue(record, current.stored.sealed);
+      // Reuse the secret's seal verbatim. The recovery key's seal is reused only
+      // when it is the same key; a cleared pending marker drops it, and a changed
+      // one is re-sealed. A non-null recovery key on this path is impossible in
+      // the create flow (`create` seals both together; `save`/`acknowledge` see
+      // the cleared record), so a null seal never silently drops a live key.
+      const recoveryKey =
+        record.pendingRecoveryKey === current.record.pendingRecoveryKey
+          ? current.stored.sealed.recoveryKey
+          : await sealRecoveryKeyFor(record);
+      return storedValue(record, { secret: current.stored.sealed.secret, recoveryKey });
     }
     const sealed = await sealFor(record);
     return storedValue(record, sealed);

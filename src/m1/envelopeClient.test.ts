@@ -222,6 +222,31 @@ describe("envelope PUT and DELETE", () => {
     );
   });
 
+  test("sends x-envelope-scope only when a scope is provided", async () => {
+    const { envelope: withScope, calls: scopeCalls } = client([
+      () => response(201, null, { "x-envelope-version": "1" })
+    ]);
+    await withScope.put(LOCATOR, ENVELOPE, 1, "scope-abc");
+    expect((scopeCalls[0]?.init?.headers as Record<string, string>)["x-envelope-scope"]).toBe(
+      "scope-abc"
+    );
+
+    const { envelope: noScope, calls: plainCalls } = client([
+      () => response(201, null, { "x-envelope-version": "1" })
+    ]);
+    await noScope.put(LOCATOR, ENVELOPE, 1);
+    expect(
+      (plainCalls[0]?.init?.headers as Record<string, string>)["x-envelope-scope"]
+    ).toBeUndefined();
+  });
+
+  test("maps 410 to the scope-deleted error", async () => {
+    const gone = client([() => jsonResponse(410, { error: "scope_deleted" })]);
+    await expect(gone.envelope.put(LOCATOR, ENVELOPE, 1, "scope-dead")).rejects.toMatchObject({
+      code: "scope-deleted"
+    });
+  });
+
   test("maps 409 stale_version and conflict distinctly", async () => {
     const stale = client([() => jsonResponse(409, { error: "stale_version" })]);
     await expect(stale.envelope.put(LOCATOR, ENVELOPE, 1)).rejects.toMatchObject({

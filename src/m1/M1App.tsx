@@ -105,7 +105,9 @@ import {
   type RelayTarget
 } from "./config";
 import {
+  ENVELOPE_BYTES,
   ENVELOPE_VERSION,
+  RECOVERY_KEY_BYTES,
   decodeRecoveryKey,
   deriveLocator,
   deriveTinfoilCacheSecret,
@@ -186,9 +188,14 @@ import { buildDeviceStatusRequest, DEVICE_CERT_KEY_PREFIX } from "./deviceCert";
 import {
   base64UrlDecode,
   deviceKeyStorageKey,
+  loadOrCreateDeviceKey,
   loadStoredDeviceKey,
   revokeDeviceRow
 } from "./device";
+import { identityFrom, base64UrlEncode } from "./relayAuth";
+import { currentDeviceLabel } from "./deviceLabel";
+import { WorkspaceGate } from "./WorkspaceGate";
+import type { WorkspaceAccess, WorkspaceStateResult } from "./workspaceAccess";
 import { RemovedDeviceScreen } from "./RemovedDeviceScreen";
 import { DeviceLinkNotice } from "./DeviceLinkNotice";
 import { openSessions } from "./overlays/openSessions";
@@ -539,6 +546,11 @@ export interface M1AppPorts {
   readonly nativeControlBridge?: Partial<NativeControlBridge>;
   /** Test seam overriding the derived relay URL; null disables control. */
   readonly controlRelayUrl?: string | null;
+  /**
+   * One-workspace onboarding port. Omitted in a realm with no cookie session
+   * (native/test), where onboarding falls back to the legacy create flow.
+   */
+  readonly workspaceAccess?: WorkspaceAccess;
 }
 
 function InlineError({ children, className }: { children: ReactNode; className?: string }) {
@@ -1335,7 +1347,8 @@ export function Onboarding({
   recoveryOpen = false,
   busy,
   error,
-  email = null
+  email = null,
+  mode
 }: {
   onCreated: () => void;
   onRestored: (recoveryKey: string) => void;
@@ -1345,6 +1358,8 @@ export function Onboarding({
   error?: string | null;
   /** Display-only signed-in address; omitted when the session has none. */
   email?: string | null;
+  /** "create" hides link/recovery; "join" hides create. Omitted shows both. */
+  mode?: "create" | "join";
 }) {
   const [recoveryKey, setRecoveryKey] = useState("");
   const [detailsOpen, setDetailsOpen] = useState(recoveryOpen);
@@ -1365,80 +1380,92 @@ export function Onboarding({
           {email === null ? null : <OwnerEmail email={email} />}
         </div>
 
-        <div className="mt-8 border-t border-m1-line pt-5">
-          <M1Button type="button" size="lg" className="w-full" onClick={onCreated} disabled={busy}>
-            Create account
-          </M1Button>
-          <p className="mt-2 text-m1-2xs leading-4 text-m1-ink-3">Start fresh on this device.</p>
-        </div>
-
-        <div className="mt-6 border-t border-m1-line pt-5">
-          <M1Button
-            type="button"
-            size="lg"
-            variant="secondary"
-            className="w-full"
-            onClick={onLink}
-            disabled={busy}
-          >
-            Link this device
-          </M1Button>
-          <p className="mt-2 text-m1-2xs leading-4 text-m1-ink-3">
-            Use a code from a device that's already signed in.
-          </p>
-        </div>
-
-        <div className="mt-6 border-t border-m1-line pt-2">
-          <M1Button
-            type="button"
-            variant="ghost"
-            size="lg"
-            className="w-full justify-between"
-            onClick={() => setDetailsOpen((open) => !open)}
-            aria-expanded={detailsOpen}
-            aria-controls="m1-recovery-form"
-            disabled={busy}
-          >
-            Use recovery key
-            <ChevronDown
-              className={cn(
-                "h-4 w-4 transition-transform duration-120 ease-m1-out",
-                detailsOpen && "rotate-180"
-              )}
-              aria-hidden="true"
-            />
-          </M1Button>
-
-          <div id="m1-recovery-form" className={detailsOpen ? "mt-4" : "hidden"}>
-            <label
-              htmlFor="m1-recovery-key-input"
-              className="mb-1.5 block text-m1-xs font-medium text-m1-ink-2"
-            >
-              Recovery key
-            </label>
-            <textarea
-              id="m1-recovery-key-input"
-              aria-label="Recovery key"
-              value={recoveryKey}
-              onChange={(event) => setRecoveryKey(event.target.value)}
-              rows={3}
-              spellCheck={false}
-              autoComplete="off"
-              placeholder="Enter your recovery key"
-              className="m1-mono flex min-h-[5.5rem] w-full rounded-m1-md border border-m1-line-strong bg-m1-surface px-3 py-2 text-m1-xs leading-[1.125rem] text-m1-ink transition-[border-color] duration-120 ease-m1-out placeholder:text-m1-ink-3 focus:border-m1-signal-text focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-m1-signal-text"
-            />
+        {mode !== "join" ? (
+          <div className="mt-8 border-t border-m1-line pt-5">
             <M1Button
               type="button"
-              variant="secondary"
               size="lg"
-              className="mt-3 w-full"
-              disabled={busy || recoveryKey.trim() === ""}
-              onClick={() => onRestored(recoveryKey)}
+              className="w-full"
+              onClick={onCreated}
+              disabled={busy}
             >
-              Restore
+              {mode === "create" ? "Create workspace" : "Create account"}
             </M1Button>
+            <p className="mt-2 text-m1-2xs leading-4 text-m1-ink-3">Start fresh on this device.</p>
           </div>
-        </div>
+        ) : null}
+
+        {mode !== "create" ? (
+          <>
+            <div className="mt-6 border-t border-m1-line pt-5">
+              <M1Button
+                type="button"
+                size="lg"
+                variant="secondary"
+                className="w-full"
+                onClick={onLink}
+                disabled={busy}
+              >
+                Link this device
+              </M1Button>
+              <p className="mt-2 text-m1-2xs leading-4 text-m1-ink-3">
+                Use a code from a device that's already signed in.
+              </p>
+            </div>
+
+            <div className="mt-6 border-t border-m1-line pt-2">
+              <M1Button
+                type="button"
+                variant="ghost"
+                size="lg"
+                className="w-full justify-between"
+                onClick={() => setDetailsOpen((open) => !open)}
+                aria-expanded={detailsOpen}
+                aria-controls="m1-recovery-form"
+                disabled={busy}
+              >
+                Use recovery key
+                <ChevronDown
+                  className={cn(
+                    "h-4 w-4 transition-transform duration-120 ease-m1-out",
+                    detailsOpen && "rotate-180"
+                  )}
+                  aria-hidden="true"
+                />
+              </M1Button>
+
+              <div id="m1-recovery-form" className={detailsOpen ? "mt-4" : "hidden"}>
+                <label
+                  htmlFor="m1-recovery-key-input"
+                  className="mb-1.5 block text-m1-xs font-medium text-m1-ink-2"
+                >
+                  Recovery key
+                </label>
+                <textarea
+                  id="m1-recovery-key-input"
+                  aria-label="Recovery key"
+                  value={recoveryKey}
+                  onChange={(event) => setRecoveryKey(event.target.value)}
+                  rows={3}
+                  spellCheck={false}
+                  autoComplete="off"
+                  placeholder="Enter your recovery key"
+                  className="m1-mono flex min-h-[5.5rem] w-full rounded-m1-md border border-m1-line-strong bg-m1-surface px-3 py-2 text-m1-xs leading-[1.125rem] text-m1-ink transition-[border-color] duration-120 ease-m1-out placeholder:text-m1-ink-3 focus:border-m1-signal-text focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-m1-signal-text"
+                />
+                <M1Button
+                  type="button"
+                  variant="secondary"
+                  size="lg"
+                  className="mt-3 w-full"
+                  disabled={busy || recoveryKey.trim() === ""}
+                  onClick={() => onRestored(recoveryKey)}
+                >
+                  Restore
+                </M1Button>
+              </div>
+            </div>
+          </>
+        ) : null}
 
         {error ? <InlineError className="mt-4">{error}</InlineError> : null}
       </section>
@@ -1490,8 +1517,7 @@ export function RecoveryKeyReveal({
           Save your recovery key
         </h1>
         <p className="mt-2 max-w-[42ch] text-pretty text-m1-sm text-m1-ink-2">
-          This key is your only way back into your threads. Save it now: if you lose it, nobody can
-          restore your account.
+          Save this key. You'll need it if you lose your devices.
         </p>
         {email === null ? null : <OwnerEmail email={email} />}
 
@@ -1664,7 +1690,37 @@ type OwnerView =
   | { readonly status: "unavailable"; readonly userId: string; readonly message: string }
   | { readonly status: "corrupt"; readonly userId: string; readonly message: string }
   | { readonly status: "legacy"; readonly userId: string }
-  | { readonly status: "onboarding"; readonly userId: string }
+  | {
+      readonly status: "onboarding";
+      readonly userId: string;
+      /** "create": first-device (no link/recovery). "join": account already has a workspace. */
+      readonly mode?: "create" | "join";
+    }
+  | { readonly status: "workspace-checking"; readonly userId: string }
+  | {
+      readonly status: "workspace-check-error";
+      readonly userId: string;
+      /** True when the session expired (401/403); renders sign-in copy, not connection copy. */
+      readonly expired?: boolean;
+    }
+  | {
+      readonly status: "workspace-setup-incomplete";
+      readonly userId: string;
+      readonly hasLocalPending: boolean;
+    }
+  | { readonly status: "workspace-resetting"; readonly userId: string; readonly retryable: boolean }
+  | {
+      readonly status: "workspace-pending";
+      readonly userId: string;
+      readonly appOwner: AppOwner;
+      readonly accountSecret: Uint8Array;
+      readonly locator: string;
+      readonly envelopeVersion: number;
+      readonly envelopeScope: string;
+      readonly envelope: Uint8Array;
+      readonly recoveryKey: string;
+      readonly recordCreatedAt: string;
+    }
   | { readonly status: "linking"; readonly userId: string }
   | {
       readonly status: "reveal";
@@ -1680,6 +1736,8 @@ type OwnerView =
       readonly envelopeSaved: boolean;
       readonly envelopeError: string | null;
       readonly envelopeWarning: string | null;
+      /** Scope that ties the envelope write to a workspace; absent on the legacy flow. */
+      readonly envelopeScope?: string | null;
     }
   | {
       readonly status: "needs-confirmation";
@@ -1750,6 +1808,8 @@ function envelopeErrorText(error: unknown): string {
         return "The envelope response was larger than the client limit. Refusing to open it.";
       case "invalid-request":
         return "Cottage couldn't use this recovery key. Check it and try again.";
+      case "scope-deleted":
+        return "This workspace's envelope scope was deleted. Set up again.";
       default:
         return "The envelope service returned an invalid response. Restore is blocked.";
     }
@@ -2043,6 +2103,65 @@ export function M1App({
   const addDeviceReturnFocusRef = useRef<HTMLElement | null>(null);
   const syncDialogReturnFocusRef = useRef<HTMLElement | null>(null);
   const ownerUserId = ownerView.status === "idle" ? null : ownerView.userId;
+
+  // One-workspace pre-onboarding check: ask the backend what state this account
+  // is in before rendering a create or join screen. Only runs when a workspace
+  // access port exists (web, cookie session); native/test fall back to the
+  // legacy flow.
+  const refreshWorkspace = useCallback(
+    async (runUserId: string) => {
+      const access = ports.workspaceAccess;
+      if (access === undefined) return;
+      const epoch = authEpochRef.current;
+      const fence = () => authEpochRef.current === epoch && authUserRef.current === runUserId;
+      setOwnerView({ status: "workspace-checking", userId: runUserId });
+      let result: WorkspaceStateResult | null = null;
+      try {
+        result = await access.getState();
+      } catch {
+        result = null;
+      }
+      if (!fence()) return;
+      if (result === null) {
+        setOwnerView({ status: "workspace-check-error", userId: runUserId });
+        return;
+      }
+      if (result.kind === "error") {
+        const code = result.error.code;
+        // `scope_deleted` / `workspace_reset` mean the old workspace is gone:
+        // drop straight to create instead of showing a misleading check error.
+        if (code === "scope_deleted" || code === "workspace_reset") {
+          setOwnerView({ status: "onboarding", userId: runUserId, mode: "create" });
+          return;
+        }
+        setOwnerView({
+          status: "workspace-check-error",
+          userId: runUserId,
+          expired: code === "expired"
+        });
+        return;
+      }
+      const state = result.state;
+      if (state.kind === "none") {
+        setOwnerView({ status: "onboarding", userId: runUserId, mode: "create" });
+      } else if (state.kind === "exists") {
+        setOwnerView({ status: "onboarding", userId: runUserId, mode: "join" });
+      } else if (state.kind === "setup_incomplete") {
+        setOwnerView({
+          status: "workspace-setup-incomplete",
+          userId: runUserId,
+          hasLocalPending: false
+        });
+      } else {
+        setOwnerView({
+          status: "workspace-resetting",
+          userId: runUserId,
+          retryable: state.retryable
+        });
+      }
+    },
+    [ports.workspaceAccess]
+  );
   // Linking runs through the relay, so hiding the action when the relay is not
   // admitted or configured is better than opening a screen that can only say
   // "both devices need to be online".
@@ -2850,6 +2969,24 @@ export function M1App({
         const record = await store.load();
         if (cancelled || !isCurrent()) return;
         setStoreState({ status: "ready", userId: effectUserId, store });
+        // One-workspace onboarding: when no usable local secret exists (or a
+        // create is mid-flight), ask the backend before rendering a gate.
+        if (ports.workspaceAccess !== undefined && record === null) {
+          void refreshWorkspace(effectUserId);
+          return;
+        }
+        if (
+          ports.workspaceAccess !== undefined &&
+          record !== null &&
+          record.setupPending === true
+        ) {
+          setOwnerView({
+            status: "workspace-setup-incomplete",
+            userId: effectUserId,
+            hasLocalPending: true
+          });
+          return;
+        }
         if (record === null) {
           if (await store.hasLegacyMnemonic()) {
             if (cancelled || !isCurrent()) return;
@@ -2920,7 +3057,14 @@ export function M1App({
       cancelled = true;
       disposeWorkspace(effectUserId);
     };
-  }, [authUserId, createAccountSecretValues, disposeWorkspace, envelopeClient]);
+  }, [
+    authUserId,
+    createAccountSecretValues,
+    disposeWorkspace,
+    envelopeClient,
+    ports.workspaceAccess,
+    refreshWorkspace
+  ]);
 
   // The identity that opened an acknowledged workspace is the only one a cold
   // start with no network may restore. This lives on the ready state rather
@@ -3257,15 +3401,28 @@ export function M1App({
       readonly version: number;
       readonly envelope: Uint8Array;
       readonly recordCreatedAt: string;
+      /** Workspace scope to tag the envelope write with; absent on the legacy flow. */
+      readonly scope?: string;
       /** False when only replicating an envelope whose local record already exists. */
       readonly writeLocal: boolean;
       readonly fence: () => boolean;
-    }): Promise<{ saved: boolean; error: string | null; warning: string | null }> => {
+    }): Promise<{
+      saved: boolean;
+      error: string | null;
+      warning: string | null;
+      /** True when the write was refused because the workspace scope was tombstoned. */
+      scopeDeleted?: boolean;
+    }> => {
       let put: EnvelopePutResult;
       try {
-        put = await envelopeClient.put(input.locator, input.envelope, input.version);
+        put = await envelopeClient.put(input.locator, input.envelope, input.version, input.scope);
       } catch (error) {
-        return { saved: false, error: envelopeErrorText(error), warning: null };
+        return {
+          saved: false,
+          error: envelopeErrorText(error),
+          warning: null,
+          scopeDeleted: error instanceof EnvelopeClientError && error.code === "scope-deleted"
+        };
       }
       if (!input.fence()) {
         if (input.writeLocal) void envelopeClient.delete(input.locator).catch(() => {});
@@ -3329,6 +3486,7 @@ export function M1App({
       setActionError(envelopeConfigError);
       return;
     }
+    const access = ports.workspaceAccess;
     const epoch = authEpochRef.current;
     void withBusy(epoch, async () => {
       const accountSecret = newAccountSecret();
@@ -3342,6 +3500,121 @@ export function M1App({
         authUserRef.current === userId &&
         storeState.status === "ready" &&
         storeState.userId === userId;
+
+      // Legacy flow (no workspace access port, e.g. native): PUT then local
+      // record, then reveal. Unchanged from before one-workspace onboarding.
+      if (access === undefined) {
+        const persisted = await persistEnvelope({
+          userId,
+          store: storeState.store,
+          accountSecret,
+          locator,
+          version: ENVELOPE_VERSION,
+          envelope,
+          recordCreatedAt,
+          writeLocal: true,
+          fence
+        });
+        if (authEpochRef.current !== epoch || authUserRef.current !== userId) return;
+        if (!persisted.saved && persisted.error?.startsWith("This device is already set up")) {
+          // Another tab created the workspace first. Do not reveal a recovery key
+          // for a workspace this tab did not store.
+          setActionError(persisted.error);
+          setOwnerView({ status: "onboarding", userId });
+          return;
+        }
+        rememberM1WorkspaceOwner(userId, appOwner.id);
+        setOwnerView({
+          status: "reveal",
+          userId,
+          appOwner,
+          accountSecret,
+          locator,
+          envelopeVersion: ENVELOPE_VERSION,
+          recoveryKey: encodeRecoveryKey(recoveryKeyBytes),
+          envelope,
+          recordCreatedAt,
+          envelopeSaved: persisted.saved,
+          envelopeError: persisted.error,
+          envelopeWarning: persisted.warning
+        });
+        return;
+      }
+
+      // One-workspace create: claim → pending record → PUT(scope) → reportDevice
+      // (must be active) → clear pending → reveal. Never reveal before active.
+      let deviceKey;
+      try {
+        deviceKey = await loadOrCreateDeviceKey({
+          userId,
+          accountSecret,
+          store: createAccountSecretValues(),
+          replaceInvalid: true
+        });
+      } catch {
+        if (authEpochRef.current === epoch)
+          setActionError("Couldn't create your workspace. Try again.");
+        return;
+      }
+      const ownerAuthPub = base64UrlEncode(identityFrom(appOwner, accountSecret).ownerAuthPub);
+      const label = currentDeviceLabel();
+
+      // (2) claim provisions the workspace and returns its scope.
+      let scope: string;
+      try {
+        const claim = await access.claim({ ownerAuthPub, deviceId: deviceKey.deviceId, label });
+        if (claim.kind !== "ok") {
+          if (authEpochRef.current !== epoch) return;
+          if (claim.error.code === "workspace_exists") {
+            setActionError(null);
+            await refreshWorkspace(userId);
+            return;
+          }
+          setActionError("Couldn't create your workspace. Try again.");
+          return;
+        }
+        scope = claim.envelopeScope;
+      } catch {
+        if (authEpochRef.current === epoch)
+          setActionError("Couldn't create your workspace. Try again.");
+        return;
+      }
+      if (!fence()) return;
+
+      // (3) save the pending local record first, before revealing anything. It
+      // carries the recovery key and the sealed envelope so a reload can resume
+      // and reveal without losing the key.
+      const pendingRecord: AccountSecretRecord = {
+        ...newAccountSecretRecord(
+          accountSecret,
+          locator,
+          ENVELOPE_VERSION,
+          userId,
+          () => new Date(recordCreatedAt)
+        ),
+        envelopeScope: scope,
+        setupPending: true,
+        pendingRecoveryKey: toBase64Url(recoveryKeyBytes),
+        pendingEnvelope: toBase64Url(envelope)
+      };
+      try {
+        await storeState.store.create(pendingRecord);
+      } catch {
+        // Never enter the shell without an active verified workspace.
+        void access.reset().catch(() => {});
+        if (authEpochRef.current === epoch) {
+          setActionError("Couldn't create your workspace. Try again.");
+        }
+        return;
+      }
+      if (!fence()) {
+        await storeState.store.clear().catch(() => {});
+        void access.reset().catch(() => {});
+        return;
+      }
+
+      // (4) replicate the envelope with the workspace scope (record is pending,
+      // so never writeLocal again).
       const persisted = await persistEnvelope({
         userId,
         store: storeState.store,
@@ -3350,17 +3623,91 @@ export function M1App({
         version: ENVELOPE_VERSION,
         envelope,
         recordCreatedAt,
-        writeLocal: true,
+        scope,
+        writeLocal: false,
         fence
       });
       if (authEpochRef.current !== epoch || authUserRef.current !== userId) return;
-      if (!persisted.saved && persisted.error?.startsWith("This device is already set up")) {
-        // Another tab created the workspace first. Do not reveal a recovery key
-        // for a workspace this tab did not store.
-        setActionError(persisted.error);
-        setOwnerView({ status: "onboarding", userId });
+      if (!persisted.saved) {
+        // A tombstoned scope means the workspace was reset on another device.
+        // The pending record is unreachable, so discard it and re-check on the
+        // same signal that handles a `workspace_reset` report.
+        if (persisted.scopeDeleted === true) {
+          await storeState.store.clear().catch(() => {});
+          forgetM1WorkspaceOwner(userId);
+          await refreshWorkspace(userId);
+          return;
+        }
+        setActionError("Couldn't finish setup. Try again.");
+        setOwnerView({
+          status: "workspace-pending",
+          userId,
+          appOwner,
+          accountSecret,
+          locator,
+          envelopeVersion: ENVELOPE_VERSION,
+          envelopeScope: scope,
+          envelope,
+          recoveryKey: encodeRecoveryKey(recoveryKeyBytes),
+          recordCreatedAt
+        });
         return;
       }
+
+      // (5) verify active; a reset here discards the pending record, no reveal.
+      let report: Awaited<ReturnType<WorkspaceAccess["reportDevice"]>> | null = null;
+      try {
+        report = await access.reportDevice({
+          ownerAuthPub,
+          locator,
+          deviceId: deviceKey.deviceId,
+          label
+        });
+      } catch {
+        report = null;
+      }
+      if (authEpochRef.current !== epoch || authUserRef.current !== userId) return;
+      if (report !== null && report.kind === "workspace_reset") {
+        await storeState.store.clear().catch(() => {});
+        forgetM1WorkspaceOwner(userId);
+        await refreshWorkspace(userId);
+        return;
+      }
+      if (report === null || report.kind !== "active") {
+        setActionError("Couldn't finish setup. Try again.");
+        setOwnerView({
+          status: "workspace-pending",
+          userId,
+          appOwner,
+          accountSecret,
+          locator,
+          envelopeVersion: ENVELOPE_VERSION,
+          envelopeScope: scope,
+          envelope,
+          recoveryKey: encodeRecoveryKey(recoveryKeyBytes),
+          recordCreatedAt
+        });
+        return;
+      }
+
+      // (6) clear the pending marker, then reveal.
+      const clearedRecord: AccountSecretRecord = {
+        ...newAccountSecretRecord(
+          accountSecret,
+          locator,
+          ENVELOPE_VERSION,
+          userId,
+          () => new Date(recordCreatedAt)
+        ),
+        envelopeScope: scope
+      };
+      try {
+        await storeState.store.save(clearedRecord);
+      } catch {
+        if (authEpochRef.current === epoch) setActionError("Couldn't finish setup. Try again.");
+        return;
+      }
+      if (!fence()) return;
       rememberM1WorkspaceOwner(userId, appOwner.id);
       setOwnerView({
         status: "reveal",
@@ -3372,19 +3719,23 @@ export function M1App({
         recoveryKey: encodeRecoveryKey(recoveryKeyBytes),
         envelope,
         recordCreatedAt,
-        envelopeSaved: persisted.saved,
-        envelopeError: persisted.error,
-        envelopeWarning: persisted.warning
+        envelopeSaved: true,
+        envelopeError: null,
+        envelopeWarning: persisted.warning,
+        envelopeScope: scope
       });
     });
   }, [
     authUserId,
+    createAccountSecretValues,
     envelopeConfigError,
     newAccountSecret,
     newRecoveryKey,
     ownerView.status,
     ownerUserId,
     persistEnvelope,
+    ports.workspaceAccess,
+    refreshWorkspace,
     storeState,
     withBusy
   ]);
@@ -3409,6 +3760,7 @@ export function M1App({
         version: view.envelopeVersion,
         envelope: view.envelope,
         recordCreatedAt: view.recordCreatedAt,
+        scope: view.envelopeScope ?? undefined,
         writeLocal: !view.envelopeSaved,
         fence
       });
@@ -3425,6 +3777,327 @@ export function M1App({
       );
     });
   }, [ownerView, persistEnvelope, storeState, withBusy]);
+
+  const resumeWorkspaceCreate = useCallback(
+    async (view: Extract<OwnerView, { status: "workspace-pending" }>) => {
+      const access = ports.workspaceAccess;
+      if (access === undefined) return;
+      if (storeState.status !== "ready" || storeState.userId !== view.userId) return;
+      const epoch = authEpochRef.current;
+      void withBusy(epoch, async () => {
+        const fence = () =>
+          authEpochRef.current === epoch &&
+          authUserRef.current === view.userId &&
+          storeState.status === "ready" &&
+          storeState.userId === view.userId;
+        let deviceKey;
+        try {
+          deviceKey = await loadOrCreateDeviceKey({
+            userId: view.userId,
+            accountSecret: view.accountSecret,
+            store: createAccountSecretValues(),
+            replaceInvalid: true
+          });
+        } catch {
+          if (authEpochRef.current === epoch) setActionError("Couldn't finish setup. Try again.");
+          return;
+        }
+        const ownerAuthPub = base64UrlEncode(
+          identityFrom(view.appOwner, view.accountSecret).ownerAuthPub
+        );
+        const label = currentDeviceLabel();
+        const persisted = await persistEnvelope({
+          userId: view.userId,
+          store: storeState.store,
+          accountSecret: view.accountSecret,
+          locator: view.locator,
+          version: view.envelopeVersion,
+          envelope: view.envelope,
+          recordCreatedAt: view.recordCreatedAt,
+          scope: view.envelopeScope,
+          writeLocal: false,
+          fence
+        });
+        if (authEpochRef.current !== epoch || authUserRef.current !== view.userId) return;
+        if (!persisted.saved) {
+          if (persisted.scopeDeleted === true) {
+            await storeState.store.clear().catch(() => {});
+            forgetM1WorkspaceOwner(view.userId);
+            await refreshWorkspace(view.userId);
+            return;
+          }
+          setActionError("Couldn't finish setup. Try again.");
+          return;
+        }
+        let report: Awaited<ReturnType<WorkspaceAccess["reportDevice"]>> | null = null;
+        try {
+          report = await access.reportDevice({
+            ownerAuthPub,
+            locator: view.locator,
+            deviceId: deviceKey.deviceId,
+            label
+          });
+        } catch {
+          report = null;
+        }
+        if (authEpochRef.current !== epoch || authUserRef.current !== view.userId) return;
+        if (report !== null && report.kind === "workspace_reset") {
+          await storeState.store.clear().catch(() => {});
+          forgetM1WorkspaceOwner(view.userId);
+          await refreshWorkspace(view.userId);
+          return;
+        }
+        if (report === null || report.kind !== "active") {
+          setActionError("Couldn't finish setup. Try again.");
+          return;
+        }
+        const clearedRecord: AccountSecretRecord = {
+          ...newAccountSecretRecord(
+            view.accountSecret,
+            view.locator,
+            view.envelopeVersion,
+            view.userId,
+            () => new Date(view.recordCreatedAt)
+          ),
+          envelopeScope: view.envelopeScope
+        };
+        try {
+          await storeState.store.save(clearedRecord);
+        } catch {
+          if (authEpochRef.current === epoch) setActionError("Couldn't finish setup. Try again.");
+          return;
+        }
+        if (!fence()) return;
+        rememberM1WorkspaceOwner(view.userId, view.appOwner.id);
+        setOwnerView({
+          status: "reveal",
+          userId: view.userId,
+          appOwner: view.appOwner,
+          accountSecret: view.accountSecret,
+          locator: view.locator,
+          envelopeVersion: view.envelopeVersion,
+          recoveryKey: view.recoveryKey,
+          envelope: view.envelope,
+          recordCreatedAt: view.recordCreatedAt,
+          envelopeSaved: true,
+          envelopeError: null,
+          envelopeWarning: persisted.warning,
+          envelopeScope: view.envelopeScope
+        });
+      });
+    },
+    [
+      createAccountSecretValues,
+      persistEnvelope,
+      ports.workspaceAccess,
+      refreshWorkspace,
+      storeState,
+      withBusy
+    ]
+  );
+
+  const resumeSetupIncomplete = useCallback(
+    async (runUserId: string) => {
+      const access = ports.workspaceAccess;
+      if (access === undefined) return;
+      if (storeState.status !== "ready" || storeState.userId !== runUserId) return;
+      const epoch = authEpochRef.current;
+      void withBusy(epoch, async () => {
+        const fence = () =>
+          authEpochRef.current === epoch &&
+          authUserRef.current === runUserId &&
+          storeState.status === "ready" &&
+          storeState.userId === runUserId;
+
+        let record: AccountSecretRecord | null;
+        try {
+          record = await storeState.store.load();
+        } catch {
+          if (authEpochRef.current === epoch) setActionError("Couldn't finish setup. Try again.");
+          return;
+        }
+        if (record === null || record.setupPending !== true) {
+          await refreshWorkspace(runUserId);
+          return;
+        }
+
+        // A pending record missing the recovery key, the sealed envelope, a
+        // locator, or a version cannot finish the create without losing the key.
+        // Discard it and re-check instead of revealing an unrecoverable workspace.
+        if (
+          record.pendingRecoveryKey === undefined ||
+          record.pendingRecoveryKey === null ||
+          record.pendingEnvelope === undefined ||
+          record.pendingEnvelope === null ||
+          record.locator === null ||
+          record.envelopeVersion === null
+        ) {
+          await storeState.store.clear().catch(() => {});
+          forgetM1WorkspaceOwner(runUserId);
+          await refreshWorkspace(runUserId);
+          return;
+        }
+
+        const accountSecret = decodeStoredSecret(record);
+        const appOwner = createM1Owner(accountSecret);
+        let recoveryKeyBytes: Uint8Array;
+        let envelope: Uint8Array;
+        try {
+          recoveryKeyBytes = base64UrlDecode(record.pendingRecoveryKey, RECOVERY_KEY_BYTES);
+          envelope = base64UrlDecode(record.pendingEnvelope, ENVELOPE_BYTES);
+        } catch {
+          await storeState.store.clear().catch(() => {});
+          forgetM1WorkspaceOwner(runUserId);
+          await refreshWorkspace(runUserId);
+          return;
+        }
+        const recoveryKey = encodeRecoveryKey(recoveryKeyBytes);
+
+        let deviceKey;
+        try {
+          deviceKey = await loadOrCreateDeviceKey({
+            userId: runUserId,
+            accountSecret,
+            store: createAccountSecretValues(),
+            replaceInvalid: true
+          });
+        } catch {
+          if (authEpochRef.current === epoch) setActionError("Couldn't finish setup. Try again.");
+          return;
+        }
+        const ownerAuthPub = base64UrlEncode(identityFrom(appOwner, accountSecret).ownerAuthPub);
+        const label = currentDeviceLabel();
+
+        // Re-PUT the envelope if the original write was not confirmed, then
+        // verify active before clearing the pending marker.
+        const persisted = await persistEnvelope({
+          userId: runUserId,
+          store: storeState.store,
+          accountSecret,
+          locator: record.locator,
+          version: record.envelopeVersion,
+          envelope,
+          recordCreatedAt: record.createdAt,
+          scope: record.envelopeScope ?? undefined,
+          writeLocal: false,
+          fence
+        });
+        if (authEpochRef.current !== epoch || authUserRef.current !== runUserId) return;
+        if (!persisted.saved) {
+          if (persisted.scopeDeleted === true) {
+            await storeState.store.clear().catch(() => {});
+            forgetM1WorkspaceOwner(runUserId);
+            await refreshWorkspace(runUserId);
+            return;
+          }
+          setActionError("Couldn't finish setup. Try again.");
+          return;
+        }
+
+        let report: Awaited<ReturnType<WorkspaceAccess["reportDevice"]>> | null = null;
+        try {
+          report = await access.reportDevice({
+            ownerAuthPub,
+            locator: record.locator,
+            deviceId: deviceKey.deviceId,
+            label
+          });
+        } catch {
+          report = null;
+        }
+        if (authEpochRef.current !== epoch || authUserRef.current !== runUserId) return;
+        if (report !== null && report.kind === "workspace_reset") {
+          await storeState.store.clear().catch(() => {});
+          forgetM1WorkspaceOwner(runUserId);
+          await refreshWorkspace(runUserId);
+          return;
+        }
+        if (report === null || report.kind !== "active") {
+          setActionError("Couldn't finish setup. Try again.");
+          return;
+        }
+
+        // Clear the pending marker, then reveal the recovery key.
+        const clearedRecord: AccountSecretRecord = {
+          ...newAccountSecretRecord(
+            accountSecret,
+            record.locator,
+            record.envelopeVersion,
+            runUserId,
+            () => new Date(record.createdAt)
+          ),
+          envelopeScope: record.envelopeScope ?? undefined
+        };
+        try {
+          await storeState.store.save(clearedRecord);
+        } catch {
+          if (authEpochRef.current === epoch) setActionError("Couldn't finish setup. Try again.");
+          return;
+        }
+        if (!fence()) return;
+        rememberM1WorkspaceOwner(runUserId, appOwner.id);
+        setOwnerView({
+          status: "reveal",
+          userId: runUserId,
+          appOwner,
+          accountSecret,
+          locator: record.locator,
+          envelopeVersion: record.envelopeVersion,
+          recoveryKey,
+          envelope,
+          recordCreatedAt: record.createdAt,
+          envelopeSaved: true,
+          envelopeError: null,
+          envelopeWarning: persisted.warning,
+          envelopeScope: record.envelopeScope ?? undefined
+        });
+      });
+    },
+    [
+      createAccountSecretValues,
+      persistEnvelope,
+      ports.workspaceAccess,
+      refreshWorkspace,
+      storeState,
+      withBusy
+    ]
+  );
+
+  const finishReset = useCallback(
+    (runUserId: string) => {
+      const access = ports.workspaceAccess;
+      if (access === undefined) return;
+      void withBusy(authEpochRef.current, async () => {
+        try {
+          await access.reset();
+        } catch {
+          // The reset is best-effort; the re-check below surfaces the outcome.
+        }
+        await refreshWorkspace(runUserId);
+      });
+    },
+    [ports.workspaceAccess, refreshWorkspace, withBusy]
+  );
+
+  const deleteWorkspace = useCallback(
+    (runUserId: string) => {
+      const access = ports.workspaceAccess;
+      if (access === undefined) return;
+      void withBusy(authEpochRef.current, async () => {
+        try {
+          await access.reset();
+        } catch {
+          // Reset is best-effort; clearing locally and re-checking is the goal.
+        }
+        if (storeState.status === "ready" && storeState.userId === runUserId) {
+          await storeState.store.clear().catch(() => {});
+          forgetM1WorkspaceOwner(runUserId);
+        }
+        await refreshWorkspace(runUserId);
+      });
+    },
+    [ports.workspaceAccess, refreshWorkspace, storeState, withBusy]
+  );
 
   const restore = useCallback(
     (input: string) => {
@@ -3949,6 +4622,29 @@ export function M1App({
           }
         };
 
+  /**
+   * Expired-session escape: delete the dead cookie session and return to the
+   * sign-in surface. A full navigation re-reads the (now null) session so the
+   * auth gate mounts fresh instead of re-rendering the same 401.
+   */
+  const handleExpiredSignOut = useCallback(() => {
+    void (async () => {
+      try {
+        await sessionPort.signOut();
+      } catch {
+        // The dead session is not the point: the navigation below still lands
+        // on a signed-out surface that offers a fresh sign-in.
+      }
+      if (typeof window !== "undefined") {
+        try {
+          window.location.assign("/");
+        } catch {
+          // A test or sandbox may not implement navigation.
+        }
+      }
+    })();
+  }, [sessionPort]);
+
   let ownerGate: ReactNode = null;
   const ownerWarning = ownerView.status === "ready" ? ownerView.warning : null;
   const ownerViewMatchesUser =
@@ -3986,6 +4682,7 @@ export function M1App({
     } else if (ownerView.status === "onboarding") {
       ownerGate = (
         <Onboarding
+          mode={ownerView.mode}
           onCreated={create}
           onRestored={restore}
           onLink={startLinking}
@@ -3993,6 +4690,79 @@ export function M1App({
           busy={busy}
           error={actionError}
           email={accountEmail}
+        />
+      );
+    } else if (ownerView.status === "workspace-checking") {
+      ownerGate = (
+        <WorkspaceGate
+          view={{ status: "checking" }}
+          onRetryCheck={() => void refreshWorkspace(ownerView.userId)}
+          onTryAgain={() => {}}
+          onDelete={() => {}}
+        />
+      );
+    } else if (ownerView.status === "workspace-check-error") {
+      ownerGate = (
+        <WorkspaceGate
+          view={{ status: "check-error", expired: ownerView.expired }}
+          busy={busy}
+          onRetryCheck={() => void refreshWorkspace(ownerView.userId)}
+          onSignOut={handleExpiredSignOut}
+          onTryAgain={() => {}}
+          onDelete={() => {}}
+        />
+      );
+    } else if (ownerView.status === "workspace-setup-incomplete") {
+      ownerGate = (
+        <WorkspaceGate
+          view={{ status: "setup-incomplete", hasLocalPending: ownerView.hasLocalPending }}
+          busy={busy}
+          onRetryCheck={() => void refreshWorkspace(ownerView.userId)}
+          onTryAgain={() => void resumeSetupIncomplete(ownerView.userId)}
+          onDelete={() => void deleteWorkspace(ownerView.userId)}
+        />
+      );
+    } else if (ownerView.status === "workspace-resetting") {
+      ownerGate = (
+        <WorkspaceGate
+          view={{ status: "resetting", retryable: ownerView.retryable }}
+          busy={busy}
+          onRetryCheck={() => void refreshWorkspace(ownerView.userId)}
+          onTryAgain={() => void finishReset(ownerView.userId)}
+          onDelete={() => {}}
+        />
+      );
+    } else if (ownerView.status === "workspace-pending") {
+      ownerGate = (
+        <GateCard
+          title="Couldn't finish setup. Try again."
+          tone="error"
+          body="Your secret is safe on this device. Try again to finish setting up."
+          email={accountEmail}
+          error={actionError}
+          action={
+            <div className="flex w-full flex-wrap items-center gap-2">
+              <M1Button
+                type="button"
+                variant="primary"
+                size="lg"
+                onClick={() => void resumeWorkspaceCreate(ownerView)}
+                disabled={busy}
+              >
+                Try again
+              </M1Button>
+              <M1Button
+                type="button"
+                variant="ghost"
+                size="lg"
+                className="!text-m1-danger"
+                onClick={() => void deleteWorkspace(ownerView.userId)}
+                disabled={busy}
+              >
+                Delete and start again
+              </M1Button>
+            </div>
+          }
         />
       );
     } else if (ownerView.status === "linking") {

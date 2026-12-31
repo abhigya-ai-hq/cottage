@@ -19,6 +19,7 @@ const USER = "user-a";
 const SECRET = new Uint8Array(32).fill(7);
 const RECOVERY = new Uint8Array(32).fill(9);
 const LOCATOR = deriveLocator(RECOVERY);
+const ENVELOPE = new Uint8Array(131).fill(5);
 
 beforeEach(async () => {
   await new Promise<void>((resolve) => {
@@ -684,4 +685,120 @@ test("an IndexedDB plaintext record is upgraded on read", async () => {
     USER
   ).load();
   expect(reopened?.accountSecret).toBe(toBase64Url(SECRET));
+});
+
+test("one-workspace fields circle-trip through save and load", async () => {
+  const store = createAccountSecretStore(createMemoryAccountSecretKeyValueStore(), USER);
+  const record = {
+    ...newAccountSecretRecord(SECRET, LOCATOR, 1, USER),
+    envelopeScope: "scope-abc",
+    setupPending: true as const
+  };
+  await store.create(record);
+
+  const loaded = await store.load();
+  expect(loaded?.envelopeScope).toBe("scope-abc");
+  expect(loaded?.setupPending).toBe(true);
+});
+
+test("a pending record round-trips the recovery key and envelope under the seal", async () => {
+  const values = createMemoryAccountSecretKeyValueStore();
+  const store = createAccountSecretStore(values, USER);
+  const record = {
+    ...newAccountSecretRecord(SECRET, LOCATOR, 1, USER),
+    envelopeScope: "scope-abc",
+    setupPending: true as const,
+    pendingRecoveryKey: toBase64Url(RECOVERY),
+    pendingEnvelope: toBase64Url(ENVELOPE)
+  };
+  await store.create(record);
+
+  // The stored form seals both the Account Secret and the recovery key, and
+  // never holds either as readable text.
+  const raw = storedFields(await values.get(accountSecretKey(USER)));
+  expect(raw.accountSecret).toBeUndefined();
+  expect(raw.pendingRecoveryKey).toBeUndefined();
+  expect(raw.wrappedSecret).toBeDefined();
+  expect(raw.wrappedRecoverySecret).toBeDefined();
+  expect(raw.wrappingRecoveryKey).toBeInstanceOf(CryptoKey);
+  expect(raw.pendingEnvelope).toBe(toBase64Url(ENVELOPE));
+
+  const loaded = await store.load();
+  expect(loaded?.accountSecret).toBe(toBase64Url(SECRET));
+  expect(loaded?.pendingRecoveryKey).toBe(toBase64Url(RECOVERY));
+  expect(loaded?.pendingEnvelope).toBe(toBase64Url(ENVELOPE));
+  expect(loaded?.envelopeScope).toBe("scope-abc");
+  expect(loaded?.setupPending).toBe(true);
+});
+
+test("saving the cleared record drops the recovery key and the pending fields", async () => {
+  const values = createMemoryAccountSecretKeyValueStore();
+  const store = createAccountSecretStore(values, USER);
+  await store.create({
+    ...newAccountSecretRecord(SECRET, LOCATOR, 1, USER),
+    envelopeScope: "scope-abc",
+    setupPending: true as const,
+    pendingRecoveryKey: toBase64Url(RECOVERY),
+    pendingEnvelope: toBase64Url(ENVELOPE)
+  });
+
+  await store.save({
+    ...newAccountSecretRecord(SECRET, LOCATOR, 1, USER),
+    envelopeScope: "scope-abc"
+  });
+
+  const raw = storedFields(await values.get(accountSecretKey(USER)));
+  expect(raw.wrappedSecret).toBeDefined();
+  expect(raw.wrappedRecoverySecret).toBeUndefined();
+  expect(raw.wrappingRecoveryKey).toBeUndefined();
+  expect(raw.pendingEnvelope).toBeUndefined();
+  expect(raw.setupPending).toBeUndefined();
+
+  const loaded = await store.load();
+  expect(loaded?.pendingRecoveryKey).toBeUndefined();
+  expect(loaded?.pendingEnvelope).toBeUndefined();
+  expect(loaded?.setupPending).toBeUndefined();
+  expect(loaded?.envelopeScope).toBe("scope-abc");
+});
+
+test("a pending record without a wrapping key keeps the recovery key plaintext", async () => {
+  const values = createMemoryAccountSecretKeyValueStore();
+  const store = createAccountSecretStore(values, USER, { scope: { crypto: {} } });
+  const record = {
+    ...newAccountSecretRecord(SECRET, LOCATOR, 1, USER),
+    envelopeScope: "scope-abc",
+    setupPending: true as const,
+    pendingRecoveryKey: toBase64Url(RECOVERY),
+    pendingEnvelope: toBase64Url(ENVELOPE)
+  };
+  await store.create(record);
+
+  const raw = storedFields(await values.get(accountSecretKey(USER)));
+  expect(raw.accountSecret).toBe(toBase64Url(SECRET));
+  expect(raw.pendingRecoveryKey).toBe(toBase64Url(RECOVERY));
+  expect(raw.wrappedSecret).toBeUndefined();
+  expect(raw.wrappedRecoverySecret).toBeUndefined();
+
+  const loaded = await store.load();
+  expect(loaded?.pendingRecoveryKey).toBe(toBase64Url(RECOVERY));
+  expect(loaded?.pendingEnvelope).toBe(toBase64Url(ENVELOPE));
+});
+
+test("an explicit null envelopeScope circle-trips as null", async () => {
+  const store = createAccountSecretStore(createMemoryAccountSecretKeyValueStore(), USER);
+  await store.create({
+    ...newAccountSecretRecord(SECRET, LOCATOR, 1, USER),
+    envelopeScope: null
+  });
+  expect((await store.load())?.envelopeScope).toBeNull();
+});
+
+test("a record without one-workspace fields stays backward compatible", async () => {
+  const store = createAccountSecretStore(createMemoryAccountSecretKeyValueStore(), USER);
+  await store.create(newAccountSecretRecord(SECRET, LOCATOR, 1, USER));
+
+  const loaded = await store.load();
+  expect(loaded?.accountSecret).toBe(toBase64Url(SECRET));
+  expect(loaded?.envelopeScope).toBeUndefined();
+  expect(loaded?.setupPending).toBeUndefined();
 });
