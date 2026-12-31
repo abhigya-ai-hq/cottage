@@ -471,8 +471,9 @@ The Dockerfiles pin base images by digest, avoid moving runtime `apt-get`
 installs (copying the CA bundle from the pinned build image instead), and set
 deterministic Go/Rust flags. `scripts/verify-reproducible-build.sh <target>`
 double-builds one Dockerfile and compares image IDs after rewriting layer
-timestamps to `SOURCE_DATE_EPOCH`; it requires Docker BuildKit and is not run
-automatically. Remaining honest gaps are documented in
+timestamps to `SOURCE_DATE_EPOCH`; it requires Docker BuildKit using the
+`docker` driver (local image store) and is not run automatically. Remaining
+honest gaps are documented in
 `measurements/README.md` and `build/README.md`: CI does not run Docker double
 builds, registry-published core digests are compared only when supplied to
 `scripts/verify-release-images.sh` or the pin scripts via env, and
