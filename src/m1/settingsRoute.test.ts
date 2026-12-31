@@ -124,6 +124,9 @@ test("on Android leaving mirrors the chat address without traversing", () => {
 
 test("a state in the shell can open the page the chat owns", () => {
   const opened: (string | null)[] = [];
+  // Another test file may have left a mounted chat's opener registered.
+  const clear = registerSettingsOpener(() => {});
+  clear();
   expect(requestSettings()).toBe(false);
 
   const unregister = registerSettingsOpener((anchor) => opened.push(anchor));
