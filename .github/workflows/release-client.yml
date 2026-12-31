@@ -585,8 +585,8 @@ jobs:
         run: |
           set -euo pipefail
           expected_identity="Developer ID Application: Abhigya AI Private Limited (UVLRK3ZDWK)"
-          final_dmg="dist/Cottage_${RELEASE_VERSION}_macos_universal.dmg"
-          mkdir -p dist
+          final_dmg="release-dist/Cottage_${RELEASE_VERSION}_macos_universal.dmg"
+          mkdir -p release-dist
           cp "$COTTAGE_MACOS_DMG_SOURCE" "$final_dmg"
           notary_json="$RUNNER_TEMP/dmg-notarytool-result.json"
           submit_rc=0
@@ -654,8 +654,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          app_zip="dist/Cottage_${RELEASE_VERSION}_macos_universal.app.zip"
-          final_dmg="dist/Cottage_${RELEASE_VERSION}_macos_universal.dmg"
+          app_zip="release-dist/Cottage_${RELEASE_VERSION}_macos_universal.app.zip"
+          final_dmg="release-dist/Cottage_${RELEASE_VERSION}_macos_universal.dmg"
+          mkdir -p release-dist
           [ -d "$COTTAGE_MACOS_APP_PATH" ] || {
             echo "missing built app bundle: $COTTAGE_MACOS_APP_PATH" >&2
             exit 1
@@ -665,18 +666,18 @@ jobs:
             exit 1
           }
           ditto -c -k --sequesterRsrc --keepParent "$COTTAGE_MACOS_APP_PATH" "$app_zip"
-          file_count=$(find dist -maxdepth 1 -type f | wc -l | tr -d '[:space:]')
+          file_count=$(find release-dist -maxdepth 1 -type f | wc -l | tr -d '[:space:]')
           if [ "$file_count" -ne 2 ]; then
-            echo "expected exactly the macOS app zip and DMG in dist, found $file_count file(s)" >&2
+            echo "expected exactly the macOS app zip and DMG in release-dist, found $file_count file(s)" >&2
             exit 1
           fi
-          ls -l dist
+          ls -l release-dist
 
       - name: Upload signed macOS client bundles
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: cottage-client-macos
-          path: dist/*
+          path: release-dist/*
           if-no-files-found: error
           retention-days: 7
 
@@ -894,7 +895,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p dist
+          mkdir -p release-dist
           shopt -s nullglob
           debs=(src-tauri/target/release/bundle/deb/*.deb)
           rpms=(src-tauri/target/release/bundle/rpm/*.rpm)
@@ -903,29 +904,29 @@ jobs:
             echo "expected one DEB, RPM, and AppImage, found ${#debs[@]} DEB, ${#rpms[@]} RPM, ${#appimages[@]} AppImage" >&2
             exit 1
           fi
-          cp "${debs[0]}" "${rpms[0]}" "${appimages[0]}" dist/
-          ls -l dist
+          cp "${debs[0]}" "${rpms[0]}" "${appimages[0]}" release-dist/
+          ls -l release-dist
 
       - name: Collect Windows artifacts
         if: runner.os == 'Windows'
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p dist
+          mkdir -p release-dist
           shopt -s nullglob
           installers=(src-tauri/target/release/bundle/nsis/*.exe)
           if [ "${#installers[@]}" -ne 1 ]; then
             echo "expected one Windows NSIS installer, found ${#installers[@]}" >&2
             exit 1
           fi
-          cp "${installers[0]}" dist/
-          ls -l dist
+          cp "${installers[0]}" release-dist/
+          ls -l release-dist
 
       - name: Upload unsigned Linux and Windows client bundles
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: cottage-client-${{ matrix.os }}
-          path: dist/*
+          path: release-dist/*
           if-no-files-found: error
           retention-days: 7
 
@@ -1024,7 +1025,7 @@ jobs:
           cat > release-notes.md <<EOF
           Cottage ${RELEASE_TAG} desktop bundles.
 
-          The macOS build is a universal (arm64 + x86_64) app signed with a Developer ID Application certificate and notarized and stapled by Apple, so Gatekeeper should accept it. The Windows NSIS x64 and Linux x64 packages remain unsigned: Windows builds have no Authenticode signature, so SmartScreen may require More info then Run anyway. Verify the files against SHA256SUMS and check the GitHub provenance and SBOM attestations before running them. The source SPDX SBOM describes the checked-out source tree; the release artifact SBOM describes the published bundle files.
+          The macOS build is a universal (arm64 + x86_64) app signed with a Developer ID Application certificate, notarized by Apple, and stapled, so Gatekeeper should accept it. The Windows NSIS x64 and Linux x64 packages remain unsigned: Windows builds have no Authenticode signature, so SmartScreen may require More info then Run anyway. Verify the files against SHA256SUMS and check the GitHub provenance and SBOM attestations before running them. The source SPDX SBOM describes the checked-out source tree; the release artifact SBOM describes the published bundle files.
           EOF
 
       - name: Publish GitHub Release
