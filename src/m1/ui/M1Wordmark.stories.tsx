@@ -31,7 +31,7 @@ function Paper({
     <div
       className={cn(
         "flex min-h-[240px] items-center justify-center p-10",
-        tone === "auth" ? "m1-auth-panel" : "text-m1-ink",
+        tone === "auth" ? "dark m1-auth-panel" : "text-m1-ink",
         tone === "rail" ? "bg-m1-rail" : tone === "canvas" ? "bg-m1-canvas" : null
       )}
     >

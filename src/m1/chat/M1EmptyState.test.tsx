@@ -40,9 +40,17 @@ test("the start sheet centres the seal above an all-ink headline", () => {
 
   const seal = root.root.findByProps({ "data-testid": "m1-start-seal" });
   expect(seal.props["aria-hidden"]).toBe("true");
-  expect(textOf(seal)).toBe("C");
-  expect(classNames(seal)).toContain("bg-m1-signal");
-  expect(classNames(seal)).toContain("rounded-full");
+  expect(classNames(seal)).toContain("h-10");
+  expect(classNames(seal)).toContain("w-10");
+  const marks = seal.findAllByType("img");
+  expect(marks).toHaveLength(2);
+  expect(marks.map((mark) => mark.props.src)).toEqual([
+    "/brand/cottage-mark-light.svg",
+    "/brand/cottage-mark-dark.svg"
+  ]);
+  expect(marks.map((mark) => mark.props.alt)).toEqual(["", ""]);
+  expect(classNames(marks[0])).toContain("dark:hidden");
+  expect(classNames(marks[1])).toContain("dark:block");
 
   const heading = root.root.findByType("h1");
   expect(heading.props.id).toBe("m1-start-title");

@@ -102,9 +102,9 @@ export interface M1EmptyStateProps {
 }
 
 /**
- * The start sheet is the quiet top of the empty chat: a small C seal and one
- * all-ink question. The composer and its context tray are composed next to it
- * by the chat surface, so the hero only carries the greeting.
+ * The start sheet is the quiet top of the empty chat: the official fingerprint
+ * mark and one all-ink question. The composer and its context tray are composed
+ * next to it by the chat surface, so the hero only carries the greeting.
  */
 export function M1EmptyState({ reduceMotion }: M1EmptyStateProps) {
   const still = reduceMotion ?? prefersReducedMotion();
@@ -145,9 +145,20 @@ export function M1EmptyState({ reduceMotion }: M1EmptyStateProps) {
         <span
           data-testid="m1-start-seal"
           aria-hidden="true"
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-m1-ink bg-m1-signal font-sans text-m1-title font-semibold leading-none text-m1-on-signal shadow-m1-pop"
+          className="inline-flex h-10 w-10 shrink-0 items-center justify-center"
         >
-          C
+          <img
+            src="/brand/cottage-mark-light.svg"
+            alt=""
+            draggable={false}
+            className="block h-10 w-auto select-none dark:hidden"
+          />
+          <img
+            src="/brand/cottage-mark-dark.svg"
+            alt=""
+            draggable={false}
+            className="hidden h-10 w-auto select-none dark:block"
+          />
         </span>
         <h1
           id="m1-start-title"
