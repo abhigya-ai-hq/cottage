@@ -88,6 +88,11 @@ export const trustCheckedBody =
 
 export const trustCheckingBody = "Nothing is sent until this finishes.";
 export const trustFailedBody = "The server didn't pass the check. Nothing left this device.";
+
+/** Shared release failure code shown with the contract sentence. */
+export function trustReleaseErrorDetail(code: string): string {
+  return `Release check failed: ${code}.`;
+}
 export const trustAfterSendBody =
   "Your message may have been sent. The connection dropped; no reply came back.";
 export const trustChangedBody =
@@ -135,13 +140,16 @@ export function trustSurface(trust: TrustState): TrustSurface {
   }
 
   if (trust.status === "failed") {
+    const releaseError = trust.error?.releaseError;
+    const detailFor = (base: string) =>
+      releaseError === undefined ? base : `${base} ${trustReleaseErrorDetail(releaseError)}`;
     return trust.requestStarted
       ? {
           ...NO_FACTS,
           label: "Not confirmed",
           tone: "warn",
           body: trustAfterSendBody,
-          detail: trustFailureAfterSend,
+          detail: detailFor(trustFailureAfterSend),
           blocked: true,
           canRetry: true
         }
@@ -150,7 +158,7 @@ export function trustSurface(trust: TrustState): TrustSurface {
           label: "Not sent",
           tone: "bad",
           body: trustFailedBody,
-          detail: trustFailureBeforeSend,
+          detail: detailFor(trustFailureBeforeSend),
           blocked: true,
           canRetry: true
         };
@@ -193,13 +201,18 @@ export function trustSurface(trust: TrustState): TrustSurface {
     };
   }
 
+  const release = trust.summary?.release;
   return {
     ...NO_FACTS,
     label: "Encrypted",
     tone: "ok",
-    body: trustCheckedBody,
+    body:
+      release === undefined
+        ? trustCheckedBody
+        : `${trustCheckedBody} Release ${release.sequence} (${release.release_id}).`,
     checkedAt: trust.summary?.verifiedAt ?? null,
-    firstUse: trust.previousDigest === null && trust.digestTrust === "match",
+    firstUse:
+      release === undefined && trust.previousDigest === null && trust.digestTrust === "match",
     blocked: false
   };
 }

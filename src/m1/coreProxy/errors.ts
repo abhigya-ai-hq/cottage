@@ -1,4 +1,5 @@
 import type { DigestPinFailure } from "../trustPin";
+import type { VerificationReport, VerificationReportJSON } from "./types";
 
 /** A failure before a request was sealed: the server could not be trusted. */
 export class AttestationError extends Error {
@@ -10,6 +11,30 @@ export class AttestationError extends Error {
     this.name = "AttestationError";
     if (layer !== undefined) this.layer = layer;
     if (reason !== undefined) this.reason = reason;
+  }
+}
+
+export const RELEASE_ERROR_CODES = [
+  "release-missing",
+  "release-untrusted",
+  "release-mismatch",
+  "release-downgrade",
+  "release-conflict",
+  "release-migration-required",
+  "release-storage"
+] as const;
+
+export type ReleaseErrorCode = (typeof RELEASE_ERROR_CODES)[number];
+
+export class ReleaseTrustError extends AttestationError {
+  readonly code: ReleaseErrorCode;
+  /** Verification failure report carrying `verified_facts.release_error`. */
+  report?: VerificationReport;
+
+  constructor(message: string, code: ReleaseErrorCode, layer = "release") {
+    super(message, layer, "rejected");
+    this.name = "ReleaseTrustError";
+    this.code = code;
   }
 }
 
@@ -53,10 +78,22 @@ export type CoreVerificationFailure = {
   readonly reason?: "rejected" | "unavailable" | "invalid";
   readonly message: string;
   readonly layer?: string;
-  readonly report?: unknown;
+  readonly report?: VerificationReportJSON;
+  /** Shared release failure code reported in `verified_facts.release_error`. */
+  readonly releaseError?: ReleaseErrorCode;
 };
 
 export function describeCoreVerificationError(error: unknown): CoreVerificationFailure {
+  if (error instanceof ReleaseTrustError) {
+    return {
+      category: "attestation",
+      reason: "rejected",
+      message: error.message,
+      layer: error.layer ?? "release",
+      releaseError: error.code,
+      ...(error.report === undefined ? {} : { report: error.report.toJSON() })
+    };
+  }
   if (error instanceof AttestationError) {
     return {
       category: "attestation",
@@ -78,3 +115,4 @@ export function describeCoreVerificationError(error: unknown): CoreVerificationF
 }
 
 export type { DigestPinFailure };
+export type { ReleaseIdentity } from "./types";

@@ -1,5 +1,11 @@
 import { expect, mock, test } from "bun:test";
-import { AttestationError, MAX_BODY_BYTES, type VerificationReport } from "./coreProxy";
+import {
+  AttestationError,
+  MAX_BODY_BYTES,
+  ReleaseTrustError,
+  buildReleaseFailureReport,
+  type VerificationReport
+} from "./coreProxy";
 import {
   ChatFailure,
   M1_CONTEXT_BUDGET_TOKENS,
@@ -1403,4 +1409,25 @@ test("sends multimodal user content parts unchanged", async () => {
   ];
   await send(client(fakeFetch), [{ role: "user", content: parts }], "gemma4-31b");
   expect(body.messages).toEqual([{ role: "user", content: parts }]);
+});
+
+test("preserves release error and failure report through ChatFailure", async () => {
+  const error = new ReleaseTrustError("quote mismatched policy", "release-mismatch");
+  error.report = buildReleaseFailureReport("release-mismatch", {
+    host: "core.example",
+    nowMs: Date.parse("2026-12-01T00:00:00.000Z")
+  });
+  const failing = client(
+    (async () => new Response("{}", { status: 200 })) as unknown as typeof globalThis.fetch,
+    async () => {
+      throw error;
+    }
+  );
+  const caught = await send(failing, [], "model").catch((value: unknown) => value);
+  expect(caught).toBeInstanceOf(ChatFailure);
+  expect((caught as ChatFailure).category).toBe("attestation");
+  expect((caught as ChatFailure).releaseError).toBe("release-mismatch");
+  expect((caught as ChatFailure).releaseReport?.verified_facts?.release_error).toBe(
+    "release-mismatch"
+  );
 });

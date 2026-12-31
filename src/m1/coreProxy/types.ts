@@ -27,6 +27,21 @@ export type VerificationStepJSON = {
   readonly message?: string;
 };
 
+export type ReleaseIdentity = {
+  readonly origin: string;
+  readonly sequence: string;
+  readonly release_id: string;
+  readonly key_id: string;
+  readonly root_id: string;
+  readonly policy_sha256: string;
+};
+
+export type ReleaseLegacyMatch = {
+  readonly digest: string;
+  readonly encoding: "browser" | "native";
+  readonly release_id: string;
+};
+
 export type VerificationFactsJSON = {
   readonly config_repo?: string;
   readonly code_digest?: string;
@@ -47,6 +62,8 @@ export type VerificationFactsJSON = {
   };
   readonly crypto_material?: readonly CryptoMaterialJSON[];
   readonly freshness_expires_at?: string;
+  readonly release?: ReleaseIdentity;
+  readonly release_error?: string;
   readonly [key: string]: unknown;
 };
 
@@ -88,5 +105,6 @@ export type VerifiedAttestation = {
   readonly pcr0?: string;
   readonly pcr1?: string;
   readonly pcr2?: string;
+  readonly release?: ReleaseIdentity;
   readonly report: VerificationReport;
 };

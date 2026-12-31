@@ -113,6 +113,7 @@ import {
   type Message
 } from "./session";
 import { describeCoreVerificationError, type CoreVerificationFailure } from "./coreProxy/errors";
+import { buildReleaseFailureReport } from "./coreProxy/attestation";
 import type { DigestAssertion } from "./coreProxy/client";
 import { cachedMessagePhotos, loadMessagePhotos, type LocalPhoto } from "./photoStore";
 import type { MessageAttachment } from "./attachments";
@@ -132,7 +133,8 @@ import {
   acceptObservedDigest,
   assertReportDigest,
   evaluateObservedDigest,
-  readTrustPin
+  readTrustPin,
+  reportRelease
 } from "./trustPin";
 import { ExternalLinkPrompt } from "./ExternalLinkPrompt";
 import type { DeviceSessionsPort } from "@/ports/sessions";
@@ -6294,7 +6296,7 @@ export function M1Chat({
   // That is not a browser refusing to store, so it raises no notice.
   const digestStorageUnavailable = storage === undefined && digestStorage === null;
   const digestGuard = useCallback<DigestAssertion>(
-    (report) => assertReportDigest(digestStorage, report),
+    (report) => (reportRelease(report) ? { ok: true } : assertReportDigest(digestStorage, report)),
     [digestStorage]
   );
   const [overlay, setOverlay] = useState<M1Overlay>(null);
@@ -8444,10 +8446,14 @@ export function M1Chat({
         return;
       }
 
-      // Scope the pin to the router the client actually verified, not to a
-      // host the report could name.
+      // A verified release identity is admitted by the build's sole owner
+      // (native floor or browser IndexedDB), so it does not use the legacy
+      // per-host digest pin. Unrelated hosts keep the legacy pin behavior.
+      const released = reportRelease(connection.report);
       const pinHost = connection.host.trim() !== "" ? connection.host : (summary.host ?? "");
-      const digest = evaluateObservedDigest(digestStorage, pinHost, codeDigest, now());
+      const digest = released
+        ? { trust: "match" as const, previousDigest: null, pinned: false }
+        : evaluateObservedDigest(digestStorage, pinHost, codeDigest, now());
       connectionRef.current = connection;
       setTrust({
         status: "verified",
@@ -8471,7 +8477,14 @@ export function M1Chat({
         failure.category === "network" || (offlineRef.current && failure.category === "unknown")
           ? "unreachable"
           : "failed";
-      setTrust({ ...initialTrustState, status, error: failure });
+      setTrust({
+        ...initialTrustState,
+        status,
+        error: failure,
+        report: failure.report ?? null,
+        summary:
+          failure.report === undefined ? null : summarizeVerificationReport(failure.report, now())
+      });
     }
   }, [connect, digestGuard, digestStorage, now]);
 
@@ -8506,28 +8519,49 @@ export function M1Chat({
     return () => window.removeEventListener("online", retry);
   }, [trust.status, verify]);
 
-  const onTrustLost = useCallback((error: unknown, requestStarted: boolean) => {
-    closeConnection(connectionRef.current);
-    connectionRef.current = null;
-    const failure: CoreVerificationFailure =
-      error instanceof ChatFailure &&
-      (error.category === "attestation" || error.category === "configuration")
-        ? {
-            category: error.category,
-            reason: error.category === "attestation" ? "rejected" : "invalid",
-            message: error.message
-          }
-        : describeCoreVerificationError(error);
-    setTrust({
-      ...initialTrustState,
-      status:
-        failure.category === "network" || (offlineRef.current && failure.category === "unknown")
-          ? "unreachable"
-          : "failed",
-      requestStarted,
-      error: failure
-    });
-  }, []);
+  const onTrustLost = useCallback(
+    (error: unknown, requestStarted: boolean) => {
+      const host = connectionRef.current?.host ?? "";
+      closeConnection(connectionRef.current);
+      connectionRef.current = null;
+      let failure: CoreVerificationFailure;
+      if (
+        error instanceof ChatFailure &&
+        (error.category === "attestation" || error.category === "configuration")
+      ) {
+        const report =
+          error.releaseReport ??
+          (error.releaseError === undefined
+            ? undefined
+            : buildReleaseFailureReport(error.releaseError, {
+                host,
+                nowMs: now().getTime()
+              }).toJSON());
+        failure = {
+          category: error.category,
+          reason: error.category === "attestation" ? "rejected" : "invalid",
+          message: error.message,
+          ...(error.releaseError === undefined ? {} : { releaseError: error.releaseError }),
+          ...(report === undefined ? {} : { report })
+        };
+      } else {
+        failure = describeCoreVerificationError(error);
+      }
+      setTrust({
+        ...initialTrustState,
+        status:
+          failure.category === "network" || (offlineRef.current && failure.category === "unknown")
+            ? "unreachable"
+            : "failed",
+        requestStarted,
+        error: failure,
+        report: failure.report ?? null,
+        summary:
+          failure.report === undefined ? null : summarizeVerificationReport(failure.report, now())
+      });
+    },
+    [now]
+  );
 
   /**
    * A send verified under a digest this browser has not accepted. The digest
@@ -8700,7 +8734,13 @@ export function M1Chat({
   const acceptDigest = useCallback(() => {
     const observed = trust.summary?.codeDigest;
     const host = pinHostOf(trust);
-    if (!trustBlockedByDigest(trust) || observed === undefined || host === "") return;
+    if (
+      trust.summary?.release !== undefined ||
+      !trustBlockedByDigest(trust) ||
+      observed === undefined ||
+      host === ""
+    )
+      return;
 
     // Re-read at click time: another tab may have accepted a digest, or the
     // record may have changed, since this screen rendered.

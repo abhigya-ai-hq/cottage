@@ -234,8 +234,7 @@ test("one proxy URL reaches both commands", async () => {
 
   await client.start("conversation");
 
-  expect(calls[0]!.args.proxyUrl).toBe(PROXY);
-  expect(calls[1]!.args.proxyUrl).toBe(PROXY);
+  for (const call of calls) expect(call.args.proxyUrl).toBe(PROXY);
 });
 
 test("no accepted pins still starts the agent", async () => {
@@ -353,4 +352,18 @@ test("an invalid start reply rejects", async () => {
     await expect(client.start("c")).rejects.toThrow("The agent start reply was not valid.");
     expect(calls.map((call) => call.command)).toEqual(["agent_start"]);
   }
+});
+
+test("a browser legacy core pin is never seeded as a synthetic core digest", async () => {
+  const storage = new MemoryStorage();
+  writeTrustPin(storage, "proxy.example", DIGEST, NOW);
+  writeTrustPin(storage, OTHER_HOST, OTHER_DIGEST, NOW);
+  const { calls, invoke } = recorder();
+  const client = createAgentClient({ invoke, storage, proxyUrl: PROXY });
+
+  await client.seedPins();
+
+  expect(calls).toEqual([
+    { command: "agent_seed_pin", args: { host: OTHER_HOST, digest: OTHER_DIGEST, proxyUrl: PROXY } }
+  ]);
 });

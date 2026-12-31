@@ -231,9 +231,7 @@ test("start leaves a missing or blank project folder out", async () => {
   await commands.start("conversation", { workspaceRoot: "   " });
   await commands.start("conversation", { workspaceRoot: null });
 
-  expect(calls[0]!.args).not.toHaveProperty("workspaceRoot");
-  expect(calls[1]!.args).not.toHaveProperty("workspaceRoot");
-  expect(calls[2]!.args).not.toHaveProperty("workspaceRoot");
+  for (const call of calls) expect(call.args).not.toHaveProperty("workspaceRoot");
 });
 
 test("start passes the instruction block through to the start call", async () => {
