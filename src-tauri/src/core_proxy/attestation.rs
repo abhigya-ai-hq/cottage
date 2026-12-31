@@ -52,6 +52,11 @@ pub struct VerifiedAttestation {
     pub session_id: Vec<u8>,
     pub session_public_key: Vec<u8>,
     pub measurement: Measurement,
+    /// The Nitro PCR tuple (`0`, `1`, `2`) proven by the quote, when the quote
+    /// is a Nitro document. Dev quotes carry no PCRs.
+    pub pcrs: Option<[[u8; 48]; 3]>,
+    /// The admitted release identity attached by the native admission path.
+    pub release: Option<super::release::CoreRelease>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -200,7 +205,7 @@ fn valid_lockfile_path(value: &str) -> bool {
     })
 }
 
-fn reject_duplicate_json_keys(json: &str) -> Result<(), CoreError> {
+pub(crate) fn reject_duplicate_json_keys(json: &str) -> Result<(), CoreError> {
     serde_json::from_str::<StrictJson>(json)
         .map(|_| ())
         .map_err(|_| CoreError::Attestation("duplicate or invalid JSON"))
@@ -445,16 +450,12 @@ pub fn decode_release_public_key_hex(value: &str) -> Result<[u8; ED25519_KEY_LEN
     Ok(key)
 }
 
-fn verify_nitro_document(
+fn verify_nitro_proof(
     document: &[u8],
     expected_nonce: &[u8],
     expected_public_key: &[u8],
-    policy: &NitroPolicy,
     now: i64,
-) -> Result<(), CoreError> {
-    if policy.pcrs.len() != REQUIRED_PCRS.len() {
-        return Err(CoreError::Attestation("nitro policy incomplete"));
-    }
+) -> Result<[[u8; 48]; 3], CoreError> {
     let now =
         OffsetDateTime::from_unix_timestamp(now).map_err(|_| CoreError::Attestation("clock"))?;
     let parsed = nitro_attest::UnparsedAttestationDoc::from(document)
@@ -480,16 +481,41 @@ fn verify_nitro_document(
             return Err(CoreError::Attestation("user data not empty"));
         }
     }
-    for (index, want) in &policy.pcrs {
+    let mut tuple = [[0u8; 48]; 3];
+    for (slot, index) in tuple.iter_mut().zip(REQUIRED_PCRS) {
         let have = parsed
             .pcrs
-            .get(index)
+            .get(&index)
             .ok_or(CoreError::Attestation("pcr missing"))?;
-        if &have.value != want {
+        if have.value.len() != 48 {
+            return Err(CoreError::Attestation("pcr length"));
+        }
+        slot.copy_from_slice(&have.value);
+    }
+    Ok(tuple)
+}
+
+fn verify_nitro_document(
+    document: &[u8],
+    expected_nonce: &[u8],
+    expected_public_key: &[u8],
+    policy: &NitroPolicy,
+    now: i64,
+) -> Result<[[u8; 48]; 3], CoreError> {
+    if policy.pcrs.len() != REQUIRED_PCRS.len() {
+        return Err(CoreError::Attestation("nitro policy incomplete"));
+    }
+    let tuple = verify_nitro_proof(document, expected_nonce, expected_public_key, now)?;
+    for (slot, index) in tuple.iter().zip(REQUIRED_PCRS) {
+        let want = policy
+            .pcrs
+            .get(&index)
+            .ok_or(CoreError::Attestation("nitro policy incomplete"))?;
+        if want.as_slice() != slot.as_slice() {
             return Err(CoreError::Attestation("pcr mismatch"));
         }
     }
-    Ok(())
+    Ok(tuple)
 }
 
 #[derive(Debug, Deserialize)]
@@ -595,15 +621,6 @@ fn measurement_digest(mode: &str, label: &str, pcrs: Option<&BTreeMap<u16, Vec<u
     encode_hex(&Sha256::digest(material.as_bytes()))
 }
 
-/// Raw manifest bytes, detached signature sidecar, and release public key
-/// embedded at build time from the tracked pin inputs. No runtime fetch.
-const PINNED_MANIFEST_BYTES: &[u8] =
-    include_bytes!("../../../services/core-proxy/measurements/nitro-manifest.json");
-const PINNED_SIGNATURE_BYTES: &[u8] =
-    include_bytes!("../../../services/core-proxy/measurements/nitro-manifest.sig.json");
-const PINNED_PUBLIC_KEY_HEX: &str =
-    include_str!("../../../services/core-proxy/measurements/release-public-key.hex");
-
 /// The attestation policy of this build. `dev` is only available in debug
 /// builds with an out-of-band `COTTAGE_DEV_ROOT`; a release build has no dev
 /// root and rejects `dev` attestations. `off` is always rejected.
@@ -611,6 +628,9 @@ const PINNED_PUBLIC_KEY_HEX: &str =
 pub struct Verifier {
     dev_root: Option<[u8; ED25519_KEY_LEN]>,
     nitro: Option<NitroPolicy>,
+    /// When set, release admission accepts a fresh Nitro proof without the
+    /// compiled legacy manifest and matches its PCR tuple to the signed policy.
+    release_quote: bool,
 }
 
 impl Verifier {
@@ -632,39 +652,12 @@ impl Verifier {
         NitroPolicy::from_manifest_json(manifest)
     }
 
-    /// Assemble a verifier from an already verified pin. Release
-    /// configurations (or an explicit `COTTAGE_RELEASE_BUILD=1`) refuse any
-    /// placeholder or invalid pin and never carry a dev root. Debug builds
-    /// keep the explicit out-of-band dev root and fail closed for Nitro by
-    /// leaving `nitro` empty when the embedded pin is a placeholder or invalid.
-    fn from_build_pin(
-        pin: Result<NitroPolicy, CoreError>,
-        release_profile: bool,
-        dev_root: Option<[u8; ED25519_KEY_LEN]>,
-    ) -> Result<Self, CoreError> {
-        if release_profile {
-            return Ok(Self {
-                dev_root: None,
-                nitro: Some(pin?),
-            });
-        }
-        Ok(Self {
-            dev_root,
-            nitro: pin.ok(),
-        })
-    }
-
-    /// Build the policy from build-time pins. The Nitro manifest is compiled
-    /// in; no manifest is fetched at runtime. In release builds (or with
-    /// `COTTAGE_RELEASE_BUILD=1`) a placeholder, missing, or invalid pin is a
-    /// hard error. Debug builds may still select an explicit dev root while
-    /// Nitro stays unavailable for the placeholder pin.
+    /// Build the quote verifier. There is no compiled Nitro measurement
+    /// manifest: Nitro quotes are verified cryptographically here and then
+    /// matched to the PCR tuple of an entry in the signed release policy that
+    /// admission admitted. Only debug builds may carry a dev root, and release
+    /// builds never do. `off` is always rejected.
     pub fn from_env() -> Result<Self, CoreError> {
-        let pin = std::str::from_utf8(PINNED_SIGNATURE_BYTES)
-            .map_err(|_| CoreError::Attestation("manifest signature utf8"))
-            .and_then(|signature| {
-                Self::from_pinned_artifacts(PINNED_MANIFEST_BYTES, signature, PINNED_PUBLIC_KEY_HEX)
-            });
         #[cfg(debug_assertions)]
         let dev_root = std::env::var(DEV_ROOT_VARIABLE)
             .ok()
@@ -673,7 +666,11 @@ impl Verifier {
         let dev_root = None;
         let release_profile = !cfg!(debug_assertions)
             || std::env::var("COTTAGE_RELEASE_BUILD").is_ok_and(|value| value == "1");
-        Self::from_build_pin(pin, release_profile, dev_root)
+        Ok(Self {
+            dev_root: if release_profile { None } else { dev_root },
+            nitro: None,
+            release_quote: true,
+        })
     }
 
     /// A dev policy with an explicit root, for tests and debug builds.
@@ -682,6 +679,7 @@ impl Verifier {
         Self {
             dev_root: Some(root),
             nitro: None,
+            release_quote: true,
         }
     }
 
@@ -691,6 +689,7 @@ impl Verifier {
         Self {
             dev_root: None,
             nitro: Some(policy),
+            release_quote: true,
         }
     }
 
@@ -700,6 +699,7 @@ impl Verifier {
         Self {
             dev_root: None,
             nitro: None,
+            release_quote: false,
         }
     }
 
@@ -761,26 +761,49 @@ impl Verifier {
                         label: DEV_MEASUREMENT.to_string(),
                         digest: measurement_digest("dev", DEV_MEASUREMENT, None),
                     },
+                    pcrs: None,
+                    release: None,
                 })
             }
             MODE_NITRO => {
-                let policy = self
-                    .nitro
-                    .as_ref()
-                    .ok_or(CoreError::Attestation("nitro manifest unavailable"))?;
-                verify_nitro_document(&document, &nonce_raw, &session_public_key, policy, now)?;
+                if let Some(policy) = self.nitro.as_ref() {
+                    let tuple = verify_nitro_document(
+                        &document,
+                        &nonce_raw,
+                        &session_public_key,
+                        policy,
+                        now,
+                    )?;
+                    let mut pcrs = BTreeMap::new();
+                    for (index, value) in REQUIRED_PCRS.into_iter().zip(tuple.iter()) {
+                        pcrs.insert(index, value.to_vec());
+                    }
+                    return Ok(VerifiedAttestation {
+                        session_id,
+                        session_public_key,
+                        measurement: Measurement {
+                            mode: "nitro",
+                            label: policy.measurement.clone(),
+                            digest: measurement_digest("nitro", &policy.measurement, Some(&pcrs)),
+                        },
+                        pcrs: Some(tuple),
+                        release: None,
+                    });
+                }
+                if !self.release_quote {
+                    return Err(CoreError::Attestation("nitro manifest unavailable"));
+                }
+                let tuple = verify_nitro_proof(&document, &nonce_raw, &session_public_key, now)?;
                 Ok(VerifiedAttestation {
                     session_id,
                     session_public_key,
                     measurement: Measurement {
                         mode: "nitro",
-                        label: policy.measurement.clone(),
-                        digest: measurement_digest(
-                            "nitro",
-                            &policy.measurement,
-                            Some(&policy.pcrs),
-                        ),
+                        label: String::new(),
+                        digest: String::new(),
                     },
+                    pcrs: Some(tuple),
+                    release: None,
                 })
             }
             MODE_OFF => Err(CoreError::Attestation("off mode rejected")),
@@ -1071,18 +1094,12 @@ mod tests {
 
         // The compiled-in placeholder pin never verifies anything.
         assert!(NitroPolicy::from_manifest_json(PLACEHOLDER_MANIFEST).is_err());
-        // The placeholder build never gets a Nitro policy. Debug builds may
-        // still carry an explicit dev root; release configurations must fail.
-        if cfg!(debug_assertions)
-            && std::env::var("COTTAGE_RELEASE_BUILD").ok().as_deref() != Some("1")
-        {
-            assert!(Verifier::from_env()
-                .expect("debug placeholder verifier")
-                .nitro
-                .is_none());
-        } else {
-            assert!(Verifier::from_env().is_err());
-        }
+        // The quote verifier carries no compiled Nitro policy; release
+        // admission matches the quote PCR tuple against the signed policy.
+        assert!(Verifier::from_env()
+            .expect("quote verifier")
+            .nitro
+            .is_none());
         let empty = Verifier::nitro(NitroPolicy::default());
         assert!(empty
             .verify_response_parts(
@@ -1145,20 +1162,6 @@ mod tests {
             "test-only-synthetic-key",
         )
         .0
-    }
-
-    fn fresh_synthetic_release_key() -> ([u8; ED25519_KEY_LEN], String) {
-        loop {
-            let mut seed = [0u8; ED25519_KEY_LEN];
-            getrandom::fill(&mut seed).expect("test key material");
-            let public = ed25519_dalek::SigningKey::from_bytes(&seed)
-                .verifying_key()
-                .to_bytes();
-            let public_hex = encode_hex(&public);
-            if public_hex != TEST_VECTOR_PUBLIC_KEY_HEX && public_hex != "0".repeat(64) {
-                return (seed, public_hex);
-            }
-        }
     }
 
     #[test]
@@ -1231,149 +1234,10 @@ mod tests {
             NitroPolicy::from_signed_manifest_json(placeholder, &placeholder_sig, &test_key)
                 .is_err()
         );
-        // Tracked release pin files are placeholders and never verify.
-        if cfg!(debug_assertions)
-            && std::env::var("COTTAGE_RELEASE_BUILD").ok().as_deref() != Some("1")
-        {
-            assert!(Verifier::from_env()
-                .expect("debug placeholder verifier")
-                .nitro
-                .is_none());
-        } else {
-            assert!(Verifier::from_env().is_err());
-        }
-    }
-
-    #[test]
-    fn debug_placeholder_keeps_dev_root_and_refuses_nitro() {
-        let root = [7u8; ED25519_KEY_LEN];
-        let verifier = Verifier::from_build_pin(
-            Err(CoreError::Attestation("placeholder pin")),
-            false,
-            Some(root),
-        )
-        .expect("debug placeholder still builds a dev verifier");
-        assert_eq!(verifier.dev_root, Some(root));
-        assert!(verifier.nitro.is_none());
-        assert!(verifier
-            .verify_response_parts(b"{}", vec![1u8; NONCE_LEN], 0)
-            .is_err());
-    }
-
-    #[test]
-    fn release_configuration_rejects_placeholder_bad_signature_bad_key_and_test_markers() {
-        let tracked_signature = std::str::from_utf8(PINNED_SIGNATURE_BYTES).unwrap();
-        let placeholder_pin = Verifier::from_pinned_artifacts(
-            PINNED_MANIFEST_BYTES,
-            tracked_signature,
-            PINNED_PUBLIC_KEY_HEX,
-        );
-        assert!(placeholder_pin.is_err());
-        assert!(Verifier::from_build_pin(placeholder_pin, true, Some([7u8; 32])).is_err());
-
-        // The publicly known test-vector key is refused even with its valid
-        // signed manifest.
-        let test_vector_pin =
-            Verifier::from_pinned_artifacts(TEST_MANIFEST, TEST_SIGNATURE, TEST_PUBLIC_KEY);
-        assert!(test_vector_pin.is_err());
-        assert!(Verifier::from_build_pin(test_vector_pin, true, None).is_err());
-
-        let manifest = release_manifest_json();
-        let (seed, public_key) = fresh_synthetic_release_key();
-        let (good_signature, _) = sign_manifest_with_key(&manifest, seed, "release-2026-01");
-
-        // Test/dev key_id markers are refused even with a fresh key.
-        for marker in [
-            "test-only-release",
-            "synthetic-release",
-            "dev-local",
-            "release-dev",
-            "placeholder-key",
-        ] {
-            let (signature, _) = sign_manifest_with_key(&manifest, seed, marker);
-            assert!(
-                Verifier::from_pinned_artifacts(manifest.as_bytes(), &signature, &public_key)
-                    .is_err(),
-                "accepted test key_id {marker}"
-            );
-        }
-
-        let marker = "\"signature\":\"";
-        let sig_start = good_signature.find(marker).expect("signature field") + marker.len();
-        let mut bad_signature = good_signature.clone();
-        let flip = if bad_signature.as_bytes()[sig_start] == b'A' {
-            "B"
-        } else {
-            "A"
-        };
-        bad_signature.replace_range(sig_start..sig_start + 1, flip);
-        let bad_signature_pin =
-            Verifier::from_pinned_artifacts(manifest.as_bytes(), &bad_signature, &public_key);
-        assert!(bad_signature_pin.is_err());
-        assert!(Verifier::from_build_pin(bad_signature_pin, true, None).is_err());
-
-        for bad_key in ["0".repeat(64), "1".repeat(64), "not-hex".to_string()] {
-            let pin =
-                Verifier::from_pinned_artifacts(manifest.as_bytes(), &good_signature, &bad_key);
-            assert!(pin.is_err());
-            assert!(Verifier::from_build_pin(pin, true, None).is_err());
-        }
-
-        // Release configuration accepts a fresh non-test synthetic key and
-        // refuses to retain a dev root.
-        let good_pin =
-            Verifier::from_pinned_artifacts(manifest.as_bytes(), &good_signature, &public_key)
-                .expect("fresh synthetic release key verifies");
-        let release = Verifier::from_build_pin(Ok(good_pin), true, Some([7u8; 32]))
-            .expect("synthetic release key accepted in release configuration");
-        assert!(release.dev_root.is_none());
-        assert!(release.nitro.is_some());
-    }
-
-    const RELEASE_ENV_CHILD: &str = "COTTAGE_LANE13_RELEASE_ENV_CHILD";
-
-    #[test]
-    fn from_env_release_env_flag_rejects_placeholder_pin_in_subprocess() {
-        if std::env::var(RELEASE_ENV_CHILD).ok().as_deref() == Some("1") {
-            return;
-        }
-        let exe = std::env::current_exe().expect("test binary path");
-        let output = std::process::Command::new(exe)
-            .arg("--exact")
-            .arg("core_proxy::attestation::tests::from_env_release_env_flag_child")
-            .arg("--nocapture")
-            .env(RELEASE_ENV_CHILD, "1")
-            .env("COTTAGE_RELEASE_BUILD", "1")
-            .output()
-            .expect("run child test");
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(output.status.success(), "child failed: {stdout}\n{stderr}");
-        assert!(
-            stdout.contains("1 passed"),
-            "child test did not run: {stdout}\n{stderr}"
-        );
-    }
-
-    #[test]
-    fn from_env_release_env_flag_child() {
-        if std::env::var(RELEASE_ENV_CHILD).ok().as_deref() != Some("1") {
-            return;
-        }
-        assert_eq!(
-            std::env::var("COTTAGE_RELEASE_BUILD").ok().as_deref(),
-            Some("1")
-        );
-        let error = Verifier::from_env().expect_err("release profile must reject placeholder pin");
-        match error {
-            CoreError::Attestation(reason) => {
-                assert!(
-                    reason.contains("manifest") || reason.contains("key"),
-                    "unexpected release error: {reason}"
-                );
-            }
-            other => panic!("unexpected release error: {other:?}"),
-        }
+        assert!(Verifier::from_env()
+            .expect("quote verifier")
+            .nitro
+            .is_none());
     }
 
     #[test]

@@ -8,10 +8,15 @@
 
 pub mod attestation;
 pub mod client;
+pub mod release;
 pub mod session;
 #[cfg(test)]
 pub mod test_support;
 
 pub use attestation::{Measurement, Verifier};
 pub use client::{sealed_client, CoreError, CoreHttp, ReqwestCoreHttp, SealedClient};
+pub use release::{
+    verify_and_admit, verify_quote_against, verify_release_bundle, Admission, CoreRelease,
+    PinnedRoots, QuoteResponse, ReleaseError, ReleaseErrorCode, ReleaseIdentity, VerifiedRelease,
+};
 pub use session::Route;
