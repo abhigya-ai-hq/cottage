@@ -140,8 +140,8 @@ These are accepted limits, recorded so they are not mistaken for protections.
 Web search and page opening are implemented only in the Go core through Kagi
 API v1. The Kagi key is read from the core environment at boot and stays in the
 enclave. The `chat` entitlement scope is reused for the web routes; v1 has no
-per-subject web quota, so an edge per-peer rate limit and client session
-budgets bound abuse only partially. Disabling web routes is a key removal in
+per-subject web quota, so abuse is only partially bounded by client session
+budgets; deployments should add an edge per-peer rate limit. Disabling web routes is a key removal in
 the core or turning off the client setting; a missing key returns sealed
 `web_unavailable` while model routes keep working.
 
