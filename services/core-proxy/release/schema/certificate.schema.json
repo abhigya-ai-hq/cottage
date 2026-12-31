@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cottage.ai/schemas/release/certificate.schema.json",
+  "title": "Core release key certificate payload",
+  "description": "JSON shape of the exact UTF-8 certificate payload bytes signed by a pinned root. Duplicate keys, unknown fields, UTF-8 validity, canonical base64url, origin canonicalization, canonical decimal sequences without leading zeros, range overlap in the root issuance ledger, and the root signature over ASCII('cottage-core-release-key-v1\\0') || payload bytes are verifier rules, not schema claims.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "purpose",
+    "service",
+    "origin",
+    "root_id",
+    "key_id",
+    "release_public_key",
+    "min_sequence",
+    "max_sequence"
+  ],
+  "properties": {
+    "version": { "const": 1 },
+    "purpose": { "const": "cottage-core-release-key-v1" },
+    "service": { "const": "core-proxy" },
+    "origin": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Canonical origin: lowercase scheme and host, explicit non-default port only, no path, query, fragment, credentials, trailing dot, percent-encoding, or default port."
+    },
+    "root_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+    },
+    "key_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+    },
+    "release_public_key": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{43}$",
+      "description": "Unpadded canonical base64url of exactly 32 Ed25519 public-key bytes."
+    },
+    "min_sequence": {
+      "type": "string",
+      "pattern": "^[0-9]+$",
+      "description": "Canonical decimal 1..9007199254740991, no leading zero, no sign, and <= max_sequence."
+    },
+    "max_sequence": {
+      "type": "string",
+      "pattern": "^[0-9]+$",
+      "description": "Canonical decimal 1..9007199254740991, no leading zero, no sign, and >= min_sequence."
+    }
+  }
+}

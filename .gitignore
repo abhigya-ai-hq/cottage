@@ -44,6 +44,11 @@ src-tauri/models/ocr/
 !services/core-proxy/build/
 !services/core-proxy/build/**
 
+# Generated build-time release trust roots (scripts/generate-trust-roots.ts).
+# Never commit generated roots; release builds must supply an owner file.
+src/m1/releaseTrust/trustRoots.generated.ts
+src-tauri/src/core_proxy/trust_roots.generated.rs
+
 # Generated Tauri/mobile artifacts
 src-tauri/gen/apple/xcuserdata/
 src-tauri/gen/apple/build/

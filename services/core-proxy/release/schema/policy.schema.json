@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cottage.ai/schemas/release/policy.schema.json",
+  "title": "Core release policy payload",
+  "description": "JSON shape of the exact UTF-8 policy payload bytes signed by a release key. Duplicate keys, unknown fields, UTF-8 validity, canonical origin and sequence, uniqueness of release_id and complete PCR tuples, measurement control-character rejection, certificate sequence bounds, and the release signature over ASCII('cottage-core-release-policy-v1\\0') || payload bytes are verifier rules, not schema claims.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "purpose", "origin", "sequence", "entries"],
+  "properties": {
+    "version": { "const": 2 },
+    "purpose": { "const": "cottage-core-release-policy-v1" },
+    "origin": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Canonical origin; must equal the certificate origin."
+    },
+    "sequence": {
+      "type": "string",
+      "pattern": "^[0-9]+$",
+      "description": "Canonical decimal 1..9007199254740991, no leading zero, within the certificate range."
+    },
+    "entries": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["release_id", "image_sha256", "measurement", "pcrs"],
+        "properties": {
+          "release_id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+          },
+          "image_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "Signed metadata: 64 lowercase hex characters."
+          },
+          "measurement": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F]+$",
+            "description": "1..128 non-control characters. Counted in Unicode code points by verifiers."
+          },
+          "pcrs": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["0", "1", "2"],
+            "properties": {
+              "0": { "type": "string", "pattern": "^[0-9a-f]{96}$" },
+              "1": { "type": "string", "pattern": "^[0-9a-f]{96}$" },
+              "2": { "type": "string", "pattern": "^[0-9a-f]{96}$" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

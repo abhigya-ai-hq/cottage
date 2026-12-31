@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cottage.ai/schemas/release/bundle.schema.json",
+  "title": "Core release bundle",
+  "description": "JSON shape of the GET/HEAD /release/v1/bundle document. The document is at most 16384 bytes. Duplicate keys at every nesting level, exact top-level keys, canonical unpadded base64url, decoded payload parsing, signatures, root lookup, certificate bounds, origin binding, sequence floor, quote matching, and legacy migration are verifier rules, not schema claims.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "root_id",
+    "certificate",
+    "certificate_signature",
+    "policy",
+    "policy_signature"
+  ],
+  "properties": {
+    "version": { "const": 1 },
+    "root_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+    },
+    "certificate": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "description": "Canonical unpadded base64url of the exact certificate payload bytes."
+    },
+    "certificate_signature": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{86}$",
+      "description": "Canonical unpadded base64url of a 64-byte Ed25519 signature."
+    },
+    "policy": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "description": "Canonical unpadded base64url of the exact policy payload bytes."
+    },
+    "policy_signature": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{86}$",
+      "description": "Canonical unpadded base64url of a 64-byte Ed25519 signature."
+    }
+  }
+}
