@@ -1141,13 +1141,9 @@ impl<'a> FilterParser<'a> {
             }
             return Ok(());
         }
-        let time_field = if self.eat("start_time") {
-            true
-        } else if self.eat("end_time") {
-            false
-        } else {
+        if !self.eat("start_time") && !self.eat("end_time") {
             return Err(());
-        };
+        }
         self.skip_spaces();
         if self.eat(">=") || self.eat("<=") || self.eat(">") || self.eat("<") || self.eat("=") {
             self.skip_spaces();
@@ -1167,7 +1163,6 @@ impl<'a> FilterParser<'a> {
         if !self.eat_keyword("NULL") {
             return Err(());
         }
-        let _ = time_field;
         Ok(())
     }
 
@@ -1244,10 +1239,14 @@ fn valid_timestamp(value: &str) -> bool {
         && rest[2].is_ascii_digit()
         && rest[4].is_ascii_digit()
         && rest[5].is_ascii_digit()
-        && value[20..22].parse::<u32>().is_ok_and(|hours| hours <= 23)
-        && value[23..25]
-            .parse::<u32>()
-            .is_ok_and(|minutes| minutes <= 59)
+        && std::str::from_utf8(&rest[1..3])
+            .ok()
+            .and_then(|hours| hours.parse::<u32>().ok())
+            .is_some_and(|hours| hours <= 23)
+        && std::str::from_utf8(&rest[4..6])
+            .ok()
+            .and_then(|minutes| minutes.parse::<u32>().ok())
+            .is_some_and(|minutes| minutes <= 59)
 }
 
 fn invalid(field: &str, reason: &str) -> ConnectorError {
@@ -2735,6 +2734,9 @@ mod tests {
             "start_time IS NOT NULL",
             "space.name = \"spaces/abc\" AND end_time IS NULL",
             "start_time >= \"2024-01-01T00:00:00+05:30\"",
+            "start_time >= \"2024-01-01T00:00:00.5+05:30\"",
+            "end_time <= \"2024-01-01T00:00:00.123-08:00\"",
+            "start_time = \"2024-01-01T00:00:00+23:59\"",
         ];
         for filter in supported {
             let call = plan(
@@ -2762,6 +2764,8 @@ mod tests {
             "start_time = \"yesterday\"",
             "start_time >= \"2024-13-01T00:00:00Z\"",
             "start_time >= \"2024-01-01T25:00:00Z\"",
+            "start_time >= \"2024-01-01T00:00:00.00+05:99\"",
+            "start_time >= \"2024-01-01T00:00:00+24:00\"",
             "end_time BETWEEN \"a\" AND \"b\"",
             "end_time ISNULL",
             "start_time>= \"2024-01-01T00:00:00Z\" AND",
