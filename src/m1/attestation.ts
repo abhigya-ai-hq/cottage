@@ -1,10 +1,6 @@
 // eslint-disable-next-line @typescript-eslint/triple-slash-reference
 /// <reference path="../vite-env.d.ts" />
-import type {
-  MeasurementJSON,
-  ReleaseIdentity,
-  VerificationReportJSON
-} from "./coreProxy/types";
+import type { MeasurementJSON, ReleaseIdentity, VerificationReportJSON } from "./coreProxy/types";
 
 /**
  * The local core proxy default. The browser fetches and verifies the proxy's

@@ -15,11 +15,7 @@ import { ed25519 } from "@noble/curves/ed25519";
 import type { M1Evolu } from "./evoluSchema";
 import { allDevicesQuery, type DeviceRow } from "./evoluSchema";
 import { deriveAccountSigningKey, toBase64Url } from "./accountSecret";
-import {
-  currentDeviceLabel,
-  DEVICE_LABEL_MAX_LENGTH,
-  isGeneratedDeviceLabel
-} from "./deviceLabel";
+import { currentDeviceLabel, DEVICE_LABEL_MAX_LENGTH, isGeneratedDeviceLabel } from "./deviceLabel";
 import type { PlatformType } from "@/utils/platform";
 import { M1_RELAY_CONFIG_ERROR, M1_RELAY_TARGETS, M1_RELAY_WS_URLS, m1RelaysReady } from "./config";
 
