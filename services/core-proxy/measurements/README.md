@@ -171,7 +171,8 @@ embedded pin.
 
 ## Tooling
 
-The stdlib-only Go CLI lives in `measurements/tool/` (run from
+The Go CLI lives in `measurements/tool/` (standard library plus the pinned
+`golang.org/x/sys` dependency for OS advisory locks; run from
 `services/core-proxy`):
 
 ```bash
@@ -384,3 +385,110 @@ never committed, and never copied into CI artifacts.
 - It does not cover the host, the network, or Tinfoil's own enclave.
 - It does not make `dev` or `off` safe. Those modes are rejected by
   `scripts/check-release.sh`.
+
+## Release trust tooling (`certify` and `sign-release`)
+
+The same Go tool carries the release-trust key authority (standard library plus
+`golang.org/x/sys` for OS advisory locks). The full wire
+contract is in `../../../docs/release-trust.md`; schemas are in
+`../release/schema/` and shared signed vectors are in
+`../spec/release-trust-vectors.json`.
+
+Root and release keys are separate authorities:
+
+- The **root private key** signs release-key certificates only. It never signs
+  policies and never enters a client, core, CI, or runtime host.
+- A **release private key** signs policies only in one release environment.
+  The core serves signed bundle bytes unchanged and holds no private key.
+- Clients pin root public keys at build time through the generator in
+  `scripts/generate-trust-roots.ts`; no runtime root key is accepted.
+
+There is **no revocation**. Rotating or removing a root or release key is a
+client trust transition: ship clients with the new roots first, then switch
+signing. Removing a root also requires a client release.
+
+### Certification
+
+```bash
+# Root issuance ledger directory; one subdirectory per canonical origin.
+go run ./measurements/tool certify \
+  --root-key-file /secure/root-2026-01.seed \
+  --root-id release-root-2026-01 \
+  --release-public-key /secure/core-example-2026-01-a.pub \
+  --key-id core-example-2026-01-a \
+  --origin https://core.example \
+  --min-sequence 1 --max-sequence 100 \
+  --issuance-ledger-dir /secure/release/issuance \
+  --out certificate.json
+```
+
+`certificate.json` contains `root_id`, base64url `certificate` payload bytes,
+and base64url `certificate_signature` over
+`ASCII("cottage-core-release-key-v1\0") || exact payload bytes`.
+
+The per-origin issuance ledger lives at
+`<issuance-ledger-dir>/<sha256(canonical-origin)>/issuance.json` with an OS
+`flock` lock beside it. A global key-ID index at
+`<issuance-ledger-dir>/key-ids.json` with `<issuance-ledger-dir>/key-ids.lock`
+records `(key_id, origin, release_public_key fingerprint)` under a durable
+exclusive lock. Certification takes the key-ID index lock first, then the
+per-origin issuance lock. Under those locks the tool reloads both records,
+requires the first issuance to start at `min_sequence` `1` and every later
+issuance to start above the durable high-water mark, rejects reusing a `key_id`
+for another origin or another release public key (an identical
+key_id/origin/key binding may renew at a higher range), and fsyncs the key-ID
+binding and new maximum before signing or writing the certificate. Overlapping,
+below-high-water, corrupt, unreadable, reused-key-id, or live-locked ledgers or
+indexes fail closed. A crash after a durable write may burn a range or key
+binding (safe gap); it never reuses an issued range or key ID.
+
+### Policy signing
+
+```bash
+go run ./measurements/tool sign-release \
+  --policy policy.json \
+  --certificate certificate.json \
+  --trust-roots /secure/trust-roots.json \
+  --release-key-file /secure/core-example-2026-01-a.seed \
+  --ledger-dir /secure/release/signer \
+  --out bundle.json
+```
+
+`sign-release` strictly parses the policy, certificate, and trust roots;
+verifies the certificate under a listed root; checks origin and
+`min_sequence <= policy.sequence <= max_sequence`; checks the release key file
+matches `release_public_key`; and refuses a bundle over 16 KiB. It writes the
+complete served bundle shape: `version`, `root_id`, `certificate`,
+`certificate_signature`, `policy`, `policy_signature`, with both signatures
+computed over their NUL-terminated domain prefixes and exact payload bytes.
+
+The signer ledger is at
+`<ledger-dir>/<sha256(canonical-origin)>/ledger.json` with an OS `flock` lock
+beside it. It records `(sequence, policy_sha256)` reservations. Under the
+exclusive lock the tool reloads and validates the ledger, rejects lower
+sequences, rejects an existing sequence with a different policy hash, allows
+an idempotent retry of the same sequence and hash at the current highest
+sequence, and durably writes the new reservation (temp file, fsync file,
+rename, fsync directory) **before** invoking the release private key. A crash
+may leave an unused reservation (safe gap); it must never leave an emitted
+signature absent from the ledger.
+
+There is one signer authority per origin. Use an OS advisory lock that the
+kernel releases on process death; a held lock makes later writers fail closed
+and requires manual recovery or killing the holder. There is no automatic
+stale-lock breaking. Reject corrupt or unreadable ledgers, concurrent writers,
+lower sequences, conflicting reservations, and sequences outside the signed
+range.
+
+**Hard signing prerequisite:** the authoritative ledger storage must be a
+non-rollback counter or write-once store, accessed by one signer authority and
+never restored from an old snapshot. The tooling cannot detect a restored
+ledger. Restoring an old ledger can legally re-sign a previously used sequence.
+
+### Key file encodings
+
+`certify` and `sign-release` key path flags (`--root-key-file`,
+`--release-public-key`, `--release-key-file`) accept raw 32 bytes or standard
+or URL-safe base64 (padded or unpadded) of exactly 32 non-zero bytes, the same
+encoding accepted by `decodeKey32`. Hex is rejected for these flags. Key
+material is never printed.

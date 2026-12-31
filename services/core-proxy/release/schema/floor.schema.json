@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cottage.ai/schemas/release/floor.schema.json",
+  "title": "Per-origin release floor record",
+  "description": "JSON shape of the durable floor for one canonical origin. Duplicate keys, canonical sequence, exact key set, origin store keying, identity with policy bytes, and fail-closed storage handling are verifier rules, not schema claims.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "sequence", "policy_sha256"],
+  "properties": {
+    "version": { "const": 1 },
+    "sequence": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]{0,15}$",
+      "description": "Canonical decimal 1..9007199254740991."
+    },
+    "policy_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256 of the exact admitted policy payload bytes."
+    }
+  }
+}

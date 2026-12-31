@@ -1,0 +1,60 @@
+{
+  "non_production": true,
+  "warning": "TEST-ONLY Ed25519 seeds for release-trust vectors and debug builds. The canonical dev root is the published test root from spec/vectors/dev-attestation.json (release-root-dev-2026-01). The other roots are non-trusted test fixtures: a rotation fixture pinned only by the two-pinned-roots vectors (one valid rotation-root bundle, one unpinned rejection) and a negative untrusted root. Never use these keys, public keys, or root IDs as production trust anchors. Release builds reject every fixture root ID and public-key fingerprint recorded here.",
+  "fingerprint": "public_key_fingerprint_sha256 is the lowercase hex SHA-256 of the raw 32-byte Ed25519 public key",
+  "roots": [
+    {
+      "id": "release-root-dev-2026-01",
+      "role": "published_dev_root_test_only",
+      "seed_b64url": "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8",
+      "public_key": "JUO5L_EJVRFHatyDadtt3JM2ZaEZeN2hQE7hBmypVZ0",
+      "public_key_fingerprint_sha256": "03396219237f75a64f12aeb7f39723abf400b160c364980a765dac24aeba2464"
+    },
+    {
+      "id": "release-root-fixture-rotation-2026-02",
+      "role": "test_only_rotation_root_never_dev",
+      "seed_b64url": "61VBNtgM0I947cc06YVn5cBUlHPvBOz3xvqTmNkx4nQ",
+      "public_key": "2ekzECTMDRZClHFPDq4cJFrpDnH7ynR1-XkRe1yZ9KY",
+      "public_key_fingerprint_sha256": "81adaf4ee89571db83a31ec55a26771b2ea78281a3868f558f94c9825d6e3a36"
+    },
+    {
+      "id": "release-root-fixture-untrusted-2026-01",
+      "role": "test_only_untrusted_negative_root",
+      "seed_b64url": "1DTf0uQVxUAddko46usEb-U-YhILmq3lc7GSl9INHgI",
+      "public_key": "i99jsiMvUFKGx5_s5IzHBCR0f21YK749rLVSg5uawe0",
+      "public_key_fingerprint_sha256": "6e356b862c783c0dfe9cfd5cbe0d6a3df9c1f19817705a8c1be118cc94eb6d35"
+    }
+  ],
+  "release_keys": [
+    {
+      "key_id": "core-example-2026-01-a",
+      "seed_b64url": "_4TTDRsH6TyVjbx4nj-_mxFwtEyYP-dDhW6cEppCKCs",
+      "public_key": "mn3lEdUBPOisdhyonobLSfVXqcZtPCeW4XwmZM-UwsQ",
+      "public_key_fingerprint_sha256": "8bcec6025a8794f789e634b853c6ca0acb19ec33fdae3e9d93e97629e15c2b04"
+    },
+    {
+      "key_id": "core-example-2026-01-b",
+      "seed_b64url": "wMJrxJ1b4v6zrH9ACxVAXCtzpbGMcOdwb0Ifr_7qI5k",
+      "public_key": "h7-zhgjiwZANi2Iz-rZyRQfgbK6ggDEc8uExSQsB5So",
+      "public_key_fingerprint_sha256": "1ea1ca1003d7517aec8448dbbfce132f2d78b90af070518171e9ca75a7e0e13a"
+    },
+    {
+      "key_id": "core-example-rotation-01-a",
+      "seed_b64url": "XsMrTpjTMnToLxZIW7jqdYuC8MjaqWqNUq7-MXmyIVU",
+      "public_key": "j6GiwHG1mk2AU4HX8-WQjvxPq_mEf3_6Lvy1HhIRAeY",
+      "public_key_fingerprint_sha256": "eb35680f5b80a818f14bcdbff6c07b6ace90f27eb96ab39b5e7ad72ba06cc7b1"
+    },
+    {
+      "key_id": "core-example-untrusted-01-a",
+      "seed_b64url": "HzXygorsIcnH_X9lPMe7CeTGf11EU6e9RtK2BRjRiBc",
+      "public_key": "7nLaRNWvHLowFU_oK59hnBZium8J0AFOcDsovrSJ0So",
+      "public_key_fingerprint_sha256": "e530224def2dbc480e901ce73f0ac3e70d017780c17c1a7f521d911143ded302"
+    },
+    {
+      "key_id": "core-example-2026-01-wide",
+      "seed_b64url": "RhhjYMM7Qz1DBLX-ILVcAIL72ICJWNPseTZvXLLX_oU",
+      "public_key": "G21naOKWjEjIAdzggMHjzplRS7NYrRnVkgW2inRclBo",
+      "public_key_fingerprint_sha256": "57465af0928901238e17fb052504e340f9d1c3def80d3e4e080ee28ad4c5649e"
+    }
+  ]
+}

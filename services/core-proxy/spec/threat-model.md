@@ -19,6 +19,10 @@ out of scope.
 6. **Measurement integrity.** A client decides whether to send plaintext based on
    the attestation it verifies. A wrong measurement decision is the worst failure
    in the system.
+7. **Release policy authority.** A client accepts a core measurement only when a
+   fresh quote matches an entry in the exact policy signed by a release key
+   certified under a build-time-pinned root, and only when that policy does not
+   roll back the per-origin floor.
 
 ## Adversaries
 
@@ -34,6 +38,9 @@ out of scope.
 | Stolen Kagi key | Direct Kagi API access, spending the account's balance | Key custody is an operational control; the key is read only by core boot code and never logged or returned |
 | Untrusted web content | Prompt injection or hostile page text reaching the model | The core treats provider content as data: it is bounded, sanitized, schema-normalized, and returned only to the requesting client. The client wraps tool output as untrusted content and escapes closing markers; users opt in per session |
 | Malicious web URL / SSRF | Making Kagi fetch localhost, private, metadata, or non-HTTPS targets | Strict public HTTPS URL policy on request and result URLs before any Kagi call (§4.6 of the protocol). Kagi performs the fetch, so DNS rebinding by Kagi's fetcher remains a residual risk outside the core's control |
+| Stale or rewritten release bundle | Canonical core origin serves an older valid policy or swaps policy bytes between replicas | Clients bind the policy sequence and SHA-256 to a per-origin durable floor and require a fresh quote matching an entry in that exact policy; unchanged core responses are served as signed bytes only. Serving convergence and old-core drain remain a backend release gate the client cannot prove |
+| Release-key or root-key compromise | Attacker signs a malicious policy or certificate | Root private keys stay outside clients, core, CI, and runtime hosts; release keys sign only in one release environment; root issuance and signer ledgers prevent reusing sequence ranges; clients pin roots at build time. Compromise of a pinned root or signing authority is not recoverable without a client release because there is no revocation |
+| Local floor or legacy pin tampering | Prior floor erased, restored from an old snapshot, or legacy digest corrupted | Floor and legacy storage fail closed on corruption; the signer ledger tooling documents restore risk; storage loss resets a fresh profile to first use, which is an explicit limitation |
 
 ## What the TEE protects
 
@@ -75,8 +82,24 @@ out of scope.
   injected instructions depends on the client's untrusted-content wrapper,
   allowlist, and session budget. No web content is trusted as instructions.
 - **A compromised measurement key or signing process.** A release that pins a
-  manifest for a malicious image defeats attestation. That is why the manifest
-  is signed and reviewed, and why there is no runtime fetch.
+  manifest or signs a policy for a malicious image defeats attestation. That is
+  why trust roots are pinned at build time, policies are signed in one release
+  environment with separate root and release keys, and ledgers enforce disjoint
+  issuance ranges and reserved policy sequences. Signing ledgers cannot detect a
+  restored snapshot; authoritative ledger storage must be non-rollback or
+  write-once.
+- **Root or release-key rotation and removal.** Root rotation is a breaking
+  trust transition: clients accept only roots already in their build. There is
+  no revocation; removing a root or release key requires a client release.
+  Fixture keys and roots are rejected by release builds and owner-root
+  generation.
+- **Stale bundle at a fresh profile.** A client cannot prove every replica
+  converged or old cores drained. A fresh floor may accept a stale but valid
+  policy; publishing a roll policy (old and new entries), verifying replicas,
+  draining old cores, and then removing the old entry is a backend release gate.
+  Public release data, bundle signatures, and root pins are not secret; normal
+  verification needs no hosted backend call beyond the canonical core origin's
+  bundle route.
 - **Side channels inside the enclave.** No attempt is made at constant-time
   JSON parsing, allocation-free framing, or cache-flush defences.
 - **Availability.** An operator can refuse to serve, or serve an old build with
@@ -186,7 +209,11 @@ wrong nonce, a wrong measurement, an unknown PCR, a bad AAD, a wrong sequence, a
 unparseable frame, a failed Tinfoil attestation, a missing Tinfoil API key, or
 a missing or rejected Kagi key ends the request (for web routes a missing or
 rejected Kagi key ends the web request with sealed `web_unavailable` while
-model routes keep working). A denied, failed, or invalid usage sink admission
+model routes keep working). Release admission failures use the shared
+`release-missing`, `release-untrusted`, `release-mismatch`,
+`release-downgrade`, `release-conflict`, `release-migration-required`, and
+`release-storage` codes and never fall back to accepting an unbound valid Nitro
+quote or to memory-only floor state. A denied, failed, or invalid usage sink admission
 ends the request with sealed `usage_denied` or `usage_sink_unavailable`. There
 is no plaintext path, no unsealed retry, and no downgrade to a weaker mode at
 runtime.
