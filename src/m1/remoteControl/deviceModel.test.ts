@@ -642,10 +642,10 @@ test("legacy cleanup hides only offline generated platform duplicates of an iden
     "local",
     "host:device-mac",
     "host:device-legacy-online",
-    "host:device-browser",
     "host:device-user",
     "host:device-windows"
   ]);
+  expect(entries.some((entry) => entry.deviceId === "device-browser")).toBe(false);
   // The identified macOS row groups with nothing else; legacy rows for other
   // platforms and online legacy rows still show until identity arrives.
   expect(entries.find((entry) => entry.key === "host:device-mac")).toMatchObject({
@@ -656,6 +656,27 @@ test("legacy cleanup hides only offline generated platform duplicates of an iden
     online: true,
     available: true
   });
+});
+
+test("web clients are hidden even when renamed or presence-only", () => {
+  const entries = buildExecutionDevices({
+    localDeviceId: LOCAL,
+    isWeb: false,
+    devices: [
+      { deviceId: "device-web-platform", label: "Chrome on macOS", platform: "web" },
+      { deviceId: "device-web-renamed", label: "Work browser", platform: "web" },
+      { deviceId: "device-web-legacy", label: "Firefox on Linux" },
+      { deviceId: "device-native", label: "MacBook Pro", platform: "macos" }
+    ],
+    presence: {
+      online: [
+        { deviceId: "device-web-platform", capabilities: normalizeCapabilities({}) },
+        { deviceId: "device-presence-web", capabilities: normalizeCapabilities({}) },
+        { deviceId: "device-native", capabilities: HOST }
+      ]
+    }
+  });
+  expect(entries.map((entry) => entry.key)).toEqual(["local", "host:device-native"]);
 });
 
 test("a group keeps capabilities advertised by any online member", () => {

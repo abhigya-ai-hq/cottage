@@ -18,9 +18,9 @@ import { deriveAccountSigningKey, toBase64Url } from "./accountSecret";
 import {
   currentDeviceLabel,
   DEVICE_LABEL_MAX_LENGTH,
-  isGeneratedDeviceLabel,
-  type NativePlatform
+  isGeneratedDeviceLabel
 } from "./deviceLabel";
+import type { PlatformType } from "@/utils/platform";
 import { M1_RELAY_CONFIG_ERROR, M1_RELAY_TARGETS, M1_RELAY_WS_URLS, m1RelaysReady } from "./config";
 
 export const DEVICE_CREDENTIAL_VERSION = 1;
@@ -566,7 +566,7 @@ export async function loadStoredDeviceIdentity(input: {
 /** Optional own-row identity. `machineId` is already account-scoped and opaque. */
 export interface DeviceRowIdentity {
   readonly machineId: string | null;
-  readonly platform: NativePlatform | null;
+  readonly platform: PlatformType | null;
 }
 
 function nullableIdentityValue(value: string | null | undefined): string | null {

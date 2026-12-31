@@ -98,13 +98,12 @@ export function useDeviceNativeIdentity(
         : deriveAccountMachineId(accountSecret, nativeIdentity.machineId),
     [accountSecret, nativeIdentity.machineId]
   );
-  const deviceIdentity = useMemo<DeviceRowIdentity | null>(
-    () =>
-      nativeIdentityPlatform === null
-        ? null
-        : { machineId: accountMachineId, platform: nativeIdentityPlatform },
-    [accountMachineId, nativeIdentityPlatform]
-  );
+  const deviceIdentity = useMemo<DeviceRowIdentity | null>(() => {
+    if (realm === "web") return { machineId: null, platform: "web" };
+    return nativeIdentityPlatform === null
+      ? null
+      : { machineId: accountMachineId, platform: nativeIdentityPlatform };
+  }, [accountMachineId, nativeIdentityPlatform, realm]);
 
   return { nativeIdentityPlatform, deviceLabelVersion, deviceIdentity };
 }

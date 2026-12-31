@@ -16,7 +16,7 @@
 import type { DeviceRow, M1Evolu } from "../evoluSchema";
 import { allDevicesQuery } from "../evoluSchema";
 import { shortDeviceId } from "../device";
-import { isGeneratedDeviceLabel } from "../deviceLabel";
+import { isBrowserDeviceLabel, isGeneratedDeviceLabel } from "../deviceLabel";
 import type { ControlPresence, HostCapabilities, PeerPresence } from "../control/protocol";
 import { normalizeCapabilities } from "../control/protocol";
 
@@ -501,8 +501,18 @@ export function buildExecutionDevices(
   const sshHosts = sshMapOf(input.sshHosts);
   const known = input.knownCapabilities;
 
+  /** `platform: "web"` or a legacy browser label marks a web client. */
+  const webClientRecord = (record: LinkedDeviceRecord): boolean => {
+    const platform = platformOfRecord(record);
+    if (platform === "web") return true;
+    if (platform !== null) return false;
+    const label = nonEmptyText(record.label);
+    return label !== null && isBrowserDeviceLabel(label);
+  };
+
   const records: LinkedDeviceRecord[] = [];
   const seen = new Set<string>();
+  const hiddenWebIds = new Set<string>();
   for (const record of input.devices) {
     const id = typeof record.deviceId === "string" ? record.deviceId.trim() : "";
     if (id === "" || seen.has(id)) continue;
@@ -511,6 +521,10 @@ export function buildExecutionDevices(
     }
     if (record.state === "revoked") continue;
     seen.add(id);
+    if (id !== localId && webClientRecord(record)) {
+      hiddenWebIds.add(id);
+      continue;
+    }
     records.push({
       ...record,
       deviceId: id,
@@ -523,6 +537,16 @@ export function buildExecutionDevices(
   // account device, with the short id standing in for its label.
   for (const peer of online.keys()) {
     if (seen.has(peer) || peer === localId) continue;
+    if (hiddenWebIds.has(peer)) {
+      seen.add(peer);
+      continue;
+    }
+    // A presence-only peer that advertises no control capability cannot run
+    // turns or host SSH; hide it the same way as a browser client.
+    if (isEmptyCapabilities(online.get(peer) ?? NO_CAPABILITIES)) {
+      seen.add(peer);
+      continue;
+    }
     seen.add(peer);
     records.push({
       deviceId: peer,

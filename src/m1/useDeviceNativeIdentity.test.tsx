@@ -57,7 +57,7 @@ test("web and unsupported shells never read or return native identity", async ()
     expect(latest).toMatchObject({
       nativeIdentityPlatform: null,
       deviceLabelVersion: 0,
-      deviceIdentity: null
+      deviceIdentity: realm === "web" ? { machineId: null, platform: "web" } : null
     });
   }
 });
