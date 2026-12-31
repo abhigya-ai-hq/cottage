@@ -36,6 +36,15 @@ const FAILURE_COPY: Readonly<Record<string, string>> = {
   "agent-trust-pin-changed": "The sealed model service changed since this device accepted it.",
   "agent-trust-pin-unreadable": "The saved trust pin couldn't be read.",
   "agent-trust-pin-unwritable": "The trust pin couldn't be saved.",
+  "release-missing": "The release policy for the sealed model service is unavailable.",
+  "release-untrusted": "The release policy for the sealed model service couldn't be verified.",
+  "release-mismatch": "The sealed model service didn't match its verified release policy.",
+  "release-downgrade": "The sealed model service is older than the version this device accepts.",
+  "release-conflict":
+    "The sealed model service release conflicts with the policy this device accepted.",
+  "release-migration-required":
+    "This device needs a release policy that includes its previously accepted measurement.",
+  "release-storage": "The release trust state couldn't be read or saved.",
   "agent-run-failed": "The agent run stopped unexpectedly.",
   "agent-grants-full":
     "This device already allows the most tools it can, so this one is approved once only.",

@@ -82,6 +82,37 @@ describe("agentFailureMessage", () => {
     );
   });
 
+  test("each release failure keeps its shared code and fixed copy", () => {
+    const stopped = "The agent stopped before it could finish. Try again.";
+    for (const [code, copy] of [
+      ["release-missing", "The release policy for the sealed model service is unavailable."],
+      [
+        "release-untrusted",
+        "The release policy for the sealed model service couldn't be verified."
+      ],
+      [
+        "release-mismatch",
+        "The sealed model service didn't match its verified release policy."
+      ],
+      [
+        "release-downgrade",
+        "The sealed model service is older than the version this device accepts."
+      ],
+      [
+        "release-conflict",
+        "The sealed model service release conflicts with the policy this device accepted."
+      ],
+      [
+        "release-migration-required",
+        "This device needs a release policy that includes its previously accepted measurement."
+      ],
+      ["release-storage", "The release trust state couldn't be read or saved."]
+    ] as const) {
+      expect(agentFailureMessage(code, stopped)).toBe(copy);
+      expect(agentFailureMessage(new Error(code), stopped)).toBe(copy);
+    }
+  });
+
   test("each remote refusal names the part that failed", () => {
     expect(agentFailureMessage("agent-remote-host")).toBe(
       "The remote host couldn't be read. Check this device's SSH config."

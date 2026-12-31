@@ -89,11 +89,16 @@ mod tests {
     /// [`configure_transport_tls`] directly instead and are not listed here:
     /// their builder is the shared backend under a local policy, not a bare
     /// client.
-    const PROXY_ROUTES: [(&str, &str); 2] = [
-        ("tts/cloud.rs", include_str!("tts/cloud.rs")),
+    const PROXY_ROUTES: [(&str, &str, &str); 2] = [
+        (
+            "tts/cloud.rs",
+            include_str!("tts/cloud.rs"),
+            "tls::client_no_redirect(",
+        ),
         (
             "connectors/native/github.rs",
             include_str!("connectors/native/github.rs"),
+            "tls::client(",
         ),
     ];
 
@@ -115,9 +120,9 @@ mod tests {
         // verifier, and every request dies at the handshake. The check is on the
         // source because that is where the mistake is made: a stray builder is
         // as wrong as a stray verifier policy.
-        for (name, source) in PROXY_ROUTES {
+        for (name, source, constructor) in PROXY_ROUTES {
             assert!(
-                source.contains("tls::client("),
+                source.contains(constructor),
                 "{name} does not build through the shared client"
             );
             for bare in BARE_CLIENTS {
@@ -127,19 +132,5 @@ mod tests {
                 );
             }
         }
-    }
-
-    #[test]
-    fn the_voice_route_wrapper_forwards_to_the_shared_constructor() {
-        // The source check above proves each route calls its wrapper. This
-        // proves the wrapper is only a name for this constructor, so neither
-        // wrapper can grow a client of its own behind the route's back.
-        let before = clients_built();
-        crate::tts::cloud::client(Duration::from_secs(1)).expect("the voice client");
-        assert!(
-            clients_built() >= before + 1,
-            "the wrapper builds through `tls::client`: {} built",
-            clients_built() - before
-        );
     }
 }

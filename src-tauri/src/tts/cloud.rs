@@ -438,17 +438,6 @@ trait Transport: Send + Sync {
     ) -> Result<Reply, CloudError>;
 }
 
-/// The client one sentence is requested through.
-///
-/// The transport is [`crate::tls`]'s, not `reqwest`'s default: on Android the
-/// platform verifier rejects the proxy's certificate, so a client built with the
-/// default backend fails every handshake and the reply falls back to the bundle
-/// for no reason. Transcription sends through the same constructor, so the two
-/// audio routes cannot drift onto different trust decisions.
-pub(crate) fn client(timeout: Duration) -> Result<reqwest::Client, CloudError> {
-    crate::tls::client(timeout).map_err(|_| CloudError::Unreachable)
-}
-
 /// The HTTP client the voice requests share.
 ///
 /// Building a client compiles the TLS backend and opens no connections, and a

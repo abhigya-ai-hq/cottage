@@ -4822,6 +4822,34 @@ mod tests {
                 crate::agent::provider::TRANSPORT_RATE_LIMITED,
                 error::CODE_RATE_LIMITED,
             ),
+            (
+                crate::agent::provider::TRANSPORT_RELEASE_MISSING,
+                "release-missing",
+            ),
+            (
+                crate::agent::provider::TRANSPORT_RELEASE_UNTRUSTED,
+                "release-untrusted",
+            ),
+            (
+                crate::agent::provider::TRANSPORT_RELEASE_MISMATCH,
+                "release-mismatch",
+            ),
+            (
+                crate::agent::provider::TRANSPORT_RELEASE_DOWNGRADE,
+                "release-downgrade",
+            ),
+            (
+                crate::agent::provider::TRANSPORT_RELEASE_CONFLICT,
+                "release-conflict",
+            ),
+            (
+                crate::agent::provider::TRANSPORT_RELEASE_MIGRATION,
+                "release-migration-required",
+            ),
+            (
+                crate::agent::provider::TRANSPORT_RELEASE_STORAGE,
+                "release-storage",
+            ),
         ] {
             let (emitter, bridge) = bridge_and_emitter();
             bridge.agent_event(&AgentEvent::AgentStart);

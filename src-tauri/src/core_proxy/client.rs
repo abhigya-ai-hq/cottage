@@ -45,8 +45,8 @@ impl CoreError {
         match self {
             Self::Release(error) => error.code,
             Self::Attestation(_) => ReleaseErrorCode::Mismatch,
-            Self::Network => ReleaseErrorCode::Missing,
-            Self::Configuration | Self::Random | Self::TooLarge(_) => ReleaseErrorCode::Storage,
+            Self::Network | Self::Configuration | Self::TooLarge(_) => ReleaseErrorCode::Missing,
+            Self::Random => ReleaseErrorCode::Mismatch,
             _ => ReleaseErrorCode::Mismatch,
         }
     }

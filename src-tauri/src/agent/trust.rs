@@ -793,6 +793,22 @@ mod tests {
         ] {
             assert!(pins.authorize_origin(bad).is_err(), "accepted {bad}");
         }
+        assert_eq!(
+            pins.authorize_proxy_url("https://core.example/").unwrap(),
+            "https://core.example"
+        );
+        for bad in [
+            "https://other.example/",
+            "not a url",
+            "https://user@core.example/",
+            "https://core.example/?q=1",
+            "https://core.example/#fragment",
+        ] {
+            assert!(
+                pins.authorize_proxy_url(bad).is_err(),
+                "bootstrap accepted {bad}"
+            );
+        }
     }
 
     #[test]
