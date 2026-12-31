@@ -54,6 +54,8 @@ export type PassSourceErrorCode =
   | "rate-limited"
   /** The account already has a current key; only an explicit replace may proceed. */
   | "replace-required"
+  /** The workspace was reset on another device; this local secret is retired. */
+  | "workspace_reset"
   /** A 409/403 refusal with no readable reason. Never retried automatically. */
   | "refused";
 
@@ -214,6 +216,12 @@ function passErrorForStatus(
   // JSON `{error}` body. A 409/403 whose body cannot be read is refused here,
   // not retried: the status alone cannot say whether the request will ever
   // succeed, and retrying a verdict cannot heal it.
+  if (status === 409 && errorCode === "workspace_reset") {
+    return new PassSourceError(
+      "workspace_reset",
+      "This workspace was reset on another device. This device is read-only."
+    );
+  }
   if (status === 409 && errorCode === "replace_required") {
     if (purpose === "replace") {
       // A replace that is itself refused must not loop back into the action that

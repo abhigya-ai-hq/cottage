@@ -339,6 +339,7 @@ import {
   type M1BranchControl
 } from "./chat/M1Turn";
 import { M1Button } from "./ui/M1Button";
+import { WorkspaceResetBanner } from "./WorkspaceResetBanner";
 import { useBackDismiss } from "./backLayers";
 import { revealBranchNotice, revealBranchPoint } from "./chat/branchReveal";
 import {
@@ -1115,7 +1116,8 @@ function ChatPanel({
   onCreateNewChatProject,
   newChatProject,
   compact,
-  background = false
+  background = false,
+  readOnly = false
 }: {
   connection: M1Connection | null;
   /** The native agent, or null in the browser. Null keeps every path unchanged. */
@@ -1307,6 +1309,8 @@ function ChatPanel({
   compact: boolean;
   /** Hidden slot kept alive while another thread is on screen. */
   background?: boolean;
+  /** Workspace reset elsewhere: block all writing while keeping history readable. */
+  readOnly?: boolean;
 }) {
   /**
    * The draft comes straight from the shell's store, so a conversation switch,
@@ -1515,8 +1519,8 @@ function ChatPanel({
    * The composer greys out when the selected target cannot take a turn, while
    * the tray pickers stay live so the fix is one click away.
    */
-  const composerBlocked = controlBlocker !== null;
-  const composerBlockedReason = controlBlocker;
+  const composerBlocked = readOnly || controlBlocker !== null;
+  const composerBlockedReason = readOnly ? null : controlBlocker;
   /**
    * The project picker's trigger. The menu item that opens the host sheet is
    * gone by the time it closes, so the sheet is handed the control that is
@@ -3820,6 +3824,7 @@ function ChatPanel({
        */
       photos: readonly M1PhotoDraft[] = []
     ): Promise<boolean> => {
+      if (readOnly) return false;
       const typed = draft.trim();
       // The composer hands off one finished message: the typed text plus the
       // text of every document staged beside it. A caller with no message
@@ -4011,6 +4016,7 @@ function ChatPanel({
       agentMode,
       controlBlocker,
       controlRemoteActive,
+      readOnly,
       controlRuntime,
       nativeAgent,
       runAgentTurn,
@@ -4022,7 +4028,7 @@ function ChatPanel({
   );
 
   const retryTurn = useCallback(async () => {
-    if (!conversation || !unansweredTurn || inFlightRef.current) return;
+    if (readOnly || !conversation || !unansweredTurn || inFlightRef.current) return;
     onDismissExternalError();
     const settled = await dispatch(conversation, await contextWithPhotos(ordered), ordered, {
       thinking: thinkingChoice
@@ -4034,6 +4040,7 @@ function ChatPanel({
     dispatch,
     ordered,
     onDismissExternalError,
+    readOnly,
     runQueue,
     thinkingChoice,
     unansweredTurn
@@ -4053,6 +4060,7 @@ function ChatPanel({
   const retryAgentTurn = useCallback(
     async (workspaceRootOverride?: string) => {
       if (
+        readOnly ||
         !conversation ||
         !unansweredTurn ||
         inFlightRef.current ||
@@ -4101,6 +4109,7 @@ function ChatPanel({
       models,
       nativeAgent,
       onDismissExternalError,
+      readOnly,
       resetTransient,
       runAgentTurn,
       unansweredTurn
@@ -4593,7 +4602,8 @@ function ChatPanel({
   // waiting continues the branch the saved prompt hangs from, so the two are
   // versions of the same turn: the new text goes out now, and the old prompt
   // stays reachable through the version control instead of blocking the bar.
-  const canSend = draft.trim() !== "" && !inFlight && !verifying && controlBlocker === null;
+  const canSend =
+    !readOnly && draft.trim() !== "" && !inFlight && !verifying && controlBlocker === null;
   // Native shells have no chat-model queue: a turn typed during an agent run
   // would have no drain. The draft stays in the field until the run settles,
   // and the send control is simply unavailable in the meantime.
@@ -4605,7 +4615,7 @@ function ChatPanel({
    * this conversation is on the agent and has no agent retry yet.
    */
   const regenerateBlocked =
-    verifying || inFlight || draining || unansweredTurn !== null || agentMode;
+    readOnly || verifying || inFlight || draining || unansweredTurn !== null || agentMode;
   // A saved prompt no longer stops a queued turn: the queue is only paused by
   // the reader (Stop, a timeout) or the arrival of a reply.
   const queueState: M1QueueState = queuePaused || !inFlight ? "paused" : "sending";
@@ -6039,6 +6049,10 @@ export type M1ChatProps = {
    * ordinary wait.
    */
   linkedWorkspace?: boolean;
+  /** The workspace was reset elsewhere: keep local history readable, never write. */
+  readOnly?: boolean;
+  /** Opens the sign-out-and-clear confirmation for a read-only reset device. */
+  onSignOutAndClear?: () => void;
   /** Retries admission and the encrypted backup now. */
   onRetrySync?: () => void;
   /**
@@ -6189,6 +6203,8 @@ export function M1Chat({
   admission = null,
   offline = false,
   linkedWorkspace = false,
+  readOnly = false,
+  onSignOutAndClear,
   onRetrySync,
   onRelinkDevice,
   onUseThisDevice,
@@ -10248,7 +10264,9 @@ export function M1Chat({
                 writeText={writeText}
               />
 
-              {deviceNotice}
+              {readOnly ? <WorkspaceResetBanner onSignOutAndClear={onSignOutAndClear} /> : null}
+
+              {readOnly ? null : deviceNotice}
 
               {actionNotice ? (
                 <p
@@ -10388,9 +10406,10 @@ export function M1Chat({
                     trustSurface={surface}
                     trustBlocked={digestBlocked}
                     trustOpen={isForeground ? trustOpen : false}
-                    notice={isForeground ? notice : null}
+                    notice={isForeground && !readOnly ? notice : null}
                     liveSession={liveSession}
-                    offline={offline}
+                    offline={readOnly ? false : offline}
+                    readOnly={readOnly && isForeground}
                     voiceChat={voiceChat && isForeground}
                     voiceDevices={voiceDevices}
                     externalError={isForeground ? actionError : null}

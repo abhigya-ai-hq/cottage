@@ -195,7 +195,8 @@ import {
 import { identityFrom, base64UrlEncode } from "./relayAuth";
 import { currentDeviceLabel } from "./deviceLabel";
 import { WorkspaceGate } from "./WorkspaceGate";
-import type { WorkspaceAccess, WorkspaceStateResult } from "./workspaceAccess";
+import { WorkspaceJoin } from "./WorkspaceJoin";
+import type { WorkspaceAccess, WorkspaceDevice, WorkspaceStateResult } from "./workspaceAccess";
 import { RemovedDeviceScreen } from "./RemovedDeviceScreen";
 import { DeviceLinkNotice } from "./DeviceLinkNotice";
 import { openSessions } from "./overlays/openSessions";
@@ -1092,6 +1093,97 @@ function SyncRegistrationDialog({
   );
 }
 
+function SignOutAndClearDialog({
+  busy,
+  error,
+  onCancel,
+  onConfirm
+}: {
+  busy: boolean;
+  error: string | null;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const titleId = useId();
+  const descriptionId = useId();
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    cancelRef.current?.focus();
+  }, []);
+
+  function handleKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!busy) onCancel();
+      return;
+    }
+    if (event.key !== "Tab") return;
+    event.stopPropagation();
+    trapTabKey(event, panelRef.current);
+  }
+
+  return (
+    <div
+      data-m1-app
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      aria-describedby={descriptionId}
+      data-testid="m1-sign-out-clear-dialog"
+      onKeyDown={handleKeyDown}
+      onClick={(event) => {
+        if (event.target === event.currentTarget && !busy) onCancel();
+      }}
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-[hsl(24_10%_10%/0.55)] p-4 text-m1-ink"
+    >
+      <div
+        ref={panelRef}
+        tabIndex={-1}
+        className="flex w-full max-w-[440px] flex-col gap-4 rounded-m1-2xl border border-m1-line bg-m1-surface p-6 shadow-m1-dialog dark:shadow-none focus:outline-none"
+      >
+        <div className="flex flex-col gap-1.5">
+          <h2
+            id={titleId}
+            className="font-sans text-m1-heading font-semibold tracking-[-0.015em] text-m1-ink"
+          >
+            Sign out and clear this device?
+          </h2>
+          <div id={descriptionId} className="flex flex-col gap-1.5">
+            <p className="text-pretty text-m1-sm leading-5 text-m1-ink-2">
+              This deletes the threads saved on this device. This can&apos;t be undone.
+            </p>
+            <p className="text-pretty text-m1-sm leading-5 text-m1-ink-2">
+              Sign in again to link this device.
+            </p>
+          </div>
+        </div>
+        {error === null ? null : (
+          <p role="alert" className="text-m1-sm leading-[1.1875rem] text-m1-danger">
+            {error}
+          </p>
+        )}
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <M1Button
+            ref={cancelRef}
+            type="button"
+            variant="secondary"
+            onClick={onCancel}
+            disabled={busy}
+          >
+            Cancel
+          </M1Button>
+          <M1Button type="button" variant="danger" onClick={onConfirm} disabled={busy}>
+            Sign out and clear
+          </M1Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 const RECOVERY_KEY_FILE_NAME = "cottage-recovery-key.txt";
 
 /**
@@ -1348,7 +1440,8 @@ export function Onboarding({
   busy,
   error,
   email = null,
-  mode
+  mode,
+  devices
 }: {
   onCreated: () => void;
   onRestored: (recoveryKey: string) => void;
@@ -1360,9 +1453,26 @@ export function Onboarding({
   email?: string | null;
   /** "create" hides link/recovery; "join" hides create. Omitted shows both. */
   mode?: "create" | "join";
+  /** Known device roster for the join screen. */
+  devices?: readonly WorkspaceDevice[];
 }) {
   const [recoveryKey, setRecoveryKey] = useState("");
   const [detailsOpen, setDetailsOpen] = useState(recoveryOpen);
+
+  if (mode === "join") {
+    return (
+      <OwnerPage>
+        <WorkspaceJoin
+          email={email}
+          devices={devices ?? []}
+          busy={busy}
+          error={error}
+          onLink={onLink}
+          onRestored={onRestored}
+        />
+      </OwnerPage>
+    );
+  }
 
   return (
     <OwnerPage>
@@ -1380,20 +1490,12 @@ export function Onboarding({
           {email === null ? null : <OwnerEmail email={email} />}
         </div>
 
-        {mode !== "join" ? (
-          <div className="mt-8 border-t border-m1-line pt-5">
-            <M1Button
-              type="button"
-              size="lg"
-              className="w-full"
-              onClick={onCreated}
-              disabled={busy}
-            >
-              {mode === "create" ? "Create workspace" : "Create account"}
-            </M1Button>
-            <p className="mt-2 text-m1-2xs leading-4 text-m1-ink-3">Start fresh on this device.</p>
-          </div>
-        ) : null}
+        <div className="mt-8 border-t border-m1-line pt-5">
+          <M1Button type="button" size="lg" className="w-full" onClick={onCreated} disabled={busy}>
+            {mode === "create" ? "Create workspace" : "Create account"}
+          </M1Button>
+          <p className="mt-2 text-m1-2xs leading-4 text-m1-ink-3">Start fresh on this device.</p>
+        </div>
 
         {mode !== "create" ? (
           <>
@@ -1695,6 +1797,8 @@ type OwnerView =
       readonly userId: string;
       /** "create": first-device (no link/recovery). "join": account already has a workspace. */
       readonly mode?: "create" | "join";
+      /** Known devices for the join screen. */
+      readonly devices?: readonly WorkspaceDevice[];
     }
   | { readonly status: "workspace-checking"; readonly userId: string }
   | {
@@ -1844,6 +1948,31 @@ function restoreErrorText(error: unknown): string {
     }
   }
   return "The envelope could not be opened. Restore is blocked; no new workspace was created.";
+}
+
+function joinRestoreErrorText(error: unknown): string {
+  if (error instanceof EnvelopeClientError) {
+    if (
+      error.code === "unavailable" ||
+      error.code === "rate-limited" ||
+      error.code === "misdirected"
+    ) {
+      return "Couldn't reach Cottage. Check your connection and try again.";
+    }
+    return "That key didn't work. Check you pasted all of it.";
+  }
+  if (error instanceof Error && /timed out/i.test(error.message)) {
+    return "Couldn't reach Cottage. Check your connection and try again.";
+  }
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    typeof (error as { readonly code?: unknown }).code === "string"
+  ) {
+    return "That key didn't work. Check you pasted all of it.";
+  }
+  return "Couldn't reach Cottage. Check your connection and try again.";
 }
 
 function decodeStoredSecret(record: AccountSecretRecord): Uint8Array {
@@ -1997,7 +2126,7 @@ export function M1App({
   // The native realm has no cookie session, so it cannot use `devicesPort`.
   // Rust holds the session token; the webview builds and signs the body. Which
   // one the poll uses is decided by the realm below, not by port presence, so
-  // supplying both cannot make one shadow the other.
+  // supplying both cannot make one override the other.
   const deviceStatusPort = useMemo(() => ports.deviceStatus ?? null, [ports.deviceStatus]);
   const envelopeUrls = useMemo(
     () => resolveServiceUrls(ports.envelopeUrls ?? M1_ENVELOPE_URLS, APP_ORIGIN, nativeWebview),
@@ -2097,6 +2226,18 @@ export function M1App({
   const [recoveryOpen, setRecoveryOpen] = useState(false);
   const [addDeviceOpen, setAddDeviceOpen] = useState(false);
   const [syncDialogOpen, setSyncDialogOpen] = useState(false);
+  const [workspaceReset, setWorkspaceReset] = useState(false);
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const [resetClearError, setResetClearError] = useState<string | null>(null);
+  const [resetClearing, setResetClearing] = useState(false);
+  const [reportAttempt, setReportAttempt] = useState(0);
+  const reportAttemptedRef = useRef<string | null>(null);
+  const reportInFlightRef = useRef<string | null>(null);
+  const resetDialogReturnFocusRef = useRef<HTMLElement | null>(null);
+  const enterWorkspaceReset = useCallback(() => {
+    setWorkspaceReset(true);
+    setAdmission({ status: "idle" });
+  }, []);
   // Back closes the add-device screen; it is a full surface, not a route.
   useBackDismiss(addDeviceOpen, () => setAddDeviceOpen(false));
   useBackDismiss(syncDialogOpen, () => setSyncDialogOpen(false));
@@ -2145,7 +2286,12 @@ export function M1App({
       if (state.kind === "none") {
         setOwnerView({ status: "onboarding", userId: runUserId, mode: "create" });
       } else if (state.kind === "exists") {
-        setOwnerView({ status: "onboarding", userId: runUserId, mode: "join" });
+        setOwnerView({
+          status: "onboarding",
+          userId: runUserId,
+          mode: "join",
+          devices: state.devices
+        });
       } else if (state.kind === "setup_incomplete") {
         setOwnerView({
           status: "workspace-setup-incomplete",
@@ -2166,6 +2312,7 @@ export function M1App({
   // admitted or configured is better than opening a screen that can only say
   // "both devices need to be online".
   const addDeviceReady =
+    !workspaceReset &&
     authUserId !== null &&
     authLiveSession &&
     ownerView.status === "ready" &&
@@ -2177,6 +2324,7 @@ export function M1App({
   // not a linked install: a linked device may hold an older Account Secret and
   // must relink instead of replacing the owner registered elsewhere.
   const syncRegistrationReady =
+    !workspaceReset &&
     authUserId !== null &&
     authLiveSession &&
     ownerView.status === "ready" &&
@@ -2359,6 +2507,7 @@ export function M1App({
     admission.status === "error" ||
     admission.status === "blocked";
   const retrySync = useCallback(() => {
+    if (workspaceReset) return;
     // Retry is a plain re-check with the current purpose. It never arms a
     // replace: replacing an account's relay registration is destructive and
     // needs the explicit action below.
@@ -2371,7 +2520,7 @@ export function M1App({
       activeRuntime.evolu.requestSync(readyOwnerId);
     }
     setAdmissionAttempt((attempt) => attempt + 1);
-  }, [activeRuntime, admission.status, readyOwnerId]);
+  }, [activeRuntime, admission.status, readyOwnerId, workspaceReset]);
 
   /**
    * The explicit destructive confirmation behind a `replace-required`
@@ -2400,7 +2549,7 @@ export function M1App({
   const device = useDeviceCredentials({
     // A removed device must not mint or append a new credential while its view
     // is only being used to reach local history.
-    evolu: removedDevice === null ? (activeRuntime?.evolu ?? null) : null,
+    evolu: removedDevice === null && !workspaceReset ? (activeRuntime?.evolu ?? null) : null,
     authUserId,
     accountSecret: ownerAccountSecret,
     createStore: createAccountSecretValues,
@@ -2435,6 +2584,7 @@ export function M1App({
           locationOrigin: typeof window === "undefined" ? null : (window.location?.origin ?? null)
         });
   const controlReady =
+    !workspaceReset &&
     authUserId !== null &&
     authLiveSession &&
     ownerView.status === "ready" &&
@@ -2911,6 +3061,12 @@ export function M1App({
       setAdmission({ status: "idle" });
       setRecoveryOpen(false);
       setAddDeviceOpen(false);
+      setWorkspaceReset(false);
+      setResetConfirmOpen(false);
+      setResetClearError(null);
+      setResetClearing(false);
+      reportAttemptedRef.current = null;
+      reportInFlightRef.current = null;
       setAuthUserId(userId);
     },
     [createAccountSecretValues, offlineSession]
@@ -2954,6 +3110,12 @@ export function M1App({
     setBusy(false);
     setRecoveryOpen(false);
     setAddDeviceOpen(false);
+    setWorkspaceReset(false);
+    setResetConfirmOpen(false);
+    setResetClearError(null);
+    setResetClearing(false);
+    reportAttemptedRef.current = null;
+    reportInFlightRef.current = null;
 
     if (authUserId === null) return;
 
@@ -3084,7 +3246,7 @@ export function M1App({
   }, [authUserId]);
 
   useEffect(() => {
-    if (ownerView.status !== "ready" || readyOwnerId === null) {
+    if (ownerView.status !== "ready" || readyOwnerId === null || workspaceReset) {
       setAdmission((current) => (current.status === "idle" ? current : { status: "idle" }));
       return;
     }
@@ -3127,6 +3289,14 @@ export function M1App({
       dev: DEV
     }).then((result: AdmissionResult) => {
       if (!cancelled && isCurrent()) {
+        if (
+          (result.status === "blocked" && result.reason === "workspace-reset") ||
+          (result.status === "admitted" &&
+            result.blockedRelays?.some((entry) => entry.reason === "workspace-reset") === true)
+        ) {
+          enterWorkspaceReset();
+          return;
+        }
         if (result.status === "admitted" && pendingReplace !== null) {
           // The replace is done only when no relay is still pending or blocked.
           // Until then the intent stays armed so a retry of those relays uses
@@ -3152,10 +3322,19 @@ export function M1App({
     return () => {
       cancelled = true;
     };
-  }, [admissionAttempt, ownerView.status, passSource, readyOwnerId, relayTargets]);
+  }, [
+    admissionAttempt,
+    enterWorkspaceReset,
+    ownerView.status,
+    passSource,
+    readyOwnerId,
+    relayTargets,
+    workspaceReset
+  ]);
 
   useEffect(() => {
     if (
+      workspaceReset ||
       admission.status !== "admitted" ||
       admission.pendingRelays === undefined ||
       admission.pendingRelays.length === 0
@@ -3164,7 +3343,7 @@ export function M1App({
     }
     const timer = setTimeout(() => setAdmissionAttempt((attempt) => attempt + 1), 10_000);
     return () => clearTimeout(timer);
-  }, [admission]);
+  }, [admission, workspaceReset]);
 
   // Relay admission details (owner hash, misconfiguration reasons, local pass
   // hints) are diagnostic only. Keep them out of product copy and surface them
@@ -3238,6 +3417,7 @@ export function M1App({
       ownerView.userId === effectUserId &&
       ownerView.appOwner.id === effectOwnerId;
     const syncable =
+      !workspaceReset &&
       removedDevice === null &&
       runtimeRelayUrls.length > 0 &&
       runtimeRelayUrls.every((url) => url !== "") &&
@@ -3270,23 +3450,124 @@ export function M1App({
       cancelled = true;
       release?.();
     };
-  }, [ownerView, relayConfigError, relayReady, removedDevice, runtimeRelayUrls]);
+  }, [ownerView, relayConfigError, relayReady, removedDevice, runtimeRelayUrls, workspaceReset]);
+
+  // Background device reporting: a ready workspace registers this device and
+  // picks up the current envelope scope. Failures are non-blocking except a
+  // reset verdict, which switches local history to read-only. Deduped per
+  // online/label attempt so renders and online bursts never spam the backend.
+  useEffect(() => {
+    if (
+      ownerView.status !== "ready" ||
+      activeRuntime === null ||
+      readyOwnerId === null ||
+      workspaceReset
+    ) {
+      return;
+    }
+    const access = ports.workspaceAccess;
+    if (access === undefined) return;
+    const userId = ownerView.userId;
+    const appOwner = ownerView.appOwner;
+    const accountSecret = ownerView.accountSecret;
+    const linked = ownerView.linked;
+    const label = currentDeviceLabel();
+    const key = `${userId}|${label}|${reportAttempt}`;
+    if (reportAttemptedRef.current === key || reportInFlightRef.current === key) return;
+    const epoch = authEpochRef.current;
+    reportInFlightRef.current = key;
+    let cancelled = false;
+    void (async () => {
+      try {
+        if (storeState.status !== "ready" || storeState.userId !== userId) return;
+        const deviceKey = await loadOrCreateDeviceKey({
+          userId,
+          accountSecret,
+          store: createAccountSecretValues(),
+          replaceInvalid: linked
+        });
+        if (cancelled || authEpochRef.current !== epoch || authUserRef.current !== userId) {
+          return;
+        }
+        const ownerAuthPub = base64UrlEncode(identityFrom(appOwner, accountSecret).ownerAuthPub);
+        let record: AccountSecretRecord | null = null;
+        try {
+          record = await storeState.store.load();
+        } catch {
+          record = null;
+        }
+        if (cancelled || authEpochRef.current !== epoch || authUserRef.current !== userId) {
+          return;
+        }
+        const report = await access.reportDevice({
+          ownerAuthPub,
+          ...(record?.locator ? { locator: record.locator } : {}),
+          deviceId: deviceKey.deviceId,
+          label
+        });
+        if (cancelled || authEpochRef.current !== epoch || authUserRef.current !== userId) {
+          return;
+        }
+        if (report.kind === "workspace_reset") {
+          enterWorkspaceReset();
+          return;
+        }
+        if (report.kind === "active" && report.envelopeScope !== null) {
+          const latest = record;
+          if (
+            latest !== null &&
+            latest.accountSecret === toBase64Url(accountSecret) &&
+            latest.envelopeScope !== report.envelopeScope
+          ) {
+            try {
+              await storeState.store.save({ ...latest, envelopeScope: report.envelopeScope });
+            } catch {
+              // A failed local scope save is non-blocking; the next report retries.
+            }
+          }
+        }
+        if (!cancelled) reportAttemptedRef.current = key;
+      } catch {
+        // Device reporting is a background verification. Only an explicit
+        // reset verdict changes the UI; transient failures retry later.
+      } finally {
+        if (reportInFlightRef.current === key) reportInFlightRef.current = null;
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    activeRuntime,
+    createAccountSecretValues,
+    deviceLabelVersion,
+    enterWorkspaceReset,
+    ownerView,
+    ports.workspaceAccess,
+    readyOwnerId,
+    reportAttempt,
+    storeState,
+    workspaceReset
+  ]);
 
   // Admission changes what the transport may do, never whether the database is
   // open. Nudge the sync engine once the owner is admitted so a workspace that
   // opened before registration does not wait for the next backoff tick.
   useEffect(() => {
-    if (admission.status !== "admitted" || readyOwnerId === null) return;
+    if (workspaceReset || admission.status !== "admitted" || readyOwnerId === null) return;
     if (activeRuntime === null || activeRuntime.evolu.appOwner.id !== readyOwnerId) return;
     if (typeof activeRuntime.evolu.requestSync !== "function") return;
     activeRuntime.evolu.requestSync(readyOwnerId);
-  }, [activeRuntime, admission.status, readyOwnerId]);
+  }, [activeRuntime, admission.status, readyOwnerId, workspaceReset]);
 
   // A cold start with no network has nothing to retry until the platform has a
   // network again. The admission check is local state, so re-run it then.
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const retry = () => setAdmissionAttempt((attempt) => attempt + 1);
+    const retry = () => {
+      setAdmissionAttempt((attempt) => attempt + 1);
+      setReportAttempt((attempt) => attempt + 1);
+    };
     window.addEventListener("online", retry);
     return () => window.removeEventListener("online", retry);
   }, []);
@@ -3295,12 +3576,19 @@ export function M1App({
   // would otherwise wait for the reader to find the small Retry. A blocked or
   // unconfigured admission is not retried, because retrying cannot change it.
   useEffect(() => {
-    if (ownerView.status !== "ready") return;
+    if (ownerView.status !== "ready" || workspaceReset) return;
     if (admission.status !== "retryable" && admission.status !== "error") return;
     if (!relayReady() || relayConfigError !== null) return;
     const timer = setTimeout(() => setAdmissionAttempt((attempt) => attempt + 1), admissionRetryMs);
     return () => clearTimeout(timer);
-  }, [admission.status, admissionRetryMs, ownerView.status, relayConfigError, relayReady]);
+  }, [
+    admission.status,
+    admissionRetryMs,
+    ownerView.status,
+    relayConfigError,
+    relayReady,
+    workspaceReset
+  ]);
 
   const withBusy = useCallback(async (epoch: number, run: () => Promise<void>) => {
     if (authEpochRef.current !== epoch) return;
@@ -4109,12 +4397,15 @@ export function M1App({
         return;
       }
       const epoch = authEpochRef.current;
+      const joinMode = ownerView.mode === "join";
       void withBusy(epoch, async () => {
         let recoveryKey: Uint8Array;
         try {
           recoveryKey = decodeRecoveryKey(input);
         } catch (error) {
-          if (authEpochRef.current === epoch) setActionError(restoreErrorText(error));
+          if (authEpochRef.current === epoch) {
+            setActionError(joinMode ? joinRestoreErrorText(error) : restoreErrorText(error));
+          }
           return;
         }
         const locator = deriveLocator(recoveryKey);
@@ -4122,13 +4413,17 @@ export function M1App({
         try {
           candidates = await envelopeClient.getCandidates(locator);
         } catch (error) {
-          if (authEpochRef.current === epoch) setActionError(restoreErrorText(error));
+          if (authEpochRef.current === epoch) {
+            setActionError(joinMode ? joinRestoreErrorText(error) : restoreErrorText(error));
+          }
           return;
         }
         if (candidates.length === 0) {
           if (authEpochRef.current === epoch) {
             setActionError(
-              "No account envelope was found for this recovery key. Check the key and the envelope service. No new workspace was created."
+              joinMode
+                ? "That key didn't work. Check you pasted all of it."
+                : "No account envelope was found for this recovery key. Check the key and the envelope service. No new workspace was created."
             );
           }
           return;
@@ -4153,7 +4448,9 @@ export function M1App({
             pinnedVersion
           );
         } catch (error) {
-          if (authEpochRef.current === epoch) setActionError(restoreErrorText(error));
+          if (authEpochRef.current === epoch) {
+            setActionError(joinMode ? joinRestoreErrorText(error) : restoreErrorText(error));
+          }
           return;
         }
         const appOwner = createM1Owner(opened.accountSecret);
@@ -4200,15 +4497,7 @@ export function M1App({
         });
       });
     },
-    [
-      authUserId,
-      envelopeClient,
-      envelopeConfigError,
-      ownerView.status,
-      ownerUserId,
-      storeState,
-      withBusy
-    ]
+    [authUserId, envelopeClient, envelopeConfigError, ownerView, ownerUserId, storeState, withBusy]
   );
 
   const acknowledge = useCallback(() => {
@@ -4645,6 +4934,59 @@ export function M1App({
     })();
   }, [sessionPort]);
 
+  const openResetSignOut = useCallback(() => {
+    resetDialogReturnFocusRef.current =
+      typeof document !== "undefined" && document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    setResetClearError(null);
+    setResetConfirmOpen(true);
+  }, []);
+
+  useEffect(() => {
+    if (resetConfirmOpen) return;
+    const target = resetDialogReturnFocusRef.current;
+    resetDialogReturnFocusRef.current = null;
+    if (target !== null && target.isConnected) target.focus();
+  }, [resetConfirmOpen]);
+
+  const handleResetSignOut = useCallback(() => {
+    const userId = authUserId;
+    if (userId === null || ownerView.status !== "ready") return;
+    const view = ownerView;
+    const epoch = authEpochRef.current;
+    setResetClearError(null);
+    setResetClearing(true);
+    void (async () => {
+      const deleted = await clearLocalDeviceIdentity(view.appOwner, view.accountSecret);
+      if (deleted !== "deleted") {
+        if (authEpochRef.current === epoch) {
+          setResetClearing(false);
+          setResetClearError("Couldn't clear this device. Try again.");
+        }
+        return;
+      }
+      if (authEpochRef.current !== epoch || authUserRef.current !== userId) {
+        setResetClearing(false);
+        return;
+      }
+      setResetConfirmOpen(false);
+      try {
+        await sessionPort.signOut();
+      } catch {
+        // The navigation below still lands on a signed-out sign-in surface.
+      }
+      setResetClearing(false);
+      if (typeof window !== "undefined") {
+        try {
+          window.location.assign("/");
+        } catch {
+          // A test or sandbox may not implement navigation.
+        }
+      }
+    })();
+  }, [authUserId, clearLocalDeviceIdentity, ownerView, sessionPort]);
+
   let ownerGate: ReactNode = null;
   const ownerWarning = ownerView.status === "ready" ? ownerView.warning : null;
   const ownerViewMatchesUser =
@@ -4690,6 +5032,7 @@ export function M1App({
           busy={busy}
           error={actionError}
           email={accountEmail}
+          devices={ownerView.devices}
         />
       );
     } else if (ownerView.status === "workspace-checking") {
@@ -4947,11 +5290,11 @@ export function M1App({
         folderPicker={folderPicker}
         workspace={workspacePort}
         workspaceOpen={workspaceOpen}
-        accountNotice={ownerView.status === "ready" ? ownerView.warning : null}
-        deviceNotice={deviceNotice}
-        certificateNotice={certificateNotice}
+        accountNotice={ownerView.status === "ready" && !workspaceReset ? ownerView.warning : null}
+        deviceNotice={workspaceReset ? null : deviceNotice}
+        certificateNotice={workspaceReset ? null : certificateNotice}
         connectivity={
-          connectivityLine === null
+          workspaceReset || connectivityLine === null
             ? null
             : {
                 label: connectivityLine.label,
@@ -4959,13 +5302,15 @@ export function M1App({
                 tone: connectivityLine.tone
               }
         }
-        admission={admissionLink}
-        offline={connectivity.status === "offline"}
-        linkedWorkspace={ownerView.status === "ready" ? ownerView.linked : false}
-        onRetrySync={syncNeedsRetry ? retrySync : undefined}
-        onRelinkDevice={relinkDevice}
+        admission={workspaceReset ? null : admissionLink}
+        offline={workspaceReset ? false : connectivity.status === "offline"}
+        linkedWorkspace={ownerView.status === "ready" && !workspaceReset ? ownerView.linked : false}
+        readOnly={workspaceReset}
+        onSignOutAndClear={workspaceReset ? openResetSignOut : undefined}
+        onRetrySync={!workspaceReset && syncNeedsRetry ? retrySync : undefined}
+        onRelinkDevice={workspaceReset ? undefined : relinkDevice}
         onUseThisDevice={
-          replaceRequired && !(ownerView.status === "ready" && ownerView.linked)
+          !workspaceReset && replaceRequired && !(ownerView.status === "ready" && ownerView.linked)
             ? () => openSyncDialog(null)
             : undefined
         }
@@ -4983,6 +5328,18 @@ export function M1App({
             setSyncDialogOpen(false);
             replaceRelayRegistration();
           }}
+        />
+      ) : null}
+      {resetConfirmOpen && workspaceReset ? (
+        <SignOutAndClearDialog
+          busy={busy || resetClearing}
+          error={resetClearError}
+          onCancel={() => {
+            if (busy || resetClearing) return;
+            setResetConfirmOpen(false);
+            setResetClearError(null);
+          }}
+          onConfirm={handleResetSignOut}
         />
       ) : null}
     </M1ExportSourceContext.Provider>

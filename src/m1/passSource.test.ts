@@ -298,3 +298,20 @@ test("a malformed challenge is rejected", async () => {
   const source = createHttpPassSource({ url: "/api/relay/pass", fetchImpl });
   await expect(source.mint(request)).rejects.toMatchObject({ code: "invalid" });
 });
+
+test("409 workspace_reset maps for both register and replace", async () => {
+  const challenge = () =>
+    response(200, {
+      nonceId: "nonce-id",
+      nonce: base64UrlEncode(nonce),
+      expiresAt: "2099-01-01T00:00:00.000Z"
+    });
+  for (const purpose of ["register", "replace"] as const) {
+    const reset = sequence([challenge, () => response(409, { error: "workspace_reset" })]);
+    const error = createHttpPassSource({
+      url: "/api/relay/pass",
+      fetchImpl: reset.fetchImpl
+    }).mint({ ...request, purpose });
+    await expect(error).rejects.toMatchObject({ code: "workspace_reset" });
+  }
+});

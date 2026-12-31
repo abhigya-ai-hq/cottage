@@ -866,3 +866,25 @@ test("a build with no relay is a configuration error, not an offline device", as
   });
   expect(admissionUnanswered(result)).toBe(false);
 });
+
+test("409 stale_token is a distinct workspace-reset admission state", async () => {
+  const { fetchImpl } = recordingFetch([
+    () => jsonResponse(404, { error: "not_found" }),
+    () =>
+      jsonResponse(200, {
+        challengeId: "challenge-1",
+        challenge: vectors.challenge,
+        origin: vectors.origin
+      }),
+    () => jsonResponse(409, { error: "stale_token" })
+  ]);
+  const result = await registerRelayOwner({
+    fetchImpl,
+    httpBase: "/relay",
+    ownerId: vectors.ownerId,
+    identity: fixtureIdentity,
+    pass: { pass: vectors.passBytes, passSignature }
+  });
+  expect(result.status).toBe("blocked");
+  if (result.status === "blocked") expect(result.reason).toBe("workspace-reset");
+});
