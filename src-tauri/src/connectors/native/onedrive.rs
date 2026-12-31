@@ -399,7 +399,7 @@ impl OnedriveApi {
 }
 
 /// One request as the connector intended it, including the credential it adds.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct RecordedRequest {
     pub(crate) method: String,
     pub(crate) url: String,
@@ -407,6 +407,22 @@ pub(crate) struct RecordedRequest {
     pub(crate) accept: Option<String>,
     pub(crate) content_type: Option<String>,
     pub(crate) body: Option<Vec<u8>>,
+}
+
+impl std::fmt::Debug for RecordedRequest {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // Keep the credential out of any future debug print of a recorded
+        // request; tests assert it directly, nobody needs it in a log.
+        formatter
+            .debug_struct("RecordedRequest")
+            .field("method", &self.method)
+            .field("url", &self.url)
+            .field("authorization", &"<redacted>")
+            .field("accept", &self.accept)
+            .field("content_type", &self.content_type)
+            .field("body", &self.body)
+            .finish()
+    }
 }
 
 /// Canned replies and the requests they received.
@@ -704,6 +720,11 @@ fn validate_id(value: &str, field: &str) -> Result<String, ConnectorError> {
             field,
             "contains a character that is not allowed in an ID",
         ));
+    }
+    // A bare `.` or `..` segment would be resolved by URL normalization
+    // before the request reaches Graph, so it is not a real item path.
+    if value.chars().all(|character| character == '.') {
+        return Err(invalid(field, "must not be a relative path segment"));
     }
     Ok(value.to_string())
 }
@@ -1202,6 +1223,9 @@ mod tests {
             format!("{API_ROOT}/me/drive/root/children?$top=25")
         );
         assert_eq!(requests[0].authorization, format!("Bearer {TOKEN}"));
+        let debug = format!("{:?}", requests[0]);
+        assert!(debug.contains("<redacted>"), "{debug}");
+        assert!(!debug.contains(TOKEN), "{debug}");
         assert_eq!(requests[0].accept.as_deref(), Some("application/json"));
         assert_eq!(requests[0].content_type, None);
         assert_eq!(requests[0].body, None);
@@ -1409,6 +1433,45 @@ mod tests {
                 "bytes_read": 1
             })
         );
+
+        let connector = raw_connector(vec![(
+            line,
+            401,
+            br#"{"error":{"code":"InvalidAuthenticationToken","message":"Token expired."}}"#
+                .to_vec(),
+        )]);
+        let error = connector
+            .execute(
+                &context(),
+                "onedrive_read_text",
+                json!({"item_id": "item!1"}),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(error, ConnectorError::AuthExpired);
+        assert!(!error.to_string().contains(TOKEN));
+
+        let connector = raw_connector(vec![(
+            line,
+            404,
+            br#"{"error":{"code":"itemNotFound","message":"Item not found."}}"#.to_vec(),
+        )]);
+        let error = connector
+            .execute(
+                &context(),
+                "onedrive_read_text",
+                json!({"item_id": "item!1"}),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(
+            error,
+            ConnectorError::Provider {
+                status: 404,
+                message: "Item not found.".to_string()
+            }
+        );
+        assert!(!error.to_string().contains(TOKEN));
     }
 
     #[tokio::test]
@@ -1579,6 +1642,21 @@ mod tests {
                 "onedrive_list_folder",
                 json!({"folder_id": 7}),
                 "`folder_id`",
+            ),
+            (
+                "onedrive_list_folder",
+                json!({"folder_id": ".."}),
+                "`folder_id`",
+            ),
+            (
+                "onedrive_get_metadata",
+                json!({"item_id": "."}),
+                "`item_id`",
+            ),
+            (
+                "onedrive_get_metadata",
+                json!({"item_id": ".."}),
+                "`item_id`",
             ),
             ("onedrive_list_folder", json!({"limit": 0}), "`limit`"),
             ("onedrive_list_folder", json!({"limit": 101}), "`limit`"),

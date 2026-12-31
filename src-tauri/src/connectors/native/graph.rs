@@ -211,9 +211,10 @@ mod tests {
             fake.requests(),
             vec![(VERIFY_URL.to_string(), "graph-token".to_string())]
         );
-        assert!(VERIFY_URL.starts_with(
+        assert_eq!(
+            VERIFY_URL,
             "https://graph.microsoft.com/v1.0/me?$select=id,displayName,userPrincipalName,mail"
-        ));
+        );
     }
 
     #[test]
