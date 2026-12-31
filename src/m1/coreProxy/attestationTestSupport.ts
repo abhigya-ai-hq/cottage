@@ -10,8 +10,8 @@ import type { NitroPinnedArtifacts } from "./nitro";
 import type { VerifiedAttestation } from "./types";
 
 /**
- * Runs the full verifier with a synthetic signed pin. Production callers use
- * `verifyAttestationResponse` and can only use the build-time embedded pin.
+ * Runs the full verifier with a synthetic fixture pin. Production callers use
+ * `verifyAttestationResponse`, which requires a signed release policy.
  */
 export async function verifyAttestationResponseWithTestPin(
   bodyText: string,

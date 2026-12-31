@@ -56,6 +56,18 @@ Selection rules implemented by `scripts/generate-trust-roots.ts`:
 
 Relative owner paths are resolved from the repository root.
 
+Client release staging uses the protected `release` environment secret
+`COTTAGE_TRUST_ROOTS_B64`, which holds standard base64 of one owner
+trust-root JSON file. `scripts/release/stage-client-trust-roots.ts` decodes it
+to `$RUNNER_TEMP/cottage-release-trust-roots/trust-roots.json` (mode 0600),
+rejects missing, empty, invalid-base64, placeholder, test-only, synthetic, or
+fixture-root input, and validates the file with release-mode generator rules.
+The release workflow then runs `bun run trust-roots:generate` and the packaged
+build with `COTTAGE_RELEASE_BUILD=1` and `COTTAGE_TRUST_ROOTS_FILE` pointing at
+that staged file. Typecheck and test steps run before staging and use the
+committed dev root. The staged file is never committed and no production root
+or private key is stored in the repository.
+
 The selected file must be strict UTF-8 JSON with exact shape:
 
 ```json
@@ -116,4 +128,5 @@ bun test ./scripts/generate-trust-roots.test.ts
 The test covers debug selection, release selection, duplicate root IDs and
 keys, malformed input, fixture rejection in release mode, deterministic output,
 and syntax/shape lint for the shared release vectors in
-`services/core-proxy/spec/release-trust-vectors.json`.
+`services/core-proxy/spec/release-trust-vectors.json`. Client release staging
+is covered by `bun test ./scripts/release/stage-client-trust-roots.test.ts`.

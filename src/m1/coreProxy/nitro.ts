@@ -17,11 +17,6 @@ import {
   utf8
 } from "./bytes";
 import { parseStrictJson } from "./strictJson";
-import {
-  PINNED_NITRO_MANIFEST_RAW,
-  PINNED_NITRO_MANIFEST_SIGNATURE_RAW,
-  PINNED_NITRO_RELEASE_PUBLIC_KEY_HEX
-} from "./pinnedManifest.generated";
 
 /** Pinned AWS Nitro Enclaves root certificate (DER, 533 bytes). */
 const AWS_NITRO_ROOT_DER_B64 =
@@ -64,13 +59,6 @@ export type NitroPinnedArtifacts = {
   readonly signatureRaw: string;
   readonly publicKeyHex: string;
 };
-
-/** Build-time embedded pin. Tracked values are placeholders and fail closed. */
-export const PINNED_NITRO_PIN: NitroPinnedArtifacts = Object.freeze({
-  manifestRaw: PINNED_NITRO_MANIFEST_RAW,
-  signatureRaw: PINNED_NITRO_MANIFEST_SIGNATURE_RAW,
-  publicKeyHex: PINNED_NITRO_RELEASE_PUBLIC_KEY_HEX
-});
 
 const MANIFEST_FIELDS = new Set([
   "version",

@@ -47,16 +47,16 @@ default and no fallback: an unset or unknown value fails the build.
 | `nitro` | `-tags nitro` | the only release mode |
 | `off` | `-tags off` | rejected |
 
-Release pins are compiled into the Cottage clients, not the core image. The
-signed manifest, verification rules, and signing commands are in
-`../measurements/README.md`. `scripts/prepare-release-pin.sh` requires a clean
-worktree, installs validated real release pin files only in the working tree
-(never commit them), restores the originals if a later check fails, and runs
-client pin build checks; `scripts/verify-release-pin.sh` fails closed on
-placeholder, invalid, or public-test-vector-key pins and dirty worktrees. The
-TypeScript client uses generated pins (`bun scripts/generate-client-pins.ts`)
-and release builds require `COTTAGE_RELEASE_BUILD=1` with a non-placeholder,
-non-test-vector pin.
+Client trust is compiled into the Cottage clients as build-time trust roots,
+not measured into the core image. The release-trust contract is in
+`../../../docs/release-trust.md`; root selection and validation are in
+`../release/README.md`, and measurement manifest tooling is in
+`../measurements/README.md`. The measurement manifest is a reproducible build
+input and does not act as a client trust anchor or connection policy. Client
+release builds require `COTTAGE_RELEASE_BUILD=1` and an owner-supplied
+`COTTAGE_TRUST_ROOTS_FILE`; the release workflow decodes
+`COTTAGE_TRUST_ROOTS_B64` into that file, validates it with
+`scripts/generate-trust-roots.ts`, and rejects placeholders and fixture roots.
 
 ## Release bundle runtime mount
 
@@ -122,17 +122,16 @@ caller; use an ephemeral runner or prune that tag afterward.
 
 Honest limits: this is not part of `check-release.sh` or CI, so a passing CI
 run does not prove bit-for-bit reproducibility. Docker/BuildKit version and
-builder configuration can affect the output; registry-published image/EIF
-digests are compared only when supplied to `scripts/verify-release-images.sh`
-(core image digest only), or when `COTTAGE_OCI_IMAGE_DIGEST` (the core image
-digest), `COTTAGE_EIF_SHA256`, or `COTTAGE_EIF_FILE` are supplied to
-`scripts/verify-release-pin.sh` or `scripts/check-release.sh`; and
-`build_recipe_sha256`/`lockfile_hashes` in the manifest are schema/binding
-checked but not recomputed by `check-release.sh`. The manifest
-`oci_image_digest` binds the core image only. To verify a published release
-independently, compute the two clean build IDs on a
-controlled builder at the manifest `source_revision` and compare the published
-core OCI/EIF digests.
+builder configuration can affect the output; the proxy release workflow
+compares the built/pushed core registry digest with the measurement manifest
+through `scripts/verify-release-images.sh` (core image digest only), and the
+manifest's `source_tag`/`source_revision` are inspected as build inputs.
+`build_recipe_sha256`/`lockfile_hashes` in the measurement manifest are
+schema-validated but not recomputed by `check-release.sh`. The manifest
+`oci_image_digest` binds the core image only, as a build-input check rather than
+a client trust anchor. To verify a published release independently, compute the
+two clean build IDs on a controlled builder at the manifest
+`source_revision` and compare the published core OCI/EIF digests.
 
 ## Healthchecks
 

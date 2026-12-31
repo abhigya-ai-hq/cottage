@@ -9,8 +9,8 @@
 #
 # Usage:
 #   COTTAGE_RELEASE_SIGNING_KEY_FILE=/secure/release-seed \
-#     ./scripts/sign-manifest.sh --manifest path/to/nitro-manifest.json \
-#       --out path/to/nitro-manifest.sig.json --key-id release-2026-01
+#     ./scripts/sign-manifest.sh --manifest path/to/measurement-manifest.json \
+#       --out path/to/measurement-manifest.sig.json --key-id release-2026-01
 
 set -euo pipefail
 

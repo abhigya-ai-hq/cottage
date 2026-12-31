@@ -7,10 +7,8 @@
   "trustedDependencies": [],
   "scripts": {
     "dev": "bun run trust-roots:generate && vite",
-    "build": "bun run trust-roots:generate && bun scripts/check-client-pins.ts && tsc -b && vite build",
+    "build": "bun run trust-roots:generate && tsc -b && vite build",
     "build:release": "COTTAGE_RELEASE_BUILD=1 bun run build",
-    "pins:generate": "bun scripts/generate-client-pins.ts",
-    "pins:check": "bun scripts/check-client-pins.ts",
     "trust-roots:generate": "bun scripts/generate-trust-roots.ts",
     "build:fast": "bun run trust-roots:generate && vite build",
     "lint": "eslint './src/**/*.{ts,tsx}' './.storybook/**/*.{ts,tsx}'",

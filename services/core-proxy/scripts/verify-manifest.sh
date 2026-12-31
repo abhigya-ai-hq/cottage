@@ -4,9 +4,9 @@
 # manifest. Uses only the public key and never needs a private signing key.
 #
 # Usage:
-#   ./scripts/verify-manifest.sh --manifest path/to/nitro-manifest.json \
-#     --signature path/to/nitro-manifest.sig.json \
-#     --public-key-file path/to/release-public-key.hex
+#   ./scripts/verify-manifest.sh --manifest path/to/measurement-manifest.json \
+#     --signature path/to/measurement-manifest.sig.json \
+#     --public-key-file path/to/measurement-public-key.hex
 #
 # The public key file may hold raw 32 bytes, standard/base64url base64, or 64
 # lowercase hex characters (the tracked pin format).

@@ -16,11 +16,10 @@
 # vector file, which does contain the key, so the matcher is proven against a
 # real occurrence.
 #
-# The Nitro manifest is either the in-repo placeholder or a non-placeholder
-# release manifest. For a release manifest, this script requires a detached
-# Ed25519 signature and the pinned release public key
-# (COTTAGE_RELEASE_PUBLIC_KEY_FILE) and verifies the signature chain with the
-# Go tool. It never needs the private signing key.
+# This script checks the release-profile binary only. It does not make client
+# trust or connection-policy decisions from a Nitro measurement manifest;
+# clients verify the signed release-policy bundle against build-time trust
+# roots as documented in docs/release-trust.md.
 
 set -euo pipefail
 
@@ -140,33 +139,6 @@ if contains_file "$work/newline-negative" "$work/newline-pattern"; then
     fail "the raw-byte matcher split a newline-containing pattern into alternatives"
 fi
 pass "the raw seed and public key bytes are checked too (always required)"
-
-# shellcheck source=lib-release-pin.sh
-source "$service_dir/scripts/lib-release-pin.sh"
-
-step "inspect the pinned Nitro manifest"
-manifest=${COTTAGE_NITRO_MANIFEST:-measurements/nitro-manifest.json}
-inspect_manifest_to_file "$manifest" "$work/manifest.inspect"
-manifest_is_placeholder=$(manifest_value "$work/manifest.inspect" placeholder)
-manifest_signature=""
-if [ "$manifest_is_placeholder" = "true" ]; then
-    [ "$(manifest_value "$work/manifest.inspect" measurement)" = "unreleased-placeholder" ] \
-        || fail "the placeholder manifest must carry the unreleased-placeholder measurement"
-    pass "the pinned Nitro manifest is the in-repo dev placeholder"
-else
-    [ "$manifest_is_placeholder" = "false" ] || fail "the Nitro manifest has no valid placeholder field"
-    pass "a non-placeholder Nitro manifest is pinned"
-
-    step "verify the signed Nitro manifest release chain"
-    manifest_signature=${COTTAGE_NITRO_MANIFEST_SIGNATURE:-measurements/nitro-manifest.sig.json}
-    [ -f "$manifest_signature" ] \
-        || fail "the non-placeholder Nitro manifest needs a detached signature: $manifest_signature (set COTTAGE_NITRO_MANIFEST_SIGNATURE)"
-    public_key_file=${COTTAGE_RELEASE_PUBLIC_KEY_FILE:-}
-    [ -n "$public_key_file" ] \
-        || fail "the non-placeholder Nitro manifest needs COTTAGE_RELEASE_PUBLIC_KEY_FILE (the release Ed25519 public key; never a private key)"
-    verify_release_pin_bindings "$manifest" "$manifest_signature" "$public_key_file" "$work"
-    pass "the Nitro manifest signature verifies against the pinned release public key"
-fi
 
 step "build the release binary (nitro only)"
 "$GO" build -tags nitro -o "$work/core-release" ./core/cmd/core

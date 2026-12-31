@@ -8,7 +8,7 @@ Cottage is a public monorepo for the client and the open-source attested proxy a
 - No local proxy. The client talks to the proxy protocol directly. Do not add a local proxy component to the client, the service, or the tooling.
 - No updater plugin, endpoints, preferences, or in-app update checker.
 - No remote feature flags or runtime flag fetches; behavior is local and build-time.
-- No upstream hosts, deployment URLs, update URLs, or runtime-fetched trust anchors. Only the proxy root and pinned release measurement manifest may be trust anchors. A dev root is allowed only in dev builds and must never ship in a release.
+- No upstream hosts, deployment URLs, update URLs, or runtime-fetched trust anchors. Only the proxy root, build-time release trust roots (selected from an owner-supplied `COTTAGE_TRUST_ROOTS_FILE`), and the signed release-policy bundle served by the core may be trust anchors. The measurement manifest is a build input, not a client trust anchor. A dev root is allowed only in dev builds and must never ship in a release.
 - The transitional transport stays fail-closed and must never be presented as verified E2EE.
 - Never commit secrets, tokens, private keys, `.env` values, signing certificates, provisioning profiles, keystores, service-account files, or platform credentials.
 
@@ -91,4 +91,4 @@ go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
 docker compose -f build/compose.yaml --env-file build/.env.example config >/dev/null
 ```
 
-Client and proxy releases are independent; proxy tags are `core-proxy-v<version>`. Proxy releases publish reproducible build inputs and the measurement manifest; changing a pinned manifest or trust anchor requires review. macOS client builds are universal, signed with Developer ID Application, and notarized/stapled; Windows and Linux client packages remain unsigned (no Authenticode or Linux package signing). Bundled models are verified against pinned SHA-256 hashes, not signed. Never claim an in-app updater exists.
+Client and proxy releases are independent; proxy tags are `core-proxy-v<version>`. Proxy releases publish reproducible build inputs and the measurement manifest; changing build-time trust roots or client trust-anchor handling requires review. macOS client builds are universal, signed with Developer ID Application, and notarized/stapled; Windows and Linux client packages remain unsigned (no Authenticode or Linux package signing). Bundled models are verified against pinned SHA-256 hashes, not signed. Never claim an in-app updater exists.
