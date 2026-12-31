@@ -1998,13 +1998,18 @@ mod tests {
         assert!(!forms[0].contains(&("client_id".to_string(), "microsoft-client-id".to_string())));
         assert!(!forms[0].iter().any(|(name, _)| name == "client_secret"));
 
-        // The native action module is still a stub in this build, so a fresh
-        // native OAuth account reports Unsupported instead of Expired.
+        // Outlook has a native implementation in this build, so the renewed
+        // native OAuth account comes back Ready with its six actions.
         let statuses = session.refresh().expect("refresh failed");
-        assert!(matches!(
-            statuses.as_slice(),
-            [ConnectorStatus::Unsupported { provider, .. }] if provider == "outlook"
-        ));
+        assert_eq!(
+            statuses,
+            vec![ConnectorStatus::Ready {
+                provider: "outlook".to_string(),
+                account_id: "acct-1".to_string(),
+                actions: Some(6),
+            }]
+        );
+        assert!(session.registry().get("outlook").is_some());
     }
 
     #[tokio::test]
