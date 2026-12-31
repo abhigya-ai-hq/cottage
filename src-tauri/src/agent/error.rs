@@ -147,6 +147,41 @@ pub fn provider_failure(message: &str) -> (&'static str, &'static str) {
         ),
         (MESSAGE_ATTESTATION, CODE_ATTESTATION, MESSAGE_ATTESTATION),
         (
+            crate::agent::provider::TRANSPORT_RELEASE_DOWNGRADE,
+            "release-downgrade",
+            crate::agent::provider::TRANSPORT_RELEASE_DOWNGRADE,
+        ),
+        (
+            crate::agent::provider::TRANSPORT_RELEASE_CONFLICT,
+            "release-conflict",
+            crate::agent::provider::TRANSPORT_RELEASE_CONFLICT,
+        ),
+        (
+            crate::agent::provider::TRANSPORT_RELEASE_MISSING,
+            "release-missing",
+            crate::agent::provider::TRANSPORT_RELEASE_MISSING,
+        ),
+        (
+            crate::agent::provider::TRANSPORT_RELEASE_UNTRUSTED,
+            "release-untrusted",
+            crate::agent::provider::TRANSPORT_RELEASE_UNTRUSTED,
+        ),
+        (
+            crate::agent::provider::TRANSPORT_RELEASE_MISMATCH,
+            "release-mismatch",
+            crate::agent::provider::TRANSPORT_RELEASE_MISMATCH,
+        ),
+        (
+            crate::agent::provider::TRANSPORT_RELEASE_MIGRATION,
+            "release-migration-required",
+            crate::agent::provider::TRANSPORT_RELEASE_MIGRATION,
+        ),
+        (
+            crate::agent::provider::TRANSPORT_RELEASE_STORAGE,
+            "release-storage",
+            crate::agent::provider::TRANSPORT_RELEASE_STORAGE,
+        ),
+        (
             MESSAGE_NOT_CONFIGURED,
             CODE_NOT_CONFIGURED,
             MESSAGE_NOT_CONFIGURED,

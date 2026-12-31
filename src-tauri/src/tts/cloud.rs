@@ -371,6 +371,8 @@ pub enum CloudError {
     Refused,
     /// The answer was not audio this client can play.
     Unreadable,
+    /// The release policy or admission failed with a shared release code.
+    Release(crate::core_proxy::ReleaseErrorCode),
 }
 
 impl CloudError {
@@ -383,6 +385,7 @@ impl CloudError {
             Self::Unreachable => "the voice service did not answer",
             Self::Refused => "the voice service refused the sentence",
             Self::Unreadable => "the voice service returned unplayable audio",
+            Self::Release(code) => code.as_str(),
         }
     }
 }
@@ -462,7 +465,8 @@ fn shared_client() -> Result<reqwest::Client, CloudError> {
     if let Some(client) = slot.as_ref() {
         return Ok(client.clone());
     }
-    let built = client(CLOUD_BUDGET)?;
+    let built =
+        crate::tls::client_no_redirect(CLOUD_BUDGET).map_err(|_| CloudError::Unreachable)?;
     *slot = Some(built.clone());
     Ok(built)
 }
@@ -518,6 +522,7 @@ fn map_core_error(error: CoreError) -> CloudError {
             CloudError::SignedOut
         }
         CoreError::Sealed { .. } => CloudError::Refused,
+        CoreError::Release(error) => CloudError::Release(error.code),
         CoreError::Network
         | CoreError::Attestation(_)
         | CoreError::Random
@@ -525,7 +530,6 @@ fn map_core_error(error: CoreError) -> CloudError {
         | CoreError::InvalidRequest(_)
         | CoreError::Framing(_)
         | CoreError::Pin(_)
-        | CoreError::Release(_)
         | CoreError::Configuration => CloudError::Unreachable,
     }
 }
@@ -1927,6 +1931,8 @@ mod tests {
         let pins = Arc::new(crate::agent::trust::TrustPins::new(
             dir.keep().join("pins.json"),
         ));
+        pins.import_legacy_pins("https://proxy.example", &[])
+            .unwrap();
         pins.mark_legacy_import_complete("https://proxy.example")
             .unwrap();
         resolve_endpoint(

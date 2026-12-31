@@ -18,7 +18,7 @@ use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
 
 use crate::agent::provider::TokenSource;
-use crate::core_proxy::{CoreError, Route, SealedClient};
+use crate::core_proxy::{CoreError, ReleaseErrorCode, Route, SealedClient};
 
 /// The largest response body a web call may collect, in bytes.
 pub const MAX_WEB_RESPONSE_BYTES: usize = 256 * 1024;
@@ -38,6 +38,7 @@ pub enum WebFailure {
     Rejected,
     TooLarge,
     Invalid,
+    Release(ReleaseErrorCode),
 }
 
 impl WebFailure {
@@ -54,6 +55,17 @@ impl WebFailure {
             Self::Rejected => "The web service could not complete the request.",
             Self::TooLarge => "The web response was too large.",
             Self::Invalid => "The web request was not valid.",
+            Self::Release(code) => match code {
+                ReleaseErrorCode::Missing => crate::agent::provider::TRANSPORT_RELEASE_MISSING,
+                ReleaseErrorCode::Untrusted => crate::agent::provider::TRANSPORT_RELEASE_UNTRUSTED,
+                ReleaseErrorCode::Mismatch => crate::agent::provider::TRANSPORT_RELEASE_MISMATCH,
+                ReleaseErrorCode::Downgrade => crate::agent::provider::TRANSPORT_RELEASE_DOWNGRADE,
+                ReleaseErrorCode::Conflict => crate::agent::provider::TRANSPORT_RELEASE_CONFLICT,
+                ReleaseErrorCode::MigrationRequired => {
+                    crate::agent::provider::TRANSPORT_RELEASE_MIGRATION
+                }
+                ReleaseErrorCode::Storage => crate::agent::provider::TRANSPORT_RELEASE_STORAGE,
+            },
         }
     }
 }
@@ -254,7 +266,8 @@ fn map_core_error(error: CoreError) -> WebFailure {
         CoreError::TooLarge(_) => WebFailure::TooLarge,
         CoreError::InvalidRequest(_) => WebFailure::Invalid,
         CoreError::Framing(_) => WebFailure::Rejected,
-        CoreError::Pin(_) | CoreError::Release(_) => WebFailure::Attestation,
+        CoreError::Pin(_) => WebFailure::Attestation,
+        CoreError::Release(error) => WebFailure::Release(error.code),
         CoreError::Sealed { code, status } => map_sealed(&code, status),
     }
 }
@@ -640,7 +653,7 @@ mod tests {
             .await
             .err()
             .expect("attestation failure");
-        assert_eq!(failure, WebFailure::Attestation);
+        assert_eq!(failure, WebFailure::Release(ReleaseErrorCode::Mismatch));
         assert_eq!(core.attestations(), 1);
 
         let core = Arc::new(MockCore::new());
@@ -657,6 +670,6 @@ mod tests {
             .await
             .err()
             .expect("unverifiable attestation");
-        assert_eq!(failure, WebFailure::Attestation);
+        assert_eq!(failure, WebFailure::Release(ReleaseErrorCode::Mismatch));
     }
 }

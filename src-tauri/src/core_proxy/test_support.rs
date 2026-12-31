@@ -193,9 +193,7 @@ impl MockCore {
             .concat(),
         );
         // Test-only release key fixture seed from the published fixture file.
-        let release_server = SigningKey::from_bytes(&decode_fixture_seed(
-            "_4TTDRsH6TyVjbx4nj-_mxFwtEyYP-dDhW6cEppCKCs",
-        ));
+        let release_server = SigningKey::from_bytes(&fixture_release_seed());
         let policy = self.policy_json();
         let policy_signature = release_server.sign(
             &[
@@ -490,9 +488,21 @@ pub fn dev_verifier() -> Verifier {
     Verifier::dev(core.dev_root())
 }
 
-fn decode_fixture_seed(value: &str) -> [u8; 32] {
+fn fixture_release_seed() -> [u8; 32] {
+    let fixture: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../services/core-proxy/spec/fixtures/release-test-keys.json"
+    ))
+    .expect("release key fixture");
+    let seed = fixture["release_keys"]
+        .as_array()
+        .and_then(|keys| {
+            keys.iter()
+                .find(|key| key["key_id"].as_str() == Some("core-example-2026-01-a"))
+        })
+        .and_then(|key| key["seed_b64url"].as_str())
+        .expect("release seed");
     URL_SAFE_NO_PAD
-        .decode(value.as_bytes())
+        .decode(seed.as_bytes())
         .expect("fixture seed")
         .try_into()
         .expect("32-byte seed")
@@ -505,6 +515,8 @@ pub fn test_trust() -> Arc<dyn TrustPinCheck> {
     let pins = Arc::new(crate::agent::trust::TrustPins::new(
         dir.join("agent-trust-pins.json"),
     ));
+    pins.import_legacy_pins("https://proxy.example", &[])
+        .unwrap();
     pins.mark_legacy_import_complete("https://proxy.example")
         .unwrap();
     Arc::new(TestTrust { pins })

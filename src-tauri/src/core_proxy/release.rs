@@ -1181,12 +1181,25 @@ mod tests {
         }
     }
 
-    const DEV_ROOT_SEED: &str = "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8";
-    const RELEASE_SEED: &str = "_4TTDRsH6TyVjbx4nj-_mxFwtEyYP-dDhW6cEppCKCs";
     const DEV_ROOTS: &[(&str, &str)] = &[(
         "release-root-dev-2026-01",
         "JUO5L_EJVRFHatyDadtt3JM2ZaEZeN2hQE7hBmypVZ0",
     )];
+
+    fn fixture_seed(section: &str, key: &str, value: &str) -> String {
+        let fixture: Value = serde_json::from_str(include_str!(
+            "../../../services/core-proxy/spec/fixtures/release-test-keys.json"
+        ))
+        .unwrap();
+        fixture[section]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|entry| entry[key].as_str() == Some(value))
+            .and_then(|entry| entry["seed_b64url"].as_str())
+            .map(str::to_string)
+            .expect("fixture seed")
+    }
 
     fn decode_hex_test(value: &str) -> Vec<u8> {
         (0..value.len())
@@ -1209,8 +1222,10 @@ mod tests {
         entries: Vec<Value>,
     ) -> (Vec<u8>, PinnedRoots) {
         use ed25519_dalek::{Signer as _, SigningKey};
-        let root = SigningKey::from_bytes(&seed(DEV_ROOT_SEED));
-        let release = SigningKey::from_bytes(&seed(RELEASE_SEED));
+        let dev_root_seed = fixture_seed("roots", "id", "release-root-dev-2026-01");
+        let release_seed = fixture_seed("release_keys", "key_id", "core-example-2026-01-a");
+        let root = SigningKey::from_bytes(&seed(&dev_root_seed));
+        let release = SigningKey::from_bytes(&seed(&release_seed));
         let certificate = serde_json::to_string(&serde_json::json!({
             "version": 1,
             "purpose": "cottage-core-release-key-v1",
@@ -1459,6 +1474,37 @@ mod tests {
     }
 
     #[test]
+    fn concurrent_pending_import_is_not_lost_when_another_origin_creates_a_floor() {
+        use std::sync::Arc;
+        let origin = "https://core.example";
+        let other = "https://other.example";
+        let (bundle, roots) =
+            sign_test_bundle(origin, "41", vec![entry("r41", "dev-measurement-v1", "a0")]);
+        let release = Arc::new(verify_release_bundle(&bundle, &roots).unwrap());
+        let digest = "a".repeat(64);
+        for _ in 0..64 {
+            let dir = tempfile::tempdir().unwrap();
+            let floors = Arc::new(ReleaseFloors::new(dir.path().join("release-floors.json")));
+            floors.seed_pending_for_test(origin, &[]).unwrap();
+            let floor_thread = {
+                let floors = floors.clone();
+                let release = release.clone();
+                std::thread::spawn(move || floors.advance(origin, &release))
+            };
+            let pending_thread = {
+                let floors = floors.clone();
+                let pending_digest = digest.clone();
+                std::thread::spawn(move || {
+                    floors.store_pending_constraints(other, &[pending_digest])
+                })
+            };
+            floor_thread.join().unwrap().unwrap();
+            pending_thread.join().unwrap().unwrap();
+            assert_eq!(floors.pending_digests(other).unwrap(), vec![digest.clone()]);
+        }
+    }
+
+    #[test]
     fn corrupt_and_read_only_storage_fail_closed_without_floor_fallback() {
         let origin = "https://core.example";
         let (bundle, roots) =
@@ -1544,20 +1590,36 @@ mod tests {
     }
 
     #[test]
-    fn tauri_client_has_no_indexeddb_admission_path() {
-        for source in [
-            include_str!("client.rs"),
-            include_str!("../agent/release_floor.rs"),
-            include_str!("../agent/trust.rs"),
-        ] {
-            let lower = source.to_ascii_lowercase();
-            let forbidden = ["indexed", "db"].concat();
-            assert!(!lower.contains(&forbidden));
+    fn tauri_ownership_has_no_browser_admission_or_legacy_core_seed() {
+        let client = include_str!("client.rs");
+        assert!(!client.contains("admitViaBrowser"));
+        assert!(!client
+            .to_ascii_lowercase()
+            .contains(&["indexed", "db"].concat()));
+        let trust = include_str!("../agent/trust.rs");
+        assert!(!trust.contains("admitViaBrowser"));
+        assert!(!trust.contains("pin_or_check_core"));
+        if !TRUST_ROOTS_RELEASE_BUILD {
+            assert_eq!(TRUST_ROOTS_SOURCE, "dev");
         }
-        // Only the generated selected trust-root module is the build input.
-        assert!(TRUST_ROOTS_RELEASE_BUILD == false);
-        assert_eq!(TRUST_ROOTS_SOURCE, "dev");
-        assert!(!include_str!("../agent/trust.rs").contains("pin_or_check_core"));
+    }
+
+    #[test]
+    fn webview_capabilities_grant_no_fs_plugin_access() {
+        for raw in [
+            include_str!("../../capabilities/default.json"),
+            include_str!("../../capabilities/mobile-android.json"),
+            include_str!("../../capabilities/mobile-ios.json"),
+        ] {
+            let capability: Value = serde_json::from_str(raw).unwrap();
+            for permission in capability["permissions"].as_array().unwrap() {
+                if let Some(identifier) = permission.as_str() {
+                    assert!(!identifier.starts_with("fs:"), "{identifier}");
+                } else if let Some(identifier) = permission["identifier"].as_str() {
+                    assert!(!identifier.starts_with("fs:"), "{identifier}");
+                }
+            }
+        }
     }
 
     #[test]

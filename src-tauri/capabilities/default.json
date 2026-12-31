@@ -14,47 +14,6 @@
     "core:default",
     "deep-link:default",
     "dialog:allow-open",
-    "fs:default",
-    {
-      "identifier": "fs:allow-read-file",
-      "allow": [
-        {
-          "path": "$APPCONFIG/**"
-        }
-      ]
-    },
-    {
-      "identifier": "fs:allow-write-file",
-      "allow": [
-        {
-          "path": "$APPCONFIG/**"
-        }
-      ]
-    },
-    {
-      "identifier": "fs:allow-create",
-      "allow": [
-        {
-          "path": "$APPCONFIG/**"
-        }
-      ]
-    },
-    {
-      "identifier": "fs:allow-exists",
-      "allow": [
-        {
-          "path": "$APPCONFIG/**"
-        }
-      ]
-    },
-    {
-      "identifier": "fs:allow-mkdir",
-      "allow": [
-        {
-          "path": "$APPCONFIG"
-        }
-      ]
-    },
     {
       "identifier": "opener:allow-open-url",
       "allow": [

@@ -178,14 +178,11 @@ impl ReleaseFloors {
             .parent()
             .ok_or_else(|| ReleaseError::storage("store parent missing"))?;
         std::fs::create_dir_all(parent).map_err(|_| ReleaseError::storage("create store dir"))?;
-        let temp = parent.join(format!(
-            ".{}.tmp.{}",
-            path.file_name()
-                .and_then(|name| name.to_str())
-                .unwrap_or("release-store"),
-            std::process::id()
-        ));
-        write_private_and_sync(&temp, bytes, path)?;
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("release-store");
+        let temp = write_new_temp(parent, name, bytes)?;
         std::fs::rename(&temp, path).map_err(|error| {
             let _ = std::fs::remove_file(&temp);
             let _ = error;
@@ -257,17 +254,13 @@ impl ReleaseFloors {
     pub fn mark_import_complete(&self, origin: &str) -> Result<(), ReleaseError> {
         validate_origin(origin)?;
         let _lock = self.acquire(&self.pending_lock_path)?;
-        let mut pending = self.read_pending()?.unwrap_or(PendingFile {
-            version: 1,
-            origins: BTreeMap::new(),
-        });
+        let mut pending = self
+            .read_pending()?
+            .ok_or_else(|| ReleaseError::migration_required("legacy import not started"))?;
         let entry = pending
             .origins
-            .entry(origin.to_string())
-            .or_insert(PendingOrigin {
-                digests: Vec::new(),
-                import_complete: false,
-            });
+            .get_mut(origin)
+            .ok_or_else(|| ReleaseError::migration_required("legacy import not started"))?;
         if entry.import_complete {
             return Ok(());
         }
@@ -333,7 +326,10 @@ impl ReleaseFloors {
         if origin != release.origin() {
             return Err(ReleaseError::mismatch("floor origin mismatch"));
         }
+        // Lock order is fixed: floor lock first, then pending lock. Other
+        // methods take only the pending lock, so this order cannot deadlock.
         let _lock = self.acquire(&self.lock_path)?;
+        let _pending_lock = self.acquire(&self.pending_lock_path)?;
         let mut floors = self.read_floors()?;
         if let Some(existing) = floors.get(origin).cloned() {
             let existing_sequence: u64 = existing
@@ -488,40 +484,43 @@ fn validate_floor(origin: &str, record: &FloorRecord) -> Result<(), ReleaseError
     validate_digest(&record.policy_sha256).map_err(|_| ReleaseError::storage("floor hash"))
 }
 
-fn write_private_and_sync(
-    temp: &Path,
-    bytes: &[u8],
-    final_path: &Path,
-) -> Result<(), ReleaseError> {
-    #[cfg(unix)]
-    let mut file = {
-        use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
-        let file = OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(temp)
-            .map_err(|_| ReleaseError::storage("create temp file"))?;
-        file.set_permissions(std::fs::Permissions::from_mode(0o600))
-            .map_err(|_| ReleaseError::storage("temp permissions"))?;
-        file
-    };
-    #[cfg(not(unix))]
-    let mut file = OpenOptions::new()
+fn write_new_temp(parent: &Path, name: &str, bytes: &[u8]) -> Result<PathBuf, ReleaseError> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+    for _ in 0..128 {
+        let counter = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let temp = parent.join(format!(".{}.tmp.{}.{}", name, std::process::id(), counter));
+        let mut file = match create_private_new(&temp) {
+            Ok(file) => file,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(_) => return Err(ReleaseError::storage("create temp file")),
+        };
+        if file.write_all(bytes).is_err() || file.sync_all().is_err() || file.flush().is_err() {
+            drop(file);
+            let _ = std::fs::remove_file(&temp);
+            return Err(ReleaseError::storage("write temp file"));
+        }
+        return Ok(temp);
+    }
+    Err(ReleaseError::storage("create temp file"))
+}
+
+#[cfg(unix)]
+fn create_private_new(path: &Path) -> std::io::Result<File> {
+    use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
+    let file = OpenOptions::new()
         .write(true)
-        .create(true)
-        .truncate(true)
-        .open(temp)
-        .map_err(|_| ReleaseError::storage("create temp file"))?;
-    let _ = final_path;
-    file.write_all(bytes)
-        .map_err(|_| ReleaseError::storage("write temp file"))?;
-    file.sync_all()
-        .map_err(|_| ReleaseError::storage("fsync temp file"))?;
-    file.flush()
-        .map_err(|_| ReleaseError::storage("flush temp file"))?;
-    Ok(())
+        .create_new(true)
+        .mode(0o600)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(path)?;
+    file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    Ok(file)
+}
+
+#[cfg(not(unix))]
+fn create_private_new(path: &Path) -> std::io::Result<File> {
+    OpenOptions::new().write(true).create_new(true).open(path)
 }
 
 fn sync_directory(path: &Path) -> Result<(), ReleaseError> {
@@ -567,6 +566,44 @@ mod tests {
                 .permissions()
                 .mode();
             assert_eq!(mode & 0o777, 0o600);
+        }
+    }
+
+    #[test]
+    fn legacy_import_completion_requires_a_prior_import() {
+        let dir = tempfile::tempdir().unwrap();
+        let floors = ReleaseFloors::new(dir.path().join("release-floors.json"));
+        assert_eq!(
+            floors
+                .mark_import_complete("https://core.example")
+                .unwrap_err()
+                .code,
+            ReleaseErrorCode::MigrationRequired
+        );
+        assert!(!floors.is_import_complete("https://core.example").unwrap());
+        floors
+            .store_pending_constraints("https://core.example", &[])
+            .unwrap();
+        floors.mark_import_complete("https://core.example").unwrap();
+        assert!(floors.is_import_complete("https://core.example").unwrap());
+    }
+
+    #[test]
+    fn private_temp_creation_rejects_existing_paths_and_symlinks() {
+        let dir = tempfile::tempdir().unwrap();
+        let existing = dir.path().join("existing");
+        std::fs::write(&existing, b"keep").unwrap();
+        assert!(create_private_new(&existing).is_err());
+        assert_eq!(std::fs::read(&existing).unwrap(), b"keep");
+
+        #[cfg(unix)]
+        {
+            let target = dir.path().join("target");
+            let link = dir.path().join("link");
+            std::fs::write(&target, b"untouched").unwrap();
+            std::os::unix::fs::symlink(&target, &link).unwrap();
+            assert!(create_private_new(&link).is_err());
+            assert_eq!(std::fs::read(&target).unwrap(), b"untouched");
         }
     }
 

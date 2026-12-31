@@ -44,7 +44,7 @@ fn build_web_tools_with_verifier(
 ) -> Result<Arc<WebToolSet>, String> {
     let endpoint = resolve_sealed_endpoint(Some(proxy_url.to_string()), configured_proxy_url, pins)
         .map_err(|reason| reason.reason().to_string())?;
-    let http = ReqwestCoreHttp::new(client::WEB_HTTP_TIMEOUT)
+    let http = ReqwestCoreHttp::new_no_redirect(client::WEB_HTTP_TIMEOUT)
         .map_err(|_| "the web transport could not be configured".to_string())?;
     let sealed = SealedClient::new(
         endpoint.proxy_url,

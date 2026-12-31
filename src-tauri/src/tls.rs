@@ -33,6 +33,20 @@ pub fn client(timeout: Duration) -> Result<reqwest::Client, String> {
     Ok(client)
 }
 
+/// A host-TLS client for admission traffic. Redirects are never followed, so
+/// a redirect cannot move a bundle or quote fetch to another origin.
+pub fn client_no_redirect(timeout: Duration) -> Result<reqwest::Client, String> {
+    let builder = configure_transport_tls(
+        ClientBuilder::new()
+            .timeout(timeout)
+            .redirect(reqwest::redirect::Policy::none()),
+    )?;
+    let client = builder.build().map_err(|error| error.to_string())?;
+    #[cfg(test)]
+    CLIENTS_BUILT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    Ok(client)
+}
+
 /// How many clients [`client`] has built in this process, for the tests that
 /// prove the audio routes go through it rather than around it.
 #[cfg(test)]

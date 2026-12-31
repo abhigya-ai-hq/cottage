@@ -295,6 +295,13 @@ impl TrustPins {
         self.floors.mark_import_complete(&origin)
     }
 
+    /// Require `proxy_url` to be the configured proxy origin before a
+    /// bootstrap command accepts it.
+    pub fn authorize_proxy_url(&self, proxy_url: &str) -> Result<String, ReleaseError> {
+        let origin = proxy_canonical_origin(proxy_url)?;
+        self.authorize_origin(&origin)
+    }
+
     /// Record the host if it has no pin, otherwise require the digest and the
     /// proxy to match. Test-only helper; production core admission uses the
     /// release floor store instead.

@@ -3456,6 +3456,9 @@ pub async fn agent_import_legacy_pins(
 ) -> Result<(), String> {
     let trust = state.pins()?;
     trust
+        .authorize_proxy_url(&proxy_url)
+        .map_err(|error| error.code.as_str().to_string())?;
+    trust
         .import_legacy_pins(&proxy_url, &pins)
         .map_err(|error| error.code.as_str().to_string())
 }
@@ -3468,6 +3471,9 @@ pub async fn agent_legacy_import_complete(
     proxy_url: String,
 ) -> Result<(), String> {
     let trust = state.pins()?;
+    trust
+        .authorize_proxy_url(&proxy_url)
+        .map_err(|error| error.code.as_str().to_string())?;
     trust
         .mark_legacy_import_complete(&proxy_url)
         .map_err(|error| error.code.as_str().to_string())
@@ -3487,11 +3493,7 @@ pub async fn release_floor_admit(
         .map_err(|error| error.code.as_str().to_string())?;
     let http: std::sync::Arc<dyn crate::core_proxy::CoreHttp> = std::sync::Arc::new(
         crate::core_proxy::ReqwestCoreHttp::new_no_redirect(std::time::Duration::from_secs(30))
-            .map_err(|_| {
-                crate::core_proxy::ReleaseErrorCode::Missing
-                    .as_str()
-                    .to_string()
-            })?,
+            .map_err(|error| error.release_code().as_str().to_string())?,
     );
     let verifier = crate::core_proxy::Verifier::from_env().map_err(|_| {
         crate::core_proxy::ReleaseErrorCode::Untrusted
@@ -3501,12 +3503,7 @@ pub async fn release_floor_admit(
     let admission =
         crate::core_proxy::client::admit_origin(&origin, http, &verifier, pins.release_floors())
             .await
-            .map_err(|error| match error {
-                crate::core_proxy::CoreError::Release(error) => error.code.as_str().to_string(),
-                _ => crate::core_proxy::ReleaseErrorCode::Missing
-                    .as_str()
-                    .to_string(),
-            })?;
+            .map_err(|error| error.release_code().as_str().to_string())?;
     use base64::Engine as _;
     let policy_bytes =
         base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(admission.release().policy_bytes());

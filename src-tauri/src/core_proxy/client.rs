@@ -38,6 +38,20 @@ pub enum CoreError {
     Release(ReleaseError),
 }
 
+impl CoreError {
+    /// Shared release-failure taxonomy for every surface that reports a core
+    /// verification or admission failure.
+    pub fn release_code(&self) -> ReleaseErrorCode {
+        match self {
+            Self::Release(error) => error.code,
+            Self::Attestation(_) => ReleaseErrorCode::Mismatch,
+            Self::Network => ReleaseErrorCode::Missing,
+            Self::Configuration | Self::Random | Self::TooLarge(_) => ReleaseErrorCode::Storage,
+            _ => ReleaseErrorCode::Mismatch,
+        }
+    }
+}
+
 /// One raw HTTP response whose body streams as chunks.
 pub struct RawResponse {
     pub status: u16,
@@ -277,9 +291,10 @@ impl SealedClient {
         let base = self.proxy_url.trim_end_matches('/');
         let roots = PinnedRoots::generated().map_err(CoreError::Release)?;
         let bundle_url = format!("{base}/release/v1/bundle");
-        let (bundle_status, bundle_body) = cancellable(cancel, self.http.get(&bundle_url))
-            .await?
-            .map_err(|_| CoreError::Network)?;
+        let (bundle_status, bundle_body) =
+            cancellable(cancel, self.http.get(&bundle_url))
+                .await?
+                .map_err(|_| CoreError::Release(ReleaseErrorCode::Missing.into()))?;
         if bundle_status != 200 {
             return Err(CoreError::Release(ReleaseErrorCode::Missing.into()));
         }
@@ -288,17 +303,18 @@ impl SealedClient {
         let attestation_url = format!("{base}/attestation?nonce={nonce_string}");
         let (status, attestation_body) = cancellable(cancel, self.http.get(&attestation_url))
             .await?
-            .map_err(|_| CoreError::Network)?;
+            .map_err(|_| CoreError::Release(ReleaseErrorCode::Mismatch.into()))?;
         if status != 200 {
-            return Err(CoreError::Attestation("attestation status"));
+            return Err(CoreError::Release(ReleaseErrorCode::Mismatch.into()));
         }
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .map_err(|_| CoreError::Random)?
+            .map_err(|_| CoreError::Release(ReleaseErrorCode::Storage.into()))?
             .as_secs() as i64;
         let mut verified = self
             .verifier
-            .verify_response(&attestation_body, &nonce_string, now)?;
+            .verify_response(&attestation_body, &nonce_string, now)
+            .map_err(|_| CoreError::Release(ReleaseErrorCode::Mismatch.into()))?;
         let quote = QuoteResponse {
             origin: &self.proxy_origin,
             body: &attestation_body,
@@ -724,7 +740,7 @@ mod tests {
             client(core, dev_verifier())
                 .post(Route::Chat, "token.abc", b"{}", None)
                 .await,
-            Err(CoreError::Attestation(_))
+            Err(CoreError::Release(error)) if error.code == ReleaseErrorCode::Mismatch
         ));
 
         let core = Arc::new(MockCore::new());
@@ -732,7 +748,7 @@ mod tests {
             client(core, Verifier::nitro(NitroPolicy::default()))
                 .post(Route::Chat, "token.abc", b"{}", None)
                 .await,
-            Err(CoreError::Attestation(_))
+            Err(CoreError::Release(error)) if error.code == ReleaseErrorCode::Mismatch
         ));
     }
     #[tokio::test]
@@ -764,6 +780,8 @@ mod tests {
         let core = Arc::new(MockCore::new());
         let dir = tempfile::tempdir().unwrap();
         let pins = crate::agent::trust::TrustPins::new(dir.path().join("agent-trust-pins.json"));
+        pins.import_legacy_pins("https://proxy.example", &[])
+            .unwrap();
         pins.mark_legacy_import_complete("https://proxy.example")
             .unwrap();
         let admission = admit_origin(

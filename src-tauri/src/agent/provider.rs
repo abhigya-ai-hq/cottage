@@ -186,6 +186,19 @@ pub const TRANSPORT_RATE_LIMITED: &str = crate::agent::error::MESSAGE_RATE_LIMIT
 pub const TRANSPORT_PIN_CHANGED: &str = crate::agent::error::MESSAGE_PIN_CHANGED;
 pub const TRANSPORT_PIN_UNREADABLE: &str = crate::agent::error::MESSAGE_PIN_UNREADABLE;
 pub const TRANSPORT_PIN_UNWRITABLE: &str = crate::agent::error::MESSAGE_PIN_UNWRITABLE;
+pub const TRANSPORT_RELEASE_DOWNGRADE: &str =
+    "The sealed model service release is older than the version this device accepts.";
+pub const TRANSPORT_RELEASE_CONFLICT: &str =
+    "The sealed model service release conflicts with the policy this device accepted.";
+pub const TRANSPORT_RELEASE_MISSING: &str =
+    "The release policy for the sealed model service is unavailable.";
+pub const TRANSPORT_RELEASE_UNTRUSTED: &str =
+    "The release policy for the sealed model service could not be verified.";
+pub const TRANSPORT_RELEASE_MISMATCH: &str =
+    "The sealed model service did not match the verified release policy.";
+pub const TRANSPORT_RELEASE_MIGRATION: &str =
+    "This device needs a release policy that includes its previously accepted measurement.";
+pub const TRANSPORT_RELEASE_STORAGE: &str = "The release trust state could not be read or saved.";
 
 /// The fixed copy for a core proxy protocol error.
 pub fn transport_copy(error: &CoreError) -> &'static str {
@@ -205,10 +218,13 @@ pub fn transport_copy(error: &CoreError) -> &'static str {
         },
         CoreError::Pin(error) => transport_copy_for_pin(*error),
         CoreError::Release(error) => match error.code {
-            crate::core_proxy::ReleaseErrorCode::Downgrade
-            | crate::core_proxy::ReleaseErrorCode::Conflict => TRANSPORT_PIN_CHANGED,
-            crate::core_proxy::ReleaseErrorCode::MigrationRequired => TRANSPORT_ATTESTATION,
-            _ => TRANSPORT_ATTESTATION,
+            crate::core_proxy::ReleaseErrorCode::Downgrade => TRANSPORT_RELEASE_DOWNGRADE,
+            crate::core_proxy::ReleaseErrorCode::Conflict => TRANSPORT_RELEASE_CONFLICT,
+            crate::core_proxy::ReleaseErrorCode::Missing => TRANSPORT_RELEASE_MISSING,
+            crate::core_proxy::ReleaseErrorCode::Untrusted => TRANSPORT_RELEASE_UNTRUSTED,
+            crate::core_proxy::ReleaseErrorCode::Mismatch => TRANSPORT_RELEASE_MISMATCH,
+            crate::core_proxy::ReleaseErrorCode::MigrationRequired => TRANSPORT_RELEASE_MIGRATION,
+            crate::core_proxy::ReleaseErrorCode::Storage => TRANSPORT_RELEASE_STORAGE,
         },
     }
 }
@@ -625,15 +641,13 @@ fn http_response(reply: AttestedReply) -> HttpResponse {
     }
 }
 
-/// The trust pin decision for the verified core measurement.
+/// The trust-pin check for one core origin.
 ///
-/// Every attestation is verified fresh and its verified measurement digest is
-/// checked here before any sealed request is sent. The digest is pinned under
-/// [`crate::agent::trust::CORE_PIN_HOST`], so a changed core measurement or a
-/// changed proxy origin blocks, while legacy router-host pins seeded by the
-/// webview are preserved and do not block the first core verification. A
-/// webview seed for the proxy origin host updates this core pin too, so an
-/// accepted digest change propagates to the native guard.
+/// Every attestation is verified fresh and its release admission is checked
+/// against the origin's durable floor before any sealed request is sent.
+/// Legacy router-host pins seeded by the webview remain separate and do not
+/// take part in core admission; the synthetic `CORE_PIN_HOST` record is never
+/// written by this guard.
 pub struct DigestGuard {
     pins: Arc<TrustPins>,
     proxy_origin: String,
@@ -645,18 +659,6 @@ impl DigestGuard {
             pins,
             proxy_origin: proxy_origin.into(),
         }
-    }
-
-    /// Pin the first verified measurement, or require every later verification
-    /// to match the accepted digest and proxy origin.
-    pub fn accept_measurement(&self, measurement: &Measurement) -> Result<(), PinError> {
-        if !is_code_digest(&measurement.digest) {
-            return Err(PinError::InvalidDigest);
-        }
-        // Release admission owns the core floor; this legacy guard no longer
-        // writes or seeds the synthetic `CORE_PIN_HOST` record.
-        let _ = &self.pins;
-        Ok(())
     }
 }
 
@@ -767,7 +769,7 @@ impl SealedPost {
             None => self
                 .http
                 .get_or_try_init(|| async {
-                    ReqwestCoreHttp::new(Duration::from_secs(600))
+                    ReqwestCoreHttp::new_no_redirect(Duration::from_secs(600))
                         .map(|http| Arc::new(http) as Arc<dyn CoreHttp>)
                         .map_err(|error| transport_copy(&error).to_string())
                 })
@@ -1650,17 +1652,10 @@ mod tests {
     }
 
     #[test]
-    fn the_digest_guard_never_writes_the_synthetic_core_pin() {
+    fn constructing_the_digest_guard_never_writes_the_synthetic_core_pin() {
         let dir = tempfile::tempdir().unwrap();
         let pins = Arc::new(TrustPins::new(dir.path().join("pins.json")));
-        let guard = DigestGuard::new(pins.clone(), "https://proxy.example");
-        assert_eq!(
-            guard.accept_measurement(&measurement("nope")),
-            Err(PinError::InvalidDigest)
-        );
-        guard
-            .accept_measurement(&measurement(&"a".repeat(64)))
-            .expect("valid digest passes the legacy guard");
+        let _guard = DigestGuard::new(pins.clone(), "https://proxy.example");
         assert!(pins
             .record_for(crate::agent::trust::CORE_PIN_HOST)
             .unwrap()
@@ -1779,6 +1774,8 @@ mod tests {
         // Keep the store alive for the test process: the guard owns the path.
         let path = dir.keep().join("pins.json");
         let pins = Arc::new(TrustPins::new(path));
+        pins.import_legacy_pins("https://proxy.example", &[])
+            .unwrap();
         pins.mark_legacy_import_complete("https://proxy.example")
             .unwrap();
         let verifier = crate::core_proxy::test_support::dev_verifier();
