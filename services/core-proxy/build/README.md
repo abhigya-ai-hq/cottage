@@ -140,8 +140,11 @@ double-build script to compare two clean builds of one target:
 ```
 
 The script runs `docker build --no-cache --provenance=false --sbom=false
---iidfile ...` twice and fails if the image IDs differ. It requires Docker with
-BuildKit and access to the pinned base images (the runner may be offline).
+--output type=image,name=...,rewrite-timestamp=true,unpack=false` twice and
+fails if the image IDs differ. The image exporter rewrites layer timestamps to
+`SOURCE_DATE_EPOCH`; normalizing config/history timestamps alone is not enough.
+It requires Docker with BuildKit and access to the pinned base images (the
+runner may be offline).
 
 Honest limits: this is not part of `check-release.sh` or CI, so a passing CI
 run does not prove bit-for-bit reproducibility. Docker/BuildKit version and
