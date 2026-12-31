@@ -368,17 +368,18 @@ impl ConnectorAttempts {
 /// connect.
 ///
 /// An address-only entry has neither an endpoint nor a sign-in flow, so
-/// `connectors_begin` refuses it. Offering it in the picker would be a control
-/// that cannot act, so the list the picker reads never contains one.
+/// `connectors_begin` refuses it. An entry without its build configuration
+/// cannot start sign-in either. Offering either in the picker would be a
+/// control that cannot act, so the list the picker reads never contains one.
 #[tauri::command]
 pub fn connectors_catalog() -> Vec<CatalogView> {
-    catalog_views(
+    visible_catalog_views(
         option_env!("COTTAGE_GOOGLE_CLIENT_ID"),
         option_env!("COTTAGE_MICROSOFT_CLIENT_ID"),
     )
 }
 
-/// Builds the visible picker list for supplied build configuration.
+/// Builds the full catalog list for supplied build configuration.
 ///
 /// A pure helper so tests can exercise availability without process globals.
 pub fn catalog_views(
@@ -389,6 +390,17 @@ pub fn catalog_views(
         .iter()
         .filter(|entry| entry.kind != ConnectorKind::Address && entry.auth != AuthKind::None)
         .map(|entry| catalog_view(entry, google_client_id, microsoft_client_id))
+        .collect()
+}
+
+/// The picker list: only the entries this build can actually connect.
+fn visible_catalog_views(
+    google_client_id: Option<&str>,
+    microsoft_client_id: Option<&str>,
+) -> Vec<CatalogView> {
+    catalog_views(google_client_id, microsoft_client_id)
+        .into_iter()
+        .filter(|view| view.available)
         .collect()
 }
 
@@ -2325,21 +2337,44 @@ mod tests {
     }
 
     #[test]
-    fn the_catalog_lists_every_connectable_entry_in_order_with_the_picker_fields() {
-        let views = connectors_catalog();
+    fn the_catalog_lists_only_connectable_entries_in_order_with_the_picker_fields() {
+        let views = visible_catalog_views(None, None);
 
-        // 41 catalog entries, less the two address-only ones this build cannot
-        // start: nothing in the picker can fail at `begin`.
-        assert_eq!(views.len(), 39);
+        // 41 catalog entries: two address-only entries and sixteen entries
+        // without build credentials are left out. Nothing in the picker can
+        // fail at `begin`.
+        assert_eq!(views.len(), 23);
         assert_eq!(views[0].id, "github");
         assert_eq!(views[1].id, "notion");
         assert_eq!(views[views.len() - 1].id, "sentry");
         assert!(views
             .iter()
-            .all(|view| view.kind != "address" && view.auth != "none"));
+            .all(|view| view.available && view.kind != "address" && view.auth != "none"));
         assert!(views
             .iter()
             .all(|view| !view.name.is_empty() && !view.summary.is_empty()));
+
+        for hidden in [
+            "airtable",
+            "monday",
+            "stripe",
+            "cloudflare",
+            "supabase",
+            "gmail",
+            "onedrive",
+        ] {
+            assert!(!views.iter().any(|view| view.id == hidden), "{hidden}");
+        }
+    }
+
+    #[test]
+    fn the_picker_command_hides_entries_this_build_cannot_connect() {
+        let views = connectors_catalog();
+
+        assert!(views.iter().all(|view| view.available));
+        for hidden in ["airtable", "monday", "stripe", "cloudflare", "supabase"] {
+            assert!(!views.iter().any(|view| view.id == hidden), "{hidden}");
+        }
     }
 
     #[test]

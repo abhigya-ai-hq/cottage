@@ -36,9 +36,12 @@ Catalog categories read in one fixed order: **Productivity**, **Communication**,
 and is omitted when empty. A provider that is already connected appears in
 Connected and is not offered a second time in the catalog.
 
-The catalog has 41 entries; 39 are visible, because Vana and Home Assistant
-remain hidden address entries. Category counts including the hidden entries are
-Productivity 16, Communication 7, Teams 3, Business 6, and Developer 9.
+The full catalog has 41 entries. Two are address-only entries (Vana and Home
+Assistant), and entries this build cannot serve are also left out: address-only
+entries, fixed-registration providers without a client identity, and providers
+missing their build credentials. The picker only shows entries this build can
+actually connect. Category counts including the hidden entries are Productivity
+16, Communication 7, Teams 3, Business 6, and Developer 9.
 
 The search field is the larger field (44 px on a phone, 40 px from 640 px) with a
 magnifier at its leading edge and a clear control at its trailing edge once
@@ -69,16 +72,14 @@ the mark covers the two-line text block beside it. A saved account writes its
 state in the secondary slot; a catalog entry writes what the app is for, which is
 already published in the catalog and needs no second list.
 
-States are written, never a pill: `Connected`, `Reconnect needed`, `Not available
-on this build`. A state must be readable without hovering, and `Reconnect needed`
-is the one state that takes the warning ink. A tile with no action is a plain
-face — no focus, no hover, no pointer. A saved account tile has no hover or
-pointer except on its `Disconnect` control.
+States are written, never a pill: `Connected`, `Reconnect needed`. A state must
+be readable without hovering, and `Reconnect needed` is the one state that takes
+the warning ink. A saved account tile has no hover or pointer except on its
+`Disconnect` control.
 
-A catalog tile for a provider this build cannot serve is a plain face: it has no
-`Connect` action and writes `Not available on this build` in its secondary slot
-instead of the summary. Missing build credentials produce this state, and no
-connect attempt is made.
+A provider this build cannot serve has no tile at all. Unavailable catalog
+entries and unsupported saved accounts are filtered out of the page, so the UI
+never offers a control that cannot act and never shows a dead provider.
 
 `Connect` is a plus, not a word: the icon is decorative and the control keeps the
 word for assistive technology. `Disconnect` stays text because it acts directly
@@ -91,9 +92,9 @@ align across a row, and a long name truncates with the full name as its title.
 
 Two entries need a user-supplied address (Vana, Home Assistant). This build
 cannot start them, so the catalog command leaves them out and the picker never
-draws a tile for one: a Connect that cannot finish is not a control. `Not
-available on this build` stays the state of a saved account whose provider this
-build cannot refresh.
+draws a tile for one. The same rule applies to catalog entries without build
+credentials and to saved accounts whose provider this build cannot refresh: they
+stay out of the page, because a Connect that cannot finish is not a control.
 
 ## Provider marks
 
@@ -262,17 +263,17 @@ and loses the payload. History must never hold a mail body, a file, or a page.
 
 ## Failure states, and what each says
 
-| State                                 | Tile                          | Sheet                                                                      |
-| ------------------------------------- | ----------------------------- | -------------------------------------------------------------------------- |
-| Token expired                         | "Reconnect needed"            | "Reconnect"                                                                |
-| Revoked at provider                   | "Reconnect needed"            | "Reconnect"                                                                |
-| Scope changed                         | "Reconnect needed"            | "Review access"                                                            |
-| Not supported in this build           | "Not available on this build" | none                                                                       |
-| Missing build credentials             | "Not available on this build" | none; no connect attempt                                                   |
-| Missing Slack or Zoom app credentials | unchanged                     | "Add this app's client ID and secret to connect."                          |
-| Local callback port in use            | unchanged                     | "The local sign-in port is in use. Close the other sign-in and try again." |
-| Provider outage                       | unchanged                     | "The provider is not responding. Try again."                               |
-| Device offline                        | unchanged                     | "No connection. The call was not sent."                                    |
+| State                                 | Tile               | Sheet                                                                      |
+| ------------------------------------- | ------------------ | -------------------------------------------------------------------------- |
+| Token expired                         | "Reconnect needed" | "Reconnect"                                                                |
+| Revoked at provider                   | "Reconnect needed" | "Reconnect"                                                                |
+| Scope changed                         | "Reconnect needed" | "Review access"                                                            |
+| Not supported in this build           | not shown          | none                                                                       |
+| Missing build credentials             | not shown          | none; no connect attempt                                                   |
+| Missing Slack or Zoom app credentials | unchanged          | "Add this app's client ID and secret to connect."                          |
+| Local callback port in use            | unchanged          | "The local sign-in port is in use. Close the other sign-in and try again." |
+| Provider outage                       | unchanged          | "The provider is not responding. Try again."                               |
+| Device offline                        | unchanged          | "No connection. The call was not sent."                                    |
 
 ## What this surface must not become
 

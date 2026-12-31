@@ -304,16 +304,21 @@ export function ConnectorsPage({
     return name.toLowerCase().includes(needle) || summary.toLowerCase().includes(needle);
   }
 
-  const connected = connectors.statuses.filter((status) =>
+  const liveStatuses = connectors.statuses.filter((status) => status.kind !== "unsupported");
+  const connected = liveStatuses.filter((status) =>
     matches(
       providerName(status.provider, connectors.catalog),
       connectors.catalog.find((entry) => entry.id === status.provider)?.summary ?? ""
     )
   );
 
-  const connectedProviders = new Set(connectors.statuses.map((status) => status.provider));
+  const connectedProviders = new Set(liveStatuses.map((status) => status.provider));
   const available = connectors.catalog.filter(
-    (entry) => !connectedProviders.has(entry.id) && matches(entry.name, entry.summary)
+    (entry) =>
+      entry.available &&
+      entry.kind !== "address" &&
+      !connectedProviders.has(entry.id) &&
+      matches(entry.name, entry.summary)
   );
   const groups = connectorGroups(available);
   const noMatches = querying && connected.length === 0 && available.length === 0;
