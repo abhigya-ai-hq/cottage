@@ -262,14 +262,15 @@ export function decodeExecutionTarget(
   );
 }
 
-/** Reads active, non-revoked device rows for the picker. Labels fall back at build time. */
+/**
+ * Reads non-deleted device rows for the picker. Labels fall back at build time.
+ * Revoked rows stay in the result so a device that is still online (revocation
+ * is attribution metadata) can keep its saved label instead of a short id.
+ */
 function deletedRow(value: unknown): boolean {
   return value === 1 || value === true;
 }
 
-/**
- * Reads active, non-revoked device rows for the picker. Labels fall back at build time.
- */
 export async function readLinkedDevices(
   evolu: Pick<M1Evolu, "loadQuery">
 ): Promise<readonly LinkedDeviceRecord[]> {
@@ -278,7 +279,6 @@ export async function readLinkedDevices(
   const result: LinkedDeviceRecord[] = [];
   for (const row of rows) {
     if (deletedRow(row.isDeleted)) continue;
-    if (row.revokedAt !== null && row.revokedAt !== undefined && row.revokedAt !== "") continue;
     const deviceId = typeof row.deviceId === "string" ? row.deviceId.trim() : "";
     if (deviceId === "" || seen.has(deviceId)) continue;
     seen.add(deviceId);
@@ -292,11 +292,15 @@ export async function readLinkedDevices(
       typeof row.platform === "string" && row.platform.trim() !== "" ? row.platform.trim() : null;
     const signedAt =
       typeof row.signedAt === "string" && row.signedAt.trim() !== "" ? row.signedAt.trim() : null;
+    const revokedAt =
+      typeof row.revokedAt === "string" && row.revokedAt.trim() !== ""
+        ? row.revokedAt.trim()
+        : null;
     result.push({
       deviceId,
       label,
-      revokedAt: null,
-      state: "active",
+      revokedAt,
+      state: revokedAt === null ? "active" : "revoked",
       machineId,
       platform,
       signedAt
@@ -513,13 +517,23 @@ export function buildExecutionDevices(
   const records: LinkedDeviceRecord[] = [];
   const seen = new Set<string>();
   const hiddenWebIds = new Set<string>();
+  const revokedFallbacks = new Map<string, Pick<LinkedDeviceRecord, "label" | "platform">>();
   for (const record of input.devices) {
     const id = typeof record.deviceId === "string" ? record.deviceId.trim() : "";
-    if (id === "" || seen.has(id)) continue;
-    if (record.revokedAt !== null && record.revokedAt !== undefined && record.revokedAt !== "") {
+    if (id === "") continue;
+    const revoked =
+      record.state === "revoked" ||
+      (record.revokedAt !== null && record.revokedAt !== undefined && record.revokedAt !== "");
+    if (revoked) {
+      if (!revokedFallbacks.has(id)) {
+        revokedFallbacks.set(id, {
+          label: nonEmptyText(record.label),
+          platform: nonEmptyText(record.platform)
+        });
+      }
       continue;
     }
-    if (record.state === "revoked") continue;
+    if (seen.has(id)) continue;
     seen.add(id);
     if (id !== localId && webClientRecord(record)) {
       hiddenWebIds.add(id);
@@ -533,8 +547,9 @@ export function buildExecutionDevices(
       signedAt: nonEmptyText(record.signedAt)
     });
   }
-  // Presence may know a device before its row arrives; it is still a listed
-  // account device, with the short id standing in for its label.
+  // Presence may know a device before its row arrives, or while its row is
+  // revoked. It is still a listed account device; reuse the saved label from a
+  // revoked row rather than showing only the short id.
   for (const peer of online.keys()) {
     if (seen.has(peer) || peer === localId) continue;
     if (hiddenWebIds.has(peer)) {
@@ -548,12 +563,13 @@ export function buildExecutionDevices(
       continue;
     }
     seen.add(peer);
+    const fallback = revokedFallbacks.get(peer);
     records.push({
       deviceId: peer,
-      label: null,
+      label: fallback?.label ?? null,
       state: "active",
       machineId: null,
-      platform: null,
+      platform: fallback?.platform ?? null,
       signedAt: null
     });
   }
