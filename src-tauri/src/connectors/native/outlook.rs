@@ -1028,17 +1028,21 @@ fn email_list(
     let value = input
         .get(field)
         .ok_or_else(|| invalid(field, "is required"))?;
-    let array = value.as_array().ok_or_else(|| {
-        invalid(
-            field,
-            &format!("must be an array of {min} to {max} email addresses"),
-        )
-    })?;
+    let array_rule = if min == 0 {
+        format!("must be an array of at most {max} email addresses")
+    } else {
+        format!("must be an array of {min} to {max} email addresses")
+    };
+    let count_rule = if min == 0 {
+        format!("must contain at most {max} email addresses")
+    } else {
+        format!("must contain {min} to {max} email addresses")
+    };
+    let array = value
+        .as_array()
+        .ok_or_else(|| invalid(field, &array_rule))?;
     if array.len() < min || array.len() > max {
-        return Err(invalid(
-            field,
-            &format!("must contain {min} to {max} email addresses"),
-        ));
+        return Err(invalid(field, &count_rule));
     }
     array
         .iter()
@@ -2229,7 +2233,7 @@ mod tests {
             ),
             (
                 "outlook_send_mail",
-                json!({"to": recipients_21, "subject": "s", "body": "b"}),
+                json!({"to": recipients_21.clone(), "subject": "s", "body": "b"}),
                 "`to`",
             ),
             (
@@ -2274,7 +2278,17 @@ mod tests {
             ),
             (
                 "outlook_send_mail",
+                json!({"to": ["ok@example.com"], "cc": recipients_21.clone(), "subject": "s", "body": "b"}),
+                "`cc`",
+            ),
+            (
+                "outlook_send_mail",
                 json!({"to": ["ok@example.com"], "bcc": ["bad"], "subject": "s", "body": "b"}),
+                "`bcc`",
+            ),
+            (
+                "outlook_send_mail",
+                json!({"to": ["ok@example.com"], "bcc": recipients_21, "subject": "s", "body": "b"}),
                 "`bcc`",
             ),
             (
@@ -2751,6 +2765,30 @@ mod tests {
         assert!(!valid_utc("2026-01-01T00:00:00"));
         assert!(!valid_utc("2026-01-01T00:00:00.000Z"));
         assert!(!valid_utc("2026-01-01T00:00:00z"));
+    }
+
+    #[test]
+    fn optional_email_limit_errors_do_not_name_a_zero_minimum() {
+        let attendees: Vec<String> = (0..51).map(|i| format!("user{i}@example.com")).collect();
+        let input = json!({"attendees": attendees});
+        let error = email_list(input.as_object().unwrap(), "attendees", 0, 50)
+            .expect_err("too many attendees accepted");
+        assert_eq!(
+            error,
+            ConnectorError::InvalidInput(
+                "`attendees` must contain at most 50 email addresses".to_string()
+            )
+        );
+
+        let input = json!({"attendees": "not-an-array"});
+        let error = email_list(input.as_object().unwrap(), "attendees", 0, 50)
+            .expect_err("non-array attendees accepted");
+        assert_eq!(
+            error,
+            ConnectorError::InvalidInput(
+                "`attendees` must be an array of at most 50 email addresses".to_string()
+            )
+        );
     }
 
     #[test]
