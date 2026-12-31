@@ -323,6 +323,46 @@ export function checkObservedDigest(
   return { ok: false, trust: "unreadable", previousDigest: null };
 }
 
+/**
+ * Legacy browser pin records split for native bootstrap: core records for the
+ * configured proxy authority are imported as migration constraints, never
+ * seeded as a synthetic core digest pin. Unrelated host pins keep seeding.
+ */
+export type LegacyPinSplit =
+  | {
+      readonly kind: "ok";
+      readonly core: ListedTrustPin[];
+      readonly unrelated: ListedTrustPin[];
+    }
+  | { readonly kind: "unreadable" };
+
+export function splitLegacyPinsForProxy(
+  storage: TrustPinStore | null | undefined,
+  proxyUrl: string
+): LegacyPinSplit {
+  const listed = listTrustPins(storage);
+  if (listed.kind === "unreadable") return { kind: "unreadable" };
+  let host: string;
+  try {
+    host = new URL(proxyUrl.trim()).host;
+  } catch {
+    return { kind: "unreadable" };
+  }
+  if (host === "") return { kind: "unreadable" };
+  const core: ListedTrustPin[] = [];
+  const unrelated: ListedTrustPin[] = [];
+  for (const item of listed.pins) {
+    if (item.host === host) core.push(item);
+    else unrelated.push(item);
+  }
+  return { kind: "ok", core, unrelated };
+}
+
+/** True when a verification report carries a verified release identity. */
+export function reportRelease(report: VerificationReport): boolean {
+  return report.toJSON().verified_facts?.release !== undefined;
+}
+
 /** The host and digest a verification report attests, without trusting the caller's copy. */
 export function reportDigest(report: VerificationReport): {
   readonly host: string;

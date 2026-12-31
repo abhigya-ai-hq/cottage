@@ -193,13 +193,18 @@ export function trustSurface(trust: TrustState): TrustSurface {
     };
   }
 
+  const release = trust.summary?.release;
   return {
     ...NO_FACTS,
     label: "Encrypted",
     tone: "ok",
-    body: trustCheckedBody,
+    body:
+      release === undefined
+        ? trustCheckedBody
+        : `${trustCheckedBody} Release ${release.sequence} (${release.release_id}).`,
     checkedAt: trust.summary?.verifiedAt ?? null,
-    firstUse: trust.previousDigest === null && trust.digestTrust === "match",
+    firstUse:
+      release === undefined && trust.previousDigest === null && trust.digestTrust === "match",
     blocked: false
   };
 }
@@ -262,6 +267,13 @@ export function trustDialogDescription(
  * and nothing says the enclave is unsafe. The transcript stays readable and
  * only sending is paused. A genuine rejection stays `failed`.
  */
+/** One display line for a verified release identity, when the report carries one. */
+export function trustReleaseLabel(trust: TrustState): string | null {
+  const release = trust.summary?.release;
+  if (release === undefined) return null;
+  return `Release ${release.sequence} · ${release.release_id} · ${release.origin}`;
+}
+
 export function trustUnreachable(trust: TrustState): boolean {
   return (
     trust.status === "unreachable" ||

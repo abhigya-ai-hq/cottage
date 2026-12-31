@@ -4,10 +4,12 @@ import {
   NetworkError,
   PayloadTooLargeError,
   ProtocolError,
+  ReleaseTrustError,
   MAX_BODY_BYTES,
   connectCoreProxy,
   type CoreProxyConnection,
   type DigestAssertion,
+  type ReleaseErrorCode,
   type VerificationReport
 } from "./coreProxy";
 import {
@@ -87,18 +89,22 @@ export class ChatFailure extends Error {
   readonly status?: number;
   /** For a `digest` failure: the observed digest and the accepted one. */
   readonly digest?: DigestPinFailure;
+  /** For a release-trust failure: the shared code also written to reports. */
+  readonly releaseError?: ReleaseErrorCode;
 
   constructor(
     category: ChatFailureCategory,
     message: string,
     status?: number,
-    digest?: DigestPinFailure
+    digest?: DigestPinFailure,
+    releaseError?: ReleaseErrorCode
   ) {
     super(message);
     this.name = "ChatFailure";
     this.category = category;
     if (status !== undefined) this.status = status;
     if (digest !== undefined) this.digest = digest;
+    if (releaseError !== undefined) this.releaseError = releaseError;
   }
 }
 
@@ -340,6 +346,9 @@ function chatFailureFrom(error: unknown, signal?: AbortSignal): ChatFailure {
   if (error instanceof ChatFailure) return error;
   if (error instanceof SseProtocolError) return new ChatFailure("protocol", error.message);
 
+  if (error instanceof ReleaseTrustError) {
+    return new ChatFailure("attestation", error.message, undefined, undefined, error.code);
+  }
   if (error instanceof AttestationError) return new ChatFailure("attestation", error.message);
   if (error instanceof ConfigurationError) return new ChatFailure("configuration", error.message);
   if (error instanceof NetworkError) return new ChatFailure("network", error.message);

@@ -29,7 +29,11 @@
 import type { Invoke } from "../platform/invoke";
 import type { DeviceToolSpec } from "../ports/deviceActionTools";
 import type { M1ReasoningEffort } from "./models";
-import { listTrustPins, type TrustPinStore } from "./trustPin";
+import { splitLegacyPinsForProxy, type TrustPinStore } from "./trustPin";
+import {
+  AGENT_IMPORT_LEGACY_PINS_COMMAND,
+  AGENT_LEGACY_IMPORT_COMPLETE_COMMAND
+} from "./releaseTrust/native";
 
 /** What `agent_start` reports: the session's workspace, tools and model. */
 export type AgentStartInfo = {
@@ -147,12 +151,21 @@ export function createAgentClient(options: AgentClientOptions): AgentClient {
   async function seedPins(): Promise<void> {
     // Enumerate fully before any call: a store that cannot be trusted must not
     // seed a partial accepted set, and must not start the agent at all.
-    const listed = listTrustPins(storage);
-    if (listed.kind === "unreadable") throw new Error(UNREADABLE_PINS);
+    const split = splitLegacyPinsForProxy(storage, proxyUrl);
+    if (split.kind === "unreadable") throw new Error(UNREADABLE_PINS);
+
+    // Browser legacy core records are imported to native as pending migration
+    // constraints before core initialization. The import is marked complete
+    // even with no records so native admission never remains blocked.
+    await invoke(AGENT_IMPORT_LEGACY_PINS_COMMAND, {
+      pins: split.core.map(({ host, pin }) => ({ host, digest: pin.digest })),
+      proxyUrl
+    });
+    await invoke(AGENT_LEGACY_IMPORT_COMPLETE_COMMAND, { proxyUrl });
 
     // Sequential on purpose: the order is the caller's, and a rejected seed
     // stops the loop so a later pin cannot mask a failed one.
-    for (const { host, pin } of listed.pins) {
+    for (const { host, pin } of split.unrelated) {
       await invoke("agent_seed_pin", { host, digest: pin.digest, proxyUrl });
     }
   }

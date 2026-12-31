@@ -67,9 +67,15 @@ test("start seeds the accepted pins before it starts the agent", async () => {
 
   const info = await client.start("conversation");
 
-  expect(calls.map((call) => call.command)).toEqual(["agent_seed_pin", "agent_start"]);
-  expect(calls[0]!.args).toEqual({ host: HOST, digest: DIGEST, proxyUrl: PROXY });
-  expect(calls[1]!.args).toEqual({ conversationId: "conversation", proxyUrl: PROXY });
+  expect(calls.map((call) => call.command)).toEqual([
+    "agent_import_legacy_pins",
+    "agent_legacy_import_complete",
+    "agent_seed_pin",
+    "agent_start"
+  ]);
+  expect(calls[0]!.args).toEqual({ pins: [], proxyUrl: PROXY });
+  expect(calls[2]!.args).toEqual({ host: HOST, digest: DIGEST, proxyUrl: PROXY });
+  expect(calls[3]!.args).toEqual({ conversationId: "conversation", proxyUrl: PROXY });
   expect(info).toEqual(START_INFO);
 });
 
@@ -79,8 +85,12 @@ test("a phone sends the device-tool manifest into the start call", async () => {
 
   await client.start("conversation", { deviceTools: DEVICE_TOOLS });
 
-  expect(calls.map((call) => call.command)).toEqual(["agent_start"]);
-  expect(calls[0]!.args.deviceTools).toEqual(DEVICE_TOOLS);
+  expect(calls.map((call) => call.command)).toEqual([
+    "agent_import_legacy_pins",
+    "agent_legacy_import_complete",
+    "agent_start"
+  ]);
+  expect(calls[2]!.args.deviceTools).toEqual(DEVICE_TOOLS);
 });
 
 test("desktop sends no manifest and gains no device tools", async () => {
@@ -89,8 +99,8 @@ test("desktop sends no manifest and gains no device tools", async () => {
 
   await client.start("conversation");
 
-  expect(calls[0]!.args).toEqual({ conversationId: "conversation", proxyUrl: PROXY });
-  expect(calls[0]!.args).not.toHaveProperty("deviceTools");
+  expect(calls[2]!.args).toEqual({ conversationId: "conversation", proxyUrl: PROXY });
+  expect(calls[2]!.args).not.toHaveProperty("deviceTools");
 });
 
 test("an empty manifest is left out rather than sent", async () => {
@@ -99,7 +109,7 @@ test("an empty manifest is left out rather than sent", async () => {
 
   await client.start("conversation", { deviceTools: [] });
 
-  expect(calls[0]!.args).not.toHaveProperty("deviceTools");
+  expect(calls[2]!.args).not.toHaveProperty("deviceTools");
 });
 
 test("a chosen project folder travels as the workspace root", async () => {
@@ -108,7 +118,7 @@ test("a chosen project folder travels as the workspace root", async () => {
 
   await client.start("conversation", { workspaceRoot: " /Users/reader/Projects/Pilot " });
 
-  expect(calls[0]!.args.workspaceRoot).toBe("/Users/reader/Projects/Pilot");
+  expect(calls[2]!.args.workspaceRoot).toBe("/Users/reader/Projects/Pilot");
 });
 
 test("no folder, a blank folder, or a null folder sends no root", async () => {
@@ -130,9 +140,9 @@ test("a non-empty instruction block travels trimmed, and a blank one does not", 
   await client.start("conversation", { instructions: "   \n\t " });
   await client.start("conversation", { instructions: "" });
 
-  expect(calls[0]!.args.instructions).toBe("App instructions:\nBe brief.");
-  expect(calls[1]!.args).not.toHaveProperty("instructions");
-  expect(calls[2]!.args).not.toHaveProperty("instructions");
+  expect(calls[2]!.args.instructions).toBe("App instructions:\nBe brief.");
+  expect(calls[5]!.args).not.toHaveProperty("instructions");
+  expect(calls[8]!.args).not.toHaveProperty("instructions");
 });
 
 test("the conversation's model and its effort travel into the start call", async () => {
@@ -146,10 +156,10 @@ test("the conversation's model and its effort travel into the start call", async
     reasoningEfforts: ["high", "medium", "low"]
   });
 
-  expect(calls[0]!.args.model).toBe("glm-5-3");
-  expect(calls[0]!.args.reasoning).toBe(true);
-  expect(calls[0]!.args.reasoningEffort).toBe("low");
-  expect(calls[0]!.args.reasoningEfforts).toEqual(["high", "medium", "low"]);
+  expect(calls[2]!.args.model).toBe("glm-5-3");
+  expect(calls[2]!.args.reasoning).toBe(true);
+  expect(calls[2]!.args.reasoningEffort).toBe("low");
+  expect(calls[2]!.args.reasoningEfforts).toEqual(["high", "medium", "low"]);
 });
 
 test("a vision model starts with image input enabled", async () => {
@@ -159,8 +169,8 @@ test("a vision model starts with image input enabled", async () => {
   await client.start("conversation", { model: "deepseek-v4-1-flash", imageInput: true });
   await client.start("conversation", { model: "gpt-129b" });
 
-  expect(calls[0]!.args.imageInput).toBe(true);
-  expect(calls[1]!.args).not.toHaveProperty("imageInput");
+  expect(calls[2]!.args.imageInput).toBe(true);
+  expect(calls[5]!.args).not.toHaveProperty("imageInput");
 });
 
 test("a reasoning entry with no tiers still sends its effort and the flag", async () => {
@@ -175,7 +185,7 @@ test("a reasoning entry with no tiers still sends its effort and the flag", asyn
     reasoningEffort: "none"
   });
 
-  expect(calls[0]!.args).toEqual({
+  expect(calls[2]!.args).toEqual({
     conversationId: "conversation",
     proxyUrl: PROXY,
     model: "tierless-model",
@@ -210,6 +220,8 @@ test("every valid pin is seeded in storage order", async () => {
   await client.seedPins();
 
   expect(calls).toEqual([
+    { command: "agent_import_legacy_pins", args: { pins: [], proxyUrl: PROXY } },
+    { command: "agent_legacy_import_complete", args: { proxyUrl: PROXY } },
     { command: "agent_seed_pin", args: { host: HOST, digest: DIGEST, proxyUrl: PROXY } },
     {
       command: "agent_seed_pin",
@@ -225,7 +237,7 @@ test("a failed seed rejects and the agent never starts", async () => {
   const client = createAgentClient({ invoke, storage: pinnedStorage(), proxyUrl: PROXY });
 
   await expect(client.start("conversation")).rejects.toThrow("agent-trust-pin-changed");
-  expect(calls.map((call) => call.command)).toEqual(["agent_seed_pin"]);
+  expect(calls.map((call) => call.command)).toEqual(["agent_import_legacy_pins"]);
 });
 
 test("one proxy URL reaches both commands", async () => {
@@ -234,8 +246,7 @@ test("one proxy URL reaches both commands", async () => {
 
   await client.start("conversation");
 
-  expect(calls[0]!.args.proxyUrl).toBe(PROXY);
-  expect(calls[1]!.args.proxyUrl).toBe(PROXY);
+  for (const call of calls) expect(call.args.proxyUrl).toBe(PROXY);
 });
 
 test("no accepted pins still starts the agent", async () => {
@@ -243,7 +254,11 @@ test("no accepted pins still starts the agent", async () => {
   const client = createAgentClient({ invoke, storage: new MemoryStorage(), proxyUrl: PROXY });
 
   expect(await client.start("conversation")).toEqual(START_INFO);
-  expect(calls.map((call) => call.command)).toEqual(["agent_start"]);
+  expect(calls.map((call) => call.command)).toEqual([
+    "agent_import_legacy_pins",
+    "agent_legacy_import_complete",
+    "agent_start"
+  ]);
 });
 
 test("a missing store fails closed before any invoke", async () => {
@@ -351,6 +366,32 @@ test("an invalid start reply rejects", async () => {
     const client = createAgentClient({ invoke, storage: new MemoryStorage(), proxyUrl: PROXY });
 
     await expect(client.start("c")).rejects.toThrow("The agent start reply was not valid.");
-    expect(calls.map((call) => call.command)).toEqual(["agent_start"]);
+    expect(calls.map((call) => call.command)).toEqual([
+      "agent_import_legacy_pins",
+      "agent_legacy_import_complete",
+      "agent_start"
+    ]);
   }
+});
+
+test("a browser legacy core pin is imported rather than seeded as a core digest", async () => {
+  const storage = new MemoryStorage();
+  writeTrustPin(storage, "proxy.example", DIGEST, NOW);
+  writeTrustPin(storage, OTHER_HOST, OTHER_DIGEST, NOW);
+  const { calls, invoke } = recorder();
+  const client = createAgentClient({ invoke, storage, proxyUrl: PROXY });
+
+  await client.seedPins();
+
+  expect(calls.map((call) => call.command)).toEqual([
+    "agent_import_legacy_pins",
+    "agent_legacy_import_complete",
+    "agent_seed_pin"
+  ]);
+  expect(calls[0]!.args).toEqual({
+    pins: [{ host: "proxy.example", digest: DIGEST }],
+    proxyUrl: PROXY
+  });
+  expect(calls[1]!.args).toEqual({ proxyUrl: PROXY });
+  expect(calls[2]!.args).toEqual({ host: OTHER_HOST, digest: OTHER_DIGEST, proxyUrl: PROXY });
 });
