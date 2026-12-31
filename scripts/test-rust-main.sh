@@ -117,6 +117,7 @@ agent_targets() {
         Darwin)
             printf '%s\n' \
                 aarch64-apple-darwin \
+                x86_64-apple-darwin \
                 x86_64-unknown-linux-gnu \
                 aarch64-unknown-linux-gnu
             ;;

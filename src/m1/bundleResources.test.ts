@@ -176,14 +176,15 @@ test("the base bundle lists exactly the seventeen model and licence resources an
   expect(resourceEntries(desktop).sort()).toEqual([...DESKTOP_RESOURCES, ...LEGAL_SOURCES].sort());
 });
 
-test("the macOS overlay keeps every base resource and adds three helpers", () => {
+test("the macOS overlay keeps every base resource and adds four helpers", () => {
   const entries = resourceEntries(macos);
   for (const key of [...DESKTOP_RESOURCES, ...LEGAL_SOURCES]) {
     expect(entries).toContain(key);
   }
-  expect(entries).toHaveLength(DESKTOP_RESOURCES.length + LEGAL_SOURCES.length + 3);
+  expect(entries).toHaveLength(DESKTOP_RESOURCES.length + LEGAL_SOURCES.length + 4);
   for (const target of [
     "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
     "x86_64-unknown-linux-gnu",
     "aarch64-unknown-linux-gnu"
   ]) {

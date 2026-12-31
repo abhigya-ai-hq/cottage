@@ -104,13 +104,13 @@ describe("validateConfig", () => {
   test("accepts the shipped maps and inherits base entries for Windows", () => {
     const effective = validateConfig({ base: baseMap(), macos: macosMap(), linux: linuxMap() });
 
-    expect(Object.keys(effective.macos)).toHaveLength(ALL_BASE_RESOURCES.length + 3);
+    expect(Object.keys(effective.macos)).toHaveLength(ALL_BASE_RESOURCES.length + 4);
     expect(Object.keys(effective.linux)).toHaveLength(ALL_BASE_RESOURCES.length + 2);
     expect(Object.keys(effective.windows)).toHaveLength(ALL_BASE_RESOURCES.length);
     expect(effective.windows).toEqual(effective.base);
   });
 
-  test("the shipped config files validate with 22 base, 25 macOS, 24 Linux, and 22 Windows entries", () => {
+  test("the shipped config files validate with 22 base, 26 macOS, 24 Linux, and 22 Windows entries", () => {
     const read = (name: string): ResourceMap => {
       const file = new URL(`../src-tauri/${name}`, import.meta.url);
       const parsed = JSON.parse(readFileSync(file, "utf8")) as {
@@ -131,7 +131,7 @@ describe("validateConfig", () => {
     });
 
     expect(Object.keys(effective.base)).toHaveLength(22);
-    expect(Object.keys(effective.macos)).toHaveLength(25);
+    expect(Object.keys(effective.macos)).toHaveLength(26);
     expect(Object.keys(effective.linux)).toHaveLength(24);
     expect(Object.keys(effective.windows)).toHaveLength(22);
     expect(effective.windows).toEqual(effective.base);
@@ -227,9 +227,10 @@ describe("validateConfig", () => {
 });
 
 describe("requiredHelpers", () => {
-  test("macOS carries three helpers", () => {
-    expect(requiredHelpers("macos")).toHaveLength(3);
+  test("macOS carries four helpers", () => {
+    expect(requiredHelpers("macos")).toHaveLength(4);
     expect(requiredHelpers("macos")).toContain("aarch64-apple-darwin");
+    expect(requiredHelpers("macos")).toContain("x86_64-apple-darwin");
   });
 
   test("Linux carries two helpers", () => {
