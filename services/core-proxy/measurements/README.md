@@ -116,9 +116,11 @@ are rejected, version must be `1`, `measurement` is 1 to 128 characters, hex
 fields must be lowercase and exact length, and PCR keys must be exactly `0`,
 `1`, `2` for a release. The Go `sign`/`verify` commands reject a placeholder
 even if it is validly signed; `validate`/`inspect` accept placeholder manifests
-for schema inspection and placeholder fixture tests. The manifest helpers do
-not enforce release-specific marker rejection; the release proxy check and
-client trust-root staging do.
+for schema inspection and placeholder fixture tests. The Go measurement tool
+and TypeScript `verifySignedNitroManifest` helper do not enforce release-specific
+marker rejection; the release proxy check and client trust-root staging do. The
+Rust legacy `NitroPolicy::from_signed_manifest_json` path rejects the public
+test-vector key and dev/test/synthetic `key_id` markers.
 
 ### Detached measurement signature sidecar
 
