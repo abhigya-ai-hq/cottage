@@ -11,17 +11,15 @@
 # invoke manually on a runner with Docker and access to the pinned base images.
 #
 # Usage:
-#   ./scripts/verify-reproducible-build.sh <core|local-proxy|mocks> \
+#   ./scripts/verify-reproducible-build.sh <core|mocks> \
 #     [extra docker build arguments...]
 #
 # Examples:
 #   ./scripts/verify-reproducible-build.sh core --build-arg MODE=nitro
-#   ./scripts/verify-reproducible-build.sh local-proxy --build-arg MODE=dev
 #   ./scripts/verify-reproducible-build.sh mocks
 #
-# For a release local-proxy build, pass the same manifest/signature/public-key
-# build args to both builds. Build args can include secrets? Do not pass private
-# signing keys; only public release inputs are ever needed.
+# Only public release inputs are ever needed; never pass private signing keys
+# as build arguments.
 
 set -euo pipefail
 
@@ -30,9 +28,9 @@ cd "$service_dir"
 
 target=${1:-}
 case "$target" in
-    core|local-proxy|mocks) shift ;;
+    core|mocks) shift ;;
     *)
-        printf 'usage: %s <core|local-proxy|mocks> [docker build args...]\n' "$0" >&2
+        printf 'usage: %s <core|mocks> [docker build args...]\n' "$0" >&2
         exit 2
         ;;
 esac

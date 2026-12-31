@@ -8,8 +8,8 @@ out of scope.
 1. **Prompt and completion content.** Must not exist in plaintext outside the
    core's process memory and the client.
 2. **The Cottage entitlement token.** Carries the user's authorisation. The core
-   must not log it, an untrusted forwarder must not need it, and the local
-   proxy must not write it to disk.
+   must not log it, an untrusted forwarder must not need it, and the client must
+   not write it to disk.
 3. **The Tinfoil API key.** Held only by the core; never sent to the client and
    never logged.
 4. **The Kagi API key.** Held only by the core for the web routes; never sent to
@@ -83,9 +83,10 @@ out of scope.
   the same image id only until the measurement changes. The client can detect
   the latter, not the former.
 - **The `dev` and `off` modes.** They prove the protocol plumbing, not trust.
-  `dev` trusts an Ed25519 root handed to the local proxy; `off` seals to a
-  static key. Both are rejected by `scripts/check-release.sh`, and neither is a
-  security claim. A user running a `dev` build is not protected by anything.
+  `dev` trusts an Ed25519 root handed to the client; `off` seals to a static
+  key. Both are rejected by client release builds and
+  `scripts/check-release.sh`, and neither is a security claim. A user running a
+  `dev` build is not protected by anything.
 
 ## Known gaps and limits
 
@@ -156,9 +157,7 @@ Kagi key, the usage sink token or URL, the prompt, the completion, the token,
 the query, a result URL, an opened URL, page content, a body, a body hash,
 provider headers, or raw provider bytes. Provider and usage sink errors and
 logs are reduced to fixed error classes and copied into fixed-size safe tokens,
-never verbatim. The local proxy logs the route, outcome, status, mode, stream
-flag, stage, and
-duration, and never the token or body.
+never verbatim. The client must never log the token or body.
 
 ## Host is untrusted
 
@@ -171,7 +170,7 @@ selects, not by this protocol.
 ## Non-goals
 
 - Hiding the fact that Cottage is being used.
-- Protecting a client whose local machine is compromised: the local proxy holds
+- Protecting a client whose local machine is compromised: the client holds
   plaintext by definition.
 - Pricing, plans, quota, or account management. The entitlement token is
   verified, not issued, here; admission and usage recording are delegated to

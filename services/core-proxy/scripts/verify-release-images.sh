@@ -1,24 +1,16 @@
 #!/usr/bin/env bash
 #
-# Verify that the signed release manifest binds the measured core image, and
-# record the other release image digests separately.
+# Verify that the signed release manifest binds the measured core image.
 #
 # Inputs:
-#   --manifest <path>             release manifest (strict schema)
-#   --core-digest <digest>        built/pushed core registry digest; compared
-#                                 with the manifest oci_image_digest
-#   --local-proxy-digest <digest> built/pushed local-proxy registry digest;
-#                                 recorded only, never compared to the manifest
-#   --out <path>                  optional JSON digest summary for release assets
+#   --manifest <path>      release manifest (strict schema)
+#   --core-digest <digest> built/pushed core registry digest; compared
+#                          with the manifest oci_image_digest
+#   --out <path>           optional JSON digest summary for release assets
 #
 # Registry digest inputs accept either sha256:<64 lowercase hex> or bare 64
 # lowercase hex and are normalized to sha256:<64 lowercase hex>. The manifest
 # value itself stays strict sha256:<64 lowercase hex>.
-#
-# The manifest oci_image_digest binds only the measured core image. The
-# local-proxy image embeds the signed manifest, so comparing its digest to the
-# manifest value would be circular and is never done. The local-proxy digest
-# is emitted separately on stdout and, when requested, to --out.
 #
 # stdout: key=value digest summary (safe to save as a release asset)
 # stderr: diagnostics
@@ -36,17 +28,16 @@ fail() {
 }
 
 usage() {
-    printf 'usage: %s --manifest <path> --core-digest <digest> --local-proxy-digest <digest> [--out <path>]\n' "$0" >&2
+    printf 'usage: %s --manifest <path> --core-digest <digest> [--out <path>]\n' "$0" >&2
 }
 
 manifest=""
 core_input=""
-local_proxy_input=""
 out=""
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --manifest|--core-digest|--local-proxy-digest|--out)
+        --manifest|--core-digest|--out)
             [ $# -ge 2 ] || {
                 usage
                 fail "$1 needs a value"
@@ -54,7 +45,6 @@ while [ $# -gt 0 ]; do
             case "$1" in
                 --manifest) manifest=$2 ;;
                 --core-digest) core_input=$2 ;;
-                --local-proxy-digest) local_proxy_input=$2 ;;
                 --out) out=$2 ;;
             esac
             shift 2
@@ -72,7 +62,6 @@ done
 
 [ -n "$manifest" ] || fail "--manifest is required"
 [ -n "$core_input" ] || fail "--core-digest is required"
-[ -n "$local_proxy_input" ] || fail "--local-proxy-digest is required (recorded separately, never compared to the manifest)"
 [ -f "$manifest" ] || fail "the manifest file is missing: $manifest"
 
 GO=$(command -v go) || fail "go is not on PATH: install Go 1.27 or set PATH"
@@ -125,10 +114,7 @@ normalize_digest() {
 }
 
 core_digest=$(normalize_digest "--core-digest" "$core_input")
-local_proxy_digest=$(normalize_digest "--local-proxy-digest" "$local_proxy_input")
 
-# oci_image_digest binds only the measured core image. Never compare the
-# manifest value with the local-proxy image: that image embeds the manifest.
 [ "$manifest_oci" = "$core_digest" ] \
     || fail "manifest oci_image_digest $manifest_oci does not match core image digest $core_digest"
 
@@ -139,8 +125,7 @@ if [ -n "$out" ]; then
     {
         printf '{\n'
         printf '  "manifest_oci_image_digest": "%s",\n' "$manifest_oci"
-        printf '  "core_digest": "%s",\n' "$core_digest"
-        printf '  "local_proxy_digest": "%s"\n' "$local_proxy_digest"
+        printf '  "core_digest": "%s"\n' "$core_digest"
         printf '}\n'
     } >"$out_tmp"
     mv "$out_tmp" "$out"
@@ -149,8 +134,6 @@ fi
 
 printf 'manifest_oci_image_digest=%s\n' "$manifest_oci"
 printf 'core_digest=%s\n' "$core_digest"
-printf 'local_proxy_digest=%s\n' "$local_proxy_digest"
 
 printf 'ok: manifest oci_image_digest matches the core image digest\n' >&2
-printf 'ok: local-proxy digest recorded separately (not compared to the manifest)\n' >&2
 printf '\nverify-release-images passed\n' >&2

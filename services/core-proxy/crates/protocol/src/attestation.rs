@@ -226,8 +226,7 @@ pub struct NitroPolicy {
     /// SHA-256 digest of the enclave image (EIF) the PCRs describe.
     pub image_sha256: String,
     /// OCI registry digest of the measured core proxy image (`sha256:<hex>`).
-    /// Binds only the core image; the local-proxy digest is recorded
-    /// separately and never compared with this field.
+    /// Binds only the core image.
     pub oci_image_digest: String,
     /// Exact proxy release tag.
     pub source_tag: String,
@@ -265,9 +264,7 @@ pub struct NitroManifest {
     #[serde(default)]
     pub image_sha256: Option<String>,
     /// OCI registry digest of the measured core proxy image
-    /// (`sha256:<64 lowercase hex>`). Binds only the core image; the
-    /// local-proxy digest is recorded separately and never compared with this
-    /// field.
+    /// (`sha256:<64 lowercase hex>`). Binds only the core image.
     #[serde(default)]
     pub oci_image_digest: Option<String>,
     /// Exact proxy release tag.

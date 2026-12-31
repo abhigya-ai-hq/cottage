@@ -5,8 +5,8 @@ package main
 // Command mock-attestor serves dev attestation documents for a core that is not
 // running.
 //
-// It is attestation only: it cannot decrypt a request. Use it to exercise the
-// local proxy's verification paths offline, never as a substitute for the core.
+// It is attestation only: it cannot decrypt a request. Use it to exercise
+// client verification paths offline, never as a substitute for the core.
 import (
 	"crypto/ed25519"
 	"encoding/base64"

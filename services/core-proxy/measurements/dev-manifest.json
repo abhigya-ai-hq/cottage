@@ -5,5 +5,5 @@
   "root_public_key_b64": "JUO5L_EJVRFHatyDadtt3JM2ZaEZeN2hQE7hBmypVZ0",
   "measurement": "dev-measurement-v1",
   "trust": "none",
-  "note": "Test harness only. The dev root is generated per run by scripts/e2e.sh and supplied to the local proxy through COTTAGE_DEV_ROOT. This file documents the reference harness, it does not pin anything at runtime and it is not a security claim."
+  "note": "Test harness only. The dev root is generated per run by scripts/e2e.sh and supplied to the client through COTTAGE_DEV_ROOT. This file documents the reference harness, it does not pin anything at runtime and it is not a security claim."
 }

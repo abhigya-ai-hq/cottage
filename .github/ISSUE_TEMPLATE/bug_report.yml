@@ -21,7 +21,6 @@ body:
         - Linux
         - iOS
         - Android
-        - Local proxy
         - Core proxy
         - Repository tooling
     validations:

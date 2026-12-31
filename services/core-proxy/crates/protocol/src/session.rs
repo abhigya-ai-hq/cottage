@@ -1,7 +1,7 @@
 //! The sealed session: HPKE establishment, key schedule, request envelope,
 //! response frames.
 //!
-//! Both directions live here. [`ClientSession`] is what the local proxy uses.
+//! Both directions live here. [`ClientSession`] is what the client uses.
 //! [`ServerSession`] is the other half; the core implements it in Go, and this
 //! Rust copy exists so the client can be tested against a full round trip
 //! without a Go process.
@@ -293,8 +293,8 @@ impl Drop for ClientSession {
 /// The receiving half of a sealed session.
 ///
 /// The production core is Go. This implementation exists for round-trip tests
-/// and for the local proxy's fake core. It is not linked into a release binary
-/// by anything in this workspace.
+/// and for the client's fake core. It is not linked into a release binary by
+/// anything in this workspace.
 pub struct ServerSession {
     session_id: Vec<u8>,
     c2s: Zeroizing<[u8; AEAD_KEY_LEN]>,
@@ -635,7 +635,7 @@ pub struct SealedErrorBody {
     pub code: String,
     /// Generic message, never user data.
     pub message: String,
-    /// HTTP status the local proxy should use.
+    /// HTTP status the client should present.
     pub status: u16,
 }
 

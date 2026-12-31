@@ -12,8 +12,8 @@ import (
 )
 
 // DefaultDevMeasurement is the measurement the reference dev harness reports.
-// A dev build is a test harness, not a trust claim; the local proxy pins this
-// value at build time, and a release build must not contain it.
+// A dev build is a test harness, not a trust claim; clients pin this value at
+// build time, and a release build must not contain it.
 const DefaultDevMeasurement = "dev-measurement-v1"
 
 func bootSessionKey() ([]byte, error) {

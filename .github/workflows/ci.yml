@@ -414,9 +414,6 @@ jobs:
           - image: core
             dockerfile: build/Dockerfile.core
             mode: dev
-          - image: local-proxy
-            dockerfile: build/Dockerfile.local-proxy
-            mode: dev
           - image: mocks
             dockerfile: build/Dockerfile.mocks
             mode: ""

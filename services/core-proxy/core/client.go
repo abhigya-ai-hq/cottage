@@ -123,7 +123,7 @@ type Attestation struct {
 }
 
 // Client is a reference implementation of the protocol's client half. The
-// production client is the Rust local proxy; this one exists for tests, for
+// production client is the native app client; this one exists for tests, for
 // operator smoke checks, and for the harness binaries.
 type Client struct {
 	// BaseURL is the core origin, without a trailing slash.

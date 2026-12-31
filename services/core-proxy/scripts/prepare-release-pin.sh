@@ -51,7 +51,6 @@ public_key_file=${COTTAGE_RELEASE_PUBLIC_KEY_FILE:-}
 
 # shellcheck disable=SC2034
 GO=$(command -v go) || fail "go is not on PATH: install Go 1.27 or set PATH"
-CARGO=$(command -v cargo) || fail "cargo is not on PATH: install Rust or set PATH"
 BUN=$(command -v bun) || fail "bun is not on PATH: needed to regenerate and build client pins"
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/cottage-prepare-pin.XXXXXX")
@@ -116,16 +115,6 @@ pass "installed release pin verifies, including the generated client pin module"
 (cd "$repo_root" && COTTAGE_RELEASE_BUILD=1 "$BUN" run build) \
     || fail "release client build failed with the installed pin"
 pass "release client build passed with the installed pin"
-
-# Compile against the installed tracked pin files, not caller override paths.
-(cd "$service_dir" && \
-    COTTAGE_NITRO_MANIFEST="" \
-    COTTAGE_NITRO_MANIFEST_SIGNATURE="" \
-    COTTAGE_RELEASE_PUBLIC_KEY="" \
-    COTTAGE_RELEASE_PUBLIC_KEY_FILE="" \
-    "$CARGO" check --locked -p cottage-local-proxy --no-default-features --features nitro --quiet) \
-    || fail "Nitro local-proxy check failed with the installed pin"
-pass "Nitro local-proxy build check passed with the installed pin"
 
 succeeded=true
 printf '\nprepare-release-pin passed: real release pins are installed only in the working tree; do not commit them\n'

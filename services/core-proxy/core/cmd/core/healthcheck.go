@@ -47,8 +47,8 @@ func probeHealth(address string) error {
 		probeHost = "::1"
 	}
 	target := "http://" + net.JoinHostPort(probeHost, port) + "/healthz"
-	// The local proxy accepts only a loopback Host header. Match the address
-	// family so a non-default loopback bind still sends an accepted Host.
+	// The core accepts only a loopback Host header. Match the address family
+	// so a non-default loopback bind still sends an accepted Host.
 	headerHost := net.JoinHostPort(probeHost, port)
 	if ip := net.ParseIP(probeHost); ip != nil && ip.IsLoopback() {
 		if ip.To4() == nil {

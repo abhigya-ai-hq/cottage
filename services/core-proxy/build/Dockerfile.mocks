@@ -1,5 +1,5 @@
 # Build the dev harness tools: the mock upstream, the key and token generators,
-# and the replay probe.
+# and the request and replay probes.
 #
 # These are test binaries. They must never be deployed: gen-keys mints keys and
 # mint-token signs entitlement tokens. The image is labeled non-deployable and
@@ -23,6 +23,7 @@ RUN go build -ldflags="-s -w -buildid=" -o /out/mock-upstream ./mocks/cmd/mock-u
     && go build -ldflags="-s -w -buildid=" -o /out/mint-token ./mocks/cmd/mint-token \
     && go build -ldflags="-s -w -buildid=" -o /out/gen-keys ./mocks/cmd/gen-keys \
     && go build -ldflags="-s -w -buildid=" -o /out/replay ./mocks/cmd/replay \
+    && go build -ldflags="-s -w -buildid=" -o /out/probe ./mocks/cmd/probe \
     && go build -ldflags="-s -w -buildid=" -o /out/mock-kagi ./mocks/cmd/mock-kagi
 
 # debian:bookworm-slim (runtime image; update the digest deliberately).

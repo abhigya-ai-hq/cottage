@@ -140,7 +140,6 @@ Under consideration. These may not ship.
 ## Not planned
 
 - An in-app updater. Releases are handled outside the client.
-- An embedded local proxy.
 - Hosted backend, database, or deployment code in this repository. The public
   core proxy is part of this repository.
 

@@ -5,7 +5,7 @@ Cottage is a public monorepo for the client and the open-source attested proxy a
 ## Boundaries
 
 - The proxy is the only server code. Never add backend, auth, billing, control-plane, database, migration, queue, KMS, or deployment source elsewhere. The proxy may verify tokens and API keys locally and must stay reproducible without proprietary code or secrets.
-- No local proxy in the client. The standalone local proxy is `services/core-proxy/local-proxy`.
+- No local proxy. The client talks to the proxy protocol directly. Do not add a local proxy component to the client, the service, or the tooling.
 - No updater plugin, endpoints, preferences, or in-app update checker.
 - No remote feature flags or runtime flag fetches; behavior is local and build-time.
 - No upstream hosts, deployment URLs, update URLs, or runtime-fetched trust anchors. Only the proxy root and pinned release measurement manifest may be trust anchors. A dev root is allowed only in dev builds and must never ship in a release.

@@ -33,7 +33,7 @@ the exact payload bytes, so a verifier compares bytes, not re-serialised JSON.
 | `root_seed_b64url` / `root_seed_b64` | The same seed in base64url and standard base64. |
 | `root_public_key_b64` | base64url root public key. |
 | `root_public_key_b64_std` / `root_public_key_hex` | The same public key in standard base64 and hex. |
-| `measurement` | `dev-measurement-v1`, the value the local proxy pins. |
+| `measurement` | `dev-measurement-v1`, the value the client pins. |
 | `nonce` | base64url of bytes `00 … 1f`. |
 | `session_id` | base64url of bytes `a0 … af`. |
 | `session_public_key` | base64url of bytes `01 … 20`. |
