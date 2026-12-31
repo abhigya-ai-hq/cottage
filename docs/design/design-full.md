@@ -487,8 +487,8 @@ step, so a tile takes the same 2 px ink border and `shadow-m1-pop` as the other
 key surfaces; otherwise the plane reads as a hole in the canvas rather than a
 card on it. "Space, not another card" governs a reading surface whose groups are
 separated by rhythm; the catalog is instead a set of peers, and a peer needs a
-face to be recognised and selected without repeating a row label twenty-seven
-times. Tiles are not licence for cards elsewhere, and they never nest.
+face to be recognised and selected without repeating a row label on every tile.
+Tiles are not licence for cards elsewhere, and they never nest.
 
 The page, its states and the mark policy are in `docs/design/connections.md`.
 The earlier "rows, not cards; names as text" decision was reversed on

@@ -229,13 +229,14 @@ CARGO_PROFILE_DEV_DEBUG=0 bunx tauri android build --debug --apk --target aarch6
 That number is not a shipping size. Compare release builds when discussing app
 size.
 
-## Embedding the Google client credentials
+## Embedding connector client credentials
 
-The Google connector tiles need the OAuth client ID and client secret at
-compile time: `src-tauri/build.rs` reads `COTTAGE_GOOGLE_CLIENT_ID` and
-`COTTAGE_GOOGLE_CLIENT_SECRET` and re-runs when either changes. Keep both
-outside the repository, for example in `~/.config/cottage/build.env` with mode
-`600`, and source it before the build:
+The Google and Microsoft connector tiles need their client credentials at
+compile time: `src-tauri/build.rs` reads `COTTAGE_GOOGLE_CLIENT_ID`,
+`COTTAGE_GOOGLE_CLIENT_SECRET`, and `COTTAGE_MICROSOFT_CLIENT_ID`, and re-runs
+when any of them changes. Keep the values outside the repository, for example
+in `~/.config/cottage/build.env` with mode `600`, and source it before the
+build:
 
 ```bash
 set -a
@@ -244,10 +245,14 @@ set +a
 bunx tauri android build --apk --target aarch64
 ```
 
-Without the ID the build still succeeds, but the Gmail, Drive, and Docs tiles
-report that sign-in for that app is not set up in this build. Without the
-secret, sign-in reaches Google but the token exchange fails. Never commit
-either value or the file that holds them.
+Without a Google ID the build still succeeds, but every Google tile shows
+`Not available on this build` and makes no connect attempt. Without the Google
+secret, sign-in reaches Google but the token exchange fails, so set both Google
+values together. Without `COTTAGE_MICROSOFT_CLIENT_ID`, the OneDrive, Outlook,
+Microsoft Teams, and Azure tiles show `Not available on this build` and make no
+connect attempt. Never commit any of these values or the file that holds them.
+See [`connectors-setup.md`](connectors-setup.md) for the full connector setup
+and requirements.
 
 ## Release values for the Cottage default origins
 
