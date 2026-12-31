@@ -267,20 +267,14 @@ impl TeamsConnector {
 
                 // The error is deliberately dropped: its display includes the
                 // URL, and a URL here carries the query string.
-                let response = request
-                    .send()
-                    .await
-                    .map_err(|_| ConnectorError::Transport("network".to_string()))?;
+                let response = request.send().await.map_err(|_| transport_error())?;
                 let status = response.status().as_u16();
-                let body = response
-                    .text()
-                    .await
-                    .map_err(|_| ConnectorError::Transport("network".to_string()))?;
+                let body = response.text().await.map_err(|_| transport_error())?;
                 respond(call.shape, status, &body)
             }
             // No client was built, so no request can be made. The first call
             // reports a transport failure instead of sending unverified.
-            TeamsApi::Live(None) => Err(ConnectorError::Transport("network".to_string())),
+            TeamsApi::Live(None) => Err(transport_error()),
             TeamsApi::Fixed(fixed) => fixed.send(call),
         }
     }
@@ -329,12 +323,19 @@ impl TeamsApi {
     }
 }
 
+/// What a canned fake request produces.
+enum FixedOutcome {
+    /// A provider reply with a status and raw body.
+    Reply { status: u16, body: String },
+    /// A transport failure before any provider response.
+    TransportFailure,
+}
+
 /// One canned reply for a fake Graph api.
 pub(crate) struct FixedCall {
     line: String,
     request_body: Option<Value>,
-    status: u16,
-    body: String,
+    outcome: FixedOutcome,
 }
 
 impl FixedCall {
@@ -343,8 +344,10 @@ impl FixedCall {
         Self {
             line: line.to_string(),
             request_body: None,
-            status,
-            body: body.to_string(),
+            outcome: FixedOutcome::Reply {
+                status,
+                body: body.to_string(),
+            },
         }
     }
 
@@ -353,8 +356,10 @@ impl FixedCall {
         Self {
             line: line.to_string(),
             request_body: Some(request_body),
-            status,
-            body: body.to_string(),
+            outcome: FixedOutcome::Reply {
+                status,
+                body: body.to_string(),
+            },
         }
     }
 
@@ -363,8 +368,19 @@ impl FixedCall {
         Self {
             line: line.to_string(),
             request_body: None,
-            status,
-            body: body.to_string(),
+            outcome: FixedOutcome::Reply {
+                status,
+                body: body.to_string(),
+            },
+        }
+    }
+
+    /// A canned transport failure, for the send/text error mapping.
+    pub(crate) fn transport_failure(line: &str) -> Self {
+        Self {
+            line: line.to_string(),
+            request_body: None,
+            outcome: FixedOutcome::TransportFailure,
         }
     }
 }
@@ -402,7 +418,10 @@ impl FixedApi {
                 status: 0,
                 message: "no canned response".to_string(),
             })?;
-        respond(call.shape, reply.status, &reply.body)
+        match &reply.outcome {
+            FixedOutcome::Reply { status, body } => respond(call.shape, *status, body),
+            FixedOutcome::TransportFailure => Err(transport_error()),
+        }
     }
 }
 
@@ -525,10 +544,19 @@ impl Shape {
             }
             Self::SentMessage => {
                 let object = value.as_object().ok_or_else(|| malformed(status))?;
-                Ok(Value::Object(pick_present(
-                    object,
-                    &["id", "createdDateTime"],
-                )))
+                // Graph always returns the created message's id and timestamp;
+                // a success body without either cannot be a real send receipt.
+                let id = object
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .filter(|id| !id.trim().is_empty())
+                    .ok_or_else(|| malformed(status))?;
+                let created = object
+                    .get("createdDateTime")
+                    .and_then(Value::as_str)
+                    .filter(|created| !created.trim().is_empty())
+                    .ok_or_else(|| malformed(status))?;
+                Ok(json!({ "id": id, "createdDateTime": created }))
             }
         }
     }
@@ -882,6 +910,11 @@ fn malformed(status: u16) -> ConnectorError {
         status,
         message: "malformed provider response".to_string(),
     }
+}
+
+/// Fixed transport failure; never carries the underlying reqwest error or URL.
+fn transport_error() -> ConnectorError {
+    ConnectorError::Transport("network".to_string())
 }
 
 /// Maps a failed status to the error the caller sees.
@@ -1591,6 +1624,48 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn send_receipts_without_id_or_created_time_are_malformed() {
+        let line = "POST /chats/chat-1/messages";
+        let request_body = json!({"body": {"contentType": "text", "content": "hi"}});
+        let cases = [
+            json!([]),
+            json!({}),
+            json!({"createdDateTime": "2026-01-03T00:00:00Z"}),
+            json!({"id": "sent-1"}),
+            json!({"id": 7, "createdDateTime": "2026-01-03T00:00:00Z"}),
+            json!({"id": "sent-1", "createdDateTime": null}),
+            json!({"id": "sent-1", "createdDateTime": 5}),
+            json!({"id": "  ", "createdDateTime": "2026-01-03T00:00:00Z"}),
+        ];
+
+        for body in cases {
+            let connector = test_connector(vec![FixedCall::write(
+                line,
+                request_body.clone(),
+                201,
+                body.clone(),
+            )]);
+            let error = connector
+                .execute(
+                    &context(),
+                    "teams_send_chat_message",
+                    json!({"chat_id": "chat-1", "content": "hi"}),
+                )
+                .await
+                .expect_err("bad receipt accepted");
+
+            assert_eq!(
+                error,
+                ConnectorError::Provider {
+                    status: 201,
+                    message: "malformed provider response".to_string(),
+                },
+                "{body}"
+            );
+        }
+    }
+
+    #[tokio::test]
     async fn a_connector_without_a_client_reports_a_transport_failure() {
         let connector = TeamsConnector::with_api(TOKEN.to_string(), TeamsApi::Live(None));
         let result = connector
@@ -1600,6 +1675,42 @@ mod tests {
         assert_eq!(
             result,
             Err(ConnectorError::Transport("network".to_string()))
+        );
+    }
+
+    #[tokio::test]
+    async fn fake_transport_failures_report_network_without_leaking_details() {
+        let read_line = "GET /me/joinedTeams";
+        let connector = test_connector(vec![FixedCall::transport_failure(read_line)]);
+        let error = connector
+            .execute(&context(), "teams_list_teams", json!({}))
+            .await
+            .expect_err("transport failure accepted");
+
+        assert_eq!(error, ConnectorError::Transport("network".to_string()));
+        assert_eq!(error.to_string(), "transport error: network");
+        assert!(!error.to_string().contains(TOKEN));
+        assert_eq!(connector.api.requests(), vec![read_line.to_string()]);
+
+        let write_line = "POST /chats/chat-1/messages";
+        let connector = test_connector(vec![FixedCall::transport_failure(write_line)]);
+        let error = connector
+            .execute(
+                &context(),
+                "teams_send_chat_message",
+                json!({"chat_id": "chat-1", "content": "hi"}),
+            )
+            .await
+            .expect_err("transport failure accepted");
+
+        assert_eq!(error, ConnectorError::Transport("network".to_string()));
+        assert!(!error.to_string().contains(TOKEN));
+        assert_eq!(connector.api.requests(), vec![write_line.to_string()]);
+        assert_eq!(
+            connector.api.bodies(),
+            vec![Some(
+                json!({"body": {"contentType": "text", "content": "hi"}})
+            )]
         );
     }
 
