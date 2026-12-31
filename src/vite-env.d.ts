@@ -3,6 +3,9 @@
 /** True only for a build made with COTTAGE_RELEASE_BUILD=1. */
 declare const __COTTAGE_RELEASE_BUILD__: boolean;
 
+/** True only for a Tauri build; selects native release-floor ownership. */
+declare const __COTTAGE_TAURI_BUILD__: boolean;
+
 interface ImportMetaEnv {
   readonly VITE_APP_ORIGIN?: string;
   readonly VITE_APP_VARIANT?: string;

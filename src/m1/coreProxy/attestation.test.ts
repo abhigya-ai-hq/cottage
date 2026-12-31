@@ -488,7 +488,7 @@ test("Nitro manifest parser matches the schema strictly", () => {
   ).toThrow(/PCR/);
 });
 
-test("Nitro attestation with the build-time placeholder manifest rejects before trusting a key", async () => {
+test("Nitro attestation without a verified release policy rejects before trusting a key", async () => {
   await expect(
     verifyAttestationResponse(
       JSON.stringify({
@@ -504,7 +504,24 @@ test("Nitro attestation with the build-time placeholder manifest rejects before 
         nowMs: fixtureMeta.timestamp_ms
       }
     )
-  ).rejects.toThrow(/placeholder/);
+  ).rejects.toThrow(/release policy is required/);
+  await expect(
+    verifyAttestationResponseWithTestPin(
+      JSON.stringify({
+        version: 1,
+        mode: "nitro",
+        session_id: base64urlEncode(new Uint8Array(16).fill(1)),
+        session_public_key: fixtureMeta.public_key_b64url,
+        attestation_document: base64Encode(fixtureDocument),
+        expires_at: Math.floor(fixtureMeta.timestamp_ms / 1000) + 300
+      }),
+      {
+        expectedNonce: new Uint8Array(32).fill(2),
+        nowMs: fixtureMeta.timestamp_ms
+      },
+      testPin
+    )
+  ).rejects.toThrow(/release policy is required/);
 });
 
 test("shared synthetic signed manifest fixture verifies and retains release bindings", () => {
@@ -674,12 +691,27 @@ test("nitro attestation verifies only with a valid signed pin before trusting th
   // carry a 32-byte nonce. A valid signed pin passes manifest policy and reaches
   // the document nonce check instead of failing on the manifest.
   const expectedNonce = new Uint8Array(32).fill(2);
+  const releasePolicy = {
+    origin: "https://core.example",
+    sequence: "1",
+    policy_sha256: "00".repeat(32),
+    release: {
+      origin: "https://core.example",
+      sequence: "1",
+      release_id: "core-test",
+      key_id: "core-test-key",
+      root_id: "release-root-dev-2026-01",
+      policy_sha256: "00".repeat(32)
+    },
+    entries: []
+  };
   await expect(
     verifyAttestationResponseWithTestPin(
       nitroResponse(),
       {
         expectedNonce,
-        nowMs: fixtureMeta.timestamp_ms
+        nowMs: fixtureMeta.timestamp_ms,
+        releasePolicy
       },
       signedTestPin(fixtureSignedRaw)
     )
@@ -689,23 +721,18 @@ test("nitro attestation verifies only with a valid signed pin before trusting th
     verifyAttestationResponse(nitroResponse(), {
       expectedNonce,
       nowMs: fixtureMeta.timestamp_ms,
+      releasePolicy,
       nitroManifest: JSON.parse(fixtureSignedRaw)
     })
   ).rejects.toThrow(/unsigned nitroManifest/);
 
   await expect(
-    verifyAttestationResponseWithTestPin(
-      nitroResponse(),
-      {
-        expectedNonce,
-        nowMs: fixtureMeta.timestamp_ms
-      },
-      {
-        ...signedTestPin(fixtureSignedRaw),
-        manifestRaw: `${fixtureSignedRaw} `
-      }
-    )
-  ).rejects.toThrow(/digest|signature/);
+    verifyAttestationResponse(nitroResponse(), {
+      expectedNonce,
+      nowMs: fixtureMeta.timestamp_ms,
+      releasePolicy
+    })
+  ).rejects.toThrow(/nonce/);
 });
 
 test("test-only pin injection hook stays disabled without the explicit test flag", async () => {

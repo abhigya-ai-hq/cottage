@@ -559,10 +559,16 @@ async function verifyCoseSignature(
   if (!valid) throw new AttestationError("nitro COSE signature is invalid", "quote");
 }
 
+export type NitroExpectedPolicy = {
+  readonly measurement: string;
+  readonly pcrs: { readonly 0: string; readonly 1: string; readonly 2: string };
+};
+
 export type NitroExpected = {
   readonly nonce: Uint8Array;
   readonly sessionPublicKey: Uint8Array;
-  readonly policy: NitroPolicy;
+  /** Present for policy-bound verification; absent verifies the quote alone. */
+  readonly policy?: NitroExpectedPolicy;
   readonly nowMs: number;
 };
 
@@ -599,8 +605,8 @@ export async function verifyNitroDocument(
       throw new AttestationError(`nitro PCR${index} is missing`, "policy");
     }
     const hex = hexEncode(have);
-    if (hex !== expected.policy.pcrs[index]) {
-      throw new AttestationError(`nitro PCR${index} does not match the pinned manifest`, "policy");
+    if (expected.policy !== undefined && hex !== expected.policy.pcrs[index]) {
+      throw new AttestationError(`nitro PCR${index} does not match the pinned policy`, "policy");
     }
     values[index] = hex;
   }
@@ -609,6 +615,6 @@ export async function verifyNitroDocument(
     moduleId: document.moduleId,
     timestamp: document.timestamp,
     pcrs: values,
-    measurement: expected.policy.measurement
+    measurement: expected.policy?.measurement ?? ""
   };
 }

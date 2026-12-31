@@ -10,6 +10,9 @@ export default defineConfig(({ mode }) => {
   // production-shaped builds and tests keep the placeholder pin and an unset
   // proxy instead of requiring release secrets.
   const releaseBuild = process.env.COTTAGE_RELEASE_BUILD === "1";
+  // Tauri builds compile with native release-floor ownership; browser builds
+  // compile with IndexedDB ownership. This is fixed at build time.
+  const tauriBuild = Boolean(process.env.TAURI_ENV_PLATFORM);
   if (releaseBuild) {
     validateReleaseConfigFromEnv(process.env, process.cwd());
   }
@@ -24,7 +27,8 @@ export default defineConfig(({ mode }) => {
 
   return {
     define: {
-      __COTTAGE_RELEASE_BUILD__: JSON.stringify(releaseBuild)
+      __COTTAGE_RELEASE_BUILD__: JSON.stringify(releaseBuild),
+      __COTTAGE_TAURI_BUILD__: JSON.stringify(tauriBuild)
     },
     plugins: [TanStackRouterVite({ autoCodeSplitting: true }), react()],
     resolve: {

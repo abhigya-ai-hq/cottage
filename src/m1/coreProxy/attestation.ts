@@ -13,21 +13,28 @@ import {
   hexEncode,
   utf8
 } from "./bytes";
-import { AttestationError, ConfigurationError } from "./errors";
-import {
-  PINNED_NITRO_PIN,
-  verifyNitroDocument,
-  verifySignedNitroManifest,
-  type NitroPinnedArtifacts,
-  type NitroPolicy
-} from "./nitro";
+import { AttestationError, ConfigurationError, ReleaseTrustError } from "./errors";
+import { verifyNitroDocument, type NitroPinnedArtifacts } from "./nitro";
 import { PINNED_NITRO_MANIFEST_RAW } from "./pinnedManifest.generated";
 import type {
   MeasurementJSON,
+  ReleaseIdentity,
   VerificationReport,
   VerificationReportJSON,
   VerifiedAttestation
 } from "./types";
+
+export type ReleasePolicyContext = {
+  readonly origin: string;
+  readonly sequence: string;
+  readonly policy_sha256: string;
+  readonly release: ReleaseIdentity;
+  readonly entries: readonly {
+    readonly release_id: string;
+    readonly measurement: string;
+    readonly pcrs: { readonly "0": string; readonly "1": string; readonly "2": string };
+  }[];
+};
 
 export const CLOCK_SKEW_SECONDS = 300;
 export const DEV_MEASUREMENT = "dev-measurement-v1";
@@ -51,6 +58,8 @@ export type AttestationVerifyOptions = {
   readonly nitroManifest?: unknown;
   /** Report host used by the trust UI and pin store. */
   readonly host?: string;
+  /** Verified release policy for production Nitro acceptance. */
+  readonly releasePolicy?: ReleasePolicyContext;
 };
 
 type AttestationResponse = {
@@ -254,6 +263,18 @@ export function buildVerificationReport(
   const verifiedAt = new Date(options.nowMs).toISOString();
   const freshness = new Date(att.expiresAt * 1000).toISOString();
   const sessionKey = base64urlEncode(att.sessionPublicKey);
+  const releaseFact = att.release
+    ? {
+        release: {
+          origin: att.release.origin,
+          sequence: att.release.sequence,
+          release_id: att.release.release_id,
+          key_id: att.release.key_id,
+          root_id: att.release.root_id,
+          policy_sha256: att.release.policy_sha256
+        }
+      }
+    : {};
   const json: VerificationReportJSON = {
     schema_version: 1,
     steps: [
@@ -274,7 +295,8 @@ export function buildVerificationReport(
           data: sessionKey
         }
       ],
-      freshness_expires_at: freshness
+      freshness_expires_at: freshness,
+      ...releaseFact
     },
     metadata: {
       verified_at: verifiedAt,
@@ -302,7 +324,7 @@ export async function verifyAttestationResponse(
   bodyText: string,
   options: AttestationVerifyOptions
 ): Promise<VerifiedAttestation> {
-  return verifyAttestationResponseWithPin(bodyText, options, PINNED_NITRO_PIN);
+  return verifyAttestationResponseWithPolicy(bodyText, options);
 }
 
 /**
@@ -320,7 +342,8 @@ export async function verifyAttestationResponseWithInjectedPinForTests(
       "test-only attestation pin injection is disabled; production uses the embedded signed pin"
     );
   }
-  return verifyAttestationResponseWithPin(bodyText, options, pinnedArtifacts);
+  void pinnedArtifacts;
+  return verifyAttestationResponseWithPolicy(bodyText, options);
 }
 
 function testPinInjectionEnabled(): boolean {
@@ -331,10 +354,9 @@ function testPinInjectionEnabled(): boolean {
   );
 }
 
-async function verifyAttestationResponseWithPin(
+async function verifyAttestationResponseWithPolicy(
   bodyText: string,
-  options: AttestationVerifyOptions,
-  pinnedArtifacts: NitroPinnedArtifacts
+  options: AttestationVerifyOptions
 ): Promise<VerifiedAttestation> {
   if (options.expectedNonce.byteLength !== NONCE_LENGTH) {
     throw new AttestationError("requested nonce must be 32 bytes", "envelope");
@@ -374,35 +396,90 @@ async function verifyAttestationResponseWithPin(
 
   if (options.nitroManifest !== undefined) {
     throw new ConfigurationError(
-      "unsigned nitroManifest override is not accepted; production verifies only the embedded signed pin"
+      "unsigned nitroManifest override is not accepted; production verifies only a signed release policy"
     );
   }
-  let policy: NitroPolicy;
-  try {
-    policy = verifySignedNitroManifest(pinnedArtifacts);
-  } catch (error) {
-    if (error instanceof AttestationError || error instanceof ConfigurationError) throw error;
-    throw new AttestationError("nitro manifest is invalid", "policy");
+  const releasePolicy = options.releasePolicy;
+  if (releasePolicy === undefined) {
+    throw new ReleaseTrustError(
+      "release policy is required for Nitro acceptance",
+      "release-missing"
+    );
   }
   const documentBytes = base64Decode(response.documentText)!;
   const verified = await verifyNitroDocument(documentBytes, {
     nonce: options.expectedNonce,
     sessionPublicKey,
-    policy,
     nowMs
   });
+  const entry = releasePolicy.entries.find(
+    (candidate) =>
+      candidate.pcrs["0"] === verified.pcrs[0] &&
+      candidate.pcrs["1"] === verified.pcrs[1] &&
+      candidate.pcrs["2"] === verified.pcrs[2]
+  );
+  if (entry === undefined) {
+    throw new ReleaseTrustError(
+      "quote PCR tuple matches no release policy entry",
+      "release-mismatch"
+    );
+  }
+  const release: ReleaseIdentity = {
+    origin: releasePolicy.release.origin,
+    sequence: releasePolicy.release.sequence,
+    release_id: entry.release_id,
+    key_id: releasePolicy.release.key_id,
+    root_id: releasePolicy.release.root_id,
+    policy_sha256: releasePolicy.release.policy_sha256
+  };
   const base = {
     mode: "nitro" as const,
     sessionId,
     sessionPublicKey,
     expiresAt: response.expiresAt,
     documentExpiresAt: response.expiresAt,
-    measurement: verified.measurement,
+    measurement: entry.measurement,
     pcr0: verified.pcrs[0],
     pcr1: verified.pcrs[1],
-    pcr2: verified.pcrs[2]
+    pcr2: verified.pcrs[2],
+    release
   };
   return { ...base, report: buildVerificationReport(base, { host: options.host ?? "", nowMs }) };
+}
+
+/** Verifies only the fresh quote (nonce, session binding, certificate chain, signature). */
+export async function verifyAttestationQuote(
+  bodyText: string,
+  options: {
+    readonly expectedNonce: Uint8Array;
+    readonly nowMs?: number;
+    readonly devRoot?: string | null;
+  }
+): Promise<
+  | { readonly mode: "dev" }
+  | {
+      readonly mode: "nitro";
+      readonly pcrs: { readonly "0": string; readonly "1": string; readonly "2": string };
+    }
+> {
+  if (options.expectedNonce.byteLength !== NONCE_LENGTH) {
+    throw new AttestationError("requested nonce must be 32 bytes", "envelope");
+  }
+  const nowMs = options.nowMs ?? Date.now();
+  const nowSec = Math.floor(nowMs / 1000);
+  const response = parseAttestationResponse(bodyText);
+  requireFresh(response.expiresAt, nowSec, "envelope");
+  if (response.mode === "off") {
+    throw new AttestationError("off mode is not accepted by browser clients", "policy");
+  }
+  if (response.mode === "dev") return { mode: "dev" };
+  const sessionPublicKey = base64urlDecodeFixed(response.sessionPublicKeyText, X25519_KEY_LENGTH)!;
+  const verified = await verifyNitroDocument(base64Decode(response.documentText)!, {
+    nonce: options.expectedNonce,
+    sessionPublicKey,
+    nowMs
+  });
+  return { mode: "nitro", pcrs: verified.pcrs };
 }
 
 /** Compares two byte arrays with the protocol's exact-length equality. */
