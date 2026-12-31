@@ -33,7 +33,7 @@ concurrency:
 jobs:
   validate:
     name: Validate release tag
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, ci, x64]
     timeout-minutes: 10
     outputs:
       tag: ${{ steps.ref.outputs.tag }}
@@ -64,7 +64,7 @@ jobs:
   release:
     name: Release signed proxy
     needs: validate
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, ci, x64]
     environment: release
     timeout-minutes: 180
     permissions:

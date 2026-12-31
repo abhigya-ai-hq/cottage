@@ -1,6 +1,6 @@
 # Releasing
 
-Releases build from tags on GitHub-hosted runners. Client tags `vX.Y.Z` run `.github/workflows/release-client.yml`; proxy tags `core-proxy-vX.Y.Z` run `.github/workflows/release-proxy.yml`. Both validate the tag ref and commit, fail closed on missing or placeholder inputs, and build reproducibly. Workflow files are the source of truth for exact steps and tool pins.
+Releases build from tags. Proxy tags `core-proxy-vX.Y.Z` run `.github/workflows/release-proxy.yml` on the self-hosted ephemeral worker pool (`[self-hosted, ci, x64]`); client tags `vX.Y.Z` run `.github/workflows/release-client.yml` on GitHub-hosted runners. Both validate the tag ref and commit, fail closed on missing or placeholder inputs, and build reproducibly. Workflow files are the source of truth for exact steps and tool pins.
 
 ## Client
 
