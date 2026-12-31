@@ -241,7 +241,7 @@ test("begin passes app credentials and sends nulls when there is no app", async 
   ]);
 });
 
-test("catalog parsing requires available and setup on every entry", async () => {
+test("catalog parsing requires available and accepts a missing setup as null", async () => {
   const base: ConnectorCatalogEntry = {
     id: "slack",
     name: "Slack",
@@ -266,7 +266,8 @@ test("catalog parsing requires available and setup on every entry", async () => 
     value: [{ ...base, available: false, setup: null }]
   });
 
-  // Missing or malformed fields are refused, never guessed.
+  // Required fields and malformed values are refused, never guessed. An
+  // absent optional setup field is the same as null.
   const missingAvailable: Record<string, unknown> = { ...base };
   delete missingAvailable.available;
   expect(await port([missingAvailable])).toEqual({
@@ -279,12 +280,12 @@ test("catalog parsing requires available and setup on every entry", async () => 
     kind: "unreadable",
     error: "Could not read the app list. Try again."
   });
+  // Native serialization omits an absent optional setup field.
   const missingSetup: Record<string, unknown> = { ...base };
   delete missingSetup.setup;
   expect(await port([missingSetup])).toEqual({
-    ok: false,
-    kind: "unreadable",
-    error: "Could not read the app list. Try again."
+    ok: true,
+    value: [{ ...base, setup: null }]
   });
   expect(await port([{ ...base, setup: { callbackUrl: "", scopes: [] } }])).toEqual({
     ok: false,

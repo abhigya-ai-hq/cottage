@@ -289,7 +289,7 @@ const KINDS: ReadonlySet<string> = new Set(["native", "remoteMcp", "address"]);
 const AUTHS: ReadonlySet<string> = new Set(["oauth2", "mcpDcr", "apiKey", "none"]);
 
 function parseSetup(value: unknown): ConnectorSetup | null | undefined {
-  if (value === null) return null;
+  if (value === null || value === undefined) return null;
   const row = record(value);
   if (row === null) return undefined;
   const callbackUrl = text(row.callbackUrl);
