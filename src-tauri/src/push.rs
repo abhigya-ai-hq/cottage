@@ -318,7 +318,7 @@ mod tests {
             "ai.cottage.app://chat/con v",
             "ai.cottage.app://auth/callback?grant=opaque",
             "cottage://chat/conv-1",
-            "https://app.cottage.ai/chat/conv-1",
+            "https://app.cottage.abhigya.ai/chat/conv-1",
             too_long.as_str(),
         ] {
             assert!(parse_conversation_deep_link(url).is_none(), "{url}");

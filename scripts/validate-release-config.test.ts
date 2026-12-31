@@ -16,7 +16,7 @@ import {
 } from "./validate-release-config.ts";
 
 const CSP =
-  "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost https://app.cottage.ai https://proxy.cottage.ai wss://app.cottage.ai; script-src 'self'";
+  "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost https://app.cottage.abhigya.ai https://cottage.abhigya.ai https://proxy.cottage.ai wss://app.cottage.abhigya.ai; script-src 'self'";
 
 const ORIGINAL_ENV = {
   COTTAGE_RELEASE_BUILD: process.env.COTTAGE_RELEASE_BUILD,
@@ -36,9 +36,10 @@ test("parses connect-src as whitespace tokens without substring matching", () =>
     "'self'",
     "ipc:",
     "http://ipc.localhost",
-    "https://app.cottage.ai",
+    "https://app.cottage.abhigya.ai",
+    "https://cottage.abhigya.ai",
     "https://proxy.cottage.ai",
-    "wss://app.cottage.ai"
+    "wss://app.cottage.abhigya.ai"
   ]);
   expect(cspAllowsExactOrigin(CSP, "https://proxy.cottage.ai")).toBe(true);
   // Hostname prefixes, paths, and lookalike tokens are not exact origins.
@@ -226,8 +227,8 @@ test("vite.config.ts defines the guarded release flag and validates release env"
     })
   ).toThrow(/connect-src/);
 
-  process.env.COTTAGE_PROXY_URL = "https://app.cottage.ai";
-  process.env.VITE_PROXY_URL = "https://app.cottage.ai";
+  process.env.COTTAGE_PROXY_URL = "https://app.cottage.abhigya.ai";
+  process.env.VITE_PROXY_URL = "https://app.cottage.abhigya.ai";
   const releaseConfig = await (viteConfig as (env: { mode: string; command: string }) => unknown)({
     mode: "production",
     command: "build"
@@ -273,8 +274,8 @@ function loadViteConfigWithNode(extraEnv: Record<string, string>): {
 test("the real Node/Vite config loader accepts valid release env", () => {
   const result = loadViteConfigWithNode({
     COTTAGE_RELEASE_BUILD: "1",
-    COTTAGE_PROXY_URL: "https://app.cottage.ai/",
-    VITE_PROXY_URL: "https://app.cottage.ai/"
+    COTTAGE_PROXY_URL: "https://app.cottage.abhigya.ai/",
+    VITE_PROXY_URL: "https://app.cottage.abhigya.ai/"
   });
   expect(result.stderr).not.toContain("ERR_INVALID_ARG_TYPE");
   expect(result.stderr).not.toContain("import.meta.dir");
@@ -305,8 +306,8 @@ test("the real Node/Vite config loader fails closed with release errors", () => 
 
   const unequal = loadViteConfigWithNode({
     COTTAGE_RELEASE_BUILD: "1",
-    COTTAGE_PROXY_URL: "https://app.cottage.ai/",
-    VITE_PROXY_URL: "https://cottage.ai/"
+    COTTAGE_PROXY_URL: "https://app.cottage.abhigya.ai/",
+    VITE_PROXY_URL: "https://cottage.abhigya.ai/"
   });
   expect(unequal.status).not.toBe(0);
   expect(unequal.stderr).toContain("to be equal");

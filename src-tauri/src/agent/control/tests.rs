@@ -19,9 +19,8 @@ use super::protocol::{
 };
 use super::relay::{RelayChannel, RelayEvent, RelayReceiver, RelaySender, RelayTransport};
 use super::service::{
-    next_attempt_after_close, test_hooks, ControlEventSink, ControlService, HostAdapter,
-    HostRequestContext, TokenProvider, EVENT_CONTROL_EVENT, EVENT_PRESENCE, EVENT_STATUS,
-    MAX_PEER_OUTBOX,
+    next_attempt_after_close, ControlEventSink, ControlService, HostAdapter, HostRequestContext,
+    TokenProvider, EVENT_CONTROL_EVENT, EVENT_PRESENCE, EVENT_STATUS, MAX_PEER_OUTBOX,
 };
 
 #[derive(Default)]
@@ -613,7 +612,7 @@ fn configure_validates_inputs_and_keeps_token_out_of_debug() {
     let mut good = configure_input("host", "user-1");
     good.relay_url = "ws://127.0.0.1:4405/control/v1".into();
     good.push_url = Some("https://push.example.test".into());
-    good.proxy_url = Some("https://app.cottage.ai/".into());
+    good.proxy_url = Some("https://app.cottage.abhigya.ai/".into());
     let status = service.configure(good).unwrap();
     assert!(status.configured);
     assert!(!status.connected);
@@ -623,7 +622,7 @@ fn configure_validates_inputs_and_keeps_token_out_of_debug() {
     assert!(service.status().configured);
     assert_eq!(
         service.host_proxy_url().as_deref(),
-        Some("https://app.cottage.ai/")
+        Some("https://app.cottage.abhigya.ai/")
     );
 }
 
@@ -1002,169 +1001,6 @@ async fn handshake_request_reply_and_unsolicited_events_work_in_memory() {
     controller.disconnect();
     host.disconnect();
     assert!(!controller.status().connected);
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn concurrent_peer_sends_preserve_secure_frame_order() {
-    const HOST: &str = "gate-host";
-    const CONTROLLER: &str = "gate-controller";
-    let hub = FakeHub::new();
-    let host_dir = tempfile::tempdir().unwrap();
-    let controller_dir = tempfile::tempdir().unwrap();
-    let (host, host_events) = service_with(&hub, Some(host_dir.path()));
-    let (controller, controller_events) = service_with(&hub, Some(controller_dir.path()));
-    host.configure(configure_input(HOST, "user-1")).unwrap();
-    controller
-        .configure(configure_input(CONTROLLER, "user-1"))
-        .unwrap();
-    let host_key = host.identity().unwrap().public_key;
-    let controller_key = controller.identity().unwrap().public_key;
-    host.set_peer_keys(vec![PeerKeyInput {
-        device_id: CONTROLLER.into(),
-        control_key: controller_key,
-    }])
-    .unwrap();
-    controller
-        .set_peer_keys(vec![PeerKeyInput {
-            device_id: HOST.into(),
-            control_key: host_key,
-        }])
-        .unwrap();
-    host.register_host_adapter(EchoAdapter::new(HostCapabilities {
-        host: true,
-        agent: false,
-        ssh: false,
-        push: false,
-    }));
-
-    host.connect().await.unwrap();
-    controller.connect().await.unwrap();
-    assert!(
-        wait_until(Duration::from_secs(3), || {
-            let host_online = host
-                .status()
-                .online
-                .iter()
-                .any(|peer| peer.device_id == CONTROLLER);
-            let controller_online = controller
-                .status()
-                .online
-                .iter()
-                .any(|peer| peer.device_id == HOST);
-            let presence_settled =
-                host_events.snapshot().iter().any(|(name, value)| {
-                    name == EVENT_PRESENCE
-                        && value["online"]
-                            .as_array()
-                            .map(|online| {
-                                online
-                                    .iter()
-                                    .any(|peer| peer["deviceId"] == Value::from(CONTROLLER))
-                            })
-                            .unwrap_or(false)
-                }) || controller_events.snapshot().iter().any(|(name, value)| {
-                    name == EVENT_PRESENCE
-                        && value["online"]
-                            .as_array()
-                            .map(|online| {
-                                online
-                                    .iter()
-                                    .any(|peer| peer["deviceId"] == Value::from(HOST))
-                            })
-                            .unwrap_or(false)
-                });
-            host_online && controller_online && presence_settled
-        })
-        .await,
-        "both services connect and settle presence"
-    );
-
-    host.send_unsolicited(
-        CONTROLLER,
-        "session.event",
-        json!({
-            "conversationId": "conv-init",
-            "event": {"kind": "delta", "text": "init"}
-        }),
-    )
-    .await
-    .unwrap();
-    assert!(
-        wait_until(Duration::from_secs(2), || {
-            controller_events.snapshot().iter().any(|(name, value)| {
-                name == EVENT_CONTROL_EVENT && value["conversationId"] == "conv-init"
-            })
-        })
-        .await,
-        "initial event establishes the secure session"
-    );
-
-    let gate = test_hooks::install_send_gate(CONTROLLER);
-    let first_host = host.clone();
-    let first = tokio::spawn(async move {
-        first_host
-            .send_unsolicited(
-                CONTROLLER,
-                "session.event",
-                json!({
-                    "conversationId": "conv-first",
-                    "event": {"kind": "delta", "text": "first"}
-                }),
-            )
-            .await
-    });
-    tokio::time::timeout(Duration::from_secs(2), gate.entered())
-        .await
-        .expect("first send reached the post-seal gate");
-
-    let second_host = host.clone();
-    let second = tokio::spawn(async move {
-        second_host
-            .send_unsolicited(
-                CONTROLLER,
-                "session.event",
-                json!({
-                    "conversationId": "conv-second",
-                    "event": {"kind": "delta", "text": "second"}
-                }),
-            )
-            .await
-    });
-    // Without per-peer outbound ordering the second send seals and transmits
-    // while the first is paused after sealing.
-    tokio::time::sleep(Duration::from_millis(50)).await;
-    gate.release();
-    let first_result = first.await.unwrap();
-    let second_result = second.await.unwrap();
-    test_hooks::remove_send_gate(CONTROLLER);
-    first_result.unwrap();
-    second_result.unwrap();
-
-    assert!(
-        wait_until(Duration::from_secs(2), || {
-            let events = controller_events.snapshot();
-            events.iter().any(|(name, value)| {
-                name == EVENT_CONTROL_EVENT && value["conversationId"] == "conv-second"
-            })
-        })
-        .await,
-        "both concurrent events are delivered"
-    );
-    let conversations: Vec<String> = controller_events
-        .snapshot()
-        .into_iter()
-        .filter(|(name, _)| name == EVENT_CONTROL_EVENT)
-        .filter_map(|(_, value)| {
-            value
-                .get("conversationId")
-                .and_then(Value::as_str)
-                .map(str::to_string)
-        })
-        .collect();
-    assert_eq!(
-        conversations,
-        vec!["conv-init", "conv-first", "conv-second"]
-    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -261,6 +261,63 @@ printf 'export const note = "%s";\n' "$personal" >"$REPO/src/personal.test.ts"
 commit_fixture "$REPO"
 expect_boundary_pass "boundary check allows legal notices and test fixtures" "$REPO"
 
+REPO="$WORK/boundary-approved-origins"
+make_repo "$REPO"
+private_name="abhigya"
+private_tld="ai"
+private_domain="${private_name}.${private_tld}"
+approved_host="app.cottage.${private_domain}"
+legacy_host="cottage.${private_domain}"
+{
+    printf 'VITE_APP_ORIGIN=https://%s\n' "$approved_host"
+    printf 'VITE_RELAY_WS_URLS=wss://%s/relay-ws/\n' "$approved_host"
+    printf 'VITE_LEGACY_ORIGIN=https://%s\n' "$legacy_host"
+    printf 'applinks:%s\n' "$approved_host"
+    printf 'host = %s\n' "$approved_host"
+} >"$REPO/src/origins.txt"
+commit_fixture "$REPO"
+expect_boundary_pass "boundary check allows the exact approved public origins" "$REPO"
+
+REPO="$WORK/boundary-abhigya-lookalike"
+make_repo "$REPO"
+private_name="abhigya"
+private_tld="ai"
+private_domain="${private_name}.${private_tld}"
+approved_host="app.cottage.${private_domain}"
+printf 'https://%s.evil.example/\n' "$approved_host" >"$REPO/src/lookalike.txt"
+commit_fixture "$REPO"
+expect_boundary_fail "boundary check rejects an approved hostname lookalike" "$REPO" "src/lookalike.txt"
+
+REPO="$WORK/boundary-abhigya-private"
+make_repo "$REPO"
+private_name="abhigya"
+private_tld="ai"
+private_domain="${private_name}.${private_tld}"
+private_host="api.${private_domain}"
+printf 'endpoint = "https://%s"\n' "$private_host" >"$REPO/src/private-host.txt"
+commit_fixture "$REPO"
+expect_boundary_fail "boundary check rejects an unrelated non-approved private host" "$REPO" "src/private-host.txt"
+
+REPO="$WORK/boundary-abhigya-userinfo"
+make_repo "$REPO"
+private_name="abhigya"
+private_tld="ai"
+private_domain="${private_name}.${private_tld}"
+approved_host="app.cottage.${private_domain}"
+printf 'https://user:pass@%s/\n' "$approved_host" >"$REPO/src/userinfo.txt"
+commit_fixture "$REPO"
+expect_boundary_fail "boundary check rejects userinfo on the approved host" "$REPO" "src/userinfo.txt"
+
+REPO="$WORK/boundary-abhigya-port"
+make_repo "$REPO"
+private_name="abhigya"
+private_tld="ai"
+private_domain="${private_name}.${private_tld}"
+approved_host="app.cottage.${private_domain}"
+printf 'https://%s:8443/\n' "$approved_host" >"$REPO/src/port.txt"
+commit_fixture "$REPO"
+expect_boundary_fail "boundary check rejects a nonstandard port on the approved host" "$REPO" "src/port.txt"
+
 # ---------------------------------------------------------------------------
 # Workflow lint gate failure modes
 # ---------------------------------------------------------------------------
@@ -392,7 +449,7 @@ PY
 import sys
 path = sys.argv[1]
 text = open(path, encoding="utf-8").read()
-text = text.replace('r"/ci ([0-9a-f]{40})"', 'r"/ci ([0-9a-f]{40}).*"', 1)
+text = text.replace('r"/ci(?: ([0-9a-f]{40}))?"', 'r"/ci(?: ([0-9a-f]{40}))?.*"', 1)
 open(path, "w", encoding="utf-8").write(text)
 PY
     expect_policy_fail "CI gate policy exercises malformed /ci rejection" "$REPO" "missing required check"
@@ -416,8 +473,8 @@ PY
 import sys
 path = sys.argv[1]
 text = open(path, encoding="utf-8").read()
-needle = 'match = re.fullmatch(r"/ci ([0-9a-f]{40})", body)'
-replacement = 'match = re.fullmatch(r"/ci ([0-9a-f]{40}).*", body)'
+needle = 'match = re.fullmatch(r"/ci(?: ([0-9a-f]{40}))?", body)'
+replacement = 'match = re.fullmatch(r"/ci(?: ([0-9a-f]{40}))?.*", body)'
 assert needle in text
 open(path, "w", encoding="utf-8").write(text.replace(needle, replacement, 1))
 PY

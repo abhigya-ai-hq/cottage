@@ -7,7 +7,7 @@ import {
 } from "./m1OAuthCallback";
 
 const CALLBACK = "ai.cottage.app://auth/callback";
-const APP_LINK = "https://app.cottage.ai/api/auth/native/callback";
+const APP_LINK = "https://app.cottage.abhigya.ai/api/auth/native/callback";
 
 function fakeSource(launch: string | null = null) {
   const handlers: ((url: string) => void)[] = [];
@@ -39,18 +39,18 @@ test("only the auth/callback path with a grant or an error is accepted", () => {
   expect(isOAuthCallbackUrl("http://127.0.0.1:53211/auth/callback?error=denied")).toBe(true);
 
   for (const rejected of [
-    "https://app.cottage.ai/auth/callback?grant=abc",
-    "https://app.cottage.ai/api/auth/native/other?grant=abc",
+    "https://app.cottage.abhigya.ai/auth/callback?grant=abc",
+    "https://app.cottage.abhigya.ai/api/auth/native/other?grant=abc",
     "https://evil.example/api/auth/native/callback?grant=abc",
-    "http://app.cottage.ai/api/auth/native/callback?grant=abc",
-    "https://app.cottage.ai:8443/api/auth/native/callback?grant=abc",
-    "https://user:pass@app.cottage.ai/api/auth/native/callback?grant=abc",
-    "https://app.cottage.ai/api/auth/native/callback?grant=a&grant=b",
-    "https://app.cottage.ai/api/auth/native/callback?grant=a&error=denied",
-    "https://app.cottage.ai/api/auth/native/callback?grant=a&next=evil",
-    "https://app.cottage.ai/api/auth/native/callback?grant=a#fragment",
-    "https://app.cottage.ai/api/auth/native/callback?grant=a#",
-    "https://app.cottage.ai/api/auth/native/callback?grant=",
+    "http://app.cottage.abhigya.ai/api/auth/native/callback?grant=abc",
+    "https://app.cottage.abhigya.ai:8443/api/auth/native/callback?grant=abc",
+    "https://user:pass@app.cottage.abhigya.ai/api/auth/native/callback?grant=abc",
+    "https://app.cottage.abhigya.ai/api/auth/native/callback?grant=a&grant=b",
+    "https://app.cottage.abhigya.ai/api/auth/native/callback?grant=a&error=denied",
+    "https://app.cottage.abhigya.ai/api/auth/native/callback?grant=a&next=evil",
+    "https://app.cottage.abhigya.ai/api/auth/native/callback?grant=a#fragment",
+    "https://app.cottage.abhigya.ai/api/auth/native/callback?grant=a#",
+    "https://app.cottage.abhigya.ai/api/auth/native/callback?grant=",
     "ai.cottage.app://other/callback?grant=abc",
     "ai.cottage.app://auth/other?grant=abc",
     "ai.cottage.app://auth:9/callback?grant=abc",

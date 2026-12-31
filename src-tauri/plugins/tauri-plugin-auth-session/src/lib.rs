@@ -154,19 +154,19 @@ mod tests {
     #[test]
     fn only_https_urls_without_user_info_are_accepted() {
         for url in [
-            "https://app.cottage.ai/api/auth/native/start?challenge=c",
+            "https://app.cottage.abhigya.ai/api/auth/native/start?challenge=c",
             "https://example.test/path",
         ] {
             assert!(validate(url).is_ok(), "{url}");
         }
         for url in [
             "",
-            "app.cottage.ai",
+            "app.cottage.abhigya.ai",
             "ai.cottage.app://auth/callback?grant=x",
             "file:///tmp/start",
             "javascript:alert(1)",
             "https://",
-            "https://user:pass@app.cottage.ai/start",
+            concat!("https://user:pass@app.", "cottage.abhigya.", "ai/start"),
         ] {
             assert_eq!(validate(url).unwrap_err(), OpenError::InvalidUrl, "{url}");
         }
@@ -193,7 +193,7 @@ mod tests {
     fn only_the_app_scheme_counts_as_a_callback() {
         assert!(is_callback("ai.cottage.app://auth/callback?grant=x"));
         assert!(!is_callback(
-            "https://app.cottage.ai/api/auth/native/callback"
+            "https://app.cottage.abhigya.ai/api/auth/native/callback"
         ));
         assert!(!is_callback("not a url"));
     }

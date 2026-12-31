@@ -2,10 +2,11 @@
 # requests get the same read-only checks with no self-managed dependency. No
 # deployment steps.
 #
-# PR runs are gated behind an admin comment `/ci <40-hex-sha>` on the pull
-# request. Push builds on main run without an approval comment. The gate never
-# checks out or executes pull request code; downstream jobs check out only the
-# immutable SHA validated by the gate.
+# PR runs are gated behind an admin comment `/ci` on the pull request. Plain
+# `/ci` runs on the pull request's current head; `/ci <40-hex-sha>` is still
+# accepted when the SHA matches that head. Push builds on main run without an
+# approval comment. The gate never checks out or executes pull request code;
+# downstream jobs check out only the immutable SHA validated by the gate.
 
 name: CI
 
@@ -90,9 +91,9 @@ jobs:
           body = comment.get("body")
           if not isinstance(body, str):
               reject("missing comment body")
-          match = re.fullmatch(r"/ci ([0-9a-f]{40})", body)
+          match = re.fullmatch(r"/ci(?: ([0-9a-f]{40}))?", body)
           if not match:
-              reject("comment must be exactly /ci <40-hex-sha>")
+              reject("comment must be exactly /ci or /ci <40-hex-sha>")
 
           user = comment.get("user")
           login = user.get("login") if isinstance(user, dict) else None
@@ -111,7 +112,7 @@ jobs:
           if login.strip().lower() not in allowed:
               reject("commenter is not an authorized CI admin")
 
-          print(f"{number} {match.group(1)}")
+          print(f"{number} {match.group(1) or ''}")
           PY
             ); then
               exit 1
@@ -152,7 +153,7 @@ jobs:
               reject("pull request head SHA is missing or invalid")
           if not isinstance(base_sha, str) or not re.fullmatch(r"[0-9a-f]{40}", base_sha):
               reject("pull request base SHA is missing or invalid")
-          if requested != head_sha:
+          if requested and requested != head_sha:
               reject("requested SHA does not match the current pull request head")
 
           print(f"{head_sha} {base_sha}")

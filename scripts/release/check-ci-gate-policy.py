@@ -174,7 +174,7 @@ def check_static(root: Path) -> None:
         fail("ci.yml: gate validation script is missing")
     else:
         for needle in (
-            'r"/ci ([0-9a-f]{40})"',
+            'r"/ci(?: ([0-9a-f]{40}))?"',
             "ADMIN_USERS",
             "REPO_OWNER",
             "/pulls/",
@@ -231,18 +231,23 @@ def run_gate_script(gate_script: str) -> None:
 
     # (name, event_name, ref, sha, event_payload, api_body, api_code, expect_ok)
     cases = [
-        ("owner approval matches head", "issue_comment", "", other, event(f"/ci {head}"), api_body(), "200", True),
+        ("owner plain /ci runs latest head", "issue_comment", "", other, event("/ci"), api_body(), "200", True),
+        ("admin plain /ci runs latest head", "issue_comment", "", other, event("/ci", login="BoB"), api_body(), "200", True),
+        ("owner explicit head sha matches", "issue_comment", "", other, event(f"/ci {head}"), api_body(), "200", True),
         ("admin list is trimmed and case-insensitive", "issue_comment", "", other, event(f"/ci {head}", login="BoB"), api_body(), "200", True),
-        ("non-admin comment rejected", "issue_comment", "", other, event(f"/ci {head}", login="mallory"), api_body(), "200", False),
-        ("admin allowlist is exact not prefix", "issue_comment", "", other, event(f"/ci {head}", login="bo"), api_body(), "200", False),
+        ("non-admin comment rejected", "issue_comment", "", other, event("/ci", login="mallory"), api_body(), "200", False),
+        ("non-admin explicit sha rejected", "issue_comment", "", other, event(f"/ci {head}", login="mallory"), api_body(), "200", False),
+        ("admin allowlist is exact not prefix", "issue_comment", "", other, event("/ci", login="bo"), api_body(), "200", False),
         ("malformed short sha rejected", "issue_comment", "", other, event("/ci abc"), api_body(), "200", False),
+        ("malformed body with trailing space rejected", "issue_comment", "", other, event("/ci "), api_body(), "200", False),
         ("malformed body with extra text rejected", "issue_comment", "", other, event(f"/ci {head} please"), api_body(), "200", False),
         ("malformed body with trailing newline rejected", "issue_comment", "", other, event(f"/ci {head}\n"), api_body(), "200", False),
+        ("plain body with trailing newline rejected", "issue_comment", "", other, event("/ci\n"), api_body(), "200", False),
         ("command substitution body rejected", "issue_comment", "", other, event(f"/ci $(echo {head})"), api_body(), "200", False),
-        ("comment not on a pull request rejected", "issue_comment", "", other, event(f"/ci {head}", pull_request=False), api_body(), "200", False),
+        ("comment not on a pull request rejected", "issue_comment", "", other, event("/ci", pull_request=False), api_body(), "200", False),
         ("requested sha mismatch rejected", "issue_comment", "", other, event(f"/ci {base}"), api_body(), "200", False),
-        ("api error rejected", "issue_comment", "", other, event(f"/ci {head}"), "", "500", False),
-        ("malformed api response rejected", "issue_comment", "", other, event(f"/ci {head}"), "not-json", "200", False),
+        ("api error rejected", "issue_comment", "", other, event("/ci"), "", "500", False),
+        ("malformed api response rejected", "issue_comment", "", other, event("/ci"), "not-json", "200", False),
         ("push on main approved", "push", "refs/heads/main", push_sha, {}, "", "200", True),
         ("push off main rejected", "push", "refs/heads/feature", push_sha, {}, "", "200", False),
         ("push with invalid sha rejected", "push", "refs/heads/main", "xyz", {}, "", "200", False),

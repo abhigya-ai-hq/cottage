@@ -30,14 +30,14 @@ test("begin returns only the start URL", async () => {
     {
       command: "m1_oauth_begin",
       reply: {
-        url: "https://app.cottage.ai/api/auth/native/start?challenge=c&client=cottage-app"
+        url: "https://app.cottage.abhigya.ai/api/auth/native/start?challenge=c&client=cottage-app"
       }
     }
   ]);
   const port = createNativeOAuthSignIn(invoke);
 
   expect(await port.begin()).toBe(
-    "https://app.cottage.ai/api/auth/native/start?challenge=c&client=cottage-app"
+    "https://app.cottage.abhigya.ai/api/auth/native/start?challenge=c&client=cottage-app"
   );
   expect(calls).toEqual([{ command: "m1_oauth_begin" }]);
 });

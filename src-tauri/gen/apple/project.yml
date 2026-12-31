@@ -60,7 +60,7 @@ targets:
         com.apple.developer.applesignin:
           - Default
         com.apple.developer.associated-domains:
-          - applinks:app.cottage.ai
+          - applinks:app.cottage.abhigya.ai
     scheme:
       environmentVariables:
         RUST_BACKTRACE: full

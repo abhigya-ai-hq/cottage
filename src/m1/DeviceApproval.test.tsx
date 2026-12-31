@@ -276,7 +276,7 @@ describe("/device entry", () => {
     const replaced: string[] = [];
     stripDeviceApprovalQuery(
       {
-        href: "https://app.cottage.ai/device?user_code=abcd-efgh&next=%2Fchat",
+        href: "https://app.cottage.abhigya.ai/device?user_code=abcd-efgh&next=%2Fchat",
         pathname: "/device",
         hash: ""
       },
@@ -294,7 +294,7 @@ describe("/device entry", () => {
   test("leaves an already clean address alone", () => {
     const replaced: string[] = [];
     stripDeviceApprovalQuery(
-      { href: "https://app.cottage.ai/device", pathname: "/device", hash: "" },
+      { href: "https://app.cottage.abhigya.ai/device", pathname: "/device", hash: "" },
       {
         state: null,
         replaceState: (_state, _title, url) => {
@@ -337,7 +337,7 @@ describe("DeviceApproval", () => {
     const { calls } = stubFetch(() => json({ status: "pending", clientId: "cottage-app" }));
     const replaced: string[] = [];
     const location = {
-      href: "https://app.cottage.ai/device?user_code=ZXCV-BNMQ",
+      href: "https://app.cottage.abhigya.ai/device?user_code=ZXCV-BNMQ",
       pathname: "/device",
       hash: ""
     };
@@ -348,7 +348,7 @@ describe("DeviceApproval", () => {
         replaceState(_state: unknown, _title: string, url?: string | URL | null) {
           const next = String(url);
           replaced.push(next);
-          location.href = `https://app.cottage.ai${next}`;
+          location.href = `https://app.cottage.abhigya.ai${next}`;
         }
       }
     };

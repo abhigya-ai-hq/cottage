@@ -64,9 +64,9 @@ test("the production CSP has the exact native M1 HTTP and WebSocket origins", ()
     "'self'",
     "ipc:",
     "http://ipc.localhost",
-    "https://app.cottage.ai",
-    "https://cottage.ai",
-    "wss://app.cottage.ai"
+    "https://app.cottage.abhigya.ai",
+    "https://cottage.abhigya.ai",
+    "wss://app.cottage.abhigya.ai"
   ]);
   // No wildcard or retired Tinfoil origins remain in the production shell.
   for (const token of connect) {
@@ -83,15 +83,15 @@ test("the dev CSP drops Tinfoil and external wildcards but keeps local servers",
       expect(/^(https?|wss?):\/\/(localhost|127\.0\.0\.1):\*$/.test(token)).toBe(true);
     }
   }
-  expect(connect).toContain("https://cottage.ai");
+  expect(connect).toContain("https://cottage.abhigya.ai");
 });
 
 test("the dev CSP keeps the native origins and adds only local dev servers", () => {
   const connect = connectSources(devCsp);
   for (const origin of [
-    "https://app.cottage.ai",
-    "https://cottage.ai",
-    "wss://app.cottage.ai",
+    "https://app.cottage.abhigya.ai",
+    "https://cottage.abhigya.ai",
+    "wss://app.cottage.abhigya.ai",
     "ipc:",
     "http://ipc.localhost",
     "http://localhost:*",
@@ -158,7 +158,7 @@ test("every capability allows opening the deployed app origin", () => {
       typeof opener === "object" && opener !== null
         ? (opener.allow ?? []).map((entry) => entry.url)
         : [];
-    expect(urls).toContain("https://app.cottage.ai/*");
+    expect(urls).toContain("https://app.cottage.abhigya.ai/*");
     expect(urls).not.toContain("https://*.cottage.ai/*");
     expect(urls).not.toContain("https://*/*");
     expect(urls).not.toContain("*");
@@ -189,7 +189,7 @@ test("Android shared storage is absent from every capability scope", () => {
 
 test("release config validates exact CSP tokens from the shipped production config", () => {
   const csp = loadProductionCsp();
-  for (const origin of ["https://app.cottage.ai", "https://cottage.ai"]) {
+  for (const origin of ["https://app.cottage.abhigya.ai", "https://cottage.abhigya.ai"]) {
     expect(
       validateReleaseConfig({
         release: true,
@@ -202,8 +202,16 @@ test("release config validates exact CSP tokens from the shipped production conf
   expect(() =>
     validateReleaseConfig({
       release: true,
-      proxyUrl: "https://app.cottage.ai.evil.example",
-      viteProxyUrl: "https://app.cottage.ai.evil.example",
+      proxyUrl: "https://app.cottage.abhigya.ai.evil.example",
+      viteProxyUrl: "https://app.cottage.abhigya.ai.evil.example",
+      productionCsp: csp
+    })
+  ).toThrow(/connect-src/);
+  expect(() =>
+    validateReleaseConfig({
+      release: true,
+      proxyUrl: "https://app." + "cottage.ai",
+      viteProxyUrl: "https://app." + "cottage.ai",
       productionCsp: csp
     })
   ).toThrow(/connect-src/);

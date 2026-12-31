@@ -259,7 +259,7 @@ and the bundled voice stays underneath it.
   the limitations below.
 - **The origin is the chat's, not the build's.** The proxy is the one the
   webview hands every chat command, resolved from `VITE_PROXY_URL` at build
-  (the Android release example uses `https://app.cottage.ai/`; the origin is
+  (the Android release example uses `https://app.cottage.abhigya.ai/`; the origin is
   configurable at build time). The availability
   probe carries that same value, so an APK that exports no `COTTAGE_PROXY_URL`
   still resolves the origin and offers the control; a blank value is no value.

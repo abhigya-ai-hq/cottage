@@ -460,7 +460,7 @@ export const NativeWaiting: Story = {
       nativeSignIn={{
         state: "waiting",
         userCode: "ABCD-EFGH",
-        verificationUri: "https://app.cottage.ai/device",
+        verificationUri: "https://app.cottage.abhigya.ai/device",
         ...storyNativeGate
       }}
     />
