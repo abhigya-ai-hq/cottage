@@ -11,6 +11,7 @@ use std::fmt;
 use std::future::Future;
 use std::time::Duration;
 
+use futures_util::future::join_all;
 use rmcp::model::{CallToolRequestParams, CallToolResult, ClientConfig, ProtocolVersion, Tool};
 use rmcp::service::{ClientInitializeError, RoleClient, RunningService, ServiceError};
 use rmcp::transport::streamable_http_client::StreamableHttpClientTransportConfig;
@@ -57,6 +58,19 @@ impl fmt::Debug for McpConnection {
     }
 }
 
+/// Product endpoints behind the Google Cloud connector.
+///
+/// Each product keeps its own MCP host, so discovery and execution fan out and
+/// action names carry the product between `google_cloud` and the tool name.
+pub(crate) const GOOGLE_CLOUD_ENDPOINTS: [(&str, &str); 6] = [
+    ("bigquery", "https://bigquery.googleapis.com/mcp"),
+    ("compute", "https://compute.googleapis.com/mcp"),
+    ("gke", "https://container.googleapis.com/mcp"),
+    ("run", "https://run.googleapis.com/mcp"),
+    ("logging", "https://logging.googleapis.com/mcp"),
+    ("monitoring", "https://monitoring.googleapis.com/mcp"),
+];
+
 /// Transport-only client for remote MCP servers.
 pub struct McpClient;
 
@@ -71,12 +85,38 @@ impl McpClient {
         timeout_ms: u64,
     ) -> Result<Vec<ConnectorAction>, ConnectorError> {
         let provider = provider_for(&conn.url)?;
-        let tools = within(timeout_ms, fetch_tools(conn)).await?;
+        if provider == "google_cloud" {
+            return Self::list_google_cloud_tools(conn, timeout_ms).await;
+        }
+        list_provider_tools(provider, timeout_ms, || fetch_tools(conn)).await
+    }
 
-        Ok(tools
+    /// Lists tools from all six Google Cloud product endpoints.
+    ///
+    /// A failing product does not hide the products that answered: partial
+    /// discovery caches the successful tools. The error is returned only when
+    /// every product fails.
+    pub async fn list_google_cloud_tools(
+        conn: &McpConnection,
+        timeout_ms: u64,
+    ) -> Result<Vec<ConnectorAction>, ConnectorError> {
+        let futures = GOOGLE_CLOUD_ENDPOINTS
             .iter()
-            .filter_map(|tool| action_from_tool(provider, tool))
-            .collect())
+            .map(|(product, url)| async move {
+                let endpoint = McpConnection {
+                    url: (*url).to_string(),
+                    bearer: conn.bearer.clone(),
+                };
+                let result = within(timeout_ms, fetch_tools(&endpoint)).await;
+                (*product, result)
+            });
+        let results = join_all(futures).await;
+        for (product, result) in &results {
+            if let Err(error) = result {
+                log::debug!("Google Cloud {product} tool listing failed: {error}");
+            }
+        }
+        aggregate_google_cloud_results(results)
     }
 
     /// Calls one tool by name and returns the full result.
@@ -90,7 +130,22 @@ impl McpClient {
         input: Value,
         timeout_ms: u64,
     ) -> Result<Value, ConnectorError> {
+        let provider = provider_for(&conn.url)?;
+        if provider == "loom" && !is_loom_action(name) {
+            return Err(ConnectorError::NotAllowed(
+                "only Loom tools are available on this connection".to_string(),
+            ));
+        }
         let arguments = arguments(input)?;
+
+        if provider == "google_cloud" {
+            let route = google_cloud_route(name)?;
+            let target = McpConnection {
+                url: route.url.to_string(),
+                bearer: conn.bearer.clone(),
+            };
+            return within(timeout_ms, call_tool(&target, &route.tool, arguments)).await;
+        }
 
         within(
             timeout_ms,
@@ -98,6 +153,116 @@ impl McpClient {
         )
         .await
     }
+}
+
+/// Fetches and maps tools for one provider, applying its listing filter.
+async fn list_provider_tools<F, Fut>(
+    provider: &str,
+    timeout_ms: u64,
+    fetch: F,
+) -> Result<Vec<ConnectorAction>, ConnectorError>
+where
+    F: FnOnce() -> Fut,
+    Fut: Future<Output = Result<Vec<Tool>, ConnectorError>>,
+{
+    let tools = within(timeout_ms, fetch()).await?;
+    Ok(actions_for_provider(provider, tools))
+}
+
+/// Applies provider-specific tool filters and maps tools to actions.
+fn actions_for_provider(provider: &str, mut tools: Vec<Tool>) -> Vec<ConnectorAction> {
+    if provider == "loom" {
+        tools.retain(|tool| is_loom_tool(&tool.name));
+    }
+    tools
+        .iter()
+        .filter_map(|tool| action_from_tool(provider, tool))
+        .collect()
+}
+
+/// Reports whether a remote tool belongs to the Loom tool set.
+pub(crate) fn is_loom_tool(name: &str) -> bool {
+    name.to_ascii_lowercase().contains("loom")
+}
+
+/// Reports whether a cached or qualified action names a Loom tool.
+///
+/// A leading `loom_` provider prefix is ignored before checking the tool name,
+/// so `loom_search` is refused while `loom_list_loom_objects` is accepted.
+pub(crate) fn is_loom_action(name: &str) -> bool {
+    is_loom_tool(name.strip_prefix("loom_").unwrap_or(name))
+}
+
+/// One routed Google Cloud action.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct GoogleCloudRoute {
+    /// Product segment, such as `bigquery`.
+    pub product: &'static str,
+    /// Endpoint that serves the product.
+    pub url: &'static str,
+    /// Server-side tool name without the product namespace.
+    pub tool: String,
+}
+
+/// Routes a namespaced Google Cloud action to its product endpoint.
+///
+/// The action must be exactly `google_cloud_<product>_<tool>`. Unknown,
+/// incomplete, or ambiguous names are refused instead of guessed.
+pub(crate) fn google_cloud_route(name: &str) -> Result<GoogleCloudRoute, ConnectorError> {
+    let matches: Vec<GoogleCloudRoute> = GOOGLE_CLOUD_ENDPOINTS
+        .iter()
+        .filter_map(|(product, url)| {
+            let prefix = format!("google_cloud_{product}_");
+            name.strip_prefix(&prefix)
+                .filter(|tool| !tool.is_empty())
+                .map(|tool| GoogleCloudRoute {
+                    product,
+                    url,
+                    tool: tool.to_string(),
+                })
+        })
+        .collect();
+
+    match matches.as_slice() {
+        [route] => Ok(route.clone()),
+        [] => Err(ConnectorError::InvalidInput(
+            "action is not a namespaced Google Cloud tool".to_string(),
+        )),
+        _ => Err(ConnectorError::InvalidInput(
+            "action matches more than one Google Cloud product".to_string(),
+        )),
+    }
+}
+
+/// Combines per-product Google Cloud tool listings.
+fn aggregate_google_cloud_results(
+    results: Vec<(&'static str, Result<Vec<Tool>, ConnectorError>)>,
+) -> Result<Vec<ConnectorAction>, ConnectorError> {
+    let mut actions = Vec::new();
+    let mut successes = 0usize;
+    let mut last_error = None;
+
+    for (product, result) in results {
+        match result {
+            Ok(tools) => {
+                successes += 1;
+                let provider = format!("google_cloud_{product}");
+                for tool in &tools {
+                    if let Some(action) = action_from_tool(&provider, tool) {
+                        actions.push(action);
+                    }
+                }
+            }
+            Err(error) => last_error = Some(error),
+        }
+    }
+
+    if successes == 0 {
+        return Err(last_error.unwrap_or_else(|| {
+            ConnectorError::Transport("Google Cloud tool listing failed".to_string())
+        }));
+    }
+    Ok(actions)
 }
 
 /// Counts the tools a server exposes, for the connect flow.
@@ -233,6 +398,12 @@ where
 
 /// Resolves the catalog provider for an endpoint.
 fn provider_for(url: &str) -> Result<&'static str, ConnectorError> {
+    if GOOGLE_CLOUD_ENDPOINTS
+        .iter()
+        .any(|(_, endpoint)| *endpoint == url)
+    {
+        return Ok("google_cloud");
+    }
     registry::list()
         .iter()
         .find(|entry| entry.url == Some(url))
@@ -762,5 +933,172 @@ mod tests {
                 "tool input must be a JSON object".to_string()
             ))
         );
+    }
+
+    #[test]
+    fn loom_tools_are_recognized_by_name() {
+        for name in [
+            "listLoomObjects",
+            "getLoomObjectsContent",
+            "getLoomVideoDownloadUrl",
+            "listLoomObjectFolders",
+            "addLoomInteraction",
+            "updateLoomObjectMetadata",
+            "updateLoomObjectVisibility",
+            "shareLoomObject",
+            "createLoomObjectUpload",
+            "publishLoomObject",
+            "createLoomObjectFolder",
+            "moveLoomObjectToFolder",
+            "recoverLoomVideo",
+        ] {
+            assert!(is_loom_tool(name), "{name}");
+        }
+        for name in ["search", "create_page", "listJiraProjects", "other_tool"] {
+            assert!(!is_loom_tool(name), "{name}");
+        }
+    }
+
+    #[tokio::test]
+    async fn loom_listing_removes_non_loom_tools() {
+        let mut list_loom = Tool::default();
+        list_loom.name = "listLoomObjects".into();
+        let mut search = Tool::default();
+        search.name = "search".into();
+        let mut content = Tool::default();
+        content.name = "getLoomObjectsContent".into();
+        let mut jira = Tool::default();
+        jira.name = "listJiraProjects".into();
+
+        let actions = list_provider_tools("loom", 1_000, || async move {
+            Ok(vec![list_loom, search, content, jira])
+        })
+        .await
+        .expect("listing failed");
+
+        let names: Vec<&str> = actions.iter().map(|action| action.name.as_str()).collect();
+        assert_eq!(
+            names,
+            vec!["loom_list_loom_objects", "loom_get_loom_objects_content"]
+        );
+    }
+
+    #[tokio::test]
+    async fn loom_rejects_non_loom_calls_before_connecting() {
+        let loom = connection("https://mcp.atlassian.com/v2/mcp?tools=all");
+        for name in ["loom_search", "search", "loom_create_page"] {
+            let error = McpClient::call_tool(&loom, name, Value::Null, 1)
+                .await
+                .expect_err("non-Loom action accepted");
+            assert!(
+                matches!(error, ConnectorError::NotAllowed(_)),
+                "{name}: {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn google_cloud_endpoints_cover_six_products() {
+        assert_eq!(
+            GOOGLE_CLOUD_ENDPOINTS,
+            [
+                ("bigquery", "https://bigquery.googleapis.com/mcp"),
+                ("compute", "https://compute.googleapis.com/mcp"),
+                ("gke", "https://container.googleapis.com/mcp"),
+                ("run", "https://run.googleapis.com/mcp"),
+                ("logging", "https://logging.googleapis.com/mcp"),
+                ("monitoring", "https://monitoring.googleapis.com/mcp"),
+            ]
+        );
+    }
+
+    #[test]
+    fn google_cloud_routes_only_namespaced_actions() {
+        let route =
+            google_cloud_route("google_cloud_bigquery_list_datasets").expect("bigquery route");
+        assert_eq!(route.product, "bigquery");
+        assert_eq!(route.url, "https://bigquery.googleapis.com/mcp");
+        assert_eq!(route.tool, "list_datasets");
+
+        let route = google_cloud_route("google_cloud_gke_list_clusters").expect("gke route");
+        assert_eq!(route.url, "https://container.googleapis.com/mcp");
+        assert_eq!(route.tool, "list_clusters");
+
+        for name in [
+            "list_datasets",
+            "google_cloud_list_datasets",
+            "google_cloud_unknown_list",
+            "google_cloud_bigquery_",
+            "other_bigquery_list",
+        ] {
+            assert!(
+                matches!(
+                    google_cloud_route(name),
+                    Err(ConnectorError::InvalidInput(_))
+                ),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn google_cloud_actions_are_namespaced_by_product() {
+        let mut tool = Tool::default();
+        tool.name = "list_datasets".into();
+        tool.description = Some("List BigQuery datasets".into());
+        let action = action_from_tool("google_cloud_bigquery", &tool).expect("not mapped");
+        assert_eq!(action.name, "google_cloud_bigquery_list_datasets");
+        assert_eq!(action.effect, ActionEffect::Read);
+
+        let mut tool = Tool::default();
+        tool.name = "list_instances".into();
+        tool.description = Some("List Compute instances".into());
+        let action = action_from_tool("google_cloud_compute", &tool).expect("not mapped");
+        assert_eq!(action.name, "google_cloud_compute_list_instances");
+    }
+
+    #[test]
+    fn google_cloud_partial_discovery_keeps_successful_products() {
+        let mut tool = Tool::default();
+        tool.name = "list_datasets".into();
+        tool.description = Some("List BigQuery datasets".into());
+
+        let actions = aggregate_google_cloud_results(vec![
+            ("bigquery", Ok(vec![tool])),
+            (
+                "compute",
+                Err(ConnectorError::Transport("timeout".to_string())),
+            ),
+        ])
+        .expect("partial discovery should keep successes");
+        assert_eq!(actions.len(), 1);
+        assert_eq!(actions[0].name, "google_cloud_bigquery_list_datasets");
+
+        let empty_but_answered = aggregate_google_cloud_results(vec![
+            ("bigquery", Ok(Vec::new())),
+            (
+                "compute",
+                Err(ConnectorError::Transport("timeout".to_string())),
+            ),
+        ])
+        .expect("an answered empty product is still a success");
+        assert!(empty_but_answered.is_empty());
+
+        let error = aggregate_google_cloud_results(vec![
+            (
+                "bigquery",
+                Err(ConnectorError::Transport("timeout".to_string())),
+            ),
+            ("compute", Err(ConnectorError::AuthRequired)),
+        ])
+        .expect_err("all products failed");
+        assert!(matches!(error, ConnectorError::AuthRequired));
+    }
+
+    #[test]
+    fn google_cloud_product_endpoints_resolve_to_the_composite_provider() {
+        for (_, url) in GOOGLE_CLOUD_ENDPOINTS {
+            assert_eq!(provider_for(url), Ok("google_cloud"), "{url}");
+        }
     }
 }

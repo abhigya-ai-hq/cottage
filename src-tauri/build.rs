@@ -7,6 +7,7 @@ fn main() {
     println!("cargo:rerun-if-env-changed=VITE_COTTAGE_PCR_ENVIRONMENT");
     println!("cargo:rerun-if-env-changed=COTTAGE_GOOGLE_CLIENT_ID");
     println!("cargo:rerun-if-env-changed=COTTAGE_GOOGLE_CLIENT_SECRET");
+    println!("cargo:rerun-if-env-changed=COTTAGE_MICROSOFT_CLIENT_ID");
     println!("cargo:rerun-if-env-changed=COTTAGE_RELEASE_BUILD");
     println!("cargo:rerun-if-env-changed=COTTAGE_PROXY_URL");
     println!("cargo:rerun-if-env-changed=VITE_PROXY_URL");

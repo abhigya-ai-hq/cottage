@@ -68,13 +68,35 @@ fn challenge_for(verifier: &str) -> String {
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(digest)
 }
 
+/// How a provider expects client credentials on a token request.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ClientAuth {
+    /// `client_id`, plus `client_secret` when configured, in the form body.
+    #[default]
+    Post,
+    /// HTTP Basic header; no client secret in the form body.
+    Basic,
+}
+
+/// Shape of a provider's token response.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TokenFormat {
+    /// Standard OAuth JSON with a top-level `access_token`.
+    #[default]
+    Standard,
+    /// Slack's `ok`-tagged JSON, whose scopes may be comma-separated.
+    Slack,
+}
+
 /// Everything needed to run one authorization flow.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AuthConfig {
     /// Authorization endpoint the browser opens.
     pub authorize_url: String,
-    /// Token endpoint for the code exchange and refresh.
+    /// Token endpoint for the code exchange.
     pub token_url: String,
+    /// Refresh endpoint, when it differs from the token endpoint.
+    pub refresh_url: Option<String>,
     /// Registration endpoint, when the client registers itself.
     pub registration_url: Option<String>,
     /// Client identifier issued to this app.
@@ -88,21 +110,60 @@ pub struct AuthConfig {
     pub redirect_uri: String,
     /// Scopes requested from the provider.
     pub scopes: Vec<String>,
+    /// Authorization parameter carrying the scopes.
+    pub scope_param: String,
+    /// Character used between scopes on the authorization URL.
+    pub scope_separator: char,
+    /// How client credentials are sent to the token endpoint.
+    pub client_auth: ClientAuth,
+    /// Shape of the token response.
+    pub token_format: TokenFormat,
     /// RFC 8707 resource indicator, when the provider binds tokens to one.
     pub resource: Option<String>,
     /// Provider-specific parameters appended to the authorization URL.
     pub extra_params: Vec<(String, String)>,
 }
 
+impl Default for AuthConfig {
+    fn default() -> Self {
+        Self {
+            authorize_url: String::new(),
+            token_url: String::new(),
+            refresh_url: None,
+            registration_url: None,
+            client_id: String::new(),
+            client_secret: None,
+            redirect_uri: String::new(),
+            scopes: Vec::new(),
+            scope_param: "scope".to_string(),
+            scope_separator: ' ',
+            client_auth: ClientAuth::Post,
+            token_format: TokenFormat::Standard,
+            resource: None,
+            extra_params: Vec::new(),
+        }
+    }
+}
+
 /// Builds the authorization URL for one attempt.
 ///
 /// Required parameters are written once; `extra_params` follow them in order.
 pub fn authorize_url(cfg: &AuthConfig, state: &str, pkce: &PkcePair) -> String {
+    let scope_param = if cfg.scope_param.is_empty() {
+        "scope"
+    } else {
+        cfg.scope_param.as_str()
+    };
+    let scope_separator = if cfg.scope_separator == '\0' {
+        ' '
+    } else {
+        cfg.scope_separator
+    };
     let mut parameters = vec![
         ("response_type", "code".to_string()),
         ("client_id", cfg.client_id.clone()),
         ("redirect_uri", cfg.redirect_uri.clone()),
-        ("scope", cfg.scopes.join(" ")),
+        (scope_param, cfg.scopes.join(&scope_separator.to_string())),
         ("state", state.to_string()),
         ("code_challenge", pkce.challenge.clone()),
         ("code_challenge_method", "S256".to_string()),
@@ -180,6 +241,15 @@ pub trait HttpClient {
     /// Sends a form-encoded POST.
     fn post_form<'a>(&'a self, url: &'a str, form: &'a [(String, String)]) -> HttpResponse<'a>;
 
+    /// Sends a form-encoded POST with HTTP Basic client authentication.
+    fn post_form_basic<'a>(
+        &'a self,
+        url: &'a str,
+        client_id: &'a str,
+        client_secret: &'a str,
+        form: &'a [(String, String)],
+    ) -> HttpResponse<'a>;
+
     /// Sends a JSON POST.
     fn post_json<'a>(&'a self, url: &'a str, body: serde_json::Value) -> HttpResponse<'a>;
 }
@@ -204,18 +274,43 @@ impl ReqwestClient {
     }
 }
 
+fn encode_form(form: &[(String, String)]) -> String {
+    form.iter()
+        .map(|(name, value)| format!("{}={}", encode_component(name), encode_component(value)))
+        .collect::<Vec<_>>()
+        .join("&")
+}
+
 impl HttpClient for ReqwestClient {
     fn post_form<'a>(&'a self, url: &'a str, form: &'a [(String, String)]) -> HttpResponse<'a> {
-        let body = form
-            .iter()
-            .map(|(name, value)| format!("{}={}", encode_component(name), encode_component(value)))
-            .collect::<Vec<_>>()
-            .join("&");
+        let body = encode_form(form);
         Box::pin(async move {
             let response = self
                 .client
                 .post(url)
                 .header(reqwest::header::CONTENT_TYPE, FORM_CONTENT_TYPE)
+                .body(body)
+                .send()
+                .await
+                .map_err(|error| ConnectorError::Transport(error.to_string()))?;
+            read_response(response).await
+        })
+    }
+
+    fn post_form_basic<'a>(
+        &'a self,
+        url: &'a str,
+        client_id: &'a str,
+        client_secret: &'a str,
+        form: &'a [(String, String)],
+    ) -> HttpResponse<'a> {
+        let body = encode_form(form);
+        Box::pin(async move {
+            let response = self
+                .client
+                .post(url)
+                .header(reqwest::header::CONTENT_TYPE, FORM_CONTENT_TYPE)
+                .basic_auth(client_id, Some(client_secret))
                 .body(body)
                 .send()
                 .await
@@ -335,20 +430,31 @@ pub async fn exchange_code<H: HttpClient>(
     code: &str,
     verifier: &str,
 ) -> Result<TokenSet, ConnectorError> {
-    let form = vec![
+    let mut form = vec![
         ("grant_type".to_string(), "authorization_code".to_string()),
         ("code".to_string(), code.to_string()),
         ("redirect_uri".to_string(), cfg.redirect_uri.clone()),
         ("client_id".to_string(), cfg.client_id.clone()),
         ("code_verifier".to_string(), verifier.to_string()),
     ];
-    request_tokens(http, cfg, with_client_secret(cfg, with_resource(cfg, form))).await
+    if cfg.client_auth == ClientAuth::Basic {
+        form.retain(|(name, _)| name != "client_id");
+    }
+    request_tokens(
+        http,
+        cfg,
+        with_client_secret(cfg, with_resource(cfg, form)),
+        false,
+    )
+    .await
 }
 
 /// Adds the installed-app client secret to one token form, when configured.
 fn with_client_secret(cfg: &AuthConfig, mut form: Vec<(String, String)>) -> Vec<(String, String)> {
-    if let Some(secret) = &cfg.client_secret {
-        form.push(("client_secret".to_string(), secret.clone()));
+    if cfg.client_auth == ClientAuth::Post {
+        if let Some(secret) = &cfg.client_secret {
+            form.push(("client_secret".to_string(), secret.clone()));
+        }
     }
     form
 }
@@ -367,35 +473,77 @@ pub async fn refresh<H: HttpClient + ?Sized>(
     cfg: &AuthConfig,
     refresh_token: &str,
 ) -> Result<TokenSet, ConnectorError> {
-    let form = vec![
+    let mut form = vec![
         ("grant_type".to_string(), "refresh_token".to_string()),
         ("refresh_token".to_string(), refresh_token.to_string()),
         ("client_id".to_string(), cfg.client_id.clone()),
     ];
-    request_tokens(http, cfg, with_client_secret(cfg, with_resource(cfg, form))).await
+    if cfg.client_auth == ClientAuth::Basic {
+        form.retain(|(name, _)| name != "client_id");
+    }
+    request_tokens(
+        http,
+        cfg,
+        with_client_secret(cfg, with_resource(cfg, form)),
+        true,
+    )
+    .await
 }
 
 async fn request_tokens<H: HttpClient + ?Sized>(
     http: &H,
     cfg: &AuthConfig,
     form: Vec<(String, String)>,
+    refresh: bool,
 ) -> Result<TokenSet, ConnectorError> {
-    let (status, body) = http.post_form(&cfg.token_url, &form).await?;
-    parse_token_response(status, &body)
+    let url = if refresh {
+        cfg.refresh_url.as_deref().unwrap_or(&cfg.token_url)
+    } else {
+        &cfg.token_url
+    };
+    let (status, body) = match cfg.client_auth {
+        ClientAuth::Post => http.post_form(url, &form).await?,
+        ClientAuth::Basic => {
+            let secret = cfg
+                .client_secret
+                .as_deref()
+                .ok_or(ConnectorError::AuthRequired)?;
+            http.post_form_basic(url, &cfg.client_id, secret, &form)
+                .await?
+        }
+    };
+    parse_token_response_for(status, &body, cfg.token_format)
 }
 
-/// Parses a token endpoint response.
+/// Parses a standard token endpoint response.
+#[cfg(test)]
+fn parse_token_response(status: u16, body: &str) -> Result<TokenSet, ConnectorError> {
+    parse_token_response_for(status, body, TokenFormat::Standard)
+}
+
+fn parse_token_response_for(
+    status: u16,
+    body: &str,
+    format: TokenFormat,
+) -> Result<TokenSet, ConnectorError> {
+    match format {
+        TokenFormat::Standard => parse_standard_token_response(status, body),
+        TokenFormat::Slack => parse_slack_token_response(status, body),
+    }
+}
+
+/// Parses a standard token endpoint response.
 ///
 /// `invalid_grant` means the stored grant is gone, so the caller must reconnect;
 /// anything else that fails is a provider fault.
-fn parse_token_response(status: u16, body: &str) -> Result<TokenSet, ConnectorError> {
+fn parse_standard_token_response(status: u16, body: &str) -> Result<TokenSet, ConnectorError> {
     if !is_success(status) {
         let error = serde_json::from_str::<TokenErrorBody>(body).ok();
         let code = error
             .as_ref()
             .and_then(|error| error.error.as_deref())
             .unwrap_or_default();
-        if code == "invalid_grant" {
+        if is_expired_error_code(code) {
             return Err(ConnectorError::AuthExpired);
         }
         return Err(provider_error(status, body));
@@ -412,6 +560,95 @@ fn parse_token_response(status: u16, body: &str) -> Result<TokenSet, ConnectorEr
         expires_in: response.expires_in,
         scope: response.scope,
     })
+}
+
+/// Parses Slack's `ok`-tagged token response.
+///
+/// Slack returns HTTP 200 with `{"ok":false,"error":"..."}` for OAuth failures.
+/// Only the bounded `error` code is surfaced, never the body. Slack accepts
+/// comma-separated scopes, normalized to spaces so vault storage can split on
+/// whitespace.
+fn parse_slack_token_response(status: u16, body: &str) -> Result<TokenSet, ConnectorError> {
+    let value: serde_json::Value = match serde_json::from_str(body) {
+        Ok(value) => value,
+        Err(_) => {
+            if is_success(status) {
+                return Err(malformed_response(status));
+            }
+            return Err(provider_error(status, body));
+        }
+    };
+    let ok = value.get("ok").and_then(serde_json::Value::as_bool);
+    if ok == Some(false) || !is_success(status) {
+        let code = value
+            .get("error")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default();
+        if is_expired_error_code(code) {
+            return Err(ConnectorError::AuthExpired);
+        }
+        let message = if code.is_empty() {
+            "token request failed".to_string()
+        } else {
+            truncate(code, MAX_ERROR_MESSAGE)
+        };
+        return Err(ConnectorError::Provider { status, message });
+    }
+
+    let Some(object) = slack_token_object(&value) else {
+        return Err(malformed_response(status));
+    };
+    let access_token = object
+        .get("access_token")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default();
+    if access_token.is_empty() {
+        return Err(malformed_response(status));
+    }
+    let field = |name: &str| object.get(name).or_else(|| value.get(name));
+    let refresh_token = field("refresh_token")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_string);
+    let expires_in = field("expires_in").and_then(serde_json::Value::as_u64);
+    let scope = field("scope")
+        .and_then(serde_json::Value::as_str)
+        .map(normalize_slack_scopes);
+    Ok(TokenSet {
+        access_token: access_token.to_string(),
+        refresh_token,
+        expires_in,
+        scope,
+    })
+}
+
+/// Finds the token object in Slack's top-level or nested refresh responses.
+fn slack_token_object(value: &serde_json::Value) -> Option<&serde_json::Value> {
+    let mut candidates = vec![value];
+    if let Some(nested) = value.get("authed_user") {
+        candidates.push(nested);
+    }
+    if let Some(nested) = value.get("data") {
+        candidates.push(nested);
+    }
+    candidates.into_iter().find(|candidate| {
+        candidate
+            .get("access_token")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|token| !token.is_empty())
+    })
+}
+
+/// Normalizes comma- or whitespace-separated scopes to one space-separated list.
+fn normalize_slack_scopes(scope: &str) -> String {
+    scope
+        .split(|character: char| character == ',' || character.is_whitespace())
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn is_expired_error_code(code: &str) -> bool {
+    code.eq_ignore_ascii_case("invalid_grant") || code.to_ascii_lowercase().contains("expired")
 }
 
 #[derive(Deserialize)]
@@ -480,6 +717,7 @@ mod tests {
     struct FakeHttp {
         response: Result<(u16, String), ConnectorError>,
         forms: RefCell<Vec<(String, Vec<(String, String)>)>>,
+        basic: RefCell<Vec<(String, String, String, Vec<(String, String)>)>>,
         json: RefCell<Vec<(String, serde_json::Value)>>,
     }
 
@@ -488,6 +726,7 @@ mod tests {
             Self {
                 response: Ok((200, body.to_string())),
                 forms: RefCell::new(Vec::new()),
+                basic: RefCell::new(Vec::new()),
                 json: RefCell::new(Vec::new()),
             }
         }
@@ -496,6 +735,7 @@ mod tests {
             Self {
                 response: Ok((status, body.to_string())),
                 forms: RefCell::new(Vec::new()),
+                basic: RefCell::new(Vec::new()),
                 json: RefCell::new(Vec::new()),
             }
         }
@@ -506,6 +746,23 @@ mod tests {
             self.forms
                 .borrow_mut()
                 .push((url.to_string(), form.to_vec()));
+            let response = self.response.clone();
+            Box::pin(async move { response })
+        }
+
+        fn post_form_basic<'a>(
+            &'a self,
+            url: &'a str,
+            client_id: &'a str,
+            client_secret: &'a str,
+            form: &'a [(String, String)],
+        ) -> HttpResponse<'a> {
+            self.basic.borrow_mut().push((
+                url.to_string(),
+                client_id.to_string(),
+                client_secret.to_string(),
+                form.to_vec(),
+            ));
             let response = self.response.clone();
             Box::pin(async move { response })
         }
@@ -528,6 +785,7 @@ mod tests {
             scopes: vec!["read".to_string(), "files:write".to_string()],
             resource: None,
             extra_params: Vec::new(),
+            ..Default::default()
         }
     }
 
@@ -904,5 +1162,134 @@ mod tests {
             register_client(&http, "https://provider.example/register", "r", &[], "c").await;
 
         assert!(matches!(result, Err(ConnectorError::Provider { .. })));
+    }
+
+    #[test]
+    fn slack_authorize_sends_only_user_scopes_comma_separated() {
+        let mut cfg = config();
+        cfg.scope_param = "user_scope".to_string();
+        cfg.scope_separator = ',';
+        cfg.scopes = vec!["channels:read".to_string(), "chat:write".to_string()];
+
+        let url = authorize_url(&cfg, "state-value", &pkce());
+        let parsed = reqwest::Url::parse(&url).expect("authorize url");
+        let pairs: Vec<(String, String)> = parsed
+            .query_pairs()
+            .map(|(key, value)| (key.into_owned(), value.into_owned()))
+            .collect();
+        assert!(pairs.contains(&(
+            "user_scope".to_string(),
+            "channels:read,chat:write".to_string()
+        )));
+        assert!(!pairs.iter().any(|(key, _)| key == "scope"), "{url}");
+        assert_eq!(occurrences(&url, "user_scope="), 1, "{url}");
+    }
+
+    #[tokio::test]
+    async fn refresh_uses_the_separate_refresh_url() {
+        let http = FakeHttp::ok(r#"{"access_token":"a"}"#);
+        let mut cfg = config();
+        cfg.refresh_url = Some("https://provider.example/refresh".to_string());
+
+        refresh(&http, &cfg, "refresh")
+            .await
+            .expect("refresh failed");
+        let forms = http.forms.borrow();
+        assert_eq!(forms[0].0, "https://provider.example/refresh");
+    }
+
+    #[tokio::test]
+    async fn basic_auth_omits_client_credentials_from_the_form() {
+        let http = FakeHttp::ok(r#"{"access_token":"a","refresh_token":"r"}"#);
+        let mut cfg = config();
+        cfg.client_auth = ClientAuth::Basic;
+        cfg.client_secret = Some("zoom-secret".to_string());
+
+        exchange_code(&http, &cfg, "code", &pkce().verifier)
+            .await
+            .expect("exchange failed");
+        refresh(&http, &cfg, "refresh")
+            .await
+            .expect("refresh failed");
+
+        assert!(http.forms.borrow().is_empty());
+        let basic = http.basic.borrow();
+        assert_eq!(basic.len(), 2);
+        for (url, client_id, client_secret, form) in basic.iter() {
+            assert_eq!(url, "https://provider.example/token");
+            assert_eq!(client_id, "client-123");
+            assert_eq!(client_secret, "zoom-secret");
+            assert!(!form.iter().any(|(name, _)| name == "client_secret"));
+            assert!(!form.iter().any(|(name, _)| name == "client_id"));
+        }
+    }
+
+    #[tokio::test]
+    async fn slack_exchange_and_refresh_use_slack_urls_and_form_credentials() {
+        let http = FakeHttp::ok(
+            r#"{"ok":true,"access_token":"xoxp","refresh_token":"xoxe","expires_in":3600,"scope":"channels:read,chat:write"}"#,
+        );
+        let mut cfg = config();
+        cfg.authorize_url = "https://slack.com/oauth/v2_user/authorize".to_string();
+        cfg.token_url = "https://slack.com/api/oauth.v2.user.access".to_string();
+        cfg.refresh_url = Some("https://slack.com/api/oauth.v2.access".to_string());
+        cfg.client_secret = Some("slack-secret".to_string());
+        cfg.token_format = TokenFormat::Slack;
+
+        let set = exchange_code(&http, &cfg, "code", &pkce().verifier)
+            .await
+            .expect("exchange failed");
+        assert_eq!(set.scope.as_deref(), Some("channels:read chat:write"));
+        let refreshed = refresh(&http, &cfg, "refresh")
+            .await
+            .expect("refresh failed");
+        assert_eq!(refreshed.scope.as_deref(), Some("channels:read chat:write"));
+
+        let forms = http.forms.borrow();
+        assert_eq!(forms[0].0, "https://slack.com/api/oauth.v2.user.access");
+        assert_eq!(forms[1].0, "https://slack.com/api/oauth.v2.access");
+        for (_, form) in forms.iter() {
+            assert!(form.contains(&("client_secret".to_string(), "slack-secret".to_string())));
+            assert!(form.contains(&("client_id".to_string(), "client-123".to_string())));
+        }
+    }
+
+    #[test]
+    fn slack_token_parser_accepts_nested_refresh_shapes() {
+        let body = r#"{"ok":true,"data":{"access_token":"nested","refresh_token":"r","expires_in":60,"scope":"a,b"}}"#;
+        let set = parse_token_response_for(200, body, TokenFormat::Slack).expect("nested parse");
+        assert_eq!(set.access_token, "nested");
+        assert_eq!(set.refresh_token.as_deref(), Some("r"));
+        assert_eq!(set.expires_in, Some(60));
+        assert_eq!(set.scope.as_deref(), Some("a b"));
+
+        let body = r#"{"ok":true,"authed_user":{"access_token":"user","scope":"a, b"}}"#;
+        let set = parse_token_response_for(200, body, TokenFormat::Slack).expect("nested parse");
+        assert_eq!(set.access_token, "user");
+        assert_eq!(set.scope.as_deref(), Some("a b"));
+    }
+
+    #[test]
+    fn slack_ok_false_is_a_bounded_provider_error_or_auth_expired() {
+        let body = r#"{"ok":false,"error":"invalid_grant","access_token":"secret-value"}"#;
+        assert_eq!(
+            parse_token_response_for(200, body, TokenFormat::Slack),
+            Err(ConnectorError::AuthExpired)
+        );
+        let body = r#"{"ok":false,"error":"token_expired"}"#;
+        assert_eq!(
+            parse_token_response_for(200, body, TokenFormat::Slack),
+            Err(ConnectorError::AuthExpired)
+        );
+        let body = r#"{"ok":false,"error":"invalid_auth","access_token":"secret-value"}"#;
+        let error = parse_token_response_for(200, body, TokenFormat::Slack).unwrap_err();
+        assert_eq!(
+            error,
+            ConnectorError::Provider {
+                status: 200,
+                message: "invalid_auth".to_string(),
+            }
+        );
+        assert!(!error.to_string().contains("secret-value"));
     }
 }

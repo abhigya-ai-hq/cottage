@@ -22,6 +22,36 @@ pub(super) const INDEX_ENTRY: &str = "cottage.connectors.index";
 pub(crate) const EXPIRY_SKEW_MS: u64 = 60_000;
 /// Placeholder printed instead of a token.
 const REDACTED: &str = "<redacted>";
+/// Credential-store prefix for user-supplied OAuth app credentials.
+const APP_CREDENTIALS_PREFIX: &str = "cottage.connector.app.";
+
+/// User-supplied OAuth app client credentials for one provider.
+///
+/// Stored once per provider, outside the account index. Slack and Zoom require
+/// the user to bring their own app credentials; the secret is never logged.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppCredentials {
+    /// Public OAuth client id.
+    pub client_id: String,
+    /// OAuth client secret. Never logged or serialized without redaction.
+    pub client_secret: String,
+}
+
+impl fmt::Debug for AppCredentials {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("AppCredentials")
+            .field("client_id", &self.client_id)
+            .field("client_secret", &REDACTED)
+            .finish()
+    }
+}
+
+/// Credential-store name for one provider's OAuth app credentials.
+pub(crate) fn app_credentials_name(provider: &str) -> String {
+    format!("{APP_CREDENTIALS_PREFIX}{provider}")
+}
 
 /// Relationship between a service name and an account entry.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -354,6 +384,48 @@ impl<B: SecretBackend> Vault<B> {
     /// account as well.
     pub fn remove(&self, key: &AccountKey) -> Result<(), ConnectorError> {
         self.backend.delete(&key.entry_name())
+    }
+
+    /// Reads the user-supplied OAuth app credentials for a provider.
+    ///
+    /// Missing or malformed values read as absent so the user can re-enter
+    /// them without being locked out of the connect flow.
+    pub fn load_app_credentials(
+        &self,
+        provider: &str,
+    ) -> Result<Option<AppCredentials>, ConnectorError> {
+        let Some(raw) = self.backend.get(&app_credentials_name(provider))? else {
+            return Ok(None);
+        };
+        match serde_json::from_str::<AppCredentials>(&raw) {
+            Ok(credentials)
+                if !credentials.client_id.trim().is_empty()
+                    && !credentials.client_secret.is_empty() =>
+            {
+                Ok(Some(credentials))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// Stores the user-supplied OAuth app credentials for a provider.
+    ///
+    /// App credentials are not account entries and never enter the account
+    /// index.
+    pub fn store_app_credentials(
+        &self,
+        provider: &str,
+        credentials: &AppCredentials,
+    ) -> Result<(), ConnectorError> {
+        let encoded = serde_json::to_string(credentials).map_err(|_| {
+            ConnectorError::Transport("failed to encode app credentials".to_string())
+        })?;
+        self.backend.set(&app_credentials_name(provider), &encoded)
+    }
+
+    /// Removes the user-supplied OAuth app credentials for a provider.
+    pub fn remove_app_credentials(&self, provider: &str) -> Result<(), ConnectorError> {
+        self.backend.delete(&app_credentials_name(provider))
     }
 
     /// Lists the accounts saved on this device, sorted by provider then account
@@ -751,6 +823,76 @@ mod tests {
         assert_eq!(loaded.tool_cache_state, ToolCacheState::Listed);
         assert!(loaded.tool_list_known());
         assert_eq!(loaded.tool_cache, Some(serde_json::json!([])));
+    }
+
+    #[test]
+    fn app_credentials_round_trip_without_entering_the_account_index() {
+        let vault = Vault::new(MemoryBackend::new());
+        let credentials = AppCredentials {
+            client_id: "client-123".to_string(),
+            client_secret: "secret-value".to_string(),
+        };
+
+        vault
+            .store_app_credentials("slack", &credentials)
+            .expect("store failed");
+        assert_eq!(
+            vault.load_app_credentials("slack").expect("load failed"),
+            Some(credentials)
+        );
+        assert_eq!(
+            vault.load_app_credentials("zoom").expect("load failed"),
+            None
+        );
+        assert!(vault.list_keys().expect("list failed").is_empty());
+        let raw = vault
+            .backend
+            .get(&app_credentials_name("slack"))
+            .expect("get failed")
+            .expect("missing");
+        assert!(raw.contains("client-123"));
+        assert!(!vault
+            .backend
+            .get(INDEX_ENTRY)
+            .expect("get failed")
+            .is_some_and(|index| index.contains("slack")));
+    }
+
+    #[test]
+    fn app_credentials_debug_redacts_the_secret() {
+        let credentials = AppCredentials {
+            client_id: "client-123".to_string(),
+            client_secret: "secret-value".to_string(),
+        };
+        let printed = format!("{credentials:?}");
+        assert!(printed.contains("client-123"), "{printed}");
+        assert!(printed.contains(REDACTED), "{printed}");
+        assert!(!printed.contains("secret-value"), "{printed}");
+    }
+
+    #[test]
+    fn app_credentials_malformed_or_missing_read_as_absent_and_remove_is_idempotent() {
+        let vault = Vault::new(MemoryBackend::new());
+        vault
+            .backend
+            .set(&app_credentials_name("zoom"), "not json")
+            .expect("set failed");
+        assert_eq!(vault.load_app_credentials("zoom").expect("load"), None);
+
+        let credentials = AppCredentials {
+            client_id: "client-123".to_string(),
+            client_secret: "secret-value".to_string(),
+        };
+        vault
+            .store_app_credentials("zoom", &credentials)
+            .expect("store failed");
+        vault
+            .remove_app_credentials("zoom")
+            .expect("first remove failed");
+        vault
+            .remove_app_credentials("zoom")
+            .expect("second remove failed");
+        assert_eq!(vault.load_app_credentials("zoom").expect("load"), None);
     }
 
     /// Writes to the real login keychain, so it stays opt-in.

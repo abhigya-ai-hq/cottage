@@ -37,14 +37,15 @@ mod tests {
 
     #[test]
     fn lists_the_whole_catalog() {
-        assert_eq!(list().len(), 30);
+        assert_eq!(list().len(), 41);
     }
 
     #[test]
     fn groups_by_category() {
-        assert_eq!(by_category(Category::Productivity).len(), 14);
-        assert_eq!(by_category(Category::Teams).len(), 4);
+        assert_eq!(by_category(Category::Productivity).len(), 16);
+        assert_eq!(by_category(Category::Communication).len(), 7);
+        assert_eq!(by_category(Category::Teams).len(), 3);
         assert_eq!(by_category(Category::Business).len(), 6);
-        assert_eq!(by_category(Category::Developer).len(), 6);
+        assert_eq!(by_category(Category::Developer).len(), 9);
     }
 }

@@ -12,7 +12,7 @@ use std::sync::{Mutex, MutexGuard};
 use super::connector::ConnectorRegistry;
 use super::session::{ConnectorSession, ConnectorStatus};
 use super::types::ConnectorError;
-use super::vault::{default_backend, AccountKey, SecretBackend, ToolCacheState, VaultEntry};
+use super::vault::{default_backend, AccountKey, AppCredentials, SecretBackend, VaultEntry};
 
 /// The connectors available for this run of the app.
 pub struct ConnectorState {
@@ -94,6 +94,28 @@ impl ConnectorState {
         )
     }
 
+    /// Reads the stored OAuth app credentials for a provider.
+    pub fn load_app_credentials(
+        &self,
+        provider: &str,
+    ) -> Result<Option<AppCredentials>, ConnectorError> {
+        self.session().load_app_credentials(provider)
+    }
+
+    /// Stores user-supplied OAuth app credentials for a provider.
+    pub fn store_app_credentials(
+        &self,
+        provider: &str,
+        credentials: &AppCredentials,
+    ) -> Result<(), ConnectorError> {
+        self.session().store_app_credentials(provider, credentials)
+    }
+
+    /// Removes stored OAuth app credentials for a provider.
+    pub fn remove_app_credentials(&self, provider: &str) -> Result<(), ConnectorError> {
+        self.session().remove_app_credentials(provider)
+    }
+
     /// Forgets every saved account of `provider` except `keep_account_id`.
     ///
     /// One connector exists per provider, so an account left behind by an
@@ -131,7 +153,9 @@ impl Default for ConnectorState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::connectors::vault::{AccountKey, MemoryBackend, VaultEntry, INDEX_ENTRY};
+    use crate::connectors::vault::{
+        AccountKey, MemoryBackend, ToolCacheState, VaultEntry, INDEX_ENTRY,
+    };
     use serde_json::json;
 
     fn empty_state() -> ConnectorState {
@@ -221,6 +245,21 @@ mod tests {
             })
         }
 
+        fn post_form_basic<'a>(
+            &'a self,
+            _url: &'a str,
+            _client_id: &'a str,
+            _client_secret: &'a str,
+            _form: &'a [(String, String)],
+        ) -> crate::connectors::auth::HttpResponse<'a> {
+            Box::pin(async {
+                Ok((
+                    200,
+                    r#"{"access_token":"new","expires_in":3600}"#.to_string(),
+                ))
+            })
+        }
+
         fn post_json<'a>(
             &'a self,
             _url: &'a str,
@@ -228,6 +267,31 @@ mod tests {
         ) -> crate::connectors::auth::HttpResponse<'a> {
             Box::pin(async { Err(ConnectorError::Transport("unused".to_string())) })
         }
+    }
+
+    #[test]
+    fn disconnect_removes_stored_app_credentials() {
+        let state = empty_state();
+        let credentials = AppCredentials {
+            client_id: "slack-app-id".to_string(),
+            client_secret: "slack-app-secret".to_string(),
+        };
+        state
+            .store_app_credentials("slack", &credentials)
+            .expect("store creds");
+        assert_eq!(
+            state.load_app_credentials("slack").expect("load creds"),
+            Some(credentials)
+        );
+
+        state
+            .disconnect("slack", "acct-1")
+            .expect("disconnect failed");
+
+        assert_eq!(
+            state.load_app_credentials("slack").expect("load creds"),
+            None
+        );
     }
 
     #[tokio::test]
@@ -238,13 +302,22 @@ mod tests {
             refresh_token: Some("refresh".to_string()),
             expires_at_ms: Some(1),
             scopes: Vec::new(),
-            token_url: Some("https://oauth2.googleapis.com/token".to_string()),
-            client_id: Some("client-123".to_string()),
+            token_url: Some("https://zoom.us/oauth/token".to_string()),
+            client_id: Some("stored-client".to_string()),
             account_label: None,
             tool_cache: None,
             tool_cache_state: ToolCacheState::Unknown,
         };
-        state.store("gmail", "acct-1", &entry).expect("store");
+        state.store("zoom", "acct-1", &entry).expect("store");
+        state
+            .store_app_credentials(
+                "zoom",
+                &AppCredentials {
+                    client_id: "zoom-app-id".to_string(),
+                    client_secret: "zoom-app-secret".to_string(),
+                },
+            )
+            .expect("store app credentials");
 
         let statuses = state
             .refresh_online_with(&FakeHttp)
@@ -253,8 +326,8 @@ mod tests {
 
         assert!(matches!(
             statuses.as_slice(),
-            [ConnectorStatus::Ready { provider, .. }] if provider == "gmail"
+            [ConnectorStatus::Ready { provider, .. }] if provider == "zoom"
         ));
-        assert!(state.registry().get("gmail").is_some());
+        assert!(state.registry().get("zoom").is_some());
     }
 }
