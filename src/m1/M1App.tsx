@@ -1808,6 +1808,8 @@ function envelopeErrorText(error: unknown): string {
         return "The envelope response was larger than the client limit. Refusing to open it.";
       case "invalid-request":
         return "Cottage couldn't use this recovery key. Check it and try again.";
+      case "scope-deleted":
+        return "This workspace's envelope scope was deleted. Set up again.";
       default:
         return "The envelope service returned an invalid response. Restore is blocked.";
     }
@@ -3404,12 +3406,23 @@ export function M1App({
       /** False when only replicating an envelope whose local record already exists. */
       readonly writeLocal: boolean;
       readonly fence: () => boolean;
-    }): Promise<{ saved: boolean; error: string | null; warning: string | null }> => {
+    }): Promise<{
+      saved: boolean;
+      error: string | null;
+      warning: string | null;
+      /** True when the write was refused because the workspace scope was tombstoned. */
+      scopeDeleted?: boolean;
+    }> => {
       let put: EnvelopePutResult;
       try {
         put = await envelopeClient.put(input.locator, input.envelope, input.version, input.scope);
       } catch (error) {
-        return { saved: false, error: envelopeErrorText(error), warning: null };
+        return {
+          saved: false,
+          error: envelopeErrorText(error),
+          warning: null,
+          scopeDeleted: error instanceof EnvelopeClientError && error.code === "scope-deleted"
+        };
       }
       if (!input.fence()) {
         if (input.writeLocal) void envelopeClient.delete(input.locator).catch(() => {});
@@ -3616,6 +3629,15 @@ export function M1App({
       });
       if (authEpochRef.current !== epoch || authUserRef.current !== userId) return;
       if (!persisted.saved) {
+        // A tombstoned scope means the workspace was reset on another device.
+        // The pending record is unreachable, so discard it and re-check on the
+        // same signal that handles a `workspace_reset` report.
+        if (persisted.scopeDeleted === true) {
+          await storeState.store.clear().catch(() => {});
+          forgetM1WorkspaceOwner(userId);
+          await refreshWorkspace(userId);
+          return;
+        }
         setActionError("Couldn't finish setup. Try again.");
         setOwnerView({
           status: "workspace-pending",
@@ -3798,6 +3820,12 @@ export function M1App({
         });
         if (authEpochRef.current !== epoch || authUserRef.current !== view.userId) return;
         if (!persisted.saved) {
+          if (persisted.scopeDeleted === true) {
+            await storeState.store.clear().catch(() => {});
+            forgetM1WorkspaceOwner(view.userId);
+            await refreshWorkspace(view.userId);
+            return;
+          }
           setActionError("Couldn't finish setup. Try again.");
           return;
         }
@@ -3956,6 +3984,12 @@ export function M1App({
         });
         if (authEpochRef.current !== epoch || authUserRef.current !== runUserId) return;
         if (!persisted.saved) {
+          if (persisted.scopeDeleted === true) {
+            await storeState.store.clear().catch(() => {});
+            forgetM1WorkspaceOwner(runUserId);
+            await refreshWorkspace(runUserId);
+            return;
+          }
           setActionError("Couldn't finish setup. Try again.");
           return;
         }
@@ -4588,6 +4622,29 @@ export function M1App({
           }
         };
 
+  /**
+   * Expired-session escape: delete the dead cookie session and return to the
+   * sign-in surface. A full navigation re-reads the (now null) session so the
+   * auth gate mounts fresh instead of re-rendering the same 401.
+   */
+  const handleExpiredSignOut = useCallback(() => {
+    void (async () => {
+      try {
+        await sessionPort.signOut();
+      } catch {
+        // The dead session is not the point: the navigation below still lands
+        // on a signed-out surface that offers a fresh sign-in.
+      }
+      if (typeof window !== "undefined") {
+        try {
+          window.location.assign("/");
+        } catch {
+          // A test or sandbox may not implement navigation.
+        }
+      }
+    })();
+  }, [sessionPort]);
+
   let ownerGate: ReactNode = null;
   const ownerWarning = ownerView.status === "ready" ? ownerView.warning : null;
   const ownerViewMatchesUser =
@@ -4650,6 +4707,7 @@ export function M1App({
           view={{ status: "check-error", expired: ownerView.expired }}
           busy={busy}
           onRetryCheck={() => void refreshWorkspace(ownerView.userId)}
+          onSignOut={handleExpiredSignOut}
           onTryAgain={() => {}}
           onDelete={() => {}}
         />

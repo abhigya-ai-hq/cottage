@@ -42,7 +42,9 @@ function click(root: ReactTestRenderer, label: string): void {
 
 function gate(
   view: WorkspaceGateView,
-  handlers: Partial<Record<"onRetryCheck" | "onTryAgain" | "onDelete", () => void>> = {}
+  handlers: Partial<
+    Record<"onRetryCheck" | "onTryAgain" | "onDelete" | "onSignOut", () => void>
+  > = {}
 ) {
   return render(
     <WorkspaceGate
@@ -50,6 +52,7 @@ function gate(
       onRetryCheck={handlers.onRetryCheck ?? (() => {})}
       onTryAgain={handlers.onTryAgain ?? (() => {})}
       onDelete={handlers.onDelete ?? (() => {})}
+      onSignOut={handlers.onSignOut}
     />
   );
 }
@@ -64,7 +67,29 @@ test("checking state shows the quiet status and no action", () => {
   expect(buttons(root)).toEqual([]);
 });
 
-test("an expired check error asks the user to sign in again", () => {
+test("an expired check error offers sign in again, not a re-check loop", () => {
+  let retries = 0;
+  let signOuts = 0;
+  const root = gate(
+    { status: "check-error", expired: true },
+    {
+      onRetryCheck: () => {
+        retries += 1;
+      },
+      onSignOut: () => {
+        signOuts += 1;
+      }
+    }
+  );
+  expect(text(root)).toContain("Your session expired.");
+  expect(text(root)).toContain("Sign in again to continue.");
+  expect(buttons(root)).toEqual(["Sign in again"]);
+  click(root, "Sign in again");
+  expect(signOuts).toBe(1);
+  expect(retries).toBe(0);
+});
+
+test("an expired check error without a sign-out handler falls back to re-check", () => {
   let retries = 0;
   const root = gate(
     { status: "check-error", expired: true },
@@ -74,10 +99,8 @@ test("an expired check error asks the user to sign in again", () => {
       }
     }
   );
-  expect(text(root)).toContain("Your session expired.");
-  expect(text(root)).toContain("Sign in again to continue.");
-  expect(buttons(root)).toEqual(["Retry"]);
-  click(root, "Retry");
+  expect(buttons(root)).toEqual(["Sign in again"]);
+  click(root, "Sign in again");
   expect(retries).toBe(1);
 });
 

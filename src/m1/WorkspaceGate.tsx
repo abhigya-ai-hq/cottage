@@ -25,6 +25,8 @@ export interface WorkspaceGateProps {
   readonly onTryAgain: () => void;
   /** Reset the workspace and start the create flow over. */
   readonly onDelete: () => void;
+  /** Sign out and return to the sign-in surface; used by the expired session state. */
+  readonly onSignOut?: () => void;
 }
 
 const TITLE_CLASS = "text-m1-display font-semibold leading-[2.125rem] tracking-[-0.022em]";
@@ -79,13 +81,17 @@ export function WorkspaceGate({
   busy = false,
   onRetryCheck,
   onTryAgain,
-  onDelete
+  onDelete,
+  onSignOut
 }: WorkspaceGateProps) {
   if (view.status === "checking") {
     return <Card testId="checking" checking title="Checking workspace" actions={null} />;
   }
 
   if (view.status === "check-error") {
+    // An expired session always returns 401/403 to a re-check, so offering only
+    // "Retry" would loop. Route the expired state to a real sign-out/sign-in.
+    const signInAgain = onSignOut ?? onRetryCheck;
     return (
       <Card
         testId="check-error"
@@ -93,8 +99,13 @@ export function WorkspaceGate({
         title={view.expired ? "Your session expired." : "Couldn't open your workspace."}
         body={view.expired ? "Sign in again to continue." : "Check your connection and try again."}
         actions={
-          <M1Button type="button" variant="primary" onClick={onRetryCheck} disabled={busy}>
-            Retry
+          <M1Button
+            type="button"
+            variant="primary"
+            onClick={view.expired ? signInAgain : onRetryCheck}
+            disabled={busy}
+          >
+            {view.expired ? "Sign in again" : "Retry"}
           </M1Button>
         }
       />

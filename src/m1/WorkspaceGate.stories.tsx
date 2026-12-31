@@ -102,6 +102,19 @@ export const ResettingInProgress: Story = {
     )
 };
 
+export const CheckErrorExpired: Story = {
+  name: "Your session expired",
+  render: () =>
+    surface(
+      <WorkspaceGate
+        view={{ status: "check-error", expired: true }}
+        onRetryCheck={() => {}}
+        onTryAgain={() => {}}
+        onDelete={() => {}}
+      />
+    )
+};
+
 export const CheckErrorDark: Story = {
   name: "Couldn't open your workspace (dark)",
   render: () =>

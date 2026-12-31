@@ -192,7 +192,11 @@ function recordFor(
 
 function memoryEnvelopeClient(
   initial: readonly { locator: string; bytes: Uint8Array; version: number }[] = [],
-  options: { readonly failPuts?: number; readonly partialPuts?: number } = {}
+  options: {
+    readonly failPuts?: number;
+    readonly partialPuts?: number;
+    readonly scopeDeletedPuts?: number;
+  } = {}
 ): EnvelopeClient & {
   readonly records: Map<string, { bytes: Uint8Array; version: number }>;
   readonly puts: number;
@@ -206,6 +210,7 @@ function memoryEnvelopeClient(
   const putScopes: string[] = [];
   let remainingFailures = options.failPuts ?? 0;
   let remainingPartial = options.partialPuts ?? 0;
+  let remainingScopeDeleted = options.scopeDeletedPuts ?? 0;
   const client = {
     bases: ["test"],
     pendingBases: [],
@@ -217,6 +222,10 @@ function memoryEnvelopeClient(
     async put(locator: string, envelope: Uint8Array, version: number, scope?: string) {
       puts += 1;
       if (scope !== undefined) putScopes.push(scope);
+      if (remainingScopeDeleted > 0) {
+        remainingScopeDeleted -= 1;
+        throw new EnvelopeClientError("scope-deleted", "workspace scope deleted", 410);
+      }
       if (remainingFailures > 0) {
         remainingFailures -= 1;
         throw new EnvelopeClientError("unavailable", "envelope service unavailable", 503);
@@ -7449,6 +7458,28 @@ describe("one-workspace onboarding gate", () => {
     expect(stored?.setupPending).toBe(true);
   });
 
+  test("a scope-deleted PUT after claim discards the pending record and re-checks", async () => {
+    const values = createMemoryAccountSecretKeyValueStore();
+    const envelopes = memoryEnvelopeClient([], { scopeDeletedPuts: 1 });
+    const secret = fixedBytes(31);
+    const recovery = fixedBytes(32);
+    const acquired: string[] = [];
+    const access = createFakeWorkspaceAccess({ state: { kind: "none" } });
+    const root = await renderM1App(
+      createPorts({ access, values, envelopes, secret, recovery, acquired })
+    );
+    await act(async () => {
+      buttonContaining(root, "Create workspace")?.props.onClick();
+    });
+    await flush(50);
+
+    expect(access.claimCalls.length).toBe(1);
+    expect(access.reportCalls.length).toBe(0);
+    expect(await createAccountSecretStore(values, "user-a").load()).toBeNull();
+    expect(text(root)).toContain("Create workspace");
+    expect(text(root)).not.toContain("Couldn't finish setup. Try again.");
+  });
+
   test("a pending record with artifacts re-PUTs, reports, and reveals after reload", async () => {
     const recovery = fixedBytes(32);
     const secret = fixedBytes(31);
@@ -7521,5 +7552,38 @@ describe("one-workspace onboarding gate", () => {
     expect(stored?.setupPending).toBe(true);
     expect(stored?.pendingRecoveryKey).toBe(toBase64Url(recovery));
     expect(stored?.pendingEnvelope).toBe(toBase64Url(FIXED_ENVELOPE));
+  });
+
+  test("a scope-deleted PUT on resume discards the pending record and re-checks", async () => {
+    const recovery = fixedBytes(32);
+    const secret = fixedBytes(31);
+    const values = createMemoryAccountSecretKeyValueStore();
+    await createAccountSecretStore(values, "user-a").create({
+      ...recordFor("user-a", secret, { locator: deriveLocator(recovery) }),
+      envelopeScope: "scope-x",
+      setupPending: true,
+      pendingRecoveryKey: toBase64Url(recovery),
+      pendingEnvelope: toBase64Url(FIXED_ENVELOPE)
+    });
+    const envelopes = memoryEnvelopeClient([], { scopeDeletedPuts: 1 });
+    const acquired: string[] = [];
+    const access = createFakeWorkspaceAccess({ state: { kind: "none" } });
+    const root = await renderM1App(
+      createPorts({ access, values, envelopes, secret, recovery, acquired })
+    );
+    await flush(50);
+
+    expect(text(root)).toContain("Your setup didn't finish.");
+
+    await act(async () => {
+      buttonContaining(root, "Try again")?.props.onClick();
+    });
+    await flush(50);
+
+    expect(envelopes.puts).toBe(1);
+    expect(access.reportCalls.length).toBe(0);
+    expect(await createAccountSecretStore(values, "user-a").load()).toBeNull();
+    expect(text(root)).toContain("Create workspace");
+    expect(text(root)).not.toContain("Your setup didn't finish.");
   });
 });
