@@ -16,7 +16,6 @@ import { verifyAttestationResponse, DEV_MEASUREMENT } from "./attestation";
 import { verifyAttestationResponseWithTestPin } from "./attestationTestSupport";
 import { AttestationError, ConfigurationError } from "./errors";
 import {
-  PINNED_NITRO_PIN,
   parseNitroManifest,
   verifyNitroDocument,
   verifySignedNitroManifest,
@@ -540,7 +539,16 @@ test("shared synthetic signed manifest fixture verifies and retains release bind
   );
   expect(testPublicKeyHex).toBe(hexEncode(ed25519.getPublicKey(testSeed)));
   expect(signWithTestKey(testManifestRaw)).toBe(testSignatureRaw);
-  expect(() => verifySignedNitroManifest(PINNED_NITRO_PIN)).toThrow(/placeholder/);
+  expect(() =>
+    verifySignedNitroManifest(
+      signedTestPin(
+        readFileSync(
+          new URL("../../../services/core-proxy/measurements/nitro-manifest.json", import.meta.url),
+          "utf8"
+        )
+      )
+    )
+  ).toThrow(/placeholder/);
 });
 
 test("signed manifest verification rejects mutated bytes, wrong signature/key, and bad sidecar schema", () => {
@@ -740,11 +748,7 @@ test("test-only pin injection hook stays disabled without the explicit test flag
   delete process.env.COTTAGE_ATTESTATION_TEST_PIN;
   try {
     await expect(
-      verifyAttestationResponseWithTestPin(
-        "{}",
-        { expectedNonce: new Uint8Array(32) },
-        PINNED_NITRO_PIN
-      )
+      verifyAttestationResponseWithTestPin("{}", { expectedNonce: new Uint8Array(32) }, testPin)
     ).rejects.toBeInstanceOf(ConfigurationError);
   } finally {
     if (previous !== undefined) process.env.COTTAGE_ATTESTATION_TEST_PIN = previous;

@@ -5,8 +5,6 @@ export * from "./types";
 export * from "./nitro";
 export * from "./strictJson";
 export {
-  BUILD_TIME_NITRO_MANIFEST,
-  BUILD_TIME_NITRO_MANIFEST_RAW,
   CLOCK_SKEW_SECONDS,
   DEV_MEASUREMENT,
   ED25519_KEY_LENGTH,

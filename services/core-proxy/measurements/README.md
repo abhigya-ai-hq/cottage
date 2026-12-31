@@ -11,66 +11,60 @@ handed to the client through `COTTAGE_DEV_ROOT`. A dev build trusts whoever
 holds that root. There is no production key here, and there is no protection:
 dev mode exists to prove the protocol plumbing.
 
-## `nitro-manifest.json` and its pin inputs
+## `nitro-manifest.json`: measurement and build input
 
-`nitro-manifest.json` in the repository is a **placeholder**: it sets
-`"placeholder": true` and pins no PCRs. Three tracked placeholder pin inputs
-live next to it:
+`nitro-manifest.json` in the repository is a **placeholder measurement
+manifest**: it sets `"placeholder": true` and pins no PCRs. It and its
+placeholder sidecar fixtures are measurement/build-input test material, not a
+client trust anchor:
 
 | File | Placeholder value | Purpose |
 | --- | --- | --- |
-| `nitro-manifest.json` | `placeholder: true`, measurement `unreleased-placeholder`, no PCRs | Exact manifest bytes; the Ed25519 signature covers these raw bytes. |
-| `nitro-manifest.sig.json` | `key_id: placeholder-not-a-release-key`, signature of 64 zero bytes, digest of the placeholder bytes | Detached signature sidecar schema. |
-| `release-public-key.hex` | 64 lowercase zero hex characters | 32-byte Ed25519 release public key, lowercase hex plus newline. |
+| `nitro-manifest.json` | `placeholder: true`, measurement `unreleased-placeholder`, no PCRs | Measurement manifest schema example and exact-bytes fixture for measurement tooling. |
+| `nitro-manifest.sig.json` | `key_id: placeholder-not-a-release-key`, signature of 64 zero bytes, digest of the placeholder bytes | Detached measurement-signature sidecar schema example. |
+| `release-public-key.hex` | 64 lowercase zero hex characters | Measurement-tool public-key fixture; not a client trust root. |
 
-The placeholder values are deliberately fake. All three files are embedded at
-build time by every client; **there is no runtime manifest fetch, cache, or
-trust-on-first-use**:
+The placeholder values are deliberately fake. Client trust is defined by the
+release-trust layer in `../../../docs/release-trust.md` and
+`../release/README.md`: clients pin root public keys at build time through
+`scripts/generate-trust-roots.ts`, receive the signed release-policy bundle
+from `GET`/`HEAD /release/v1/bundle`, verify the root/certificate/policy chain
+and floor, and match a fresh attestation quote to an admitted policy entry.
+The measurement manifest is used to construct and inspect proxy build inputs
+and record reproducible-build metadata; it is **not** copied into client trust
+paths and does not decide client acceptance or connection policy. There is no
+runtime fetch of trust roots and no unsigned override.
 
-- **Tauri Rust client**: `src-tauri/src/core_proxy/attestation.rs` includes the
-  same three files with `include_bytes!`/`include_str!`.
-  `Verifier::from_env()` returns a `Result`. In release builds (`cfg(not(debug_assertions))`)
-  or with `COTTAGE_RELEASE_BUILD=1`, a missing, invalid, placeholder, or
-  poorly signed pin is a hard error and no dev root is carried. In debug builds
-  the optional out-of-band `COTTAGE_DEV_ROOT` dev verifier may still be built,
-  but a placeholder/invalid pin leaves Nitro unavailable (`nitro = None`), so
-  Nitro verification fails closed. `Verifier::from_pinned_artifacts` refuses
-  the committed public test-vector key and `placeholder`/`test-only`/
-  `synthetic`/`dev-*`/`*-dev` `key_id` markers before accepting a policy;
-  release tests use a fresh non-test synthetic key. `NitroPolicy::from_signed_manifest_json`
-  verifies the signature over the exact raw bytes with the pinned key before
-  trusting any manifest field, while the Tauri tests also validate the shared
-  test vector at that lower layer.
-- **TypeScript client**: `scripts/generate-client-pins.ts` generates
-  `src/m1/coreProxy/pinnedManifest.generated.ts` from the same three tracked
-  files. `verifySignedNitroManifest` in
-  `src/m1/coreProxy/nitro.ts` verifies the sidecar digest, schema, canonical
-  base64 signature, and strict Ed25519 signature (`zip215: false`, matching
-  Rust `verify_strict`) over the exact raw manifest UTF-8 bytes with the pinned
-  public key before the Nitro document is trusted. Production
-  `verifyAttestationResponse` uses only the embedded signed pin; the legacy
-  unsigned `nitroManifest` override is rejected. Synthetic signed inputs are
-  accepted only through `src/m1/coreProxy/attestationTestSupport.ts`, which is
-  not exported from the public package index and is gated on both
-  `NODE_ENV=test` and the explicit `COTTAGE_ATTESTATION_TEST_PIN=1` flag.
-  Normal/dev builds
-  (`bun run build`) accept the placeholder pin and fail closed when Nitro
-  verification runs. `COTTAGE_RELEASE_BUILD=1 bun run build`
-  (`bun run build:release`) or `COTTAGE_RELEASE_BUILD=1 bun scripts/check-client-pins.ts`
-  rejects a placeholder, missing, invalid, or public test-vector-key signed pin
-  before building.
-
-The Tauri client with a debug placeholder build may still construct the dev
-verifier when `COTTAGE_DEV_ROOT` is set, but Nitro fails closed; a release Tauri
-build or `COTTAGE_RELEASE_BUILD=1` rejects the placeholder at startup. CI and
-local Nitro tests need no real signature or real key to compile the placeholder.
+The Tauri Rust client and TypeScript client still contain legacy synthetic
+manifest verification helpers and shared test vectors for measurement-tool
+coverage. They reject placeholders and invalid signatures on those test paths.
+The Rust `NitroPolicy::from_signed_manifest_json` path also rejects the public
+test-vector key and dev/test/synthetic `key_id` markers. The TypeScript
+`verifySignedNitroManifest` helper accepts the public test-vector key and
+synthetic test markers for vector coverage; it is not a release-pin gate.
+Production Nitro acceptance uses the signed release policy and trust roots
+instead of an embedded compiled-manifest pin. The committed placeholder
+measurement fixture produces a placeholder error if a synthetic verification
+helper is run over it, and dev/test builds never treat it as accepted trust
+material.
 
 `measurements/test-vectors/` contains fixed **test-only** synthetic signed
-vectors shared by Rust and TypeScript tests: a non-placeholder manifest, its
-sidecar, a test-only public key hex, and the test-only signing seed. They are
-never a trust anchor and must never be used for a release. The release scripts,
-release build script, and TS release pin check explicitly reject the public
-test-vector key; the manifest/sidecar dev/test markers are rejected too.
+vectors shared by Rust and TypeScript tests: a non-placeholder measurement
+manifest, its sidecar, a test-only public key hex, and the test-only signing
+seed. They are never a trust anchor and must never be used for a release. The
+Go measurement tool's `sign`/`verify` commands and the TypeScript
+`verifySignedNitroManifest` helper are measurement/test helpers: they accept
+the public test-vector key and test-only/synthetic key IDs for vector coverage
+and do not provide release-pin rejection; the old shell release guards that
+previously rejected them were removed and are not recreated by these helpers.
+Release hygiene lives in the release paths: the release trust-root generator
+and `scripts/release/stage-client-trust-roots.ts` reject every fixture root ID
+and public-key fingerprint from `../spec/fixtures/release-test-keys.json` plus
+placeholder/test-only/synthetic/non-production marker input, and
+`services/core-proxy/scripts/check-measurement-build-input.sh` rejects
+placeholder/dev/test/synthetic/fixture marker classes in the inspected proxy
+measurement fields and known fixture marker literals. These measurement
+helpers must never be used as release trust anchors.
 
 ### Payload schema
 
@@ -103,11 +97,12 @@ inputs used for a reproducible build.
 
 The schema and the Go measurement tool validate the `oci_image_digest` format
 (`sha256:<64 lowercase hex>`) only: a digest string cannot identify which image
-it belongs to. Release image binding is enforced by
-`scripts/verify-release-images.sh`, which compares the manifest
+it belongs to. Build-input image binding is enforced by
+`scripts/verify-release-images.sh`, which compares the measurement manifest
 `oci_image_digest` with the built/pushed **core** registry digest (accepting
 either `sha256:<64 lowercase hex>` or bare 64 lowercase hex for registry
 inputs), and fails closed on a missing, invalid, or mismatched core digest.
+This is a reproducibility/build-input check, not a client trust anchor.
 
 `PCR0` covers the enclave image, `PCR1` the kernel and bootstrap, and `PCR2`
 the application. The verifier requires all three and refuses a document with a
@@ -115,23 +110,25 @@ different value. `PCR3` (the signing certificate) and `PCR4` (the parent
 instance) are intentionally not pinned: the certificate chain is verified by the
 Nitro root instead.
 
-The Go tool, protocol crate, Tauri Rust client, and TypeScript client all
-validate the payload strictly: unknown fields and duplicate JSON keys are
-rejected, version must be `1`, `measurement` is 1 to 128 characters, hex fields
-must be lowercase and exact length, PCR keys must be exactly `0`, `1`, `2` for
-a release, and a placeholder is rejected on every trusted/release path even if
-it is validly signed.
+The Go tool, protocol crate, Tauri Rust client, and TypeScript client manifest
+helpers validate the payload strictly: unknown fields and duplicate JSON keys
+are rejected, version must be `1`, `measurement` is 1 to 128 characters, hex
+fields must be lowercase and exact length, and PCR keys must be exactly `0`,
+`1`, `2` for a release. The Go `sign`/`verify` commands reject a placeholder
+even if it is validly signed; `validate`/`inspect` accept placeholder manifests
+for schema inspection and placeholder fixture tests. The Go measurement tool
+and TypeScript `verifySignedNitroManifest` helper do not enforce release-specific
+marker rejection; the release proxy check and client trust-root staging do. The
+Rust legacy `NitroPolicy::from_signed_manifest_json` path rejects the public
+test-vector key and dev/test/synthetic `key_id` markers.
 
-### Detached signature sidecar
+### Detached measurement signature sidecar
 
-The signature lives in a separate JSON file.
-`scripts/check-release.sh` defaults to `measurements/nitro-manifest.sig.json`
-from `services/core-proxy`. The default does **not** follow a custom
-`COTTAGE_NITRO_MANIFEST` path, and no build derives a sidecar path from the
-manifest path: for any custom manifest, set `COTTAGE_NITRO_MANIFEST_SIGNATURE`
-explicitly (absolute, or relative to `services/core-proxy/` for
-`scripts/check-release.sh`). The payload stays flat and compatible with clients
-that read `nitro-manifest.json`. Its schema is `nitro-manifest.sig.schema.json`:
+The optional measurement signature sidecar lives in a separate JSON file. It
+records measurement provenance for operators and is **not** a required client
+or proxy release pin; release acceptance uses the signed release-policy bundle
+and build-time trust roots instead. Its schema is
+`nitro-manifest.sig.schema.json`:
 
 ```json
 {
@@ -147,8 +144,7 @@ All five fields are required and no others are allowed. `key_id` matches
 `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`, `manifest_sha256` is 64 lowercase hex
 characters, and `signature` is canonical standard padded base64 (exactly 88
 characters: 86 base64 alphabet characters ending `==`) of exactly 64 bytes.
-All verifiers (Go tool, protocol crate, Tauri client, and TS client) enforce
-this shape.
+The measurement verification tools and tests enforce this shape.
 
 **The signature is over the exact raw bytes of the manifest file, never
 normalized or re-serialized JSON.** A whitespace change, key reorder, or
@@ -163,11 +159,8 @@ release_public_key)`: it parses the signature strictly, requires version `1`
 and algorithm `ed25519`, rejects an empty, zero, or wrong-length public key,
 checks `manifest_sha256`, verifies Ed25519 over the exact manifest bytes with
 the 32-byte release public key, then validates the payload and rejects a
-placeholder even when it is validly signed. The unsigned payload parser is
-private/test-only; production paths call the signed verifier. The Tauri client
-embeds the signed pin at build time and calls `Verifier::from_env()` over it;
-the TypeScript client calls `verifySignedNitroManifest` over its generated
-embedded pin.
+placeholder even when it is validly signed. Production client trust comes from
+the release-trust bundle and pinned roots, not from this measurement sidecar.
 
 ## Tooling
 
@@ -185,15 +178,15 @@ go run ./measurements/tool inspect --manifest measurements/nitro-manifest.json
 # Sign a non-placeholder manifest. The private seed is read ONLY from this env var.
 COTTAGE_RELEASE_SIGNING_KEY_FILE=/secure/release-2026-01.seed \
   ./scripts/sign-manifest.sh \
-    --manifest /secure/release/nitro-manifest.json \
-    --out /secure/release/nitro-manifest.sig.json \
+    --manifest /secure/release/measurement-manifest.json \
+    --out /secure/release/measurement-manifest.sig.json \
     --key-id release-2026-01
 
 # Verify a signature and payload using only the public key.
 ./scripts/verify-manifest.sh \
-  --manifest /secure/release/nitro-manifest.json \
-  --signature /secure/release/nitro-manifest.sig.json \
-  --public-key-file /secure/release/release-2026-01.pub
+  --manifest /secure/release/measurement-manifest.json \
+  --signature /secure/release/measurement-manifest.sig.json \
+  --public-key-file /secure/release/measurement-2026-01.pub
 ```
 
 `sign` rejects placeholders and invalid payloads, signs the exact manifest file
@@ -207,117 +200,65 @@ Key encodings:
   other length or format is rejected. Hex is rejected here.
 - **Public key**: raw 32 bytes, standard/base64url base64 (padded or
   unpadded), or 64 lowercase hex characters. The Go tool's
-  `--public-key-file` accepts raw/base64/base64url directly; the tracked pin
-  file format is 64 lowercase hex + newline (`release-public-key.hex`).
-  `scripts/verify-manifest.sh`, `scripts/check-release.sh`,
-  `scripts/verify-release-pin.sh`, and `scripts/prepare-release-pin.sh` accept
-  all of these forms and never print private key material.
+  `--public-key-file` accepts raw/base64/base64url directly; the tracked
+  measurement fixture format is 64 lowercase hex + newline
+  (`release-public-key.hex`). `scripts/verify-manifest.sh` accepts all of these
+  forms and never prints private key material.
   `go run ./measurements/tool key-to-hex --public-key-file <path>` prints the
   canonical lowercase public key hex (public data only) for scripts.
 
-The private signing key stays with the release operator, outside the
-repository, outside CI artifacts, and outside the build context. Only the
-public key and detached signature are published or handed to builds.
+The optional measurement signing key stays with the release operator, outside
+the repository, outside CI artifacts, and outside the build context. Only a
+public key and detached signature are published if measurement provenance is
+wanted; neither is required for client trust.
 
-## Release process
+## Measurement build-input process
 
 1. Build the enclave image and the core release image reproducibly from a
    tagged clean commit. Record the commit in `source_revision`, the exact tag
    in `source_tag`, the EIF digest in `image_sha256`, the measured **core**
    image's OCI registry digest in `oci_image_digest`, the recipe hash in
    `build_recipe_sha256`, and the lockfile file hashes in `lockfile_hashes`.
-   See `build/README.md` for the reproducibility flags and double-build script.
+   See `../build/README.md` for the reproducibility flags and double-build
+   script.
 2. Read the PCRs from a booted enclave of that image
    (`nitro-cli describe-enclaves` or the NSM document). Never copy a PCR from
    another release.
-3. Write the manifest with `placeholder: false` and all required fields, then
-   validate it:
-   `go run ./measurements/tool validate --manifest /secure/release/nitro-manifest.json`.
-4. Sign the exact manifest bytes with the release key using
+3. Write the measurement manifest with `placeholder: false` and all required
+   fields, then validate it:
+   `go run ./measurements/tool validate --manifest /secure/release/measurement-manifest.json`.
+4. Optionally sign the exact manifest bytes with the measurement key using
    `scripts/sign-manifest.sh` and a fresh `--key-id` (for example
-   `release-2026-01`). Publish `nitro-manifest.json`,
-   `nitro-manifest.sig.json`, and the public key with the release artifacts,
-   next to the reproducible build inputs in `build/`.
-5. Verify the release pin inputs with the public key only:
+   `release-2026-01`), then verify with `scripts/verify-manifest.sh`. Publish
+   the measurement manifest as reproducibility/build-input metadata if desired;
+   the detached signature and public key are optional measurement provenance,
+   never required release pins or client trust anchors.
+5. Store the owner-supplied measurement manifest as base64 in the protected
+   release environment's `COTTAGE_MEASUREMENT_MANIFEST_B64`. The proxy release
+   workflow decodes it to a runner-temp file, stages it only as a local build
+   input, and runs `services/core-proxy/scripts/check-measurement-build-input.sh`
+   to require `placeholder=false` and reject placeholder/dev/test/synthetic/
+   fixture marker classes in every inspected measurement field plus known
+   fixture marker literals. The workflow then checks `source_tag`,
+   `source_revision`, and the core digest binding, and fails closed if the
+   input is missing or invalid.
+6. Run the release-profile check:
 
    ```bash
-   COTTAGE_NITRO_MANIFEST=/secure/release/nitro-manifest.json \
-   COTTAGE_NITRO_MANIFEST_SIGNATURE=/secure/release/nitro-manifest.sig.json \
-   COTTAGE_RELEASE_PUBLIC_KEY_FILE=/secure/release/release-2026-01.pub \
-   COTTAGE_OCI_IMAGE_DIGEST=sha256:<published-core-image-digest> \
-   COTTAGE_EIF_SHA256=<measured-eif-digest> \
-     ./scripts/verify-release-pin.sh
+   ./scripts/check-release.sh
    ```
 
-   `verify-release-pin.sh` fails closed on placeholders, dev/test markers,
-   the public test-vector key, invalid JSON, bad signatures, wrong keys, a
-   dirty git worktree, a `source_revision` that does not match git `HEAD` (full
-   commit or a prefix), a `source_tag` that differs from the exact tag when
-   `git describe --tags --exact-match HEAD` has one, and any supplied OCI/EIF
-   digest mismatch. `COTTAGE_OCI_IMAGE_DIGEST` must be the **core** image
-   digest. If `COTTAGE_OCI_IMAGE_DIGEST` or
-   `COTTAGE_EIF_SHA256`/`COTTAGE_EIF_FILE` are not supplied it says so and only
-   validates their manifest format; it never claims an unperformed comparison.
-   With the default tracked pin paths it also requires the generated TS pin
-   module to be in sync and valid (`COTTAGE_RELEASE_BUILD=1 bun scripts/check-client-pins.ts`).
-   Client pin staging verifies the manifest signature, source tag, and source
-   ancestry; proxy release enforces the core digest binding.
+   It checks that the Nitro release binary contains no dev/off trust hooks or
+   dev root material and builds the Nitro core. It does not require, inspect,
+   or accept a Nitro manifest, detached signature, or release public-key pin.
 
-6. Prepare and test a working-tree release pin (never commit real pins):
-
-   ```bash
-   COTTAGE_NITRO_MANIFEST=/secure/release/nitro-manifest.json \
-   COTTAGE_NITRO_MANIFEST_SIGNATURE=/secure/release/nitro-manifest.sig.json \
-   COTTAGE_RELEASE_PUBLIC_KEY_FILE=/secure/release/release-2026-01.pub \
-   COTTAGE_OCI_IMAGE_DIGEST=sha256:<published-core-image-digest> \
-   COTTAGE_EIF_SHA256=<measured-eif-digest> \
-     ./scripts/prepare-release-pin.sh
-   ```
-
-   `prepare-release-pin.sh` requires a clean git worktree and validates first,
-   then atomically installs the exact manifest/sidecar bytes and canonical key
-   hex over the three tracked pin files in the working tree, regenerates
-   `src/m1/coreProxy/pinnedManifest.generated.ts`, runs `verify-release-pin.sh`,
-   and builds the TS client with `COTTAGE_RELEASE_BUILD=1 bun run build`.
-   Missing, invalid, placeholder, dev/test, or test-vector-key inputs fail
-   before any file is replaced. If a later build check fails, an exit trap
-   restores the original pin files and generated TS module. On success the
-   real pins remain in the working tree only; restore
-   the placeholder pin files (and generated module) before committing. Real
-   release pins belong in release artifacts, not in this public repository.
-
-7. Run the full release check with the signed pin and optional real-world
-   digest bindings:
-
-   ```bash
-   COTTAGE_NITRO_MANIFEST=/secure/release/nitro-manifest.json \
-   COTTAGE_NITRO_MANIFEST_SIGNATURE=/secure/release/nitro-manifest.sig.json \
-   COTTAGE_RELEASE_PUBLIC_KEY_FILE=/secure/release/release-2026-01.pub \
-   COTTAGE_OCI_IMAGE_DIGEST=sha256:<published-core-image-digest> \
-   COTTAGE_EIF_SHA256=<measured-eif-digest> \
-     ./scripts/check-release.sh
-   ```
-
-   For a non-placeholder manifest, `check-release.sh` requires both
-   `COTTAGE_NITRO_MANIFEST_SIGNATURE` (default
-   `measurements/nitro-manifest.sig.json`, not derived from the manifest path)
-   and `COTTAGE_RELEASE_PUBLIC_KEY_FILE`, rejects placeholders/dev/test markers
-   and the public test-vector key, requires a clean git worktree, verifies the
-   signature with the Go tool, checks `source_revision`/`source_tag` and any
-   supplied OCI/EIF bindings, and builds the Nitro core. It never needs the
-   private signing key. With the in-repo placeholder it keeps the explicit
-   dev/test behavior: no key or signature is required. To require a signed pin even
-   when the tracked placeholder is present, use `verify-release-pin.sh` (or set
-   `COTTAGE_NITRO_MANIFEST`/`COTTAGE_NITRO_MANIFEST_SIGNATURE`/`COTTAGE_RELEASE_PUBLIC_KEY_FILE`
-   to real release inputs and run `COTTAGE_RELEASE_BUILD=1 bun run build` for
-   the clients).
-
-8. Verify the release image digests before promotion. The manifest
-   `oci_image_digest` binds the measured core image:
+7. Verify the release image digest binding before promotion. The measurement
+   manifest `oci_image_digest` binds the measured core image as a build-input
+   check:
 
    ```bash
    ./scripts/verify-release-images.sh \
-     --manifest /secure/release/nitro-manifest.json \
+     --manifest /secure/release/measurement-manifest.json \
      --core-digest sha256:<core-registry-digest> \
      --out image-digests.json
    ```
@@ -326,11 +267,16 @@ public key and detached signature are published or handed to builds.
    inputs as either `sha256:<64 lowercase hex>` or bare 64 lowercase hex, and
    fails closed when the core digest is missing, invalid, or does not match
    `oci_image_digest`. It records the manifest and core digests as a key=value
-   stdout summary and optional JSON file for release assets.
+   stdout summary and optional JSON file for release build inputs.
 
-9. Publish the manifest SHA-256 from the sidecar, the public key, the core
-   image digest bound by `oci_image_digest`, and the EIF digest in the release
-   notes.
+Client trust is separate from this measurement process. The signed
+release-policy bundle served at `GET`/`HEAD /release/v1/bundle`, the
+root/certificate/policy chain, floor checks, and client build-time trust roots
+are defined in `../../../docs/release-trust.md` and `../release/README.md`.
+Build clients with owner roots by setting `COTTAGE_TRUST_ROOTS_FILE` and
+`COTTAGE_RELEASE_BUILD=1`; the client release stages owner roots from
+`COTTAGE_TRUST_ROOTS_B64` into a runner-temp file and fails closed when they
+are missing, placeholder, or fixture roots.
 
 ### Reproducibility scope and honest gaps
 
@@ -352,31 +298,27 @@ public key and detached signature are published or handed to builds.
   `source_revision`, `source_tag`, `build_recipe_sha256`, and `lockfile_hashes`
   are validated for format/binding (rev/HEAD, exact tag, lockfile paths), but
   `build_recipe_sha256` and `lockfile_hashes` values are not recomputed by
-  `check-release.sh`. Release operators must compute and record them.
+  `check-release.sh`; the proxy release workflow inspects the owner-supplied
+  measurement manifest's source tag and source revision as build inputs.
+  Release operators must compute and record them.
   `scripts/verify-release-images.sh` compares a supplied built/pushed core
   registry digest with `oci_image_digest`; external EIF binding requires
-  supplied `COTTAGE_EIF_SHA256`/`COTTAGE_EIF_FILE` (and
-  `COTTAGE_OCI_IMAGE_DIGEST` for the pin scripts) or double-building the tagged
-  commit.
+  double-building the tagged commit or independent operator verification.
 - The manifest and signature do not cover the host, network, or Tinfoil's own
   enclave.
 
 ## Rotation
 
-Rotating a measurement means publishing a new release: a new manifest, a new
-image, and a new signature. If a client pins the manifest at build time, it
-accepts a rotated image only after it is updated; a client that reads the
-published manifest is not pinned to an old image. There is no runtime refresh
-and no override flag.
-
-Rotating the release signing key means generating a new Ed25519 key pair,
-assigning it a new `key_id` (for example `release-2026-07`), and updating any
-client that pins the release public key. `key_id` identifies which release key
-signed a sidecar for operators and release notes; it is not itself a trust
-anchor, and a `key_id` must never be reused for a different key. Rotation
-requires review from a repository owner: the pinned release public key and the
-published manifest hash are the anchor. The old private key is retired,
-never committed, and never copied into CI artifacts.
+Measurement manifests are not pinned by clients in the release-trust model, so
+publishing a new measurement manifest and a new release-policy bundle does not
+by itself require a client rebuild. Client trust transitions follow
+`../../../docs/release-trust.md`: root rotation requires shipping clients with
+the old and new roots before switching bundles, and release-key rotation uses a
+root-signed certificate with a fresh `key_id` and sequence range. The root
+private key never enters clients, CI, or runtime hosts; the release private key
+signs policies only in one release environment. There is no revocation and no
+runtime root fetch. The optional measurement-signing key is separate from the
+client trust roots and can be rotated independently for measurement provenance.
 
 ## What a manifest does not do
 
@@ -385,6 +327,9 @@ never committed, and never copied into CI artifacts.
 - It does not cover the host, the network, or Tinfoil's own enclave.
 - It does not make `dev` or `off` safe. Those modes are rejected by
   `scripts/check-release.sh`.
+- It is not a client trust anchor, certificate, or connection policy. Clients
+  accept Nitro attestation only through the signed release-policy bundle and
+  build-time trust roots in `../../../docs/release-trust.md`.
 
 ## Release trust tooling (`certify` and `sign-release`)
 
@@ -401,7 +346,9 @@ Root and release keys are separate authorities:
 - A **release private key** signs policies only in one release environment.
   The core serves signed bundle bytes unchanged and holds no private key.
 - Clients pin root public keys at build time through the generator in
-  `scripts/generate-trust-roots.ts`; no runtime root key is accepted.
+  `scripts/generate-trust-roots.ts`; no runtime root key is accepted. The
+  client release decodes owner roots from `COTTAGE_TRUST_ROOTS_B64` into a
+  runner-temp file used as `COTTAGE_TRUST_ROOTS_FILE` for the final build.
 
 There is **no revocation**. Rotating or removing a root or release key is a
 client trust transition: ship clients with the new roots first, then switch

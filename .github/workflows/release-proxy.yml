@@ -1,14 +1,19 @@
 # Signed, reproducible proxy release.
 #
 # Triggered by a core-proxy-v* tag or a manual dispatch run from that tag.
-# The protected `release` environment supplies the already signed Nitro
-# manifest, detached signature, release public key, and the non-secret proxy
-# origin. The private signing key never enters CI. The core image is built twice
-# to verify reproducibility, staged by digest, bound to the signed core digest,
-# signed with keyless cosign OIDC, attested, and promoted to an immutable release
-# tag only after every check passes. Promotion is retry-safe: an existing tag
-# that resolves to the same verified digest is accepted; a different digest
-# fails closed.
+# The protected `release` environment supplies the owner-supplied measurement
+# manifest build input (base64) and the non-secret proxy origin. The private
+# signing key never enters CI. The measurement manifest is inspected only as a
+# build/reproducibility input (source tag, source revision, and core image
+# digest binding); it is not a client trust anchor or connection policy.
+# Client trust uses the release-trust root/bundle contract documented in
+# docs/release-trust.md and services/core-proxy/release/README.md. The core
+# image is built twice to verify reproducibility, staged by digest, bound to the
+# measurement manifest oci_image_digest for build-input verification, signed
+# with keyless cosign OIDC, attested, and promoted to an immutable release tag
+# only after every check passes. Promotion is retry-safe: an existing tag that
+# resolves to the same verified digest is accepted; a different digest fails
+# closed.
 
 name: Release proxy
 
@@ -118,27 +123,20 @@ jobs:
           echo "VITE_PROXY_URL=$RELEASE_PROXY_URL" >> "$GITHUB_ENV"
           echo "exported COTTAGE_PROXY_URL and VITE_PROXY_URL from the single release variable"
 
-      - name: Decode protected release inputs
+      - name: Decode measurement manifest build input
         shell: bash
         env:
-          MANIFEST_B64: ${{ secrets.COTTAGE_NITRO_MANIFEST_B64 }}
-          SIGNATURE_B64: ${{ secrets.COTTAGE_NITRO_MANIFEST_SIGNATURE_B64 }}
-          PUBLIC_KEY_HEX: ${{ secrets.COTTAGE_RELEASE_PUBLIC_KEY_HEX }}
+          MEASUREMENT_MANIFEST_B64: ${{ secrets.COTTAGE_MEASUREMENT_MANIFEST_B64 }}
         run: |
           set -euo pipefail
-          for name in MANIFEST_B64 SIGNATURE_B64 PUBLIC_KEY_HEX; do
-            if [ -z "${!name:-}" ]; then
-              echo "release environment secret $name is missing; refusing to release without a signed Nitro pin" >&2
-              exit 1
-            fi
-          done
+          if [ -z "${MEASUREMENT_MANIFEST_B64:-}" ]; then
+            echo "release environment secret MEASUREMENT_MANIFEST_B64 is missing; refusing to release without the measurement manifest build input" >&2
+            exit 1
+          fi
           input_dir="$RUNNER_TEMP/release-inputs"
           mkdir -p "$input_dir"
-          printf '%s' "$MANIFEST_B64" | base64 --decode > "$input_dir/nitro-manifest.json"
-          printf '%s' "$SIGNATURE_B64" | base64 --decode > "$input_dir/nitro-manifest.sig.json"
-          printf '%s\n' "$PUBLIC_KEY_HEX" | tr -d '[:space:]' > "$input_dir/release-public-key.hex"
-          printf '\n' >> "$input_dir/release-public-key.hex"
-          echo "decoded protected release inputs"
+          printf '%s' "$MEASUREMENT_MANIFEST_B64" | base64 --decode > "$input_dir/measurement-manifest.json"
+          echo "decoded measurement manifest build input"
 
       - name: Set up Go
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
@@ -164,63 +162,41 @@ jobs:
       - name: Install JS dependencies
         run: bun install --frozen-lockfile
 
-      - name: Verify and install release pin
-        shell: bash
-        env:
-          COTTAGE_NITRO_MANIFEST: ${{ runner.temp }}/release-inputs/nitro-manifest.json
-          COTTAGE_NITRO_MANIFEST_SIGNATURE: ${{ runner.temp }}/release-inputs/nitro-manifest.sig.json
-          COTTAGE_RELEASE_PUBLIC_KEY_FILE: ${{ runner.temp }}/release-inputs/release-public-key.hex
-        run: bash services/core-proxy/scripts/prepare-release-pin.sh
-
-      - name: Stage release inputs for Docker builds
+      - name: Stage measurement manifest build input
         id: stage_inputs
         shell: bash
         run: |
           set -euo pipefail
-          # Staged copies for the Docker build context are local-only and must
-          # not make the worktree look dirty to the release-pin clean checks.
-          printf '%s\n' 'services/core-proxy/measurements/release/' >> .git/info/exclude
+          # The measurement manifest is staged only as a local build input for
+          # digest verification and release metadata; it is not a client trust
+          # anchor or connection policy.
           service="$GITHUB_WORKSPACE/services/core-proxy"
           mkdir -p "$service/measurements/release"
-          cp "$service/measurements/nitro-manifest.json" "$service/measurements/release/nitro-manifest.json"
-          cp "$service/measurements/nitro-manifest.sig.json" "$service/measurements/release/nitro-manifest.sig.json"
-          cp "$service/measurements/release-public-key.hex" "$service/measurements/release/release-public-key.hex"
-          manifest="$service/measurements/release/nitro-manifest.json"
-          (
-            cd "$service"
-            go run ./measurements/tool inspect --manifest "$manifest"
-          ) > "$RUNNER_TEMP/manifest.inspect"
-          grep -qx 'placeholder=false' "$RUNNER_TEMP/manifest.inspect" || {
-            echo "staged manifest is not a release manifest" >&2
-            exit 1
-          }
+          manifest="$service/measurements/release/measurement-manifest.json"
+          cp "$RUNNER_TEMP/release-inputs/measurement-manifest.json" "$manifest"
+          "$service/scripts/check-measurement-build-input.sh" \
+            --manifest "$manifest" \
+            --inspect-out "$RUNNER_TEMP/manifest.inspect"
           source_tag=$(sed -n 's/^source_tag=//p' "$RUNNER_TEMP/manifest.inspect" | head -1)
           source_revision=$(sed -n 's/^source_revision=//p' "$RUNNER_TEMP/manifest.inspect" | head -1)
           if [ "$source_tag" != "$RELEASE_TAG" ]; then
-            echo "manifest source_tag '$source_tag' does not equal release tag '$RELEASE_TAG'" >&2
+            echo "measurement manifest source_tag '$source_tag' does not equal release tag '$RELEASE_TAG'" >&2
             exit 1
           fi
           head_commit=$(git rev-parse --verify HEAD)
           revision_commit=$(git rev-parse --verify "${source_revision}^{commit}" 2>/dev/null) || {
-            echo "manifest source_revision '$source_revision' does not resolve to a commit" >&2
+            echo "measurement manifest source_revision '$source_revision' does not resolve to a commit" >&2
             exit 1
           }
           if [ "$revision_commit" != "$head_commit" ]; then
-            echo "manifest source_revision '$source_revision' resolves to $revision_commit, not HEAD $head_commit" >&2
+            echo "measurement manifest source_revision '$source_revision' resolves to $revision_commit, not HEAD $head_commit" >&2
             exit 1
           fi
-          echo "MANIFEST_SOURCE_TAG=$source_tag" >> "$GITHUB_ENV"
-          echo "MANIFEST_SOURCE_REVISION=$source_revision" >> "$GITHUB_ENV"
-          echo "staged manifest source_tag=$source_tag source_revision=$source_revision matching release tag and HEAD"
+          echo "staged measurement manifest source_tag=$source_tag source_revision=$source_revision matching release tag and HEAD"
 
       - name: Release-profile check
         shell: bash
         working-directory: services/core-proxy
-        env:
-          COTTAGE_RELEASE_ALLOW_PIN_FILES_DIRTY: "1"
-          COTTAGE_NITRO_MANIFEST: ${{ github.workspace }}/services/core-proxy/measurements/release/nitro-manifest.json
-          COTTAGE_NITRO_MANIFEST_SIGNATURE: ${{ github.workspace }}/services/core-proxy/measurements/release/nitro-manifest.sig.json
-          COTTAGE_RELEASE_PUBLIC_KEY_FILE: ${{ github.workspace }}/services/core-proxy/measurements/release/release-public-key.hex
         run: ./scripts/check-release.sh
 
       - name: Verify reproducible core image
@@ -319,7 +295,7 @@ jobs:
           CORE_DIGEST: ${{ steps.stage.outputs.core_digest }}
         run: |
           ./scripts/verify-release-images.sh \
-            --manifest measurements/release/nitro-manifest.json \
+            --manifest measurements/release/measurement-manifest.json \
             --core-digest "$CORE_DIGEST" \
             --out "$GITHUB_WORKSPACE/release-assets/image-digests.json"
 
@@ -389,15 +365,13 @@ jobs:
           CORE_DIGEST: ${{ steps.stage.outputs.core_digest }}
         run: |
           set -euo pipefail
-          cp services/core-proxy/measurements/release/nitro-manifest.json release-assets/
-          cp services/core-proxy/measurements/release/nitro-manifest.sig.json release-assets/
-          cp services/core-proxy/measurements/release/release-public-key.hex release-assets/
+          cp services/core-proxy/measurements/release/measurement-manifest.json release-assets/
           printf 'core %s@%s\n' "$CORE_IMAGE" "$CORE_DIGEST" > release-assets/image-digests.txt
           printf 'core image_id=%s digest=%s\n' "$CORE_IMAGE_ID" "$CORE_DIGEST" > release-assets/image-reproducibility.txt
           cat > release-notes.md <<EOF
           Cottage proxy ${RELEASE_TAG}.
 
-          The core image was rebuilt twice with the pinned Dockerfile and the two clean builds matched. The signed Nitro manifest oci_image_digest binds the core image. The verified image ID was staged by digest, signed, and attested before its immutable release tag was promoted. Verify a downloaded asset with \`sha256sum -c SHA256SUMS\`, \`cosign verify\`, and \`gh attestation verify\`. The signed Nitro manifest, detached signature, and release public key are attached. The private signing key is not in CI or in any asset.
+          The core image was rebuilt twice with the pinned Dockerfile and the two clean builds matched. The measurement manifest build input records the core image digest in oci_image_digest for build-input binding and reproducible verification; it is not a client trust anchor. Client acceptance uses the signed release-policy bundle and build-time trust roots documented in docs/release-trust.md. The verified image ID was staged by digest, signed, and attested before its immutable release tag was promoted. Verify a downloaded asset with \`sha256sum -c SHA256SUMS\`, \`cosign verify\`, and \`gh attestation verify\`.
           EOF
           (
             cd release-assets

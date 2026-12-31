@@ -12,19 +12,18 @@ macOS builds are universal (arm64 + x86_64), signed with a Developer ID Applicat
 
 ## Proxy
 
-Proxy releases need an offline-signed Nitro manifest. Follow `services/core-proxy/measurements/README.md`; the private signing key stays offline and is never committed, placed in a CI secret, or copied into a build context.
+Proxy releases build from a tagged clean commit with an owner-supplied measurement manifest build input stored in the protected `release` environment. Follow `services/core-proxy/measurements/README.md` to construct and validate the measurement manifest; the workflow inspects its source tag, source revision, and core image digest as build/reproducibility inputs only. Before staging, the workflow rejects a placeholder manifest, missing inspected fields, known fixture marker literals, and placeholder/dev/test/synthetic/fixture marker classes in every inspected measurement field. The measurement manifest is not a client trust anchor or connection policy.
 
-The manifest binds only the published core image `oci_image_digest`. Both reproducible builds of the core image must match before push. The workflow publishes the signed manifest, signature, public key, SBOMs, digest manifests, checksums, signatures, and attestations.
+The manifest records the published core image `oci_image_digest`. Both reproducible builds of the core image must match before push. The workflow publishes the measurement manifest build input, SBOMs, digest manifests, checksums, signatures, and attestations. Client trust uses the signed release-policy bundle and build-time trust roots documented in `docs/release-trust.md` and `services/core-proxy/release/README.md`; the proxy release workflow does not create production root or release keys and fails closed when owner inputs are absent.
 
-Verify assets with `services/core-proxy/scripts/verify-manifest.sh`, `verify-release-pin.sh`, `check-release.sh`, and `verify-release-images.sh`. Verify images with `cosign verify`, `cosign verify-attestation --type spdxjson`, and `gh attestation verify`.
+Verify assets with `services/core-proxy/scripts/verify-manifest.sh` (optional measurement-signature provenance check), `check-release.sh`, and `verify-release-images.sh` (measurement build-input digest binding). Verify images with `cosign verify`, `cosign verify-attestation --type spdxjson`, and `gh attestation verify`.
 
 ## Release environment
 
 The protected `release` environment stores:
 
-- `COTTAGE_NITRO_MANIFEST_B64`
-- `COTTAGE_NITRO_MANIFEST_SIGNATURE_B64`
-- `COTTAGE_RELEASE_PUBLIC_KEY_HEX`
+- `COTTAGE_TRUST_ROOTS_B64` — base64 of the owner-supplied trust-root JSON for client release builds; decoded into a runner-temp file and consumed through `COTTAGE_TRUST_ROOTS_FILE` with `COTTAGE_RELEASE_BUILD=1`
+- `COTTAGE_MEASUREMENT_MANIFEST_B64` — base64 of the owner-supplied measurement manifest build input for proxy releases (inspection and core digest binding only; not a client trust anchor)
 - `COTTAGE_PROXY_URL`
 - `APPLE_CERTIFICATE` — base64-encoded Developer ID Application `.p12` certificate and private key
 - `APPLE_CERTIFICATE_PASSWORD` — password for the `.p12`
@@ -33,7 +32,7 @@ The protected `release` environment stores:
 - `APPLE_API_KEY` — App Store Connect API key ID for notarization
 - `APPLE_API_KEY_P8` — `.p8` private key contents for notarization
 
-Workflows reject missing, placeholder, dev/test, or test-vector inputs. The private Nitro release-manifest signing key is never stored in GitHub (the Apple certificate/private key and `.p8` key are separate release-environment secrets listed above). The macOS release job fails closed unless all six Apple secrets are non-empty and the signing identity matches the exact expected string; it imports the certificate into a temporary keychain that is removed after the job. Apple secrets are passed only to macOS-only steps.
+Release workflows fail closed on missing owner inputs. The client release rejects missing, empty, malformed-base64, non-UTF-8, placeholder, test-only, synthetic, or non-production marker, malformed, and fixture trust-root inputs. The proxy release rejects a missing or placeholder measurement manifest and placeholder/dev/test/synthetic/fixture marker classes in the inspected measurement fields, plus known fixture marker literals in the raw manifest. The client release stages `COTTAGE_TRUST_ROOTS_B64` into a runner-temp file, validates it with `scripts/generate-trust-roots.ts` in release mode, and uses only that owner file for the final packaged build; tests and typecheck use the committed dev root. No production root, release private key, or measurement signing key is stored in GitHub (the Apple certificate/private key and `.p8` key are separate release-environment secrets listed above). The macOS release job fails closed unless all six Apple secrets are non-empty and the signing identity matches the exact expected string; it imports the certificate into a temporary keychain that is removed after the job. Apple secrets are passed only to macOS-only steps.
 
 ## CI
 

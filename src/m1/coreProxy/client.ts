@@ -51,7 +51,7 @@ export type DigestAssertion = (report: VerificationReport) => DigestCheck;
 export type CoreProxyClientOptions = {
   readonly proxyUrl: string;
   readonly devRoot?: string | null;
-  /** @deprecated Unsigned overrides are rejected; production uses the embedded signed pin. */
+  /** @deprecated Unsigned overrides are rejected; production verifies the signed release policy. */
   readonly nitroManifest?: unknown;
   readonly assertDigest?: DigestAssertion;
   /** Injectable clock for tests. */
@@ -841,7 +841,7 @@ export function createCoreProxyConnection(
 export async function connectCoreProxy(options: {
   readonly proxyUrl: string;
   readonly devRoot?: string | null;
-  /** @deprecated Unsigned overrides are rejected; production uses the embedded signed pin. */
+  /** @deprecated Unsigned overrides are rejected; production verifies the signed release policy. */
   readonly nitroManifest?: unknown;
   readonly assertDigest?: DigestAssertion;
   readonly invoke?: Invoke;

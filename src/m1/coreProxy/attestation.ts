@@ -20,7 +20,6 @@ import {
   type ReleaseErrorCode
 } from "./errors";
 import { verifyNitroDocument, type NitroPinnedArtifacts } from "./nitro";
-import { PINNED_NITRO_MANIFEST_RAW } from "./pinnedManifest.generated";
 import type {
   MeasurementJSON,
   ReleaseIdentity,
@@ -48,18 +47,12 @@ export const SESSION_ID_LENGTH = 16;
 export const X25519_KEY_LENGTH = 32;
 export const ED25519_KEY_LENGTH = 32;
 
-/** The exact build-time manifest text. Today it is a placeholder and fails closed. */
-export const BUILD_TIME_NITRO_MANIFEST_RAW = PINNED_NITRO_MANIFEST_RAW;
-
-/** Parsed view of the build-time manifest for display/tests; never trust it without a signature. */
-export const BUILD_TIME_NITRO_MANIFEST: unknown = JSON.parse(PINNED_NITRO_MANIFEST_RAW);
-
 export type AttestationVerifyOptions = {
   readonly expectedNonce: Uint8Array;
   readonly nowMs?: number;
   /** Build-time dev root, base64 or base64url of 32 Ed25519 bytes. Absent fails closed. */
   readonly devRoot?: string | null;
-  /** Unsigned manifest overrides are always rejected; production uses the embedded signed pin. */
+  /** Unsigned manifest overrides are always rejected; production uses the signed release policy. */
   readonly nitroManifest?: unknown;
   /** Report host used by the trust UI and pin store. */
   readonly host?: string;
@@ -368,9 +361,9 @@ export async function verifyAttestationResponse(
 }
 
 /**
- * Internal test hook: run the full verifier with a synthetic signed pin. It is
- * only callable in the test runtime with the explicit test flag; production
- * callers use `verifyAttestationResponse` and the embedded build-time pin.
+ * Internal test hook kept for the synthetic-fixture tests. It is only callable
+ * in the test runtime with the explicit test flag; production callers use
+ * `verifyAttestationResponse` and verify the signed release policy.
  */
 export async function verifyAttestationResponseWithInjectedPinForTests(
   bodyText: string,
@@ -379,7 +372,7 @@ export async function verifyAttestationResponseWithInjectedPinForTests(
 ): Promise<VerifiedAttestation> {
   if (!testPinInjectionEnabled()) {
     throw new ConfigurationError(
-      "test-only attestation pin injection is disabled; production uses the embedded signed pin"
+      "test-only attestation fixture injection is disabled; production verifies the signed release policy"
     );
   }
   void pinnedArtifacts;

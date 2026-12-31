@@ -7,11 +7,13 @@
 # macOS agent helpers, and notarizes/staples both the app and the DMG. Windows
 # and Linux packages remain unsigned.
 #
-# The protected `release` environment supplies the signed Nitro manifest,
-# detached signature, release public key (public only), the single non-secret
+# The protected `release` environment supplies the base64-encoded owner
+# trust-root file (`COTTAGE_TRUST_ROOTS_B64`), the single non-secret
 # `COTTAGE_PROXY_URL` variable exported to both `COTTAGE_PROXY_URL` and
 # `VITE_PROXY_URL` for release builds, and the Apple signing/notarization
-# secrets read only by macOS-only steps.
+# secrets read only by macOS-only steps. Test/typecheck steps use the committed
+# dev roots; final packaged builds require owner roots decoded into
+# `COTTAGE_TRUST_ROOTS_FILE` and fail closed when that input is missing.
 
 name: Release client
 
@@ -91,116 +93,6 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "validated client release $RELEASE_TAG ($version)"
 
-  prepare:
-    name: Prepare signed Nitro pin
-    needs: validate
-    runs-on: ubuntu-24.04
-    environment: release
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          ref: refs/tags/${{ needs.validate.outputs.tag }}
-          fetch-depth: 0
-          fetch-tags: true
-          persist-credentials: false
-
-      - name: Assert checked-out tag commit
-        shell: bash
-        env:
-          RELEASE_TAG: ${{ needs.validate.outputs.tag }}
-        run: bash scripts/release/assert-release-tag.sh "$RELEASE_TAG"
-
-      - name: Validate release proxy environment
-        shell: bash
-        env:
-          RELEASE_PROXY_URL: ${{ vars.COTTAGE_PROXY_URL }}
-        run: |
-          set -euo pipefail
-          if [ -z "${RELEASE_PROXY_URL:-}" ]; then
-            echo "release environment variable COTTAGE_PROXY_URL is missing or empty" >&2
-            exit 1
-          fi
-          case "$RELEASE_PROXY_URL" in
-            *$'\n'* | *$'\r'*)
-              echo "COTTAGE_PROXY_URL must be a single-line value" >&2
-              exit 1
-              ;;
-          esac
-          echo "COTTAGE_PROXY_URL=$RELEASE_PROXY_URL" >> "$GITHUB_ENV"
-          echo "VITE_PROXY_URL=$RELEASE_PROXY_URL" >> "$GITHUB_ENV"
-          echo "exported COTTAGE_PROXY_URL and VITE_PROXY_URL from the single release variable"
-
-      - name: Set up Go
-        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
-        with:
-          go-version-file: services/core-proxy/go.mod
-          cache: false
-
-      - name: Set up Node
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: "20.19.5"
-
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version: 1.3.5
-
-      - name: Decode protected release inputs
-        shell: bash
-        env:
-          MANIFEST_B64: ${{ secrets.COTTAGE_NITRO_MANIFEST_B64 }}
-          SIGNATURE_B64: ${{ secrets.COTTAGE_NITRO_MANIFEST_SIGNATURE_B64 }}
-          PUBLIC_KEY_HEX: ${{ secrets.COTTAGE_RELEASE_PUBLIC_KEY_HEX }}
-        run: |
-          set -euo pipefail
-          for name in MANIFEST_B64 SIGNATURE_B64 PUBLIC_KEY_HEX; do
-            if [ -z "${!name:-}" ]; then
-              echo "release environment secret $name is missing; refusing to build an unsigned pin" >&2
-              exit 1
-            fi
-          done
-          input_dir="$RUNNER_TEMP/release-inputs"
-          mkdir -p "$input_dir"
-          printf '%s' "$MANIFEST_B64" | base64 --decode > "$input_dir/nitro-manifest.json"
-          printf '%s' "$SIGNATURE_B64" | base64 --decode > "$input_dir/nitro-manifest.sig.json"
-          printf '%s\n' "$PUBLIC_KEY_HEX" | tr -d '[:space:]' > "$input_dir/release-public-key.hex"
-          printf '\n' >> "$input_dir/release-public-key.hex"
-          echo "decoded protected release inputs"
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Verify and stage release pin
-        shell: bash
-        env:
-          COTTAGE_NITRO_MANIFEST: ${{ runner.temp }}/release-inputs/nitro-manifest.json
-          COTTAGE_NITRO_MANIFEST_SIGNATURE: ${{ runner.temp }}/release-inputs/nitro-manifest.sig.json
-          COTTAGE_RELEASE_PUBLIC_KEY_FILE: ${{ runner.temp }}/release-inputs/release-public-key.hex
-        run: bash scripts/release/stage-client-release-pin.sh
-
-      - name: Stage signed pin for upload
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p pin-artifact/services/core-proxy/measurements pin-artifact/src/m1/coreProxy
-          cp services/core-proxy/measurements/nitro-manifest.json pin-artifact/services/core-proxy/measurements/
-          cp services/core-proxy/measurements/nitro-manifest.sig.json pin-artifact/services/core-proxy/measurements/
-          cp services/core-proxy/measurements/release-public-key.hex pin-artifact/services/core-proxy/measurements/
-          cp src/m1/coreProxy/pinnedManifest.generated.ts pin-artifact/src/m1/coreProxy/
-
-      - name: Upload signed pin for build runners
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: signed-client-pin
-          path: pin-artifact/
-          if-no-files-found: error
-          retention-days: 1
-
   linux-agent-helpers:
     name: Build Linux agent helper (${{ matrix.target }})
     needs: validate
@@ -247,7 +139,7 @@ jobs:
 
   build-macos:
     name: Build signed universal macOS client
-    needs: [validate, prepare, linux-agent-helpers]
+    needs: [validate, linux-agent-helpers]
     runs-on: macos-14
     environment: release
     timeout-minutes: 120
@@ -318,34 +210,27 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      # The checked-in pin is a placeholder and the attestation tests assert
-      # that placeholder. Keep typecheck and tests before signed pin staging.
+      # Typecheck and tests use the committed dev roots. Stage owner roots only
+      # after those checks so the final packaged build uses owner roots alone.
       - name: Typecheck
         run: bun run typecheck
 
       - name: Test
         run: bun run test
 
-      - name: Download signed Nitro pin
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: signed-client-pin
-          path: pin-artifact
-
-      - name: Install signed Nitro pin
+      - name: Stage owner release trust roots
+        id: stage_trust_roots
         shell: bash
-        run: |
-          set -euo pipefail
-          cp pin-artifact/services/core-proxy/measurements/nitro-manifest.json services/core-proxy/measurements/
-          cp pin-artifact/services/core-proxy/measurements/nitro-manifest.sig.json services/core-proxy/measurements/
-          cp pin-artifact/services/core-proxy/measurements/release-public-key.hex services/core-proxy/measurements/
-          cp pin-artifact/src/m1/coreProxy/pinnedManifest.generated.ts src/m1/coreProxy/
+        env:
+          COTTAGE_TRUST_ROOTS_B64: ${{ secrets.COTTAGE_TRUST_ROOTS_B64 }}
+        run: bun scripts/release/stage-client-trust-roots.ts
 
-      - name: Verify signed release pin
+      - name: Generate owner release trust roots
         shell: bash
         env:
           COTTAGE_RELEASE_BUILD: "1"
-        run: bun scripts/check-client-pins.ts
+          COTTAGE_TRUST_ROOTS_FILE: ${{ steps.stage_trust_roots.outputs.path }}
+        run: bun run trust-roots:generate
 
       - name: Download x86_64 Linux agent helper
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -503,6 +388,7 @@ jobs:
         shell: bash
         env:
           COTTAGE_RELEASE_BUILD: "1"
+          COTTAGE_TRUST_ROOTS_FILE: ${{ steps.stage_trust_roots.outputs.path }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
@@ -698,7 +584,7 @@ jobs:
 
   build-linux-windows:
     name: Build unsigned ${{ matrix.os }} client
-    needs: [validate, prepare, linux-agent-helpers]
+    needs: [validate, linux-agent-helpers]
     environment: release
     strategy:
       fail-fast: false
@@ -785,8 +671,8 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      # The checked-in pin is a placeholder and the attestation tests assert
-      # that placeholder. Keep typecheck and tests before signed pin staging.
+      # Typecheck and tests use the committed dev roots. Stage owner roots only
+      # after those checks so the final packaged build uses owner roots alone.
       - name: Typecheck
         run: bun run typecheck
 
@@ -796,26 +682,19 @@ jobs:
         if: runner.os != 'Windows'
         run: bun run test
 
-      - name: Download signed Nitro pin
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: signed-client-pin
-          path: pin-artifact
-
-      - name: Install signed Nitro pin
+      - name: Stage owner release trust roots
+        id: stage_trust_roots
         shell: bash
-        run: |
-          set -euo pipefail
-          cp pin-artifact/services/core-proxy/measurements/nitro-manifest.json services/core-proxy/measurements/
-          cp pin-artifact/services/core-proxy/measurements/nitro-manifest.sig.json services/core-proxy/measurements/
-          cp pin-artifact/services/core-proxy/measurements/release-public-key.hex services/core-proxy/measurements/
-          cp pin-artifact/src/m1/coreProxy/pinnedManifest.generated.ts src/m1/coreProxy/
+        env:
+          COTTAGE_TRUST_ROOTS_B64: ${{ secrets.COTTAGE_TRUST_ROOTS_B64 }}
+        run: bun scripts/release/stage-client-trust-roots.ts
 
-      - name: Verify signed release pin
+      - name: Generate owner release trust roots
         shell: bash
         env:
           COTTAGE_RELEASE_BUILD: "1"
-        run: bun scripts/check-client-pins.ts
+          COTTAGE_TRUST_ROOTS_FILE: ${{ steps.stage_trust_roots.outputs.path }}
+        run: bun run trust-roots:generate
 
       - name: Download x86_64 Linux agent helper
         if: runner.os == 'Linux'
@@ -888,6 +767,7 @@ jobs:
         shell: bash
         env:
           COTTAGE_RELEASE_BUILD: "1"
+          COTTAGE_TRUST_ROOTS_FILE: ${{ steps.stage_trust_roots.outputs.path }}
         run: bunx tauri build
 
       - name: Collect Linux artifacts
