@@ -6,9 +6,9 @@ Releases build from tags. Proxy tags `core-proxy-vX.Y.Z` run `.github/workflows/
 
 1. Bump the same version in `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/crates/*/Cargo.toml`, and `src-tauri/Cargo.lock`; run `bash scripts/release/check-client-version.sh vX.Y.Z`.
 2. Commit, tag `vX.Y.Z`, and push the tag.
-3. The workflow publishes unsigned macOS DMG/ZIP, Windows NSIS, Linux DEB/RPM/AppImage, checksums, SPDX SBOMs, and provenance attestations.
+3. The workflow publishes signed/notarized universal macOS DMG/ZIP, unsigned Windows NSIS x64, unsigned Linux x64 DEB/RPM/AppImage, checksums, SPDX SBOMs, and provenance attestations.
 
-Client builds are unsigned: macOS has no notarization; Windows has no Authenticode. Verify downloads with `sha256sum -c SHA256SUMS` (macOS: `shasum -a 256 -c SHA256SUMS`) and `gh attestation verify <file> --repo <owner>/<repo>`.
+macOS builds are universal (arm64 + x86_64), signed with a Developer ID Application certificate, notarized by Apple, and stapled for both the app and the DMG; Gatekeeper should accept them. The Windows NSIS x64 and Linux x64 packages remain unsigned: Windows has no Authenticode signature (SmartScreen may require More info then Run anyway), and Linux packages have no package signature. Verify downloads with `sha256sum -c SHA256SUMS` (macOS: `shasum -a 256 -c SHA256SUMS`) and `gh attestation verify <file> --repo <owner>/<repo>`.
 
 ## Proxy
 
@@ -26,8 +26,14 @@ The protected `release` environment stores:
 - `COTTAGE_NITRO_MANIFEST_SIGNATURE_B64`
 - `COTTAGE_RELEASE_PUBLIC_KEY_HEX`
 - `COTTAGE_PROXY_URL`
+- `APPLE_CERTIFICATE` — base64-encoded Developer ID Application `.p12` certificate and private key
+- `APPLE_CERTIFICATE_PASSWORD` — password for the `.p12`
+- `APPLE_SIGNING_IDENTITY` — exact string `Developer ID Application: Abhigya AI Private Limited (UVLRK3ZDWK)`
+- `APPLE_API_ISSUER` — App Store Connect API issuer UUID for notarization
+- `APPLE_API_KEY` — App Store Connect API key ID for notarization
+- `APPLE_API_KEY_P8` — `.p8` private key contents for notarization
 
-Workflows reject missing, placeholder, dev/test, or test-vector inputs. The private signing key is never stored in GitHub.
+Workflows reject missing, placeholder, dev/test, or test-vector inputs. The private Nitro release-manifest signing key is never stored in GitHub (the Apple certificate/private key and `.p8` key are separate release-environment secrets listed above). The macOS release job fails closed unless all six Apple secrets are non-empty and the signing identity matches the exact expected string; it imports the certificate into a temporary keychain that is removed after the job. Apple secrets are passed only to macOS-only steps.
 
 ## CI
 
@@ -37,4 +43,4 @@ CI runs on the self-hosted ephemeral worker pool (`[self-hosted, ci, x64]`), one
 
 Mobile releases require real hosted association files, the iOS associated-domains entitlement, an audited `PrivacyInfo.xcprivacy`, store privacy answers, legal documents, and `scripts/release/check-mobile-release.sh --target <ios|android|all>`.
 
-macOS notarization, Windows Authenticode, Linux package signing, and an updater remain unconfigured; never claim them.
+macOS signing and notarization are configured through the `release` environment Apple secrets above; Windows Authenticode, Linux package signing, and an in-app updater remain unconfigured, so Windows/Linux packages are unsigned and there is no updater. Never claim Windows or Linux signing or an in-app updater.
