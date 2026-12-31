@@ -61,6 +61,7 @@ export const ALL_BASE_RESOURCES = [...BASE_RESOURCES, ...Object.keys(LEGAL_RESOU
 /** Every helper target a bundle may carry. */
 export const ALL_HELPER_TARGETS = [
   "aarch64-apple-darwin",
+  "x86_64-apple-darwin",
   "x86_64-unknown-linux-gnu",
   "aarch64-unknown-linux-gnu",
 ];
@@ -80,8 +81,9 @@ const ASSET_MODE = 0o644;
 /**
  * The targets a desktop bundle must carry for `os`.
  *
- * macOS ships the local Apple-silicon helper and both Linux helpers; a Linux
- * bundle ships only the two Linux helpers. Windows requires no helper targets:
+ * macOS ships both Darwin helpers (Apple silicon and Intel) and both Linux
+ * helpers; a Linux bundle ships only the two Linux helpers. Windows requires
+ * no helper targets:
  * its overlay inherits the base resource map unless a Windows helper is added
  * to ALL_HELPER_TARGETS later.
  */

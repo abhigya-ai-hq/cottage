@@ -37,6 +37,8 @@ pub enum RemoteTarget {
     LinuxAarch64,
     /// macOS on Apple silicon.
     MacosArm64,
+    /// macOS on Intel.
+    MacosX86_64,
 }
 
 impl RemoteTarget {
@@ -50,6 +52,7 @@ impl RemoteTarget {
             Self::LinuxX86_64 => "x86_64-unknown-linux-gnu",
             Self::LinuxAarch64 => "aarch64-unknown-linux-gnu",
             Self::MacosArm64 => "aarch64-apple-darwin",
+            Self::MacosX86_64 => "x86_64-apple-darwin",
         }
     }
 }
@@ -60,6 +63,7 @@ impl fmt::Display for RemoteTarget {
             Self::LinuxX86_64 => "linux-x86_64",
             Self::LinuxAarch64 => "linux-aarch64",
             Self::MacosArm64 => "macos-aarch64",
+            Self::MacosX86_64 => "macos-x86_64",
         })
     }
 }
@@ -383,6 +387,7 @@ pub fn detect_target(runner: &dyn RemoteRunner, alias: &str) -> Result<RemoteTar
         ("Linux", "x86_64") => Ok(RemoteTarget::LinuxX86_64),
         ("Linux", "aarch64") | ("Linux", "arm64") => Ok(RemoteTarget::LinuxAarch64),
         ("Darwin", "arm64") => Ok(RemoteTarget::MacosArm64),
+        ("Darwin", "x86_64") => Ok(RemoteTarget::MacosX86_64),
         _ => Err(InstallError::UnsupportedTarget {
             system: system.to_owned(),
             machine: machine.to_owned(),
@@ -776,6 +781,7 @@ mod tests {
             ("Linux", "aarch64", RemoteTarget::LinuxAarch64),
             ("Linux", "arm64", RemoteTarget::LinuxAarch64),
             ("Darwin", "arm64", RemoteTarget::MacosArm64),
+            ("Darwin", "x86_64", RemoteTarget::MacosX86_64),
         ] {
             let runner = FakeRunner::new(
                 vec![output(true, &format!("{system}\n{machine}\n"), "")],
@@ -798,7 +804,7 @@ mod tests {
             }
         );
 
-        let runner = FakeRunner::new(vec![output(true, "Darwin\nx86_64\n", "")], vec![]);
+        let runner = FakeRunner::new(vec![output(true, "Darwin\narmv7\n", "")], vec![]);
         assert!(matches!(
             detect_target(&runner, "web"),
             Err(InstallError::UnsupportedTarget { .. })
@@ -1178,6 +1184,10 @@ mod tests {
         assert_eq!(
             helper_resource_path(RemoteTarget::MacosArm64),
             PathBuf::from("resources/agent/aarch64-apple-darwin/cottage-agent")
+        );
+        assert_eq!(
+            helper_resource_path(RemoteTarget::MacosX86_64),
+            PathBuf::from("resources/agent/x86_64-apple-darwin/cottage-agent")
         );
     }
 

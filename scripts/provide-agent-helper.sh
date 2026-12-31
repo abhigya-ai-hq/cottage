@@ -13,15 +13,16 @@
 #   scripts/provide-agent-helper.sh hashes     print the SHA-256 of each helper
 #   scripts/provide-agent-helper.sh build <t>  build one target
 #
-# macOS bundles three helpers: the local `aarch64-apple-darwin` build plus the
-# two Linux builds a remote host may need. Linux bundles the two Linux builds.
+# macOS bundles four helpers: the two Darwin builds (`aarch64-apple-darwin` and
+# `x86_64-apple-darwin`) plus the two Linux builds a remote host may need.
+# Linux bundles the two Linux builds.
 # Linux targets are built in Docker so the host toolchain is never modified:
 # no `sudo`, no host install, no `PATH` edit.
 #
 # Reproducibility:
 #   RUST_TOOLCHAIN is 1.94.1, the workspace `rust-version`. The Docker image is
 #   pinned to `rust:1.94-bookworm@sha256:6ae102bd...`, which contains rustc
-#   1.94.1. The macOS build runs `cargo +1.94.1`, so it uses the same compiler
+#   1.94.1. The macOS builds run `cargo +1.94.1`, so they use the same compiler
 #   release as the containers and CI; install that toolchain once with
 #   `rustup toolchain install 1.94.1` if it is missing. The same target built
 #   twice with this script is byte-identical. The CI job builds natively on
@@ -52,9 +53,9 @@ RUST_TOOLCHAIN="1.94.1"
 # multi-arch index, so `--platform` still selects amd64 or arm64.
 DOCKER_IMAGE="rust:1.94-bookworm@sha256:6ae102bdbf528294bc79ad6e1fae682f6f7c2a6e6621506ba959f9685b308a55"
 
-MACOS_TARGETS="aarch64-apple-darwin x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu"
+MACOS_TARGETS="aarch64-apple-darwin x86_64-apple-darwin x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu"
 LINUX_TARGETS="x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu"
-ALL_TARGETS="aarch64-apple-darwin x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu"
+ALL_TARGETS="aarch64-apple-darwin x86_64-apple-darwin x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu"
 
 info() {
     printf '%s\n' "$1"
@@ -291,7 +292,7 @@ install_helper() {
 build_target() {
     target=$1
     case "$target" in
-        aarch64-apple-darwin)
+        aarch64-apple-darwin | x86_64-apple-darwin)
             build_macos_target "$target"
             ;;
         x86_64-unknown-linux-gnu | aarch64-unknown-linux-gnu)

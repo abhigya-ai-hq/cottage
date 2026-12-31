@@ -36,6 +36,7 @@
       "models/kokoro/LICENSE.sherpa-onnx-model": "models/kokoro/LICENSE.sherpa-onnx-model",
       "models/kokoro/LICENSE.kokoro": "models/kokoro/LICENSE.kokoro",
       "resources/agent/aarch64-apple-darwin/cottage-agent": "resources/agent/aarch64-apple-darwin/cottage-agent",
+      "resources/agent/x86_64-apple-darwin/cottage-agent": "resources/agent/x86_64-apple-darwin/cottage-agent",
       "resources/agent/x86_64-unknown-linux-gnu/cottage-agent": "resources/agent/x86_64-unknown-linux-gnu/cottage-agent",
       "resources/agent/aarch64-unknown-linux-gnu/cottage-agent": "resources/agent/aarch64-unknown-linux-gnu/cottage-agent",
       "../LICENSE": "legal/LICENSE",
