@@ -393,9 +393,12 @@ public key and detached signature are published or handed to builds.
   `SOURCE_DATE_EPOCH`, and `-ldflags="-s -w -buildid="`. Rust uses `--locked`,
   `CARGO_INCREMENTAL=0`, `--remap-path-prefix`, and `SOURCE_DATE_EPOCH`.
 - `scripts/verify-reproducible-build.sh` double-builds one Dockerfile with
-  `--no-cache --provenance=false --sbom=false` and compares image IDs. It
-  requires Docker BuildKit and access to the pinned base images and is not run
-  automatically by `check-release.sh` or CI.
+  `--no-cache --provenance=false --sbom=false`, rewrites layer timestamps to
+  `SOURCE_DATE_EPOCH`, and compares image IDs. It requires Docker BuildKit
+  using the `docker` driver (local image store) and access to the pinned base
+  images and is not run automatically by `check-release.sh` or CI. On success
+  the verified image stays tagged `cottage-repro-<target>:first-<pid>` for the
+  caller.
 - Reproducibility is not proven by this repository's CI alone. Remaining gaps:
   Docker/BuildKit version and builder configuration can affect image output;
   the script does not fetch a registry-published digest; and
