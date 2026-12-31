@@ -449,7 +449,7 @@ PY
 import sys
 path = sys.argv[1]
 text = open(path, encoding="utf-8").read()
-text = text.replace('r"/ci ([0-9a-f]{40})"', 'r"/ci ([0-9a-f]{40}).*"', 1)
+text = text.replace('r"/ci(?: ([0-9a-f]{40}))?"', 'r"/ci(?: ([0-9a-f]{40}))?.*"', 1)
 open(path, "w", encoding="utf-8").write(text)
 PY
     expect_policy_fail "CI gate policy exercises malformed /ci rejection" "$REPO" "missing required check"
@@ -473,8 +473,8 @@ PY
 import sys
 path = sys.argv[1]
 text = open(path, encoding="utf-8").read()
-needle = 'match = re.fullmatch(r"/ci ([0-9a-f]{40})", body)'
-replacement = 'match = re.fullmatch(r"/ci ([0-9a-f]{40}).*", body)'
+needle = 'match = re.fullmatch(r"/ci(?: ([0-9a-f]{40}))?", body)'
+replacement = 'match = re.fullmatch(r"/ci(?: ([0-9a-f]{40}))?.*", body)'
 assert needle in text
 open(path, "w", encoding="utf-8").write(text.replace(needle, replacement, 1))
 PY

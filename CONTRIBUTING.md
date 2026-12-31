@@ -12,7 +12,7 @@ Read `AGENTS.md` before changing the repo, `DESIGN.md` before UI work, and `SECU
 - Open a PR with what/why, impact, checks run, and licensing notes. UI PRs include 1280/390 light and dark screenshots.
 - Address review with new commits; do not force-push shared branches.
 
-CI runs only on an exact `/ci <40-hex-sha>` comment from the owner or a `CI_ADMIN_USERS` login matching the PR head. Pushes to `main` run without approval.
+CI runs on `/ci` (or `/ci <40-hex-sha>`) from the owner or a `CI_ADMIN_USERS` login. Plain `/ci` runs on the latest PR head; an explicit SHA must match that head. Pushes to `main` run without approval.
 
 ## Checks
 

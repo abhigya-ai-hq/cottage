@@ -209,6 +209,9 @@ struct Inner {
     transport: Arc<dyn RelayTransport>,
     handshake_timeout: Duration,
     handshake_wake: Notify,
+    /// Serializes sealing a frame and handing it to the sender so encrypted
+    /// sequence numbers cannot be sent out of order by concurrent tasks.
+    outgoing: AsyncMutex<()>,
 }
 
 impl CoreState {
@@ -271,6 +274,7 @@ impl ControlService {
                 transport: Arc::new(WsTransport::new()),
                 handshake_timeout: Duration::from_secs(HANDSHAKE_TIMEOUT_SECS),
                 handshake_wake: Notify::new(),
+                outgoing: AsyncMutex::new(()),
             }),
         }
     }
@@ -325,6 +329,7 @@ impl ControlService {
                 transport,
                 handshake_timeout,
                 handshake_wake: Notify::new(),
+                outgoing: AsyncMutex::new(()),
             }),
         }
     }
@@ -870,6 +875,7 @@ impl ControlService {
             }
         }
 
+        let outgoing = self.inner.outgoing.lock().await;
         let mut hs1_payload: Option<String> = None;
         let mut ready_payload: Option<String> = None;
         let sender: Option<SenderHandle>;
@@ -968,6 +974,7 @@ impl ControlService {
                 return Err(error);
             }
         }
+        drop(outgoing);
         self.flush_outbox(device_id).await;
         Ok(())
     }
@@ -984,6 +991,7 @@ impl ControlService {
             },
         }
         loop {
+            let outgoing = self.inner.outgoing.lock().await;
             let outcome = {
                 let mut state = self.lock();
                 let Some(link) = state.links.get_mut(device_id) else {
@@ -1045,6 +1053,7 @@ impl ControlService {
                     }
                 }
             }
+            drop(outgoing);
         }
     }
 
@@ -1054,6 +1063,7 @@ impl ControlService {
         kind: &str,
         fields: Map<String, Value>,
     ) -> Result<(), ControlError> {
+        let outgoing = self.inner.outgoing.lock().await;
         let (payload, sender) =
             {
                 let mut state = self.lock();
@@ -1085,6 +1095,7 @@ impl ControlService {
             self.fail_peer(device_id, &error.code, &error.message);
             return Err(error);
         }
+        drop(outgoing);
         Ok(())
     }
 
@@ -1602,6 +1613,7 @@ impl ControlService {
             from.to_string(),
             keys,
         );
+        let outgoing = self.inner.outgoing.lock().await;
         let empty = Map::new();
         let Ok(ready_payload) = session.seal("ready", &empty) else {
             return;
@@ -1659,6 +1671,7 @@ impl ControlService {
         if let Err(error) = self.send_frame(sender, from, ready_payload, None).await {
             self.fail_peer(from, &error.code, &error.message);
         }
+        drop(outgoing);
     }
 
     async fn handle_hs2(
@@ -1708,6 +1721,7 @@ impl ControlService {
             from.to_string(),
             keys,
         );
+        let outgoing = self.inner.outgoing.lock().await;
         let empty = Map::new();
         let ready_payload = match session.seal("ready", &empty) {
             Ok(payload) => payload,
@@ -1732,6 +1746,7 @@ impl ControlService {
         if let Err(error) = self.send_frame(sender, from, ready_payload, None).await {
             self.fail_peer(from, &error.code, &error.message);
         }
+        drop(outgoing);
     }
 
     async fn handle_encrypted(

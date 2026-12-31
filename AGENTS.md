@@ -68,7 +68,7 @@ bun run ui:hit
 bun run lint && bun run format:check
 ```
 
-CI also runs `bun run ui:fresh -- --base origin/<base>`, Playwright `geometry.pw.ts`, and `shell.pw.ts --grep "the rail resizes"`. PR CI is gated on an exact `/ci <40-hex-sha>` comment by the repository owner or a `CI_ADMIN_USERS` login matching the PR head; `main` pushes run without approval. `bun run ui:test` is local only; `ci.yml` runs `bun run parity:check --report --fail-on-new` as advisory. Run `cargo check` and a desktop build for Rust or Tauri changes, and state what you could not verify.
+CI also runs `bun run ui:fresh -- --base origin/<base>`, Playwright `geometry.pw.ts`, and `shell.pw.ts --grep "the rail resizes"`. PR CI is gated on a `/ci` comment (or legacy `/ci <40-hex-sha>`) by the repository owner or a `CI_ADMIN_USERS` login; plain `/ci` runs on the PR head, and an explicit SHA must match that head. `main` pushes run without approval. `bun run ui:test` is local only; `ci.yml` runs `bun run parity:check --report --fail-on-new` as advisory. Run `cargo check` and a desktop build for Rust or Tauri changes, and state what you could not verify.
 
 Proxy, from `services/core-proxy/`:
 
