@@ -1,6 +1,6 @@
-# Client and proxy CI. All jobs run on GitHub-hosted runners so fork pull
-# requests get the same read-only checks with no self-managed dependency. No
-# deployment steps.
+# Client and proxy CI. All jobs run on the self-hosted ephemeral worker pool
+# (`[self-hosted, ci, x64]`): one job per disposable EC2 worker, no repository
+# secrets, no OIDC token, and no deployment steps.
 #
 # PR runs are gated behind an admin comment `/ci` on the pull request. Plain
 # `/ci` runs on the pull request's current head; `/ci <40-hex-sha>` is still
@@ -23,7 +23,7 @@ permissions:
 jobs:
   gate:
     name: Validate CI approval
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, ci, x64]
     timeout-minutes: 5
     permissions:
       contents: read
@@ -177,7 +177,7 @@ jobs:
   verify:
     name: Verify client
     needs: gate
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, ci, x64]
     timeout-minutes: 35
     steps:
       - name: Checkout
@@ -263,7 +263,7 @@ jobs:
   proxy-paths:
     name: Detect proxy changes
     needs: gate
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, ci, x64]
     timeout-minutes: 10
     outputs:
       proxy: ${{ steps.filter.outputs.proxy }}
@@ -314,7 +314,7 @@ jobs:
     name: Verify proxy
     needs: [gate, proxy-paths]
     if: needs.proxy-paths.outputs.proxy == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, ci, x64]
     timeout-minutes: 60
     defaults:
       run:
@@ -405,7 +405,7 @@ jobs:
     name: Build ${{ matrix.image }} image
     needs: [gate, proxy-paths]
     if: needs.proxy-paths.outputs.proxy == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, ci, x64]
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -454,7 +454,7 @@ jobs:
   build-agent-linux:
     name: Build Linux agent helper
     needs: gate
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, ci, x64]
     timeout-minutes: 30
     steps:
       - name: Checkout
@@ -502,7 +502,7 @@ jobs:
   workflow-hygiene:
     name: Workflow and secret hygiene
     needs: gate
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, ci, x64]
     timeout-minutes: 15
     steps:
       - name: Checkout
@@ -542,7 +542,7 @@ jobs:
   client-rust:
     name: Verify client Rust crates
     needs: gate
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, ci, x64]
     timeout-minutes: 40
     steps:
       - name: Checkout
@@ -587,7 +587,7 @@ jobs:
   rust-main:
     name: Verify main Cottage Rust crate
     needs: gate
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, ci, x64]
     timeout-minutes: 150
     steps:
       - name: Checkout
@@ -647,7 +647,7 @@ jobs:
   parity-advisory:
     name: Parity scan (advisory)
     needs: gate
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, ci, x64]
     timeout-minutes: 15
     steps:
       - name: Checkout

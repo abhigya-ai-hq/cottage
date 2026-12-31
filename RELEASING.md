@@ -31,7 +31,7 @@ Workflows reject missing, placeholder, dev/test, or test-vector inputs. The priv
 
 ## CI
 
-PR jobs run only after the repository owner or a `CI_ADMIN_USERS` login comments `/ci` (or `/ci <40-hex-sha>`). Plain `/ci` runs on the latest PR head; an explicit SHA must match that head. Pushes to `main` run without approval.
+CI runs on the self-hosted ephemeral worker pool (`[self-hosted, ci, x64]`), one disposable worker per job, with no repository secrets or OIDC token. PR jobs run only after the repository owner or a `CI_ADMIN_USERS` login comments `/ci` (or `/ci <40-hex-sha>`). Plain `/ci` runs on the latest PR head; an explicit SHA must match that head. Pushes to `main` run without approval.
 
 ## Mobile and signing blockers
 
