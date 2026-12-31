@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import type { ReactElement } from "react";
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from "react-test-renderer";
 import { M1PermissionPicker } from "./M1PermissionPicker";
 import type { PermissionMode } from "./permissionMode";
@@ -225,6 +226,107 @@ test("a pointer outside closes the popover", async () => {
       delete (globalThis as { document?: unknown }).document;
     } else {
       (globalThis as { document?: unknown }).document = previous;
+    }
+  }
+});
+
+test("the tray popover clamps inside the viewport once it mounts", () => {
+  const previousWindow = (globalThis as { window?: unknown }).window;
+  const previousDocument = (globalThis as { document?: unknown }).document;
+  const anchorNode = {
+    getBoundingClientRect: () => ({
+      left: 8,
+      right: 382,
+      top: 690,
+      bottom: 752,
+      width: 374,
+      height: 62
+    })
+  };
+  const triggerNode = {
+    getBoundingClientRect: () => ({
+      left: 290,
+      right: 378,
+      top: 748,
+      bottom: 792,
+      width: 88,
+      height: 44
+    }),
+    closest: () => anchorNode,
+    focus: () => {}
+  };
+  const panelNode = {
+    getBoundingClientRect: () => ({
+      left: 0,
+      right: 336,
+      top: 0,
+      bottom: 200,
+      width: 336,
+      height: 200
+    }),
+    removeAttribute: () => {},
+    setAttribute: () => {}
+  };
+  const genericNode = {
+    getBoundingClientRect: () => ({
+      left: 0,
+      right: 0,
+      top: 0,
+      bottom: 0,
+      width: 0,
+      height: 0
+    }),
+    closest: () => null,
+    contains: () => false,
+    focus: () => {},
+    blur: () => {},
+    removeAttribute: () => {},
+    setAttribute: () => {}
+  };
+  (globalThis as { window?: unknown }).window = {
+    innerWidth: 390,
+    addEventListener: () => {},
+    removeEventListener: () => {}
+  };
+  (globalThis as { document?: unknown }).document = {
+    activeElement: null,
+    addEventListener: () => {},
+    removeEventListener: () => {}
+  };
+  try {
+    let renderer!: ReactTestRenderer;
+    act(() => {
+      renderer = create(
+        <M1PermissionPicker mode="ask" onSelect={async () => {}} variant="tray" />,
+        {
+          createNodeMock: (element: ReactElement) => {
+            const props = element.props as { "data-testid"?: string; className?: string };
+            if (props["data-testid"] === "m1-permission-picker-trigger") return triggerNode;
+            if (props.className?.includes("absolute bottom-full")) return panelNode;
+            return genericNode;
+          }
+        }
+      );
+    });
+
+    act(() => {
+      trigger(renderer).props.onClick();
+    });
+
+    const wrapper = renderer.root.find(
+      (node) => node.type === "div" && node.props.style?.left !== undefined
+    );
+    expect(wrapper.props.style.left).toBe(38);
+  } finally {
+    if (previousWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = previousWindow;
+    }
+    if (previousDocument === undefined) {
+      delete (globalThis as { document?: unknown }).document;
+    } else {
+      (globalThis as { document?: unknown }).document = previousDocument;
     }
   }
 });
