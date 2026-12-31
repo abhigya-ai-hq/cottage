@@ -91,4 +91,4 @@ go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
 docker compose -f build/compose.yaml --env-file build/.env.example config >/dev/null
 ```
 
-Client and proxy releases are independent; proxy tags are `core-proxy-v<version>`. Proxy releases publish reproducible build inputs and the measurement manifest; changing a pinned manifest or trust anchor requires review. Client builds are unsigned: macOS notarization and Windows Authenticode are not configured. Bundled models are verified against pinned SHA-256 hashes, not signed. Never claim an in-app updater exists.
+Client and proxy releases are independent; proxy tags are `core-proxy-v<version>`. Proxy releases publish reproducible build inputs and the measurement manifest; changing a pinned manifest or trust anchor requires review. macOS client builds are universal, signed with Developer ID Application, and notarized/stapled; Windows and Linux client packages remain unsigned (no Authenticode or Linux package signing). Bundled models are verified against pinned SHA-256 hashes, not signed. Never claim an in-app updater exists.

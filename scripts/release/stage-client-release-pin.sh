@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Install and verify the signed Nitro pin used by an unsigned client release.
+# Install and verify the signed Nitro pin used by a client release.
 #
 # The proxy release tags use `source_tag: core-proxy-v...`; a client release
 # tag is `v...`. The shared release-pin library verifies the signed manifest

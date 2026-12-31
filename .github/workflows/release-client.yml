@@ -1,16 +1,19 @@
-# Unsigned desktop client release.
+# Desktop client release.
 #
 # Triggered by a v* tag or a manual dispatch run from that tag. Bundles are
 # built on native GitHub-hosted runners, checksummed, attested, and attached
-# to a GitHub Release. macOS and Windows code signing are not configured yet:
-# every artifact is unsigned and the release notes say so.
+# to a GitHub Release. The macOS job builds a universal app (arm64 + x86_64),
+# signs it with a Developer ID Application certificate, signs the bundled
+# macOS agent helpers, and notarizes/staples both the app and the DMG. Windows
+# and Linux packages remain unsigned.
 #
 # The protected `release` environment supplies the signed Nitro manifest,
-# detached signature, release public key (public only), and the single
-# non-secret `COTTAGE_PROXY_URL` variable exported to both `COTTAGE_PROXY_URL`
-# and `VITE_PROXY_URL` for release builds.
+# detached signature, release public key (public only), the single non-secret
+# `COTTAGE_PROXY_URL` variable exported to both `COTTAGE_PROXY_URL` and
+# `VITE_PROXY_URL` for release builds, and the Apple signing/notarization
+# secrets read only by macOS-only steps.
 
-name: Release client (unsigned)
+name: Release client
 
 on:
   push:
@@ -242,8 +245,458 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  build:
-    name: Build ${{ matrix.os }} client
+  build-macos:
+    name: Build signed universal macOS client
+    needs: [validate, prepare, linux-agent-helpers]
+    runs-on: macos-14
+    environment: release
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    env:
+      RELEASE_TAG: ${{ needs.validate.outputs.tag }}
+      RELEASE_VERSION: ${{ needs.validate.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: refs/tags/${{ needs.validate.outputs.tag }}
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      - name: Assert checked-out tag commit
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ needs.validate.outputs.tag }}
+        run: bash scripts/release/assert-release-tag.sh "$RELEASE_TAG"
+
+      - name: Validate release proxy environment
+        shell: bash
+        env:
+          RELEASE_PROXY_URL: ${{ vars.COTTAGE_PROXY_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${RELEASE_PROXY_URL:-}" ]; then
+            echo "release environment variable COTTAGE_PROXY_URL is missing or empty" >&2
+            exit 1
+          fi
+          case "$RELEASE_PROXY_URL" in
+            *$'\n'* | *$'\r'*)
+              echo "COTTAGE_PROXY_URL must be a single-line value" >&2
+              exit 1
+              ;;
+          esac
+          echo "COTTAGE_PROXY_URL=$RELEASE_PROXY_URL" >> "$GITHUB_ENV"
+          echo "VITE_PROXY_URL=$RELEASE_PROXY_URL" >> "$GITHUB_ENV"
+          echo "exported COTTAGE_PROXY_URL and VITE_PROXY_URL from the single release variable"
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "20.19.5"
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.3.5
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # 1.94.1
+        with:
+          toolchain: 1.94.1
+
+      - name: Install macOS Rust targets
+        shell: bash
+        run: rustup target add --toolchain 1.94.1 aarch64-apple-darwin x86_64-apple-darwin
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      # The checked-in pin is a placeholder and the attestation tests assert
+      # that placeholder. Keep typecheck and tests before signed pin staging.
+      - name: Typecheck
+        run: bun run typecheck
+
+      - name: Test
+        run: bun run test
+
+      - name: Download signed Nitro pin
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: signed-client-pin
+          path: pin-artifact
+
+      - name: Install signed Nitro pin
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp pin-artifact/services/core-proxy/measurements/nitro-manifest.json services/core-proxy/measurements/
+          cp pin-artifact/services/core-proxy/measurements/nitro-manifest.sig.json services/core-proxy/measurements/
+          cp pin-artifact/services/core-proxy/measurements/release-public-key.hex services/core-proxy/measurements/
+          cp pin-artifact/src/m1/coreProxy/pinnedManifest.generated.ts src/m1/coreProxy/
+
+      - name: Verify signed release pin
+        shell: bash
+        env:
+          COTTAGE_RELEASE_BUILD: "1"
+        run: bun scripts/check-client-pins.ts
+
+      - name: Download x86_64 Linux agent helper
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: linux-agent-x86_64-unknown-linux-gnu
+          path: agent-dist/x86_64-unknown-linux-gnu
+
+      - name: Download aarch64 Linux agent helper
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: linux-agent-aarch64-unknown-linux-gnu
+          path: agent-dist/aarch64-unknown-linux-gnu
+
+      - name: Build arm64 macOS agent helper
+        shell: bash
+        run: bash scripts/provide-agent-helper.sh build aarch64-apple-darwin
+
+      - name: Build x86_64 macOS agent helper
+        shell: bash
+        run: bash scripts/provide-agent-helper.sh build x86_64-apple-darwin
+
+      - name: Install Linux agent helpers
+        shell: bash
+        run: |
+          set -euo pipefail
+          for target in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu; do
+            dir="src-tauri/resources/agent/$target"
+            mkdir -p "$dir"
+            cp "agent-dist/$target/cottage-agent" "$dir/cottage-agent"
+            chmod 700 "$dir/cottage-agent"
+          done
+          node scripts/agent-resources.mjs --check
+
+      - name: Provide ONNX Runtime (macOS universal)
+        shell: bash
+        run: bash src-tauri/scripts/provide-macos-onnxruntime.sh >> "$GITHUB_ENV"
+
+      - name: Provide bundled models
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash src-tauri/scripts/provide-whisper-model.sh
+          bash src-tauri/scripts/provide-kokoro-model.sh
+          bash src-tauri/scripts/provide-ocr-model.sh
+
+      - name: Validate release agent resources
+        shell: bash
+        run: node scripts/agent-resources.mjs --release
+
+      - name: Prepare macOS signing credentials
+        shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_API_ISSUER APPLE_API_KEY APPLE_API_KEY_P8; do
+            if [ -z "${!name:-}" ]; then
+              echo "release environment secret $name is missing or empty; failing closed before the macOS build" >&2
+              exit 1
+            fi
+          done
+          expected_identity="Developer ID Application: Abhigya AI Private Limited (UVLRK3ZDWK)"
+          if [ "$APPLE_SIGNING_IDENTITY" != "$expected_identity" ]; then
+            echo "APPLE_SIGNING_IDENTITY is not the expected Developer ID Application identity; failing closed" >&2
+            exit 1
+          fi
+          keychain="$RUNNER_TEMP/cottage-signing.keychain-db"
+          certificate="$RUNNER_TEMP/apple-cert.p12"
+          api_key="$RUNNER_TEMP/apple-api-key.p8"
+          password_file="$RUNNER_TEMP/cottage-keychain-password"
+          cleanup() {
+            if [ -f "$keychain" ]; then
+              security delete-keychain "$keychain" >/dev/null 2>&1 || true
+            fi
+            rm -f "$keychain" "$certificate" "$api_key" "$password_file"
+          }
+          on_exit() {
+            status=$?
+            if [ "$status" -ne 0 ]; then
+              cleanup
+            fi
+          }
+          trap on_exit EXIT
+          printf '%s' "$APPLE_CERTIFICATE" | openssl base64 -d -A > "$certificate"
+          chmod 600 "$certificate"
+          printf '%s' "$APPLE_API_KEY_P8" > "$api_key"
+          chmod 600 "$api_key"
+          openssl pkey -in "$api_key" -noout >/dev/null
+          keychain_password=$(openssl rand -hex 32)
+          printf '%s' "$keychain_password" > "$password_file"
+          chmod 600 "$password_file"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$certificate" -P "$APPLE_CERTIFICATE_PASSWORD" \
+            -T /usr/bin/codesign -T /usr/bin/security -k "$keychain" >/dev/null
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain" >/dev/null
+          existing_keychains=$(security list-keychains -d user | sed -e 's/^[[:space:]]*"//' -e 's/"$//')
+          if [ -n "$existing_keychains" ]; then
+            # shellcheck disable=SC2086
+            security list-keychains -d user -s "$keychain" $existing_keychains
+          else
+            security list-keychains -d user -s "$keychain"
+          fi
+          identities=$(security find-identity -v -p codesigning "$keychain" | sed -n 's/.* "\(.*\)"$/\1/p')
+          found=false
+          while IFS= read -r identity; do
+            if [ "$identity" = "$expected_identity" ]; then
+              found=true
+            fi
+          done <<< "$identities"
+          if [ "$found" != true ]; then
+            echo "expected Developer ID Application identity was not imported into the temporary keychain" >&2
+            exit 1
+          fi
+          {
+            echo "APPLE_KEYCHAIN_PATH=$keychain"
+            echo "APPLE_KEYCHAIN_PASSWORD_FILE=$password_file"
+            echo "APPLE_API_KEY_PATH=$api_key"
+            echo "APPLE_CERTIFICATE_PATH=$certificate"
+          } >> "$GITHUB_ENV"
+          trap - EXIT
+          echo "macOS signing credentials ready: identity verified, temporary keychain configured, notarization key validated"
+
+      - name: Sign macOS agent helpers
+        shell: bash
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${APPLE_SIGNING_IDENTITY:-}" ]; then
+            echo "APPLE_SIGNING_IDENTITY is missing or empty" >&2
+            exit 1
+          fi
+          security unlock-keychain -p "$(cat "$APPLE_KEYCHAIN_PASSWORD_FILE")" "$APPLE_KEYCHAIN_PATH"
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            helper="src-tauri/resources/agent/$target/cottage-agent"
+            if [ ! -f "$helper" ]; then
+              echo "missing macOS agent helper: $helper" >&2
+              exit 1
+            fi
+            codesign --force --options runtime --timestamp \
+              --keychain "$APPLE_KEYCHAIN_PATH" \
+              --sign "$APPLE_SIGNING_IDENTITY" "$helper"
+            codesign --verify --strict --verbose=4 "$helper"
+          done
+
+      - name: Build signed universal macOS bundles
+        shell: bash
+        env:
+          COTTAGE_RELEASE_BUILD: "1"
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_PATH: ${{ runner.temp }}/apple-api-key.p8
+        run: |
+          set -euo pipefail
+          security unlock-keychain -p "$(cat "$APPLE_KEYCHAIN_PASSWORD_FILE")" "$APPLE_KEYCHAIN_PATH"
+          bunx tauri build --target universal-apple-darwin
+
+      - name: Verify signed universal macOS app
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle_root="src-tauri/target/universal-apple-darwin/release/bundle"
+          shopt -s nullglob
+          apps=("$bundle_root"/macos/*.app)
+          dmgs=("$bundle_root"/dmg/*.dmg)
+          if [ "${#apps[@]}" -ne 1 ] || [ "${#dmgs[@]}" -ne 1 ]; then
+            echo "expected one universal .app and one .dmg, found ${#apps[@]} app(s) and ${#dmgs[@]} DMG(s)" >&2
+            exit 1
+          fi
+          app="${apps[0]}"
+          dmg="${dmgs[0]}"
+          expected_identity="Developer ID Application: Abhigya AI Private Limited (UVLRK3ZDWK)"
+          expected_team="UVLRK3ZDWK"
+          fail() {
+            echo "macOS verification failed: $1" >&2
+            exit 1
+          }
+          has_both_archs() {
+            local label=$1 binary=$2 archs want
+            [ -f "$binary" ] || fail "missing $label at $binary"
+            archs=$(lipo -archs "$binary")
+            for want in x86_64 arm64; do
+              case " $archs " in
+                *" $want "*) ;;
+                *) fail "$label is missing $want slice (lipo: $archs)" ;;
+              esac
+            done
+            echo "ok: $label has universal slices ($archs)"
+          }
+          check_authority() {
+            local label=$1 path=$2 details
+            details=$(codesign -dv --verbose=4 "$path" 2>&1)
+            grep -Fxq "Authority=$expected_identity" <<< "$details" || fail "$label authority is not the expected Developer ID Application certificate"
+            grep -Fxq "TeamIdentifier=$expected_team" <<< "$details" || fail "$label TeamIdentifier is not $expected_team"
+            echo "ok: $label authority and team identifier match"
+          }
+          has_both_archs "app binary" "$app/Contents/MacOS/cottage"
+          has_both_archs "ONNX Runtime dylib" "$app/Contents/Frameworks/libonnxruntime.1.23.2.dylib"
+          arm64_helper="$app/Contents/Resources/resources/agent/aarch64-apple-darwin/cottage-agent"
+          x86_64_helper="$app/Contents/Resources/resources/agent/x86_64-apple-darwin/cottage-agent"
+          [ -f "$arm64_helper" ] || fail "missing arm64 helper copy at $arm64_helper"
+          [ -f "$x86_64_helper" ] || fail "missing x86_64 helper copy at $x86_64_helper"
+          arm64_archs=$(lipo -archs "$arm64_helper" | tr -d '[:space:]')
+          [ "$arm64_archs" = "arm64" ] || fail "aarch64 helper copy has unexpected slices: $arm64_archs"
+          x86_64_archs=$(lipo -archs "$x86_64_helper" | tr -d '[:space:]')
+          [ "$x86_64_archs" = "x86_64" ] || fail "x86_64 helper copy has unexpected slices: $x86_64_archs"
+          codesign --verify --strict --verbose=4 "$arm64_helper"
+          codesign --verify --strict --verbose=4 "$x86_64_helper"
+          check_authority "aarch64 helper copy" "$arm64_helper"
+          check_authority "x86_64 helper copy" "$x86_64_helper"
+          codesign --verify --deep --strict --verbose=4 "$app"
+          check_authority "app bundle" "$app"
+          xcrun stapler validate "$app"
+          spctl --assess --type execute --verbose=4 "$app"
+          {
+            echo "COTTAGE_MACOS_APP_PATH=$app"
+            echo "COTTAGE_MACOS_DMG_SOURCE=$dmg"
+          } >> "$GITHUB_ENV"
+          echo "ok: signed universal macOS app verified at $app"
+
+      - name: Notarize and staple macOS disk image
+        shell: bash
+        env:
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          set -euo pipefail
+          expected_identity="Developer ID Application: Abhigya AI Private Limited (UVLRK3ZDWK)"
+          final_dmg="dist/Cottage_${RELEASE_VERSION}_macos_universal.dmg"
+          mkdir -p dist
+          cp "$COTTAGE_MACOS_DMG_SOURCE" "$final_dmg"
+          notary_json="$RUNNER_TEMP/dmg-notarytool-result.json"
+          submit_rc=0
+          xcrun notarytool submit "$final_dmg" \
+            --key "$APPLE_API_KEY_PATH" \
+            --key-id "$APPLE_API_KEY" \
+            --issuer "$APPLE_API_ISSUER" \
+            --wait --output-format json > "$notary_json" || submit_rc=$?
+          parse_notary_field() {
+            node -e '
+              const fs = require("node:fs");
+              const payload = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+              process.stdout.write(String(payload[process.argv[2]] ?? ""));
+            ' "$notary_json" "$1"
+          }
+          status=$(parse_notary_field status 2>/dev/null || true)
+          submission_id=$(parse_notary_field id 2>/dev/null || true)
+          if [ "$submit_rc" -ne 0 ] || [ "$status" != "Accepted" ]; then
+            echo "DMG notarization failed: submission id ${submission_id:-unknown}, status ${status:-unknown}" >&2
+            exit 1
+          fi
+          echo "DMG notarization accepted: submission ${submission_id}"
+          xcrun stapler staple "$final_dmg"
+          xcrun stapler validate "$final_dmg"
+          codesign --verify --verbose=2 "$final_dmg"
+          dmg_details=$(codesign -dv --verbose=4 "$final_dmg" 2>&1)
+          grep -Fxq "Authority=$expected_identity" <<< "$dmg_details" || {
+            echo "DMG authority is not the expected Developer ID Application certificate" >&2
+            exit 1
+          }
+          spctl --assess --type open --context context:primary-signature --verbose=4 "$final_dmg"
+          mount_point=$(mktemp -d "${RUNNER_TEMP}/cottage-dmg-mount.XXXXXX")
+          mounted=false
+          detach_dmg() {
+            if [ "$mounted" = true ]; then
+              hdiutil detach "$mount_point" -quiet || hdiutil detach "$mount_point" -force -quiet || true
+            fi
+            rmdir "$mount_point" 2>/dev/null || true
+          }
+          trap detach_dmg EXIT
+          hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$mount_point" "$final_dmg" >/dev/null
+          mounted=true
+          mounted_app="$mount_point/Cottage.app"
+          [ -d "$mounted_app" ] || {
+            echo "mounted DMG does not contain Cottage.app" >&2
+            exit 1
+          }
+          codesign --verify --deep --strict --verbose=4 "$mounted_app"
+          xcrun stapler validate "$mounted_app"
+          mounted_archs=$(lipo -archs "$mounted_app/Contents/MacOS/cottage")
+          for want in x86_64 arm64; do
+            case " $mounted_archs " in
+              *" $want "*) ;;
+              *)
+                echo "mounted app binary is missing $want slice (lipo: $mounted_archs)" >&2
+                exit 1
+                ;;
+            esac
+          done
+          hdiutil detach "$mount_point" -quiet
+          mounted=false
+          echo "ok: notarized, stapled and verified macOS DMG at $final_dmg"
+
+      - name: Stage signed macOS release artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          app_zip="dist/Cottage_${RELEASE_VERSION}_macos_universal.app.zip"
+          final_dmg="dist/Cottage_${RELEASE_VERSION}_macos_universal.dmg"
+          [ -d "$COTTAGE_MACOS_APP_PATH" ] || {
+            echo "missing built app bundle: $COTTAGE_MACOS_APP_PATH" >&2
+            exit 1
+          }
+          [ -f "$final_dmg" ] || {
+            echo "missing final notarized DMG: $final_dmg" >&2
+            exit 1
+          }
+          ditto -c -k --sequesterRsrc --keepParent "$COTTAGE_MACOS_APP_PATH" "$app_zip"
+          file_count=$(find dist -maxdepth 1 -type f | wc -l | tr -d '[:space:]')
+          if [ "$file_count" -ne 2 ]; then
+            echo "expected exactly the macOS app zip and DMG in dist, found $file_count file(s)" >&2
+            exit 1
+          fi
+          ls -l dist
+
+      - name: Upload signed macOS client bundles
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: cottage-client-macos
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Remove temporary macOS signing keychain and credentials
+        if: always()
+        shell: bash
+        run: |
+          set -uo pipefail
+          keychain="${APPLE_KEYCHAIN_PATH:-$RUNNER_TEMP/cottage-signing.keychain-db}"
+          if [ -f "$keychain" ]; then
+            security delete-keychain "$keychain" >/dev/null 2>&1 || true
+          fi
+          rm -f "$keychain" \
+            "${APPLE_CERTIFICATE_PATH:-$RUNNER_TEMP/apple-cert.p12}" \
+            "${APPLE_API_KEY_PATH:-$RUNNER_TEMP/apple-api-key.p8}" \
+            "${APPLE_KEYCHAIN_PASSWORD_FILE:-$RUNNER_TEMP/cottage-keychain-password}" \
+            "$RUNNER_TEMP/dmg-notarytool-result.json"
+
+  build-linux-windows:
+    name: Build unsigned ${{ matrix.os }} client
     needs: [validate, prepare, linux-agent-helpers]
     environment: release
     strategy:
@@ -252,8 +705,6 @@ jobs:
         include:
           - os: linux
             runner: ubuntu-24.04
-          - os: macos
-            runner: macos-14
           - os: windows
             runner: windows-2022
     runs-on: ${{ matrix.runner }}
@@ -338,8 +789,8 @@ jobs:
       - name: Typecheck
         run: bun run typecheck
 
-      # The agent-resource tests assert POSIX helper modes; Linux and macOS
-      # release jobs run the full test suite, while Windows runs typecheck.
+      # The agent-resource tests assert POSIX helper modes; Linux release jobs
+      # run the full test suite, while Windows runs typecheck.
       - name: Test
         if: runner.os != 'Windows'
         run: bun run test
@@ -366,26 +817,21 @@ jobs:
         run: bun scripts/check-client-pins.ts
 
       - name: Download x86_64 Linux agent helper
-        if: runner.os != 'Windows'
+        if: runner.os == 'Linux'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: linux-agent-x86_64-unknown-linux-gnu
           path: agent-dist/x86_64-unknown-linux-gnu
 
       - name: Download aarch64 Linux agent helper
-        if: runner.os != 'Windows'
+        if: runner.os == 'Linux'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: linux-agent-aarch64-unknown-linux-gnu
           path: agent-dist/aarch64-unknown-linux-gnu
 
-      - name: Build local macOS agent helper
-        if: runner.os == 'macOS'
-        shell: bash
-        run: bash scripts/provide-agent-helper.sh build aarch64-apple-darwin
-
       - name: Install Linux agent helpers
-        if: runner.os != 'Windows'
+        if: runner.os == 'Linux'
         shell: bash
         run: |
           set -euo pipefail
@@ -397,17 +843,10 @@ jobs:
           done
           node scripts/agent-resources.mjs --check
 
-      - name: Provide ONNX Runtime (Unix)
-        if: runner.os != 'Windows'
+      - name: Provide ONNX Runtime (Linux)
+        if: runner.os == 'Linux'
         shell: bash
-        run: |
-          set -euo pipefail
-          case "$RUNNER_OS" in
-            Linux) provider=src-tauri/scripts/provide-linux-onnxruntime.sh ;;
-            macOS) provider=src-tauri/scripts/provide-macos-onnxruntime.sh ;;
-            *) echo "unexpected runner OS $RUNNER_OS" >&2; exit 1 ;;
-          esac
-          bash "$provider" >> "$GITHUB_ENV"
+        run: bash src-tauri/scripts/provide-linux-onnxruntime.sh >> "$GITHUB_ENV"
 
       - name: Provide ONNX Runtime and VC runtime pins (Windows)
         if: runner.os == 'Windows'
@@ -444,29 +883,11 @@ jobs:
         shell: bash
         run: node scripts/agent-resources.mjs --release
 
-      - name: Build unsigned desktop bundles
+      - name: Build unsigned Linux and Windows desktop bundles
         shell: bash
         env:
           COTTAGE_RELEASE_BUILD: "1"
         run: bunx tauri build
-
-      - name: Collect macOS artifacts
-        if: runner.os == 'macOS'
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p dist
-          shopt -s nullglob
-          dmgs=(src-tauri/target/release/bundle/dmg/*.dmg)
-          apps=(src-tauri/target/release/bundle/macos/*.app)
-          if [ "${#dmgs[@]}" -ne 1 ] || [ "${#apps[@]}" -ne 1 ]; then
-            echo "expected one macOS DMG and one .app, found ${#dmgs[@]} DMG(s) and ${#apps[@]} app(s)" >&2
-            exit 1
-          fi
-          cp "${dmgs[0]}" dist/
-          ditto -c -k --sequesterRsrc --keepParent "${apps[0]}" \
-            "dist/Cottage_${RELEASE_VERSION}_macos_$(uname -m).app.zip"
-          ls -l dist
 
       - name: Collect Linux artifacts
         if: runner.os == 'Linux'
@@ -500,7 +921,7 @@ jobs:
           cp "${installers[0]}" dist/
           ls -l dist
 
-      - name: Upload unsigned client bundles
+      - name: Upload unsigned Linux and Windows client bundles
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: cottage-client-${{ matrix.os }}
@@ -510,7 +931,7 @@ jobs:
 
   publish:
     name: Publish GitHub Release
-    needs: [validate, build]
+    needs: [validate, build-macos, build-linux-windows]
     runs-on: ubuntu-24.04
     environment: release
     timeout-minutes: 20
@@ -542,7 +963,7 @@ jobs:
           upload-artifact: false
           upload-release-assets: false
 
-      - name: Download unsigned client bundles
+      - name: Download client bundles
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: cottage-client-*
@@ -603,7 +1024,7 @@ jobs:
           cat > release-notes.md <<EOF
           Cottage ${RELEASE_TAG} desktop bundles.
 
-          These builds are unsigned. macOS builds have no Developer ID signature or notarization, so Gatekeeper may require right-click Open. Windows builds have no Authenticode signature, so SmartScreen may require More info then Run anyway. Verify the files against SHA256SUMS and check the GitHub provenance and SBOM attestations before running them. The source SPDX SBOM describes the checked-out source tree; the release artifact SBOM describes the published bundle files.
+          The macOS build is a universal (arm64 + x86_64) app signed with a Developer ID Application certificate and notarized and stapled by Apple, so Gatekeeper should accept it. The Windows NSIS x64 and Linux x64 packages remain unsigned: Windows builds have no Authenticode signature, so SmartScreen may require More info then Run anyway. Verify the files against SHA256SUMS and check the GitHub provenance and SBOM attestations before running them. The source SPDX SBOM describes the checked-out source tree; the release artifact SBOM describes the published bundle files.
           EOF
 
       - name: Publish GitHub Release
