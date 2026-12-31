@@ -136,6 +136,12 @@ function nativeLabelFromUserAgent(userAgent: string): string | null {
   return platform === null ? null : nativeAppDeviceLabel(platform, userAgent);
 }
 
+export function isBrowserDeviceLabel(label: string): boolean {
+  return /^(?:Chrome|Safari|Firefox|Edge|Opera)(?: on (?:macOS|Windows|Linux|Android|iPhone|iPad|ChromeOS))?$/.test(
+    label.trim()
+  );
+}
+
 /**
  * True for the coarse labels this app generates from the user agent or the
  * native platform, including historical `Confide on macOS` labels persisted
@@ -149,11 +155,7 @@ export function isGeneratedDeviceLabel(label: string): boolean {
   if (/^(?:Confide|Cottage)(?: on (?:Android|iPhone|iPad|macOS|Windows|Linux))?$/.test(trimmed)) {
     return true;
   }
-  if (
-    /^(?:Chrome|Safari|Firefox|Edge|Opera) on (?:macOS|Windows|Linux|Android|iPhone|iPad|ChromeOS)$/.test(
-      trimmed
-    )
-  ) {
+  if (isBrowserDeviceLabel(trimmed)) {
     return true;
   }
   // iOS reports its model as `iPhone`/`iPad`; those are model names, while
