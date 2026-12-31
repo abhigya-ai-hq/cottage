@@ -49,6 +49,69 @@ const MAX_REQUEST_TIMEOUT_MS: u64 = 300_000;
 /// Minimum interval between accepted inbound `hs1` frames from one peer.
 const MIN_HS1_INTERVAL: Duration = Duration::from_secs(1);
 
+#[cfg(test)]
+pub(crate) mod test_hooks {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex, OnceLock};
+
+    use tokio::sync::Notify;
+
+    pub(crate) struct SendGate {
+        peer: String,
+        armed: AtomicBool,
+        entered: Notify,
+        release: Notify,
+    }
+
+    impl SendGate {
+        pub(crate) async fn entered(&self) {
+            self.entered.notified().await;
+        }
+
+        pub(crate) fn release(&self) {
+            self.release.notify_one();
+        }
+    }
+
+    static GATE: OnceLock<Mutex<Option<Arc<SendGate>>>> = OnceLock::new();
+
+    fn slot() -> &'static Mutex<Option<Arc<SendGate>>> {
+        GATE.get_or_init(|| Mutex::new(None))
+    }
+
+    pub(crate) fn install_send_gate(peer: &str) -> Arc<SendGate> {
+        let gate = Arc::new(SendGate {
+            peer: peer.to_string(),
+            armed: AtomicBool::new(true),
+            entered: Notify::new(),
+            release: Notify::new(),
+        });
+        *slot().lock().unwrap() = Some(gate.clone());
+        gate
+    }
+
+    pub(crate) fn remove_send_gate(peer: &str) {
+        let mut slot = slot().lock().unwrap();
+        if slot.as_ref().map(|gate| gate.peer == peer).unwrap_or(false) {
+            *slot = None;
+        }
+    }
+
+    pub(crate) async fn after_seal(peer: &str) {
+        let gate = {
+            let slot = slot().lock().unwrap();
+            slot.as_ref().filter(|gate| gate.peer == peer).cloned()
+        };
+        let Some(gate) = gate else {
+            return;
+        };
+        if gate.armed.swap(false, Ordering::SeqCst) {
+            gate.entered.notify_one();
+            gate.release.notified().await;
+        }
+    }
+}
+
 /// Host request kinds defined by the v1 contract.
 pub const CONTROLLER_REQUEST_KINDS: [&str; 10] = [
     "sessions.list",
@@ -209,6 +272,9 @@ struct Inner {
     transport: Arc<dyn RelayTransport>,
     handshake_timeout: Duration,
     handshake_wake: Notify,
+    /// Per-peer outbound ordering. A peer's frames are sealed and sent while
+    /// holding this lock so concurrent senders cannot reorder sequence numbers.
+    outbound: Mutex<HashMap<String, Arc<AsyncMutex<()>>>>,
 }
 
 impl CoreState {
@@ -271,6 +337,7 @@ impl ControlService {
                 transport: Arc::new(WsTransport::new()),
                 handshake_timeout: Duration::from_secs(HANDSHAKE_TIMEOUT_SECS),
                 handshake_wake: Notify::new(),
+                outbound: Mutex::new(HashMap::new()),
             }),
         }
     }
@@ -325,6 +392,7 @@ impl ControlService {
                 transport,
                 handshake_timeout,
                 handshake_wake: Notify::new(),
+                outbound: Mutex::new(HashMap::new()),
             }),
         }
     }
@@ -349,6 +417,18 @@ impl ControlService {
             .state
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn outbound_lock(&self, peer: &str) -> Arc<AsyncMutex<()>> {
+        let mut locks = self
+            .inner
+            .outbound
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        locks
+            .entry(peer.to_string())
+            .or_insert_with(|| Arc::new(AsyncMutex::new(())))
+            .clone()
     }
 
     /// Register a host adapter. Its capabilities join the hello and it
@@ -832,6 +912,8 @@ impl ControlService {
         }
     }
 
+    /// Send one relay frame. Callers must already hold the peer's outbound
+    /// lock so frames leave in the same order their inner sequence was sealed.
     async fn send_frame(
         &self,
         sender: &SenderHandle,
@@ -849,6 +931,8 @@ impl ControlService {
             }
         }
         let text = client_frame_message(&frame_id, to, &payload)?;
+        #[cfg(test)]
+        test_hooks::after_seal(to).await;
         let mut guard = sender.lock().await;
         guard.send_text(text).await?;
         Ok(frame_id)
@@ -869,6 +953,9 @@ impl ControlService {
                 ));
             }
         }
+
+        let outbound = self.outbound_lock(device_id);
+        let _outbound_guard = outbound.lock().await;
 
         let mut hs1_payload: Option<String> = None;
         let mut ready_payload: Option<String> = None;
@@ -968,11 +1055,19 @@ impl ControlService {
                 return Err(error);
             }
         }
-        self.flush_outbox(device_id).await;
+        self.flush_outbox_ordered(device_id).await;
         Ok(())
     }
 
     async fn flush_outbox(&self, device_id: &str) {
+        let outbound = self.outbound_lock(device_id);
+        let _outbound_guard = outbound.lock().await;
+        self.flush_outbox_ordered(device_id).await;
+    }
+
+    /// Flush queued messages while the caller already holds the peer's
+    /// outbound lock.
+    async fn flush_outbox_ordered(&self, device_id: &str) {
         enum Outcome {
             Sealed {
                 payload: String,
@@ -1054,6 +1149,8 @@ impl ControlService {
         kind: &str,
         fields: Map<String, Value>,
     ) -> Result<(), ControlError> {
+        let outbound = self.outbound_lock(device_id);
+        let _outbound_guard = outbound.lock().await;
         let (payload, sender) =
             {
                 let mut state = self.lock();
@@ -1546,6 +1643,8 @@ impl ControlService {
         from: &str,
         handshake: HandshakePayload,
     ) {
+        let outbound = self.outbound_lock(from);
+        let _outbound_guard = outbound.lock().await;
         // Inbound hs1 policy: a ready session that still has requests in
         // flight is never replaced, and accepted hs1 frames are rate-limited
         // to one per peer per second so a peer cannot churn handshakes.
@@ -1669,6 +1768,8 @@ impl ControlService {
         from: &str,
         handshake: HandshakePayload,
     ) {
+        let outbound = self.outbound_lock(from);
+        let _outbound_guard = outbound.lock().await;
         let Ok(identity) = self.ensure_identity() else {
             return;
         };
