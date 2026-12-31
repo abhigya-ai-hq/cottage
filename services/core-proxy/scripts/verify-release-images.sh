@@ -9,8 +9,6 @@
 #                                 with the manifest oci_image_digest
 #   --local-proxy-digest <digest> built/pushed local-proxy registry digest;
 #                                 recorded only, never compared to the manifest
-#   --gateway-digest <digest>     optional gateway registry digest; recorded
-#                                 only
 #   --out <path>                  optional JSON digest summary for release assets
 #
 # Registry digest inputs accept either sha256:<64 lowercase hex> or bare 64
@@ -19,8 +17,8 @@
 #
 # The manifest oci_image_digest binds only the measured core image. The
 # local-proxy image embeds the signed manifest, so comparing its digest to the
-# manifest value would be circular and is never done. local-proxy and gateway
-# digests are emitted separately on stdout and, when requested, to --out.
+# manifest value would be circular and is never done. The local-proxy digest
+# is emitted separately on stdout and, when requested, to --out.
 #
 # stdout: key=value digest summary (safe to save as a release asset)
 # stderr: diagnostics
@@ -38,18 +36,17 @@ fail() {
 }
 
 usage() {
-    printf 'usage: %s --manifest <path> --core-digest <digest> --local-proxy-digest <digest> [--gateway-digest <digest>] [--out <path>]\n' "$0" >&2
+    printf 'usage: %s --manifest <path> --core-digest <digest> --local-proxy-digest <digest> [--out <path>]\n' "$0" >&2
 }
 
 manifest=""
 core_input=""
 local_proxy_input=""
-gateway_input=""
 out=""
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --manifest|--core-digest|--local-proxy-digest|--gateway-digest|--out)
+        --manifest|--core-digest|--local-proxy-digest|--out)
             [ $# -ge 2 ] || {
                 usage
                 fail "$1 needs a value"
@@ -58,7 +55,6 @@ while [ $# -gt 0 ]; do
                 --manifest) manifest=$2 ;;
                 --core-digest) core_input=$2 ;;
                 --local-proxy-digest) local_proxy_input=$2 ;;
-                --gateway-digest) gateway_input=$2 ;;
                 --out) out=$2 ;;
             esac
             shift 2
@@ -130,11 +126,6 @@ normalize_digest() {
 
 core_digest=$(normalize_digest "--core-digest" "$core_input")
 local_proxy_digest=$(normalize_digest "--local-proxy-digest" "$local_proxy_input")
-if [ -n "$gateway_input" ]; then
-    gateway_digest=$(normalize_digest "--gateway-digest" "$gateway_input")
-else
-    gateway_digest=""
-fi
 
 # oci_image_digest binds only the measured core image. Never compare the
 # manifest value with the local-proxy image: that image embeds the manifest.
@@ -145,17 +136,11 @@ if [ -n "$out" ]; then
     out_dir=$(dirname "$out")
     [ -d "$out_dir" ] || fail "output directory is missing: $out_dir"
     out_tmp="$out.tmp.$$"
-    if [ -n "$gateway_digest" ]; then
-        gateway_json="\"$gateway_digest\""
-    else
-        gateway_json="null"
-    fi
     {
         printf '{\n'
         printf '  "manifest_oci_image_digest": "%s",\n' "$manifest_oci"
         printf '  "core_digest": "%s",\n' "$core_digest"
-        printf '  "local_proxy_digest": "%s",\n' "$local_proxy_digest"
-        printf '  "gateway_digest": %s\n' "$gateway_json"
+        printf '  "local_proxy_digest": "%s"\n' "$local_proxy_digest"
         printf '}\n'
     } >"$out_tmp"
     mv "$out_tmp" "$out"
@@ -165,11 +150,7 @@ fi
 printf 'manifest_oci_image_digest=%s\n' "$manifest_oci"
 printf 'core_digest=%s\n' "$core_digest"
 printf 'local_proxy_digest=%s\n' "$local_proxy_digest"
-printf 'gateway_digest=%s\n' "$gateway_digest"
 
 printf 'ok: manifest oci_image_digest matches the core image digest\n' >&2
 printf 'ok: local-proxy digest recorded separately (not compared to the manifest)\n' >&2
-if [ -n "$gateway_digest" ]; then
-    printf 'ok: gateway digest recorded separately (not compared to the manifest)\n' >&2
-fi
 printf '\nverify-release-images passed\n' >&2

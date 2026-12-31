@@ -99,7 +99,7 @@ fields:
 | `placeholder` | `true` only in the in-repo template; a release requires `false`. |
 | `source_revision` | Git revision the image was built from, 7 to 64 lowercase hex characters. |
 | `image_sha256` | Digest of the enclave image (EIF) / measurement artifact, 64 lowercase hex characters. |
-| `oci_image_digest` | OCI registry digest of the measured **core** proxy image, `sha256:` followed by 64 lowercase hex characters. Binds only the core image; `local-proxy` and `gateway` digests are recorded separately and never compared with this field. |
+| `oci_image_digest` | OCI registry digest of the measured **core** proxy image, `sha256:` followed by 64 lowercase hex characters. Binds only the core image; the `local-proxy` digest is recorded separately and never compared with this field. |
 | `source_tag` | Exact proxy release tag, matching `^core-proxy-v[0-9][0-9A-Za-z.+-]*$`. |
 | `build_recipe_sha256` | SHA-256 of the reproducible build recipe inputs, 64 lowercase hex characters. |
 | `lockfile_hashes` | Non-empty object mapping repository-relative lockfile paths to 64 lowercase hex SHA-256 values. Paths use `/` segments matching `^[A-Za-z0-9_+-][A-Za-z0-9._+-]*(/[A-Za-z0-9_+-][A-Za-z0-9._+-]*)*$` (no leading slash, no `..`, no empty segment), for example `bun.lock`, `src-tauri/Cargo.lock`, `services/core-proxy/go.sum`, `services/core-proxy/Cargo.lock`. |
@@ -109,8 +109,8 @@ fields:
 `oci_image_digest` identifies the OCI registry digest of the measured **core**
 image only. They are different bindings and both are required for a release.
 The `local-proxy` image embeds the signed manifest, so its digest is never
-compared with `oci_image_digest`; `local-proxy` and `gateway` digests are
-recorded as separate release metadata. `source_revision` binds the source
+compared with `oci_image_digest`; the `local-proxy` digest is recorded as
+separate release metadata. `source_revision` binds the source
 commit, `source_tag` the exact release tag, and
 `build_recipe_sha256`/`lockfile_hashes` record the build recipe and lockfile
 inputs used for a reproducible build.
@@ -122,8 +122,7 @@ it belongs to. Release image binding is enforced by
 `oci_image_digest` with the built/pushed **core** registry digest (accepting
 either `sha256:<64 lowercase hex>` or bare 64 lowercase hex for registry
 inputs), fails closed on a missing or mismatched core digest, and records the
-`local-proxy` and optional `gateway` digests separately without comparing them
-to the manifest.
+`local-proxy` digest separately without comparing it to the manifest.
 
 `PCR0` covers the enclave image, `PCR1` the kernel and bootstrap, and `PCR2`
 the application. The verifier requires all three and refuses a document with a
@@ -239,14 +238,14 @@ public key and detached signature are published or handed to builds.
 
 ## Release process
 
-1. Build the enclave image and the core, local-proxy, and gateway release
-   images reproducibly from a tagged clean commit. Record the commit in
+1. Build the enclave image and the core and local-proxy release images
+   reproducibly from a tagged clean commit. Record the commit in
    `source_revision`, the exact tag in `source_tag`, the EIF digest in
    `image_sha256`, the measured **core** image's OCI registry digest in
    `oci_image_digest`, the recipe hash in `build_recipe_sha256`, and the
-   lockfile file hashes in `lockfile_hashes`. Record the local-proxy and
-   gateway registry digests separately, never in `oci_image_digest`. See
-   `build/README.md` for the reproducibility flags and double-build script.
+   lockfile file hashes in `lockfile_hashes`. Record the local-proxy registry
+   digest separately, never in `oci_image_digest`. See `build/README.md` for
+   the reproducibility flags and double-build script.
 2. Read the PCRs from a booted enclave of that image
    (`nitro-cli describe-enclaves` or the NSM document). Never copy a PCR from
    another release.
@@ -343,16 +342,15 @@ public key and detached signature are published or handed to builds.
      --manifest /secure/release/nitro-manifest.json \
      --core-digest sha256:<core-registry-digest> \
      --local-proxy-digest sha256:<local-proxy-registry-digest> \
-     --gateway-digest sha256:<gateway-registry-digest> \
      --out image-digests.json
    ```
 
    The script validates the manifest schema strictly, accepts registry digest
    inputs as either `sha256:<64 lowercase hex>` or bare 64 lowercase hex, and
    fails closed when the core digest is missing, invalid, or does not match
-   `oci_image_digest`. It records the local-proxy and optional gateway digests
-   separately as a key=value stdout summary and optional JSON file for release
-   assets. The local-proxy image embeds the signed manifest, so comparing its
+   `oci_image_digest`. It records the local-proxy digest separately as a
+   key=value stdout summary and optional JSON file for release assets. The
+   local-proxy image embeds the signed manifest, so comparing its
    digest to `oci_image_digest` would be circular and is never done.
 
 9. Build the release binaries by hand when needed:
@@ -382,7 +380,7 @@ public key and detached signature are published or handed to builds.
 
 10. Publish the manifest SHA-256 from the sidecar, the public key, the core
     image digest bound by `oci_image_digest`, and the separately recorded
-    local-proxy/gateway digests and EIF digest in the release notes.
+    local-proxy digest and EIF digest in the release notes.
 
 ### Reproducibility scope and honest gaps
 
@@ -407,8 +405,8 @@ public key and detached signature are published or handed to builds.
   `build_recipe_sha256` and `lockfile_hashes` values are not recomputed by
   `check-release.sh`. Release operators must compute and record them.
   `scripts/verify-release-images.sh` compares a supplied built/pushed core
-  registry digest with `oci_image_digest` and records local-proxy/gateway
-  digests separately; external EIF binding requires supplied
+  registry digest with `oci_image_digest` and records the local-proxy digest
+  separately; external EIF binding requires supplied
   `COTTAGE_EIF_SHA256`/`COTTAGE_EIF_FILE` (and `COTTAGE_OCI_IMAGE_DIGEST` for
   the pin scripts) or double-building the tagged commit.
 - The manifest and signature do not cover the host, network, or Tinfoil's own

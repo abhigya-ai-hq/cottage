@@ -656,11 +656,9 @@ Go:
   attribution, and the license text is available from the module cache or
   `go mod download`.
 - **github.com/prometheus/client_golang** — Apache License 2.0, Copyright The
-  Prometheus Authors. Gateway metrics.
+  Prometheus Authors. Core metrics.
 - **golang.org/x/crypto** — BSD 3-Clause, Copyright The Go Authors. HKDF-SHA256
   in the known-answer generator (`services/core-proxy/mocks/cmd/gen-vectors`).
-- **golang.org/x/time** — BSD 3-Clause, Copyright The Go Authors. Per-peer rate
-  limiting.
 - **golang.org/x/sys** — BSD 3-Clause, Copyright The Go Authors. The Nitro
   Security Module device call in the Nitro build.
 - The Go standard library, including `crypto/hpke`, is covered by the Go

@@ -26,7 +26,7 @@ import (
 )
 
 func main() {
-	target := flag.String("core", "", "core or gateway base URL")
+	target := flag.String("core", "", "core base URL")
 	root := flag.String("root", os.Getenv("DEV_ROOT_PUBLIC"), "dev root public key (base64url)")
 	token := flag.String("token", os.Getenv("COTTAGE_TOKEN"), "entitlement token")
 	flag.Parse()

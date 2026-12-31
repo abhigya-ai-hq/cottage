@@ -126,7 +126,7 @@ type Attestation struct {
 // production client is the Rust local proxy; this one exists for tests, for
 // operator smoke checks, and for the harness binaries.
 type Client struct {
-	// BaseURL is the core or gateway origin, without a trailing slash.
+	// BaseURL is the core origin, without a trailing slash.
 	BaseURL string
 	// HTTP is the transport; nil uses a client with a 30 s timeout.
 	HTTP *http.Client

@@ -32,7 +32,7 @@
       "pattern": "^[0-9a-f]{64}$"
     },
     "oci_image_digest": {
-      "description": "OCI registry digest of the measured core proxy image (sha256:<64 lowercase hex). Binds only the core image; local-proxy and gateway digests are recorded separately and never compared with this field. Required for a release manifest.",
+      "description": "OCI registry digest of the measured core proxy image (sha256:<64 lowercase hex). Binds only the core image; the local-proxy digest is recorded separately and never compared with this field. Required for a release manifest.",
       "type": "string",
       "pattern": "^sha256:[0-9a-f]{64}$"
     },

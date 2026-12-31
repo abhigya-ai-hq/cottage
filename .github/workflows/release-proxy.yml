@@ -249,22 +249,6 @@ jobs:
           echo "CORE_IMAGE_ID=$iid" >> "$GITHUB_ENV"
           echo "retained verified core image ID $iid"
 
-      - name: Verify reproducible gateway image
-        shell: bash
-        working-directory: services/core-proxy
-        run: |
-          set -euo pipefail
-          log="$RUNNER_TEMP/repro-gateway.log"
-          ./scripts/verify-reproducible-build.sh gateway | tee "$log"
-          iid=$(sed -n 's/^ok: two clean builds of gateway produced the same image ID //p' "$log" | tail -1)
-          if ! grep -Eq '^sha256:[0-9a-f]{64}$' <<< "$iid"; then
-            echo "gateway reproducibility check did not report a verified image ID" >&2
-            exit 1
-          fi
-          docker image inspect "$iid" >/dev/null
-          echo "GATEWAY_IMAGE_ID=$iid" >> "$GITHUB_ENV"
-          echo "retained verified gateway image ID $iid"
-
       - name: Verify reproducible local-proxy image
         shell: bash
         working-directory: services/core-proxy
@@ -303,7 +287,7 @@ jobs:
           prefix="ghcr.io/$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')"
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           promote=services/core-proxy/scripts/promote-release-image.sh
-          for name in core gateway local-proxy; do
+          for name in core local-proxy; do
             bash "$promote" --preflight-state --image "$prefix/$name" --tag "$RELEASE_TAG"
           done
 
@@ -350,14 +334,11 @@ jobs:
           }
 
           core_digest=$(stage_image core "$CORE_IMAGE_ID")
-          gateway_digest=$(stage_image gateway "$GATEWAY_IMAGE_ID")
           local_proxy_digest=$(stage_image local-proxy "$LOCAL_PROXY_IMAGE_ID")
 
           {
             echo "core_image=$prefix/core"
             echo "core_digest=$core_digest"
-            echo "gateway_image=$prefix/gateway"
-            echo "gateway_digest=$gateway_digest"
             echo "local_proxy_image=$prefix/local-proxy"
             echo "local_proxy_digest=$local_proxy_digest"
           } >> "$GITHUB_OUTPUT"
@@ -372,13 +353,11 @@ jobs:
         env:
           CORE_DIGEST: ${{ steps.stage.outputs.core_digest }}
           LOCAL_PROXY_DIGEST: ${{ steps.stage.outputs.local_proxy_digest }}
-          GATEWAY_DIGEST: ${{ steps.stage.outputs.gateway_digest }}
         run: |
           ./scripts/verify-release-images.sh \
             --manifest measurements/release/nitro-manifest.json \
             --core-digest "$CORE_DIGEST" \
             --local-proxy-digest "$LOCAL_PROXY_DIGEST" \
-            --gateway-digest "$GATEWAY_DIGEST" \
             --out "$GITHUB_WORKSPACE/release-assets/image-digests.json"
 
       - name: Preflight immutable release tags
@@ -386,15 +365,12 @@ jobs:
         env:
           CORE_IMAGE: ${{ steps.stage.outputs.core_image }}
           CORE_DIGEST: ${{ steps.stage.outputs.core_digest }}
-          GATEWAY_IMAGE: ${{ steps.stage.outputs.gateway_image }}
-          GATEWAY_DIGEST: ${{ steps.stage.outputs.gateway_digest }}
           LOCAL_PROXY_IMAGE: ${{ steps.stage.outputs.local_proxy_image }}
           LOCAL_PROXY_DIGEST: ${{ steps.stage.outputs.local_proxy_digest }}
         run: |
           set -euo pipefail
           promote=services/core-proxy/scripts/promote-release-image.sh
           bash "$promote" --preflight --image "$CORE_IMAGE" --tag "$RELEASE_TAG" --digest "$CORE_DIGEST"
-          bash "$promote" --preflight --image "$GATEWAY_IMAGE" --tag "$RELEASE_TAG" --digest "$GATEWAY_DIGEST"
           bash "$promote" --preflight --image "$LOCAL_PROXY_IMAGE" --tag "$RELEASE_TAG" --digest "$LOCAL_PROXY_DIGEST"
 
       - name: Generate local-proxy SBOM
@@ -421,18 +397,6 @@ jobs:
           upload-artifact: false
           upload-release-assets: false
 
-      - name: Generate gateway SBOM
-        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
-        with:
-          image: ${{ steps.stage.outputs.gateway_image }}@${{ steps.stage.outputs.gateway_digest }}
-          registry-username: ${{ github.actor }}
-          registry-password: ${{ github.token }}
-          format: spdx-json
-          syft-version: v1.58.0
-          output-file: release-assets/gateway.spdx.json
-          upload-artifact: false
-          upload-release-assets: false
-
       - name: Sign and attest images with cosign
         shell: bash
         env:
@@ -440,8 +404,6 @@ jobs:
           LOCAL_PROXY_DIGEST: ${{ steps.stage.outputs.local_proxy_digest }}
           CORE_IMAGE: ${{ steps.stage.outputs.core_image }}
           CORE_DIGEST: ${{ steps.stage.outputs.core_digest }}
-          GATEWAY_IMAGE: ${{ steps.stage.outputs.gateway_image }}
-          GATEWAY_DIGEST: ${{ steps.stage.outputs.gateway_digest }}
         run: |
           set -euo pipefail
           identity="https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release-proxy.yml@refs/tags/${RELEASE_TAG}"
@@ -456,7 +418,6 @@ jobs:
           }
           sign_image "$LOCAL_PROXY_IMAGE" "$LOCAL_PROXY_DIGEST" release-assets/local-proxy.spdx.json
           sign_image "$CORE_IMAGE" "$CORE_DIGEST" release-assets/core.spdx.json
-          sign_image "$GATEWAY_IMAGE" "$GATEWAY_DIGEST" release-assets/gateway.spdx.json
           echo "cosign keyless signatures and SBOM attestations verified"
 
       - name: Attest local-proxy image provenance
@@ -473,27 +434,17 @@ jobs:
           subject-digest: ${{ steps.stage.outputs.core_digest }}
           push-to-registry: true
 
-      - name: Attest gateway image provenance
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-name: ${{ steps.stage.outputs.gateway_image }}
-          subject-digest: ${{ steps.stage.outputs.gateway_digest }}
-          push-to-registry: true
-
       - name: Promote verified images to immutable release tags
         shell: bash
         env:
           CORE_IMAGE: ${{ steps.stage.outputs.core_image }}
           CORE_DIGEST: ${{ steps.stage.outputs.core_digest }}
-          GATEWAY_IMAGE: ${{ steps.stage.outputs.gateway_image }}
-          GATEWAY_DIGEST: ${{ steps.stage.outputs.gateway_digest }}
           LOCAL_PROXY_IMAGE: ${{ steps.stage.outputs.local_proxy_image }}
           LOCAL_PROXY_DIGEST: ${{ steps.stage.outputs.local_proxy_digest }}
         run: |
           set -euo pipefail
           promote=services/core-proxy/scripts/promote-release-image.sh
           bash "$promote" --image "$CORE_IMAGE" --tag "$RELEASE_TAG" --digest "$CORE_DIGEST" --image-id "$CORE_IMAGE_ID"
-          bash "$promote" --image "$GATEWAY_IMAGE" --tag "$RELEASE_TAG" --digest "$GATEWAY_DIGEST" --image-id "$GATEWAY_IMAGE_ID"
           bash "$promote" --image "$LOCAL_PROXY_IMAGE" --tag "$RELEASE_TAG" --digest "$LOCAL_PROXY_DIGEST" --image-id "$LOCAL_PROXY_IMAGE_ID"
 
       - name: Assemble release assets
@@ -503,8 +454,6 @@ jobs:
           LOCAL_PROXY_DIGEST: ${{ steps.stage.outputs.local_proxy_digest }}
           CORE_IMAGE: ${{ steps.stage.outputs.core_image }}
           CORE_DIGEST: ${{ steps.stage.outputs.core_digest }}
-          GATEWAY_IMAGE: ${{ steps.stage.outputs.gateway_image }}
-          GATEWAY_DIGEST: ${{ steps.stage.outputs.gateway_digest }}
         run: |
           set -euo pipefail
           cp services/core-proxy/measurements/release/nitro-manifest.json release-assets/
@@ -512,18 +461,16 @@ jobs:
           cp services/core-proxy/measurements/release/release-public-key.hex release-assets/
           {
             printf 'core %s@%s\n' "$CORE_IMAGE" "$CORE_DIGEST"
-            printf 'gateway %s@%s\n' "$GATEWAY_IMAGE" "$GATEWAY_DIGEST"
             printf 'local-proxy %s@%s\n' "$LOCAL_PROXY_IMAGE" "$LOCAL_PROXY_DIGEST"
           } > release-assets/image-digests.txt
           {
             printf 'core image_id=%s digest=%s\n' "$CORE_IMAGE_ID" "$CORE_DIGEST"
-            printf 'gateway image_id=%s digest=%s\n' "$GATEWAY_IMAGE_ID" "$GATEWAY_DIGEST"
             printf 'local-proxy image_id=%s digest=%s\n' "$LOCAL_PROXY_IMAGE_ID" "$LOCAL_PROXY_DIGEST"
           } > release-assets/image-reproducibility.txt
           cat > release-notes.md <<EOF
           Cottage proxy ${RELEASE_TAG}.
 
-          Each image was rebuilt twice with the pinned Dockerfiles and the two clean builds matched. The signed Nitro manifest oci_image_digest binds only the core image; the local-proxy and gateway digests are recorded separately in image-digests.json and image-digests.txt. The verified image IDs were staged by digest, signed, and attested before their immutable release tags were promoted. Verify a downloaded asset with \`sha256sum -c SHA256SUMS\`, \`cosign verify\`, and \`gh attestation verify\`. The signed Nitro manifest, detached signature, and release public key are attached. The private signing key is not in CI or in any asset.
+          Each image was rebuilt twice with the pinned Dockerfiles and the two clean builds matched. The signed Nitro manifest oci_image_digest binds only the core image; the local-proxy digest is recorded separately in image-digests.json and image-digests.txt. The verified image IDs were staged by digest, signed, and attested before their immutable release tags were promoted. Verify a downloaded asset with \`sha256sum -c SHA256SUMS\`, \`cosign verify\`, and \`gh attestation verify\`. The signed Nitro manifest, detached signature, and release public key are attached. The private signing key is not in CI or in any asset.
           EOF
           (
             cd release-assets

@@ -11,12 +11,11 @@
 # invoke manually on a runner with Docker and access to the pinned base images.
 #
 # Usage:
-#   ./scripts/verify-reproducible-build.sh <core|gateway|local-proxy|mocks> \
+#   ./scripts/verify-reproducible-build.sh <core|local-proxy|mocks> \
 #     [extra docker build arguments...]
 #
 # Examples:
 #   ./scripts/verify-reproducible-build.sh core --build-arg MODE=nitro
-#   ./scripts/verify-reproducible-build.sh gateway
 #   ./scripts/verify-reproducible-build.sh local-proxy --build-arg MODE=dev
 #   ./scripts/verify-reproducible-build.sh mocks
 #
@@ -31,9 +30,9 @@ cd "$service_dir"
 
 target=${1:-}
 case "$target" in
-    core|gateway|local-proxy|mocks) shift ;;
+    core|local-proxy|mocks) shift ;;
     *)
-        printf 'usage: %s <core|gateway|local-proxy|mocks> [docker build args...]\n' "$0" >&2
+        printf 'usage: %s <core|local-proxy|mocks> [docker build args...]\n' "$0" >&2
         exit 2
         ;;
 esac

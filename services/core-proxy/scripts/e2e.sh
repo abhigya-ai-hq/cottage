@@ -2,10 +2,10 @@
 #
 # End-to-end check for the attested proxy.
 #
-# Starts the mock upstream, the core, the gateway, and the local proxy on
-# loopback, then proves the good path and the failure paths over real HTTP:
+# Starts the mock upstream, the core, and the local proxy on loopback, then
+# proves the good path and the failure paths over real HTTP:
 #
-#   client -> local proxy -> gateway -> core -> mock upstream
+#   client -> local proxy -> core -> mock upstream
 #
 # Every server binds port 0, so the script reads the real ports from the logs.
 # Nothing is left running and nothing is written outside a temporary directory.
@@ -54,8 +54,7 @@ cleanup() {
 trap cleanup EXIT
 
 json_listen_port() {
-    # Extract the port from the line for a specific event. The gateway logs two
-    # listeners (HTTP and metrics), so the event name must be part of the match.
+    # Extract the port from the line for a specific event.
     grep "\"msg\":\"$2\"" "$1" 2>/dev/null \
         | head -1 \
         | grep -o '"listen":"[^"]*"' \
@@ -114,7 +113,6 @@ upstream_requests() {
 
 step "build"
 "$GO" build -o "$work/core" ./core/cmd/core
-"$GO" build -o "$work/gateway" ./gateway/cmd/gateway
 "$GO" build -o "$work/mock-upstream" ./mocks/cmd/mock-upstream
 "$GO" build -o "$work/mock-kagi" ./mocks/cmd/mock-kagi
 "$GO" build -o "$work/mint-token" ./mocks/cmd/mint-token
@@ -132,7 +130,7 @@ token=$("$work/mint-token" --seed "$ENTITLEMENT_SEED" --exp "$((now + 3600))")
 expired_token=$("$work/mint-token" --seed "$ENTITLEMENT_SEED" --exp 1000000000)
 [ -n "$token" ] || fail "mint-token produced no token"
 
-step "start upstream, mock Kagi, core, gateway, proxy"
+step "start upstream, mock Kagi, core, proxy"
 kagi_key="test-kagi-key-e2e-do-not-log"
 "$work/mock-upstream" -listen 127.0.0.1:0 >"$logs/upstream.log" 2>&1 &
 pids+=("$!")
@@ -153,41 +151,31 @@ core_pid=$!
 pids+=("$core_pid")
 core_port=$(wait_for_json_port "core" "$logs/core.log" core_started)
 
-CORE_URL="http://127.0.0.1:$core_port" \
-    COTTAGE_LISTEN=127.0.0.1:0 \
-    COTTAGE_METRICS_LISTEN=127.0.0.1:0 \
-    "$work/gateway" >"$logs/gateway.log" 2>&1 &
-pids+=("$!")
-gateway_port=$(wait_for_json_port "gateway" "$logs/gateway.log" gateway_started)
-
 COTTAGE_LISTEN=127.0.0.1:0 \
-    COTTAGE_CORE_URL="http://127.0.0.1:$gateway_port" \
+    COTTAGE_CORE_URL="http://127.0.0.1:$core_port" \
     COTTAGE_DEV_ROOT="$DEV_ROOT_PUBLIC" \
     COTTAGE_TOKEN="$token" \
     "$proxy_bin" >"$logs/proxy.log" 2>&1 &
 pids+=("$!")
 proxy_port=$(wait_for_key_value_port "local proxy" "$logs/proxy.log")
 wait_for_health "http://127.0.0.1:$proxy_port"
-pass "all five processes are up (proxy $proxy_port, gateway $gateway_port, core $core_port, upstream $upstream_port, mock Kagi $kagi_port)"
+pass "all four processes are up (proxy $proxy_port, core $core_port, upstream $upstream_port, mock Kagi $kagi_port)"
 
 step "binary --healthcheck probes local /healthz without secrets"
 env -i COTTAGE_LISTEN="127.0.0.1:$core_port" "$work/core" --healthcheck \
     || fail "core --healthcheck failed against a healthy core"
-env -i COTTAGE_LISTEN="127.0.0.1:$gateway_port" "$work/gateway" --healthcheck \
-    || fail "gateway --healthcheck failed against a healthy gateway"
 env -i COTTAGE_LISTEN="127.0.0.1:$proxy_port" "$proxy_bin" --healthcheck \
     || fail "local proxy --healthcheck failed against a healthy proxy"
-for probe in core gateway proxy; do
+for probe in core proxy; do
     case "$probe" in
         core) probe_bin="$work/core" ;;
-        gateway) probe_bin="$work/gateway" ;;
         proxy) probe_bin="$proxy_bin" ;;
     esac
     if env -i COTTAGE_LISTEN="127.0.0.1:0" "$probe_bin" --healthcheck >/dev/null 2>&1; then
         fail "$probe --healthcheck succeeded against a closed port"
     fi
 done
-pass "core, gateway, and local proxy healthchecks pass when healthy and fail when closed"
+pass "core and local proxy healthchecks pass when healthy and fail when closed"
 
 step "streaming chat completes"
 canary="canary-prompt-e2e-do-not-log"
@@ -390,7 +378,7 @@ grep -q '"usage_header":"completion_tokens=1,prompt_tokens=3"' "$logs/core.log" 
 pass "usage header is visible to the client and sanitized in the core log"
 
 step "both replay rules are refused"
-"$work/replay" --core "http://127.0.0.1:$gateway_port" --root "$DEV_ROOT_PUBLIC" --token "$token" >"$work/replay.txt" 2>&1 \
+"$work/replay" --core "http://127.0.0.1:$core_port" --root "$DEV_ROOT_PUBLIC" --token "$token" >"$work/replay.txt" 2>&1 \
     || fail "the replay probe failed to run: $(cat "$work/replay.txt")"
 grep -q 'attempt 1: streamed' "$work/replay.txt" || fail "the first attempt did not stream: $(cat "$work/replay.txt")"
 grep -q 'request-id replay: {"version":1,"error":{"code":"replayed"' "$work/replay.txt" \

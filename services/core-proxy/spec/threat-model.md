@@ -8,8 +8,8 @@ out of scope.
 1. **Prompt and completion content.** Must not exist in plaintext outside the
    core's process memory and the client.
 2. **The Cottage entitlement token.** Carries the user's authorisation. The core
-   must not log it, the gateway must not need it, and the local proxy must not
-   write it to disk.
+   must not log it, an untrusted forwarder must not need it, and the local
+   proxy must not write it to disk.
 3. **The Tinfoil API key.** Held only by the core; never sent to the client and
    never logged.
 4. **The Kagi API key.** Held only by the core for the web routes; never sent to
@@ -25,7 +25,7 @@ out of scope.
 | Adversary | Capability | Mitigation |
 | --- | --- | --- |
 | Host operator | Full control of the VM, hypervisor, disk, and network outside the enclave | Enclave isolation; Nitro attestation binds the session key to a measured image |
-| Gateway operator | Reads and rewrites all forwarded bytes | Sees only sealed bodies plus `session_id` and `enc` headers; cannot decrypt or re-seal |
+| Untrusted forwarder operator | Reads and rewrites all forwarded bytes | Sees only sealed bodies plus `session_id` and `enc` headers; cannot decrypt or re-seal |
 | Network attacker | Drops, reorders, replays, or mutates traffic | AEAD with a fresh random nonce per frame, per-frame AAD and sequence, and separate request-id and single-use-`enc` caches; the attestation nonce is signed into the document |
 | Malicious core | Lies about what it runs | Out of scope for the client: the client verifies the measurement, not the operator's word |
 | Malicious client | Sends malformed or hostile requests | Bounded body, bounded frame, bounded token, strict JSON, no recursion |
@@ -40,13 +40,14 @@ out of scope.
 - Plaintext prompt and completion bytes, for the lifetime of the request, from
   everyone outside the enclave.
 - The Tinfoil API key, the Kagi API key, and the entitlement token, from the
-  host and the gateway.
+  host and any untrusted forwarder.
 - The session private key, so a stolen `enc` is useless without the session key.
 
 ## What the TEE does not protect
 
-- **Metadata.** The gateway and the core operator learn request timing, sizes,
-  the client IP, and the model name if it is visible in the OpenAI body's size
+- **Metadata.** An untrusted forwarder and the core operator learn request
+  timing, sizes, the client IP, and the model name if it is visible in the
+  OpenAI body's size
   pattern. The body itself is sealed in transit; once inside the core it is
   plaintext, and the core makes an outbound call to Tinfoil whose size is
   observable by the host network.
@@ -139,8 +140,8 @@ These are accepted limits, recorded so they are not mistaken for protections.
 Web search and page opening are implemented only in the Go core through Kagi
 API v1. The Kagi key is read from the core environment at boot and stays in the
 enclave. The `chat` entitlement scope is reused for the web routes; v1 has no
-per-subject web quota, so the gateway per-peer rate limit and client session
-budgets bound abuse only partially. Disabling web routes is a key removal in
+per-subject web quota, so abuse is only partially bounded by client session
+budgets; deployments should add an edge per-peer rate limit. Disabling web routes is a key removal in
 the core or turning off the client setting; a missing key returns sealed
 `web_unavailable` while model routes keep working.
 
@@ -155,9 +156,8 @@ Kagi key, the usage sink token or URL, the prompt, the completion, the token,
 the query, a result URL, an opened URL, page content, a body, a body hash,
 provider headers, or raw provider bytes. Provider and usage sink errors and
 logs are reduced to fixed error classes and copied into fixed-size safe tokens,
-never verbatim. The gateway logs only route,
-method, status, duration, and byte counts; unknown `/v1/*` paths stay `other`.
-The local proxy logs the route, outcome, status, mode, stream flag, stage, and
+never verbatim. The local proxy logs the route, outcome, status, mode, stream
+flag, stage, and
 duration, and never the token or body.
 
 ## Host is untrusted

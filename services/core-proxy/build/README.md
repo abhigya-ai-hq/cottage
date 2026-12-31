@@ -4,13 +4,12 @@ Container inputs for the attested proxy. They are **build inputs, not a
 deployment**: releases must pin the base images by digest, build the enclave
 image reproducibly, and publish the measurement manifest next to the **core**
 image digest. The manifest `oci_image_digest` binds only the measured core
-image; `local-proxy` and `gateway` digests are recorded separately and never
-compared with it. See `../measurements/README.md`.
+image; the `local-proxy` digest is recorded separately and never compared with
+it. See `../measurements/README.md`.
 
 | File | Builds |
 | --- | --- |
 | `Dockerfile.core` | The core (`MODE=dev` harness, `MODE=nitro` release, `MODE=off` tests). |
-| `Dockerfile.gateway` | The untrusted edge: sealed bytes, rate limits, metrics. |
 | `Dockerfile.local-proxy` | The OpenAI-compatible local endpoint (dev convenience image; `MODE=nitro` release variant). |
 | `Dockerfile.mocks` | Dev harness binaries: mock upstream, key and token tools, replay probe. Non-deployable. |
 | `compose.yaml` | Local dev stack on loopback only. |
@@ -115,8 +114,7 @@ docker build -f build/Dockerfile.local-proxy -t cottage-local-proxy:nitro \
 # Alternatively pass COTTAGE_RELEASE_PUBLIC_KEY="$(tr -d '[:space:]' </secure/release/release-2026-01.pub)"
 # when the public key file holds standard/base64url base64 of the 32-byte key.
 
-# gateway and non-deployable mocks
-docker build -f build/Dockerfile.gateway -t cottage-gateway:dev .
+# non-deployable mocks
 docker build -f build/Dockerfile.mocks -t cottage-dev-mocks:dev .
 ```
 
@@ -134,7 +132,6 @@ double-build script to compare two clean builds of one target:
 
 ```bash
 ./scripts/verify-reproducible-build.sh core --build-arg MODE=nitro
-./scripts/verify-reproducible-build.sh gateway
 ./scripts/verify-reproducible-build.sh local-proxy --build-arg MODE=dev
 ./scripts/verify-reproducible-build.sh mocks
 ```
@@ -152,8 +149,8 @@ Honest limits: this is not part of `check-release.sh` or CI, so a passing CI
 run does not prove bit-for-bit reproducibility. Docker/BuildKit version and
 builder configuration can affect the output; registry-published image/EIF
 digests are compared only when supplied to `scripts/verify-release-images.sh`
-(core image digest only; local-proxy and gateway digests are recorded
-separately), or when `COTTAGE_OCI_IMAGE_DIGEST` (the core image digest),
+(core image digest only; the local-proxy digest is recorded separately), or
+when `COTTAGE_OCI_IMAGE_DIGEST` (the core image digest),
 `COTTAGE_EIF_SHA256`, or `COTTAGE_EIF_FILE` are supplied to
 `scripts/verify-release-pin.sh` or `scripts/check-release.sh`; and
 `build_recipe_sha256`/`lockfile_hashes` in the manifest are schema/binding
@@ -166,7 +163,7 @@ core OCI/EIF digests.
 
 ## Healthchecks
 
-The core, gateway, and local proxy binaries accept `--healthcheck`. It probes
+The core and local proxy binaries accept `--healthcheck`. It probes
 the local `GET /healthz` using only `COTTAGE_LISTEN` (default loopback address
 otherwise), exits 0 on HTTP 200 with `"status":"ok"`, and exits 1 otherwise. It
 reads no key, token, dev root, or core URL and never touches the metrics
@@ -225,7 +222,7 @@ The proxy jobs in `.github/workflows/ci.yml` run on changes under
 
 ```bash
 # Go
-gofmt -l core gateway mocks measurements/tool
+gofmt -l core mocks measurements/tool
 go vet ./...
 go test ./...
 go test -tags off ./...
@@ -245,9 +242,8 @@ cargo test --locked --workspace --all-targets --no-default-features --features n
 docker compose -f build/compose.yaml --env-file build/.env.example config
 ```
 
-A separate build-only CI job builds `Dockerfile.core`, `Dockerfile.gateway`,
+A separate build-only CI job builds `Dockerfile.core`,
 `Dockerfile.local-proxy`, and `Dockerfile.mocks` with no push. Release images
-must still be built in the release pipeline: the release records the core,
-local-proxy, and gateway digests separately and verifies manifest
-`oci_image_digest` against the core image digest only with
-`scripts/verify-release-images.sh`.
+must still be built in the release pipeline: the release records the core and
+local-proxy digests separately and verifies manifest `oci_image_digest` against
+the core image digest only with `scripts/verify-release-images.sh`.

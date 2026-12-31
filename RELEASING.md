@@ -14,7 +14,7 @@ Client builds are unsigned: macOS has no notarization; Windows has no Authentico
 
 Proxy releases need an offline-signed Nitro manifest. Follow `services/core-proxy/measurements/README.md`; the private signing key stays offline and is never committed, placed in a CI secret, or copied into a build context.
 
-The manifest binds only the published core image `oci_image_digest`; local-proxy and gateway digests are recorded separately. Both reproducible builds of each image must match before push. The workflow publishes the signed manifest, signature, public key, SBOMs, digest manifests, checksums, signatures, and attestations.
+The manifest binds only the published core image `oci_image_digest`; the local-proxy digest is recorded separately. Both reproducible builds of each image must match before push. The workflow publishes the signed manifest, signature, public key, SBOMs, digest manifests, checksums, signatures, and attestations.
 
 Verify assets with `services/core-proxy/scripts/verify-manifest.sh`, `verify-release-pin.sh`, `check-release.sh`, and `verify-release-images.sh`. Verify images with `cosign verify`, `cosign verify-attestation --type spdxjson`, and `gh attestation verify`.
 

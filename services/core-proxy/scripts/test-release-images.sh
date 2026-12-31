@@ -21,11 +21,9 @@ trap 'rm -rf "$work"' EXIT
 core_hex=$(printf 'e%.0s' {1..64})
 other_hex=$(printf 'd%.0s' {1..64})
 local_hex=$(printf 'f%.0s' {1..64})
-gateway_hex=$(printf '1%.0s' {1..64})
 core="sha256:$core_hex"
 other="sha256:$other_hex"
 local_proxy="sha256:$local_hex"
-gateway="sha256:$gateway_hex"
 [ "$core" != "$local_proxy" ] || fail "test fixture local-proxy digest must differ from the manifest digest"
 
 manifest="$work/manifest.json"
@@ -56,22 +54,17 @@ expect_ok "matching prefixed core" \
     --manifest "$manifest" \
     --core-digest "$core" \
     --local-proxy-digest "$local_proxy" \
-    --gateway-digest "$gateway" \
     --out "$work/image-digests.json"
 grep -q "^manifest_oci_image_digest=$core$" "$work/out" || fail "summary missing manifest digest"
 grep -q "^core_digest=$core$" "$work/out" || fail "summary missing core digest"
 grep -q "^local_proxy_digest=$local_proxy$" "$work/out" || fail "summary missing local-proxy digest"
-grep -q "^gateway_digest=$gateway$" "$work/out" || fail "summary missing gateway digest"
 grep -q "\"local_proxy_digest\": \"$local_proxy\"" "$work/image-digests.json" \
     || fail "JSON summary missing local-proxy digest"
-grep -q "\"gateway_digest\": \"$gateway\"" "$work/image-digests.json" \
-    || fail "JSON summary missing gateway digest"
 grep -q "local-proxy digest recorded separately" "$work/err" \
     || fail "success diagnostics did not record local-proxy separately"
-pass "matching prefixed core passes and records local-proxy/gateway separately"
+pass "matching prefixed core passes and records local-proxy separately"
 
-# Bare 64-hex registry digest inputs are accepted and normalized; gateway is
-# optional and recorded separately when supplied.
+# Bare 64-hex registry digest inputs are accepted and normalized.
 expect_ok "matching bare core" \
     --manifest "$manifest" \
     --core-digest "$core_hex" \
@@ -79,16 +72,13 @@ expect_ok "matching bare core" \
 grep -q "^core_digest=$core$" "$work/out" || fail "bare core digest was not normalized"
 grep -q "^local_proxy_digest=$local_proxy$" "$work/out" \
     || fail "bare local-proxy digest was not normalized"
-grep -q "^gateway_digest=$" "$work/out" || fail "absent gateway digest should be empty"
 [ ! -e "$work/no-out.json" ] || fail "unexpected output file"
 pass "bare core/local-proxy inputs are accepted and normalized"
 
 expect_ok "mixed bare and prefixed inputs" \
     --manifest "$manifest" \
     --core-digest "$core" \
-    --local-proxy-digest "$local_hex" \
-    --gateway-digest "$gateway_hex"
-grep -q "^gateway_digest=$gateway$" "$work/out" || fail "bare gateway digest was not normalized"
+    --local-proxy-digest "$local_hex"
 pass "mixed bare and prefixed inputs pass"
 
 # A local-proxy digest that differs from the manifest digest must still pass
@@ -152,9 +142,6 @@ expect_fail "uppercase local-proxy hex" \
     --manifest "$manifest" --core-digest "$core" --local-proxy-digest "sha256:$upper_hex"
 expect_fail "short local-proxy digest" \
     --manifest "$manifest" --core-digest "$core" --local-proxy-digest "$short_hex"
-expect_fail "invalid gateway digest" \
-    --manifest "$manifest" --core-digest "$core" --local-proxy-digest "$local_proxy" \
-    --gateway-digest "sha256:xyz"
 pass "invalid registry digest formats fail"
 
 # Invalid manifest schema/digest formats fail closed; the manifest stays strict

@@ -56,29 +56,6 @@ services:
       start_period: 5s
     restart: "no"
 
-  gateway:
-    build:
-      context: ..
-      dockerfile: build/Dockerfile.gateway
-    environment:
-      CORE_URL: http://core:8080
-      COTTAGE_LISTEN: 0.0.0.0:8088
-      COTTAGE_METRICS_LISTEN: 0.0.0.0:9090
-      COTTAGE_RATE_PER_SECOND: "50"
-      COTTAGE_RATE_BURST: "100"
-    ports:
-      - "127.0.0.1:8088:8088"
-      - "127.0.0.1:9090:9090"
-    depends_on:
-      - core
-    healthcheck:
-      test: ["CMD", "/usr/local/bin/gateway", "--healthcheck"]
-      interval: 10s
-      timeout: 3s
-      retries: 5
-      start_period: 5s
-    restart: "no"
-
   local-proxy:
     build:
       context: ..
@@ -87,14 +64,14 @@ services:
         MODE: dev
     environment:
       COTTAGE_LISTEN: 0.0.0.0:8787
-      COTTAGE_CORE_URL: http://gateway:8088
+      COTTAGE_CORE_URL: http://core:8080
       COTTAGE_DEV_ROOT: ${DEV_ROOT_PUBLIC:?set DEV_ROOT_PUBLIC}
       COTTAGE_TOKEN: ${COTTAGE_TOKEN:?set COTTAGE_TOKEN}
       COTTAGE_MODELS: confide-core-v1
     ports:
       - "127.0.0.1:8787:8787"
     depends_on:
-      - gateway
+      - core
     healthcheck:
       test: ["CMD", "/usr/local/bin/cottage-local-proxy", "--healthcheck"]
       interval: 10s
