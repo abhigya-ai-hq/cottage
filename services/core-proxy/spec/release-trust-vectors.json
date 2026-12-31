@@ -1,0 +1,1654 @@
+{
+  "description": "Shared release-trust vectors for the browser, native, and Go verifiers. Test-only fixture keys and roots live in spec/fixtures/release-test-keys.json; never production trust anchors.",
+  "domain_prefixes": {
+    "certificate": "cottage-core-release-key-v1\u0000",
+    "policy": "cottage-core-release-policy-v1\u0000"
+  },
+  "failure_classes": [
+    "duplicate-key",
+    "unknown-field",
+    "missing-field",
+    "oversized-bundle",
+    "non-canonical-base64",
+    "wrong-prefix",
+    "wrong-service",
+    "wrong-origin",
+    "wrong-root-id",
+    "sequence-out-of-range",
+    "overlapping-certificate-range",
+    "leading-zero-sequence",
+    "overflow-sequence",
+    "duplicate-release-id",
+    "duplicate-pcr-tuple",
+    "malformed-pcr",
+    "bad-identifier",
+    "bad-origin",
+    "wrong-signature",
+    "untrusted-root",
+    "no-matching-quote-entry",
+    "lower-sequence",
+    "conflicting-sequence",
+    "missing-migration-digest",
+    "fixture-root-in-release-mode"
+  ],
+  "fixture_public_key_fingerprints": [
+    "03396219237f75a64f12aeb7f39723abf400b160c364980a765dac24aeba2464",
+    "81adaf4ee89571db83a31ec55a26771b2ea78281a3868f558f94c9825d6e3a36",
+    "6e356b862c783c0dfe9cfd5cbe0d6a3df9c1f19817705a8c1be118cc94eb6d35",
+    "8bcec6025a8794f789e634b853c6ca0acb19ec33fdae3e9d93e97629e15c2b04",
+    "1ea1ca1003d7517aec8448dbbfce132f2d78b90af070518171e9ca75a7e0e13a",
+    "eb35680f5b80a818f14bcdbff6c07b6ace90f27eb96ab39b5e7ad72ba06cc7b1",
+    "e530224def2dbc480e901ce73f0ac3e70d017780c17c1a7f521d911143ded302",
+    "57465af0928901238e17fb052504e340f9d1c3def80d3e4e080ee28ad4c5649e"
+  ],
+  "fixture_root_ids": [
+    "release-root-dev-2026-01",
+    "release-root-fixture-rotation-2026-02",
+    "release-root-fixture-untrusted-2026-01"
+  ],
+  "invalid": [
+    {
+      "bundle_raw": "{\"version\":1,\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"ciPTJbegO2F_KJmktl1e58tWwSmEOGkCaVgD_2zPf9a2d-f_pZxAnmHkpdZAh6-bzr5j_TXg42zNAQYS8HMWDA\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQxIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMS1hIiwiaW1hZ2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsIm1lYXN1cmVtZW50IjoiY29yZS1yZWxlYXNlLTIwMjYtMTEiLCJwY3JzIjp7IjAiOiJhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTAiLCIxIjoiYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxIiwiMiI6ImMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMiJ9fV19\",\"policy_signature\":\"vw840AaCr8tzwxqMECvZnHYE-8XRmp0D9UTPi3pyP1Y4CNRfG41JJzGGdr83AGHXWoGLJMGkLpRUo1kJ-OwhDw\"}",
+      "description": "Bundle JSON repeats the top-level version key with identical value; signatures are valid over nested payloads.",
+      "expected": {
+        "code": "release-missing",
+        "failure_class": "duplicate-key",
+        "result": "reject"
+      },
+      "id": "invalid-duplicate-key-bundle-top",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwicHVycG9zZSI6ImNvdHRhZ2UtY29yZS1yZWxlYXNlLWtleS12MSIsInNlcnZpY2UiOiJjb3JlLXByb3h5Iiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJyb290X2lkIjoicmVsZWFzZS1yb290LWRldi0yMDI2LTAxIiwia2V5X2lkIjoiY29yZS1leGFtcGxlLTIwMjYtMDEtYSIsInJlbGVhc2VfcHVibGljX2tleSI6Im1uM2xFZFVCUE9pc2RoeW9ub2JMU2ZWWHFjWnRQQ2VXNFh3bVpNLVV3c1EiLCJtaW5fc2VxdWVuY2UiOiIxIiwibWF4X3NlcXVlbmNlIjoiMTAwIn0\",\"certificate_signature\":\"GuQzFPHhsSZOxkICOr7wHXpJ7n6A534igdCCSzz1yVz_388I21kpbzOtQbJ71-uwKNtpw8CecxY8aiPyFwkcAw\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQxIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMS1hIiwiaW1hZ2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsIm1lYXN1cmVtZW50IjoiY29yZS1yZWxlYXNlLTIwMjYtMTEiLCJwY3JzIjp7IjAiOiJhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTAiLCIxIjoiYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxIiwiMiI6ImMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMiJ9fV19\",\"policy_signature\":\"vw840AaCr8tzwxqMECvZnHYE-8XRmp0D9UTPi3pyP1Y4CNRfG41JJzGGdr83AGHXWoGLJMGkLpRUo1kJ-OwhDw\"}",
+      "description": "Certificate payload repeats the top-level purpose key; root signature covers the exact duplicate-key bytes.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "duplicate-key",
+        "result": "reject"
+      },
+      "id": "invalid-duplicate-key-certificate-top",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"ciPTJbegO2F_KJmktl1e58tWwSmEOGkCaVgD_2zPf9a2d-f_pZxAnmHkpdZAh6-bzr5j_TXg42zNAQYS8HMWDA\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQxIiwic2VxdWVuY2UiOiI0MSIsImVudHJpZXMiOlt7InJlbGVhc2VfaWQiOiJjb3JlLTIwMjYtMTEtYSIsImltYWdlX3NoYTI1NiI6ImExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTEiLCJtZWFzdXJlbWVudCI6ImNvcmUtcmVsZWFzZS0yMDI2LTExIiwicGNycyI6eyIwIjoiYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwIiwiMSI6ImIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMSIsIjIiOiJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzIifX1dfQ\",\"policy_signature\":\"1vuIV39MnqQfcEzM82hTdDvfiSdzs78ipGQSfB-qVMbT25Tw2QbqwyvnPXXgsTw1Cm-CWk3ysauB7vVYHOivBg\"}",
+      "description": "Policy payload repeats the top-level sequence key; release signature covers the exact duplicate-key bytes.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "duplicate-key",
+        "result": "reject"
+      },
+      "id": "invalid-duplicate-key-policy-top",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"ciPTJbegO2F_KJmktl1e58tWwSmEOGkCaVgD_2zPf9a2d-f_pZxAnmHkpdZAh6-bzr5j_TXg42zNAQYS8HMWDA\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQxIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMS1hIiwicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMS1hIiwiaW1hZ2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsIm1lYXN1cmVtZW50IjoiY29yZS1yZWxlYXNlLTIwMjYtMTEiLCJwY3JzIjp7IjAiOiJhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTAiLCIxIjoiYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxIiwiMiI6ImMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMiJ9fV19\",\"policy_signature\":\"vGTNEobYEp57rvyRgrgOimyfv-nTfNFYSdUK4q4RD5FIHmI-2wnFGO_7uXp-L8ZTGYZB_35L0z7AYxELXp1lBg\"}",
+      "description": "Policy entry repeats the release_id key; release signature covers the exact duplicate-key bytes.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "duplicate-key",
+        "result": "reject"
+      },
+      "id": "invalid-duplicate-key-policy-entry",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"ciPTJbegO2F_KJmktl1e58tWwSmEOGkCaVgD_2zPf9a2d-f_pZxAnmHkpdZAh6-bzr5j_TXg42zNAQYS8HMWDA\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQxIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMS1hIiwiaW1hZ2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsIm1lYXN1cmVtZW50IjoiY29yZS1yZWxlYXNlLTIwMjYtMTEiLCJwY3JzIjp7IjAiOiJhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTAiLCIwIjoiYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwIiwiMSI6ImIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMSIsIjIiOiJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzIifX1dfQ\",\"policy_signature\":\"mLEfH0LixX6dRx9Hf7q-umqBf82F_T92H7X5q18Gm8TsEXZhdzLigGJnikPqgVgLzYclwBSRBUwz58wkEieQBw\"}",
+      "description": "Policy entry pcrs object repeats PCR key 0; release signature covers the exact duplicate-key bytes.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "duplicate-key",
+        "result": "reject"
+      },
+      "id": "invalid-duplicate-key-policy-pcrs",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"extra\":true,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"ciPTJbegO2F_KJmktl1e58tWwSmEOGkCaVgD_2zPf9a2d-f_pZxAnmHkpdZAh6-bzr5j_TXg42zNAQYS8HMWDA\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQxIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMS1hIiwiaW1hZ2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsIm1lYXN1cmVtZW50IjoiY29yZS1yZWxlYXNlLTIwMjYtMTEiLCJwY3JzIjp7IjAiOiJhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTAiLCIxIjoiYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxIiwiMiI6ImMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMiJ9fV19\",\"policy_signature\":\"vw840AaCr8tzwxqMECvZnHYE-8XRmp0D9UTPi3pyP1Y4CNRfG41JJzGGdr83AGHXWoGLJMGkLpRUo1kJ-OwhDw\"}",
+      "description": "Bundle has an extra top-level field; nested signatures are valid.",
+      "expected": {
+        "code": "release-missing",
+        "failure_class": "unknown-field",
+        "result": "reject"
+      },
+      "id": "invalid-unknown-field-bundle",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJleHRyYSI6dHJ1ZSwicHVycG9zZSI6ImNvdHRhZ2UtY29yZS1yZWxlYXNlLWtleS12MSIsInNlcnZpY2UiOiJjb3JlLXByb3h5Iiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJyb290X2lkIjoicmVsZWFzZS1yb290LWRldi0yMDI2LTAxIiwia2V5X2lkIjoiY29yZS1leGFtcGxlLTIwMjYtMDEtYSIsInJlbGVhc2VfcHVibGljX2tleSI6Im1uM2xFZFVCUE9pc2RoeW9ub2JMU2ZWWHFjWnRQQ2VXNFh3bVpNLVV3c1EiLCJtaW5fc2VxdWVuY2UiOiIxIiwibWF4X3NlcXVlbmNlIjoiMTAwIn0\",\"certificate_signature\":\"auW_keCQRuNoOVoH7CAwq5RpbblR6NbnQrTR_IBxBO8DvG-JBPUH3HNDe7OJogCndNWfK9vPr-0fq8OlqxjLCw\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQxIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMS1hIiwiaW1hZ2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsIm1lYXN1cmVtZW50IjoiY29yZS1yZWxlYXNlLTIwMjYtMTEiLCJwY3JzIjp7IjAiOiJhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTAiLCIxIjoiYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxIiwiMiI6ImMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMiJ9fV19\",\"policy_signature\":\"vw840AaCr8tzwxqMECvZnHYE-8XRmp0D9UTPi3pyP1Y4CNRfG41JJzGGdr83AGHXWoGLJMGkLpRUo1kJ-OwhDw\"}",
+      "description": "Certificate payload has an extra field and is validly signed by the pinned root.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "unknown-field",
+        "result": "reject"
+      },
+      "id": "invalid-unknown-field-certificate",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"ciPTJbegO2F_KJmktl1e58tWwSmEOGkCaVgD_2zPf9a2d-f_pZxAnmHkpdZAh6-bzr5j_TXg42zNAQYS8HMWDA\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJleHRyYSI6dHJ1ZSwicHVycG9zZSI6ImNvdHRhZ2UtY29yZS1yZWxlYXNlLXBvbGljeS12MSIsIm9yaWdpbiI6Imh0dHBzOi8vY29yZS5leGFtcGxlIiwic2VxdWVuY2UiOiI0MSIsImVudHJpZXMiOlt7InJlbGVhc2VfaWQiOiJjb3JlLTIwMjYtMTEtYSIsImltYWdlX3NoYTI1NiI6ImExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTEiLCJtZWFzdXJlbWVudCI6ImNvcmUtcmVsZWFzZS0yMDI2LTExIiwicGNycyI6eyIwIjoiYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwIiwiMSI6ImIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMSIsIjIiOiJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzIifX1dfQ\",\"policy_signature\":\"8e3KAWI3JX3s8PLZv8NYdGf6MQ6y0eRDaYxytilhy84UKi-sfbP3QEa2RrMcOjIpr3yJEwvgnWiST-gyKepuCg\"}",
+      "description": "Policy payload has an extra field and is validly signed by the release key.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "unknown-field",
+        "result": "reject"
+      },
+      "id": "invalid-unknown-field-policy",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"ciPTJbegO2F_KJmktl1e58tWwSmEOGkCaVgD_2zPf9a2d-f_pZxAnmHkpdZAh6-bzr5j_TXg42zNAQYS8HMWDA\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQxIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMS1hIiwiaW1hZ2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsIm1lYXN1cmVtZW50IjoiY29yZS1yZWxlYXNlLTIwMjYtMTEiLCJleHRyYSI6dHJ1ZSwicGNycyI6eyIwIjoiYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwIiwiMSI6ImIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMSIsIjIiOiJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzIifX1dfQ\",\"policy_signature\":\"X8zdKlCiSyEa9Vl5rhCyyUnFy769pMNnqwENt1SN5HST0uHjaRLqbQPJVGinE9GSpukBRz5p03vS2udq9_HHBg\"}",
+      "description": "Policy entry has an extra field and is validly signed by the release key.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "unknown-field",
+        "result": "reject"
+      },
+      "id": "invalid-unknown-field-policy-entry",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"ciPTJbegO2F_KJmktl1e58tWwSmEOGkCaVgD_2zPf9a2d-f_pZxAnmHkpdZAh6-bzr5j_TXg42zNAQYS8HMWDA\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQxIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMS1hIiwiaW1hZ2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsIm1lYXN1cmVtZW50IjoiY29yZS1yZWxlYXNlLTIwMjYtMTEiLCJwY3JzIjp7IjAiOiJhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTAiLCIxIjoiYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxIiwiMiI6ImMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMiJ9fV19\",\"root_id\":\"release-root-dev-2026-01\",\"version\":1}",
+      "description": "Bundle omits policy_signature; other fields are valid.",
+      "expected": {
+        "code": "release-missing",
+        "failure_class": "missing-field",
+        "result": "reject"
+      },
+      "id": "invalid-missing-field-bundle",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJzZXJ2aWNlIjoiY29yZS1wcm94eSIsIm9yaWdpbiI6Imh0dHBzOi8vY29yZS5leGFtcGxlIiwicm9vdF9pZCI6InJlbGVhc2Utcm9vdC1kZXYtMjAyNi0wMSIsImtleV9pZCI6ImNvcmUtZXhhbXBsZS0yMDI2LTAxLWEiLCJyZWxlYXNlX3B1YmxpY19rZXkiOiJtbjNsRWRVQlBPaXNkaHlvbm9iTFNmVlhxY1p0UENlVzRYd21aTS1Vd3NRIiwibWluX3NlcXVlbmNlIjoiMSIsIm1heF9zZXF1ZW5jZSI6IjEwMCJ9\",\"certificate_signature\":\"4u6o1lfMqk7O1sYm4bLFle507_qdCMD_cR8J70kRurMxr7yEgBTo7hvmVLrjSHjzC68bOHueGKbenBO_i0kXDA\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQxIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMS1hIiwiaW1hZ2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsIm1lYXN1cmVtZW50IjoiY29yZS1yZWxlYXNlLTIwMjYtMTEiLCJwY3JzIjp7IjAiOiJhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTAiLCIxIjoiYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxIiwiMiI6ImMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMiJ9fV19\",\"policy_signature\":\"vw840AaCr8tzwxqMECvZnHYE-8XRmp0D9UTPi3pyP1Y4CNRfG41JJzGGdr83AGHXWoGLJMGkLpRUo1kJ-OwhDw\"}",
+      "description": "Certificate payload omits purpose and is validly signed by the pinned root.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "missing-field",
+        "result": "reject"
+      },
+      "id": "invalid-missing-field-certificate",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"ciPTJbegO2F_KJmktl1e58tWwSmEOGkCaVgD_2zPf9a2d-f_pZxAnmHkpdZAh6-bzr5j_TXg42zNAQYS8HMWDA\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQxIn0\",\"policy_signature\":\"JGCDVEP-OXoWAxUCZRJNzQwOEJHMWnNh_gVCq8phPpA4SwHnGAlaouzagwXlOb_aC6nceqOt2MolVz2xtiHECA\"}",
+      "description": "Policy payload omits entries and is validly signed by the release key.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "missing-field",
+        "result": "reject"
+      },
+      "id": "invalid-missing-field-policy",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"ciPTJbegO2F_KJmktl1e58tWwSmEOGkCaVgD_2zPf9a2d-f_pZxAnmHkpdZAh6-bzr5j_TXg42zNAQYS8HMWDA\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQxIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMS1hIiwiaW1hZ2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsInBjcnMiOnsiMCI6ImEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMCIsIjEiOiJiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjEiLCIyIjoiYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyIn19XX0\",\"policy_signature\":\"5jS7ckRiKEaQ2hiZgbboHtmrNRTGLUqWH6SfUVYJkHV5dJTqKi84-t38mPzcrTVyy7x6S40BIQ0vKz2xVOfJDA\"}",
+      "description": "Policy entry omits measurement and is validly signed by the release key.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "missing-field",
+        "result": "reject"
+      },
+      "id": "invalid-missing-field-policy-entry",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                \"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"ciPTJbegO2F_KJmktl1e58tWwSmEOGkCaVgD_2zPf9a2d-f_pZxAnmHkpdZAh6-bzr5j_TXg42zNAQYS8HMWDA\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQxIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMS1hIiwiaW1hZ2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsIm1lYXN1cmVtZW50IjoiY29yZS1yZWxlYXNlLTIwMjYtMTEiLCJwY3JzIjp7IjAiOiJhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTAiLCIxIjoiYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxIiwiMiI6ImMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMiJ9fV19\",\"policy_signature\":\"vw840AaCr8tzwxqMECvZnHYE-8XRmp0D9UTPi3pyP1Y4CNRfG41JJzGGdr83AGHXWoGLJMGkLpRUo1kJ-OwhDw\"}",
+      "description": "Bundle exceeds the 16 KiB ceiling (17 KiB of JSON whitespace); nested signatures and fields are otherwise valid.",
+      "expected": {
+        "code": "release-missing",
+        "failure_class": "oversized-bundle",
+        "result": "reject"
+      },
+      "id": "invalid-oversized-bundle",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ==\",\"certificate_signature\":\"ciPTJbegO2F_KJmktl1e58tWwSmEOGkCaVgD_2zPf9a2d-f_pZxAnmHkpdZAh6-bzr5j_TXg42zNAQYS8HMWDA\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQxIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMS1hIiwiaW1hZ2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsIm1lYXN1cmVtZW50IjoiY29yZS1yZWxlYXNlLTIwMjYtMTEiLCJwY3JzIjp7IjAiOiJhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTAiLCIxIjoiYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxIiwiMiI6ImMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMiJ9fV19\",\"policy_signature\":\"vw840AaCr8tzwxqMECvZnHYE-8XRmp0D9UTPi3pyP1Y4CNRfG41JJzGGdr83AGHXWoGLJMGkLpRUo1kJ-OwhDw\"}",
+      "description": "Bundle certificate field is padded instead of canonical unpadded base64url.",
+      "expected": {
+        "code": "release-missing",
+        "failure_class": "non-canonical-base64",
+        "result": "reject"
+      },
+      "id": "invalid-padded-base64",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"ciPTJbegO2F_KJmktl1e58tWwSmEOGkCaVgD_2zPf9a2d-f_pZxAnmHkpdZAh6-bzr5j_TXg42zNAQYS8HMWDA\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQxIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMS1hIiwiaW1hZ2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsIm1lYXN1cmVtZW50IjoiY29yZS1yZWxlYXNlLTIwMjYtMTEiLCJwY3JzIjp7IjAiOiJhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTAiLCIxIjoiYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxIiwiMiI6ImMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMiJ9fV19\",\"policy_signature\":\"vw840AaCr8tzwxqMECvZnHYE-8XRmp0D9UTPi3pyP1Y4CNRfG41JJzGGdr83AGHXWoGLJMGkLpRUo1kJ-OwhDx\"}",
+      "description": "Bundle policy_signature uses non-zero trailing pad bits in its final base64url character; it decodes to the valid signature but is not canonical.",
+      "expected": {
+        "code": "release-missing",
+        "failure_class": "non-canonical-base64",
+        "result": "reject"
+      },
+      "id": "invalid-non-canonical-base64",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"bbp3t9Ti9GUb6N-4IV1_yX7ladW8mGHlZGo0XD7Ah_30LED-cmw1EpwvJKORElXuwQTHChMcnTs7JQ9ZjKplAw\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQxIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMS1hIiwiaW1hZ2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsIm1lYXN1cmVtZW50IjoiY29yZS1yZWxlYXNlLTIwMjYtMTEiLCJwY3JzIjp7IjAiOiJhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTAiLCIxIjoiYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxIiwiMiI6ImMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMiJ9fV19\",\"policy_signature\":\"vw840AaCr8tzwxqMECvZnHYE-8XRmp0D9UTPi3pyP1Y4CNRfG41JJzGGdr83AGHXWoGLJMGkLpRUo1kJ-OwhDw\"}",
+      "description": "Certificate signature is valid Ed25519 over the certificate bytes with the prefix missing its NUL domain separator.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "wrong-prefix",
+        "result": "reject"
+      },
+      "id": "invalid-wrong-prefix-certificate",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"ciPTJbegO2F_KJmktl1e58tWwSmEOGkCaVgD_2zPf9a2d-f_pZxAnmHkpdZAh6-bzr5j_TXg42zNAQYS8HMWDA\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQxIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMS1hIiwiaW1hZ2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsIm1lYXN1cmVtZW50IjoiY29yZS1yZWxlYXNlLTIwMjYtMTEiLCJwY3JzIjp7IjAiOiJhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTAiLCIxIjoiYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxIiwiMiI6ImMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMiJ9fV19\",\"policy_signature\":\"N0pZj6_YJBiqFpOLC9m9EBRk7HSIkkfu7AjNls560D1r1hluoVNA_tMO-ko4x33fSnvGzvQGV3giGoIzmSB7Dw\"}",
+      "description": "Policy signature is valid Ed25519 over the policy bytes with the prefix missing its NUL domain separator.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "wrong-prefix",
+        "result": "reject"
+      },
+      "id": "invalid-wrong-prefix-policy",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImJhZC1zdmMiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"eetZPsMKOksrJiF50lEEwJNWxe-jv3hEpfHcgRhfsFrpCkngndP1DLAHTznfy6zDy1HXyslceygpX3-1j5e1Bg\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQxIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMS1hIiwiaW1hZ2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsIm1lYXN1cmVtZW50IjoiY29yZS1yZWxlYXNlLTIwMjYtMTEiLCJwY3JzIjp7IjAiOiJhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTAiLCIxIjoiYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxIiwiMiI6ImMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMiJ9fV19\",\"policy_signature\":\"vw840AaCr8tzwxqMECvZnHYE-8XRmp0D9UTPi3pyP1Y4CNRfG41JJzGGdr83AGHXWoGLJMGkLpRUo1kJ-OwhDw\"}",
+      "description": "Certificate payload names service bad-svc instead of core-proxy and is validly signed by the pinned root.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "wrong-service",
+        "result": "reject"
+      },
+      "id": "invalid-wrong-service",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"ciPTJbegO2F_KJmktl1e58tWwSmEOGkCaVgD_2zPf9a2d-f_pZxAnmHkpdZAh6-bzr5j_TXg42zNAQYS8HMWDA\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9vdGhlci5leGFtcGxlIiwic2VxdWVuY2UiOiI0MSIsImVudHJpZXMiOlt7InJlbGVhc2VfaWQiOiJjb3JlLTIwMjYtMTEtYSIsImltYWdlX3NoYTI1NiI6ImExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTEiLCJtZWFzdXJlbWVudCI6ImNvcmUtcmVsZWFzZS0yMDI2LTExIiwicGNycyI6eyIwIjoiYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwIiwiMSI6ImIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMSIsIjIiOiJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzIifX1dfQ\",\"policy_signature\":\"yraHBU40B6hSzE0sFyxwt0Kl-4NX14UfSIzXayy7IeLoJf4lAdZNC08Z9-tA6pz3RYUycpi8br-UMduNPAxKBQ\"}",
+      "description": "Policy origin https://other.example differs from certificate origin https://core.example; signatures are valid.",
+      "expected": {
+        "code": "release-mismatch",
+        "failure_class": "wrong-origin",
+        "result": "reject"
+      },
+      "id": "invalid-wrong-origin-policy",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"ciPTJbegO2F_KJmktl1e58tWwSmEOGkCaVgD_2zPf9a2d-f_pZxAnmHkpdZAh6-bzr5j_TXg42zNAQYS8HMWDA\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQxIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMS1hIiwiaW1hZ2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsIm1lYXN1cmVtZW50IjoiY29yZS1yZWxlYXNlLTIwMjYtMTEiLCJwY3JzIjp7IjAiOiJhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTAiLCIxIjoiYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxIiwiMiI6ImMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMiJ9fV19\",\"policy_signature\":\"vw840AaCr8tzwxqMECvZnHYE-8XRmp0D9UTPi3pyP1Y4CNRfG41JJzGGdr83AGHXWoGLJMGkLpRUo1kJ-OwhDw\"}",
+      "description": "Fresh quote is for https://other.example while the admitted release is for https://core.example.",
+      "expected": {
+        "code": "release-mismatch",
+        "failure_class": "wrong-origin",
+        "result": "reject"
+      },
+      "id": "invalid-wrong-origin-quote",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://other.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-fixture-rotation-2026-02\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"ciPTJbegO2F_KJmktl1e58tWwSmEOGkCaVgD_2zPf9a2d-f_pZxAnmHkpdZAh6-bzr5j_TXg42zNAQYS8HMWDA\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQxIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMS1hIiwiaW1hZ2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsIm1lYXN1cmVtZW50IjoiY29yZS1yZWxlYXNlLTIwMjYtMTEiLCJwY3JzIjp7IjAiOiJhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTAiLCIxIjoiYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxIiwiMiI6ImMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMiJ9fV19\",\"policy_signature\":\"vw840AaCr8tzwxqMECvZnHYE-8XRmp0D9UTPi3pyP1Y4CNRfG41JJzGGdr83AGHXWoGLJMGkLpRUo1kJ-OwhDw\"}",
+      "description": "Bundle root_id names the second pinned fixture rotation root but the certificate payload root_id is the canonical dev root.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "wrong-root-id",
+        "result": "reject"
+      },
+      "id": "invalid-wrong-root-id",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"ciPTJbegO2F_KJmktl1e58tWwSmEOGkCaVgD_2zPf9a2d-f_pZxAnmHkpdZAh6-bzr5j_TXg42zNAQYS8HMWDA\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjEwMSIsImVudHJpZXMiOlt7InJlbGVhc2VfaWQiOiJjb3JlLTIwMjYtMTEtYSIsImltYWdlX3NoYTI1NiI6ImExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTEiLCJtZWFzdXJlbWVudCI6ImNvcmUtcmVsZWFzZS0yMDI2LTExIiwicGNycyI6eyIwIjoiYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwIiwiMSI6ImIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMSIsIjIiOiJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzIifX1dfQ\",\"policy_signature\":\"xQcAAwsS51pM8_VIPxzAJxygLbxTRA6s1WkXq33yWLBvW035dByQOazHVlMibXxmvhBCiNRU7wgyfb9mwZNYDg\"}",
+      "description": "Policy sequence 101 is above certificate max_sequence 100.",
+      "expected": {
+        "code": "release-mismatch",
+        "failure_class": "sequence-out-of-range",
+        "result": "reject"
+      },
+      "id": "invalid-sequence-above-max",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1iIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoiaDctemhnaml3WkFOaTJJei1yWnlSUWZnYks2Z2dERWM4dUV4U1FzQjVTbyIsIm1pbl9zZXF1ZW5jZSI6IjEwMSIsIm1heF9zZXF1ZW5jZSI6IjIwMCJ9\",\"certificate_signature\":\"dY02oKEoFNrKFUIf_eA-DMrC1yEj2Y1jBxl0U9XQaD9BZ-TEBncyxYD6IX8vdAV9L7Xh4_UKbdcnQjedRU7IAQ\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjEwMCIsImVudHJpZXMiOlt7InJlbGVhc2VfaWQiOiJjb3JlLTIwMjYtMTItYSIsImltYWdlX3NoYTI1NiI6ImIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjIiLCJtZWFzdXJlbWVudCI6ImNvcmUtcmVsZWFzZS0yMDI2LTEyIiwicGNycyI6eyIwIjoiZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzIiwiMSI6ImU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNCIsIjIiOiJmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjUifX1dfQ\",\"policy_signature\":\"QoAy1jirc5POqzbnqpw8Cm3TnqYFVizn0xaVPKtWw8ab2NpaF3k9xe0TOiDcaPoAc-nPhPdBJFTmFT9lsA07BA\"}",
+      "description": "Policy sequence 100 is below certificate B min_sequence 101.",
+      "expected": {
+        "code": "release-mismatch",
+        "failure_class": "sequence-out-of-range",
+        "result": "reject"
+      },
+      "id": "invalid-sequence-below-min",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3",
+          "1": "e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4",
+          "2": "f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"ciPTJbegO2F_KJmktl1e58tWwSmEOGkCaVgD_2zPf9a2d-f_pZxAnmHkpdZAh6-bzr5j_TXg42zNAQYS8HMWDA\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjA0MSIsImVudHJpZXMiOlt7InJlbGVhc2VfaWQiOiJjb3JlLTIwMjYtMTEtYSIsImltYWdlX3NoYTI1NiI6ImExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTEiLCJtZWFzdXJlbWVudCI6ImNvcmUtcmVsZWFzZS0yMDI2LTExIiwicGNycyI6eyIwIjoiYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwIiwiMSI6ImIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMSIsIjIiOiJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzIifX1dfQ\",\"policy_signature\":\"it-ioJG-eiekxn17w5YuMt9D8mTj55DTAaaFj3X8fqnxJURw-sscJH3uN6-dzOqWYOIu40TkmQ7x9T0Fvcp2Bg\"}",
+      "description": "Policy sequence 041 has a leading zero and is not canonical decimal.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "leading-zero-sequence",
+        "result": "reject"
+      },
+      "id": "invalid-leading-zero-sequence",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS13aWRlIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoiRzIxbmFPS1dqRWpJQWR6Z2dNSGp6cGxSUzdOWXJSblZrZ1cyaW5SY2xCbyIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiI5MDA3MTk5MjU0NzQwOTkxIn0\",\"certificate_signature\":\"SMSKRYl7BdIU56XkgjhILHh1jxCtupmGJTNbUf0-55494fEjKcwC-jLovkR0yU_S7yTnuqoR5N5Dfhi3c-6JCg\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjkwMDcxOTkyNTQ3NDA5OTIiLCJlbnRyaWVzIjpbeyJyZWxlYXNlX2lkIjoiY29yZS0yMDI2LTExLWEiLCJpbWFnZV9zaGEyNTYiOiJhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExIiwibWVhc3VyZW1lbnQiOiJjb3JlLXJlbGVhc2UtMjAyNi0xMSIsInBjcnMiOnsiMCI6ImEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMCIsIjEiOiJiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjEiLCIyIjoiYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyIn19XX0\",\"policy_signature\":\"XSDJqAYbXjpUukaP5gEMVydkb3m-yZ-o5NnGSc_dcgwZvVHgrICsSpJP-3aCAMN4xxVcb7P2YtvcnFmCOzWKBg\"}",
+      "description": "Policy sequence 9007199254740992 exceeds the 2^53-1 maximum.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "overflow-sequence",
+        "result": "reject"
+      },
+      "id": "invalid-overflow-sequence",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"ciPTJbegO2F_KJmktl1e58tWwSmEOGkCaVgD_2zPf9a2d-f_pZxAnmHkpdZAh6-bzr5j_TXg42zNAQYS8HMWDA\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQyIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMS1hIiwiaW1hZ2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsIm1lYXN1cmVtZW50IjoiY29yZS1yZWxlYXNlLTIwMjYtMTEiLCJwY3JzIjp7IjAiOiJhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTAiLCIxIjoiYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxIiwiMiI6ImMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMiJ9fSx7InJlbGVhc2VfaWQiOiJjb3JlLTIwMjYtMTEtYSIsImltYWdlX3NoYTI1NiI6ImMzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzMiLCJtZWFzdXJlbWVudCI6ImNvcmUtcmVsZWFzZS0yMDI2LTExLWIiLCJwY3JzIjp7IjAiOiJkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDMiLCIxIjoiZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0IiwiMiI6ImY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNSJ9fV19\",\"policy_signature\":\"kfiRCIBxUVZnKHLse8b3DkpgKfsVjJypDHV9paBq0bgeRRgNxli-tqDmyGE2aa1IMBeuv-kdpQrip_t5zueHDA\"}",
+      "description": "Policy has two entries with release_id core-2026-11-a and distinct PCR tuples.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "duplicate-release-id",
+        "result": "reject"
+      },
+      "id": "invalid-duplicate-release-id",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"ciPTJbegO2F_KJmktl1e58tWwSmEOGkCaVgD_2zPf9a2d-f_pZxAnmHkpdZAh6-bzr5j_TXg42zNAQYS8HMWDA\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQyIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMS1hIiwiaW1hZ2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsIm1lYXN1cmVtZW50IjoiY29yZS1yZWxlYXNlLTIwMjYtMTEiLCJwY3JzIjp7IjAiOiJhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTAiLCIxIjoiYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxIiwiMiI6ImMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMiJ9fSx7InJlbGVhc2VfaWQiOiJjb3JlLTIwMjYtMTEtYiIsImltYWdlX3NoYTI1NiI6ImMzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzMiLCJtZWFzdXJlbWVudCI6ImNvcmUtcmVsZWFzZS0yMDI2LTExLWIiLCJwY3JzIjp7IjAiOiJhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTAiLCIxIjoiYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxIiwiMiI6ImMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMiJ9fV19\",\"policy_signature\":\"0mYahaBSYDtsbbJDuDSuftyWt4ADjhKg9kYRhRz-QhlIXvYvx4Rlo_UJSH8XdOnwhCZi3NeQXfgDpL5aWQLEBA\"}",
+      "description": "Policy has two entries with distinct release_id values but the same complete PCR tuple.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "duplicate-pcr-tuple",
+        "result": "reject"
+      },
+      "id": "invalid-duplicate-pcr-tuple",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"ciPTJbegO2F_KJmktl1e58tWwSmEOGkCaVgD_2zPf9a2d-f_pZxAnmHkpdZAh6-bzr5j_TXg42zNAQYS8HMWDA\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQxIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMS1hIiwiaW1hZ2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsIm1lYXN1cmVtZW50IjoiY29yZS1yZWxlYXNlLTIwMjYtMTEiLCJwY3JzIjp7IjAiOiJhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwIiwiMSI6ImIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMSIsIjIiOiJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzIifX1dfQ\",\"policy_signature\":\"jJxI3CV2CRv8sPeG5a19PjaSet6WyfjFpHSad1nSddg2-KJ0v5LAunbrYjdv-raudQv8XITMdVJc9vkvmUAfDQ\"}",
+      "description": "Policy entry PCR 0 is 94 hex characters instead of 96.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "malformed-pcr",
+        "result": "reject"
+      },
+      "id": "invalid-malformed-pcr-short",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"ciPTJbegO2F_KJmktl1e58tWwSmEOGkCaVgD_2zPf9a2d-f_pZxAnmHkpdZAh6-bzr5j_TXg42zNAQYS8HMWDA\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQxIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMS1hIiwiaW1hZ2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsIm1lYXN1cmVtZW50IjoiY29yZS1yZWxlYXNlLTIwMjYtMTEiLCJwY3JzIjp7IjAiOiJBMEEwQTBBMEEwQTBBMEEwQTBBMEEwQTBBMEEwQTBBMEEwQTBBMEEwQTBBMEEwQTBBMEEwQTBBMEEwQTBBMEEwQTBBMEEwQTBBMEEwQTBBMEEwQTBBMEEwQTBBMEEwQTAiLCIxIjoiYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxIiwiMiI6ImMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMiJ9fV19\",\"policy_signature\":\"9pBiGlXrwtGW61HE3Xh7ZxnZDpHjrtqzFrBEbTHwOuNKI2QnjIIkGosLcSb1Ci1qx1Zyzy1TsnVbjweNwoixAw\"}",
+      "description": "Policy entry PCR 0 uses uppercase hex instead of lowercase hex.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "malformed-pcr",
+        "result": "reject"
+      },
+      "id": "invalid-malformed-pcr-uppercase",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"ciPTJbegO2F_KJmktl1e58tWwSmEOGkCaVgD_2zPf9a2d-f_pZxAnmHkpdZAh6-bzr5j_TXg42zNAQYS8HMWDA\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQyIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6IkNvcmUtMjAyNi0xMi1hIiwiaW1hZ2Vfc2hhMjU2IjoiYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMiIsIm1lYXN1cmVtZW50IjoiY29yZS1yZWxlYXNlLTIwMjYtMTIiLCJwY3JzIjp7IjAiOiJkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDMiLCIxIjoiZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0IiwiMiI6ImY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNSJ9fV19\",\"policy_signature\":\"BuD3S-cT6gOsowIKXWG5KTwplXfI17XMZCArhohwr4QoNF8TL0UO74ffT-h4b-oyJ2uBHnNmPeV-LoEr3TkWAQ\"}",
+      "description": "Policy entry release_id contains uppercase characters, violating [a-z0-9][a-z0-9._-]{0,63}.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "bad-identifier",
+        "result": "reject"
+      },
+      "id": "invalid-bad-identifier-release-id",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJDb3JlLUV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"i9sU_3nEp0SBKE98HgEzYp3501Jd6AYH6rfHjSSr4hERcigAYApoQ0ZJw7xr7rbZyEE3G9rnJir81FQiBWwNBw\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQxIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMS1hIiwiaW1hZ2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsIm1lYXN1cmVtZW50IjoiY29yZS1yZWxlYXNlLTIwMjYtMTEiLCJwY3JzIjp7IjAiOiJhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTAiLCIxIjoiYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxIiwiMiI6ImMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMiJ9fV19\",\"policy_signature\":\"vw840AaCr8tzwxqMECvZnHYE-8XRmp0D9UTPi3pyP1Y4CNRfG41JJzGGdr83AGHXWoGLJMGkLpRUo1kJ-OwhDw\"}",
+      "description": "Certificate key_id contains uppercase characters, violating [a-z0-9][a-z0-9._-]{0,63}.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "bad-identifier",
+        "result": "reject"
+      },
+      "id": "invalid-bad-identifier-key-id",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL0NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"DlAluYFOBXWAsDIZvNMAh9K6GinmY77jJx7vaIRpojH9pGm8aMappGp6YeQFskrPMbpw-OQHoxyLgi5K477HAg\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9Db3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQxIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMS1hIiwiaW1hZ2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsIm1lYXN1cmVtZW50IjoiY29yZS1yZWxlYXNlLTIwMjYtMTEiLCJwY3JzIjp7IjAiOiJhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTAiLCIxIjoiYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxIiwiMiI6ImMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMiJ9fV19\",\"policy_signature\":\"Ep81T9b0SWADwEY0uLfN6DqzaY9kqErpmoQTPabEVaZOm-h8qOZlHIeKVHjFuSdJmEUPtEch3qp_fijgh4ZpAA\"}",
+      "description": "Origin host contains uppercase characters. Certificate and policy are both signed with that origin.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "bad-origin",
+        "result": "reject"
+      },
+      "id": "invalid-origin-uppercase-host",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://Core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZS8iLCJyb290X2lkIjoicmVsZWFzZS1yb290LWRldi0yMDI2LTAxIiwia2V5X2lkIjoiY29yZS1leGFtcGxlLTIwMjYtMDEtYSIsInJlbGVhc2VfcHVibGljX2tleSI6Im1uM2xFZFVCUE9pc2RoeW9ub2JMU2ZWWHFjWnRQQ2VXNFh3bVpNLVV3c1EiLCJtaW5fc2VxdWVuY2UiOiIxIiwibWF4X3NlcXVlbmNlIjoiMTAwIn0\",\"certificate_signature\":\"j8Dd7Ad-a3UWk_kPfMAGHLxUoTvY47e1fOFmvYUHqj_gCYzX5ACOOhK0gAAoTW8OQrfu5hQD7FggW7xVmLrVBw\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUvIiwic2VxdWVuY2UiOiI0MSIsImVudHJpZXMiOlt7InJlbGVhc2VfaWQiOiJjb3JlLTIwMjYtMTEtYSIsImltYWdlX3NoYTI1NiI6ImExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTEiLCJtZWFzdXJlbWVudCI6ImNvcmUtcmVsZWFzZS0yMDI2LTExIiwicGNycyI6eyIwIjoiYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwIiwiMSI6ImIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMSIsIjIiOiJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzIifX1dfQ\",\"policy_signature\":\"4-EZNCKNwttq3fnC1FemPQj8HBY9UI2PxaO5Ax0--1S-zYWJFpRhcqdVlD8at4x6fYr7cKfuQsjskWidQa_IAQ\"}",
+      "description": "Origin includes a root path slash. Certificate and policy are both signed with that origin.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "bad-origin",
+        "result": "reject"
+      },
+      "id": "invalid-origin-trailing-slash",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example/",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZS92MSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"qcRML5bEkyze3fzSwHOL2gliB1aTCpJ2OMgly_GgZjnOex4csrnbTisNV_fzpG9ZYSY3grO-bzHI0nPtKgSfAQ\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUvdjEiLCJzZXF1ZW5jZSI6IjQxIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMS1hIiwiaW1hZ2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsIm1lYXN1cmVtZW50IjoiY29yZS1yZWxlYXNlLTIwMjYtMTEiLCJwY3JzIjp7IjAiOiJhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTAiLCIxIjoiYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxIiwiMiI6ImMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMiJ9fV19\",\"policy_signature\":\"gkg9KRzmPT2olnryWpgWm-21P5rtOwiqO9Y3eiqdaTdkXYhpN50jim5jCp02vhbWCr53wbhaWRuA4gL_AEjbCw\"}",
+      "description": "Origin includes a path. Certificate and policy are both signed with that origin.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "bad-origin",
+        "result": "reject"
+      },
+      "id": "invalid-origin-path",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example/v1",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZS4iLCJyb290X2lkIjoicmVsZWFzZS1yb290LWRldi0yMDI2LTAxIiwia2V5X2lkIjoiY29yZS1leGFtcGxlLTIwMjYtMDEtYSIsInJlbGVhc2VfcHVibGljX2tleSI6Im1uM2xFZFVCUE9pc2RoeW9ub2JMU2ZWWHFjWnRQQ2VXNFh3bVpNLVV3c1EiLCJtaW5fc2VxdWVuY2UiOiIxIiwibWF4X3NlcXVlbmNlIjoiMTAwIn0\",\"certificate_signature\":\"_C0AhzrUcEmCnyZkM1dMJInvRL8D4n50YenGYv2_fc5NlWVxBYUGgS-ndpCFuUMhJ5SL8JPErTD32lL0aPoOAw\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUuIiwic2VxdWVuY2UiOiI0MSIsImVudHJpZXMiOlt7InJlbGVhc2VfaWQiOiJjb3JlLTIwMjYtMTEtYSIsImltYWdlX3NoYTI1NiI6ImExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTEiLCJtZWFzdXJlbWVudCI6ImNvcmUtcmVsZWFzZS0yMDI2LTExIiwicGNycyI6eyIwIjoiYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwIiwiMSI6ImIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMSIsIjIiOiJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzIifX1dfQ\",\"policy_signature\":\"h56ajTiU2KtRUPgTWL01Sf4Z427glfKUlS_6rLm-Win2uDxzE-f0s0wEAo4N7aMzcc8hTWlBkIxnnyuwcVLmCA\"}",
+      "description": "Origin host has a trailing dot. Certificate and policy are both signed with that origin.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "bad-origin",
+        "result": "reject"
+      },
+      "id": "invalid-origin-trailing-dot",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example.",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL3VzZXJAY29yZS5leGFtcGxlIiwicm9vdF9pZCI6InJlbGVhc2Utcm9vdC1kZXYtMjAyNi0wMSIsImtleV9pZCI6ImNvcmUtZXhhbXBsZS0yMDI2LTAxLWEiLCJyZWxlYXNlX3B1YmxpY19rZXkiOiJtbjNsRWRVQlBPaXNkaHlvbm9iTFNmVlhxY1p0UENlVzRYd21aTS1Vd3NRIiwibWluX3NlcXVlbmNlIjoiMSIsIm1heF9zZXF1ZW5jZSI6IjEwMCJ9\",\"certificate_signature\":\"yuWTkdrKmWk2tooZl6KW6VM3iljl8h8XPoaj3OvlWLJLZksZT4ZDaSsvI2Wu7o7J1ZPQsj0hN-Rf6wJ9AtO8AQ\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly91c2VyQGNvcmUuZXhhbXBsZSIsInNlcXVlbmNlIjoiNDEiLCJlbnRyaWVzIjpbeyJyZWxlYXNlX2lkIjoiY29yZS0yMDI2LTExLWEiLCJpbWFnZV9zaGEyNTYiOiJhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExIiwibWVhc3VyZW1lbnQiOiJjb3JlLXJlbGVhc2UtMjAyNi0xMSIsInBjcnMiOnsiMCI6ImEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMCIsIjEiOiJiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjEiLCIyIjoiYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyIn19XX0\",\"policy_signature\":\"zskLUGpssfqDHys_wjEpCKpD4n-N0Bdo2yzWXk1y5mJWflWtsCACxzk_LmNc1Br7Q-QJYw7M-2kys1FvpCg4DA\"}",
+      "description": "Origin includes userinfo. Certificate and policy are both signed with that origin.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "bad-origin",
+        "result": "reject"
+      },
+      "id": "invalid-origin-userinfo",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://user@core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZTo0NDMiLCJyb290X2lkIjoicmVsZWFzZS1yb290LWRldi0yMDI2LTAxIiwia2V5X2lkIjoiY29yZS1leGFtcGxlLTIwMjYtMDEtYSIsInJlbGVhc2VfcHVibGljX2tleSI6Im1uM2xFZFVCUE9pc2RoeW9ub2JMU2ZWWHFjWnRQQ2VXNFh3bVpNLVV3c1EiLCJtaW5fc2VxdWVuY2UiOiIxIiwibWF4X3NlcXVlbmNlIjoiMTAwIn0\",\"certificate_signature\":\"qS_NRI9_bACD9-HvDUrCmbfHh05iW7LpYKS8DaBKZI4OVhI1Xl2M87xF_Kx14FqArWOBGt48foZ0o_4RN8oKDg\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGU6NDQzIiwic2VxdWVuY2UiOiI0MSIsImVudHJpZXMiOlt7InJlbGVhc2VfaWQiOiJjb3JlLTIwMjYtMTEtYSIsImltYWdlX3NoYTI1NiI6ImExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTEiLCJtZWFzdXJlbWVudCI6ImNvcmUtcmVsZWFzZS0yMDI2LTExIiwicGNycyI6eyIwIjoiYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwIiwiMSI6ImIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMSIsIjIiOiJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzIifX1dfQ\",\"policy_signature\":\"dYzqE7CYd6FHd2vcwmbWGcQsg5GsAtV5x20XgpmZHVTAhkPY5PCchhLloU28dcXRtv9ynMuoMQBpnFe2wA6UAg\"}",
+      "description": "Origin includes the default HTTPS port 443. Certificate and policy are both signed with that origin.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "bad-origin",
+        "result": "reject"
+      },
+      "id": "invalid-origin-default-port",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example:443",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUlMmVleGFtcGxlIiwicm9vdF9pZCI6InJlbGVhc2Utcm9vdC1kZXYtMjAyNi0wMSIsImtleV9pZCI6ImNvcmUtZXhhbXBsZS0yMDI2LTAxLWEiLCJyZWxlYXNlX3B1YmxpY19rZXkiOiJtbjNsRWRVQlBPaXNkaHlvbm9iTFNmVlhxY1p0UENlVzRYd21aTS1Vd3NRIiwibWluX3NlcXVlbmNlIjoiMSIsIm1heF9zZXF1ZW5jZSI6IjEwMCJ9\",\"certificate_signature\":\"1_lQ1hDv_aGbmg5ymX9geIDviYmsgHEFNK5xKLhEscNV1I3u9BWHRv1LCpiaj7lwaS7JlCacpH8WDfnk56DODw\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlJTJlZXhhbXBsZSIsInNlcXVlbmNlIjoiNDEiLCJlbnRyaWVzIjpbeyJyZWxlYXNlX2lkIjoiY29yZS0yMDI2LTExLWEiLCJpbWFnZV9zaGEyNTYiOiJhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExIiwibWVhc3VyZW1lbnQiOiJjb3JlLXJlbGVhc2UtMjAyNi0xMSIsInBjcnMiOnsiMCI6ImEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMCIsIjEiOiJiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjEiLCIyIjoiYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyIn19XX0\",\"policy_signature\":\"2GkhBS5z9SixPs6LTX7DTGjBTvsTlB7LwS0to3j6d3Ywzn7tDvZP6i1_T59y0MLOnRSbKhqH8oVHBLbnC2J0Cg\"}",
+      "description": "Origin percent-encodes a host character. Certificate and policy are both signed with that origin.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "bad-origin",
+        "result": "reject"
+      },
+      "id": "invalid-origin-percent-encoding",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core%2eexample",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZT94PTEiLCJyb290X2lkIjoicmVsZWFzZS1yb290LWRldi0yMDI2LTAxIiwia2V5X2lkIjoiY29yZS1leGFtcGxlLTIwMjYtMDEtYSIsInJlbGVhc2VfcHVibGljX2tleSI6Im1uM2xFZFVCUE9pc2RoeW9ub2JMU2ZWWHFjWnRQQ2VXNFh3bVpNLVV3c1EiLCJtaW5fc2VxdWVuY2UiOiIxIiwibWF4X3NlcXVlbmNlIjoiMTAwIn0\",\"certificate_signature\":\"9OgZBO-0zzXc-7PHSRR1WyADoYwjV2KFfld6MLC6mgzujC-xnzY27Hmn9pawNZEwaB6weNeKqu4RY33uYB_KBg\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGU_eD0xIiwic2VxdWVuY2UiOiI0MSIsImVudHJpZXMiOlt7InJlbGVhc2VfaWQiOiJjb3JlLTIwMjYtMTEtYSIsImltYWdlX3NoYTI1NiI6ImExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTEiLCJtZWFzdXJlbWVudCI6ImNvcmUtcmVsZWFzZS0yMDI2LTExIiwicGNycyI6eyIwIjoiYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwIiwiMSI6ImIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMSIsIjIiOiJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzIifX1dfQ\",\"policy_signature\":\"kFhWqQC_Bp8cqFwIYgk7M2JMGwigoNqSmLrylUEzqbEBpHdzGYcVJ1RSYdTd3a906J3oLLcYjmHDdQWmceF7AA\"}",
+      "description": "Origin includes a query string. Certificate and policy are both signed with that origin.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "bad-origin",
+        "result": "reject"
+      },
+      "id": "invalid-origin-query",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example?x=1",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJIVFRQUzovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"3uPRYVqpAWz6vZPwnh0mhmHofe3SYQNWEw7t5xyFS4r50v_XF2Bl6o2CC0YZfDzAVBFedV3YjjhMSHK4lzZYDg\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiSFRUUFM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQxIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMS1hIiwiaW1hZ2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsIm1lYXN1cmVtZW50IjoiY29yZS1yZWxlYXNlLTIwMjYtMTEiLCJwY3JzIjp7IjAiOiJhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTAiLCIxIjoiYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxIiwiMiI6ImMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMiJ9fV19\",\"policy_signature\":\"kLfAf6XK660nbzk7S3Glq_pmSgbfA3nlCFIZbMxYl6UAJnXViOiWa8SPUBdfxg1dBsYJ63LD9AtmYRgCs5SsBQ\"}",
+      "description": "Origin scheme is uppercase HTTPS. Certificate and policy are both signed with that origin.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "bad-origin",
+        "result": "reject"
+      },
+      "id": "invalid-origin-uppercase-scheme",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "HTTPS://core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwOi8vMHg3Zi4xIiwicm9vdF9pZCI6InJlbGVhc2Utcm9vdC1kZXYtMjAyNi0wMSIsImtleV9pZCI6ImNvcmUtZXhhbXBsZS0yMDI2LTAxLWEiLCJyZWxlYXNlX3B1YmxpY19rZXkiOiJtbjNsRWRVQlBPaXNkaHlvbm9iTFNmVlhxY1p0UENlVzRYd21aTS1Vd3NRIiwibWluX3NlcXVlbmNlIjoiMSIsIm1heF9zZXF1ZW5jZSI6IjEwMCJ9\",\"certificate_signature\":\"KgeLCeFCay6uYRejUIZ4GXetMvWYU-YBxi5sqBCeelb1uiaZSgNRMfb_2Jq46HwFMCZ0vTw7qJ6Nd8Vl82CFAw\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cDovLzB4N2YuMSIsInNlcXVlbmNlIjoiNDEiLCJlbnRyaWVzIjpbeyJyZWxlYXNlX2lkIjoiY29yZS0yMDI2LTExLWEiLCJpbWFnZV9zaGEyNTYiOiJhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExIiwibWVhc3VyZW1lbnQiOiJjb3JlLXJlbGVhc2UtMjAyNi0xMSIsInBjcnMiOnsiMCI6ImEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMCIsIjEiOiJiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjEiLCIyIjoiYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyIn19XX0\",\"policy_signature\":\"WlUwAB8p3v-tGFsh7A7eVrShSkV4okMAOdUNUaKtpRUV_i-V_AludwXSmYlc-nMX8fIOUsfXHUESwOIMtnK8Ag\"}",
+      "description": "Origin host uses WHATWG numeric IPv4 hex shorthand. Certificate and policy are both signed with that origin.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "bad-origin",
+        "result": "reject"
+      },
+      "id": "invalid-origin-numeric-hex-shorthand",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "http://0x7f.1",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovLzEyNy4wMDAuMC4xIiwicm9vdF9pZCI6InJlbGVhc2Utcm9vdC1kZXYtMjAyNi0wMSIsImtleV9pZCI6ImNvcmUtZXhhbXBsZS0yMDI2LTAxLWEiLCJyZWxlYXNlX3B1YmxpY19rZXkiOiJtbjNsRWRVQlBPaXNkaHlvbm9iTFNmVlhxY1p0UENlVzRYd21aTS1Vd3NRIiwibWluX3NlcXVlbmNlIjoiMSIsIm1heF9zZXF1ZW5jZSI6IjEwMCJ9\",\"certificate_signature\":\"AIM1F8kJXaN55uMl7wD2gixe4QisNSbPHmjjjnw-E6QJteMt1iRYx9P5qZ9t_O55zoCdAE-C2c1URyEk5mAmDQ\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly8xMjcuMDAwLjAuMSIsInNlcXVlbmNlIjoiNDEiLCJlbnRyaWVzIjpbeyJyZWxlYXNlX2lkIjoiY29yZS0yMDI2LTExLWEiLCJpbWFnZV9zaGEyNTYiOiJhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExIiwibWVhc3VyZW1lbnQiOiJjb3JlLXJlbGVhc2UtMjAyNi0xMSIsInBjcnMiOnsiMCI6ImEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMCIsIjEiOiJiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjEiLCIyIjoiYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyIn19XX0\",\"policy_signature\":\"jlZDVMFJQFHb1rjmPOc8_9ngzo3xeeNhEUfR6VW_CN0a-7I9dVGOrBLJrIhSYT44Ip7z9T2s_Czun93BTuqxBg\"}",
+      "description": "Origin host looks like dotted IPv4 with leading zeros. Certificate and policy are both signed with that origin.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "bad-origin",
+        "result": "reject"
+      },
+      "id": "invalid-origin-numeric-leading-zero-ipv4",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://127.000.0.1",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2Zvby4xMjMiLCJyb290X2lkIjoicmVsZWFzZS1yb290LWRldi0yMDI2LTAxIiwia2V5X2lkIjoiY29yZS1leGFtcGxlLTIwMjYtMDEtYSIsInJlbGVhc2VfcHVibGljX2tleSI6Im1uM2xFZFVCUE9pc2RoeW9ub2JMU2ZWWHFjWnRQQ2VXNFh3bVpNLVV3c1EiLCJtaW5fc2VxdWVuY2UiOiIxIiwibWF4X3NlcXVlbmNlIjoiMTAwIn0\",\"certificate_signature\":\"fYfw4x6_Zs_pUt_bOfJsekguI_DqlgqbmfuZFbbqoxusYs083Vxg2gvErRxz0ouUfjSdlBTRQ5OoHYLeV1cBCg\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9mb28uMTIzIiwic2VxdWVuY2UiOiI0MSIsImVudHJpZXMiOlt7InJlbGVhc2VfaWQiOiJjb3JlLTIwMjYtMTEtYSIsImltYWdlX3NoYTI1NiI6ImExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTEiLCJtZWFzdXJlbWVudCI6ImNvcmUtcmVsZWFzZS0yMDI2LTExIiwicGNycyI6eyIwIjoiYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwIiwiMSI6ImIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMSIsIjIiOiJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzIifX1dfQ\",\"policy_signature\":\"02AKBGmjyJ23rKjo3-KrCIORKs7QiYX2ZkO20KF6gUrLi5Ip1s8-RORLVQiNaqaYEIzMOfdKHXFgPYOPJoL1DQ\"}",
+      "description": "Origin host's last label is all decimal digits, which WHATWG URL parsers treat as IPv4. Certificate and policy are both signed with that origin.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "bad-origin",
+        "result": "reject"
+      },
+      "id": "invalid-origin-numeric-dns-last-label",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://foo.123",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovLzIxMzA3MDY0MzMiLCJyb290X2lkIjoicmVsZWFzZS1yb290LWRldi0yMDI2LTAxIiwia2V5X2lkIjoiY29yZS1leGFtcGxlLTIwMjYtMDEtYSIsInJlbGVhc2VfcHVibGljX2tleSI6Im1uM2xFZFVCUE9pc2RoeW9ub2JMU2ZWWHFjWnRQQ2VXNFh3bVpNLVV3c1EiLCJtaW5fc2VxdWVuY2UiOiIxIiwibWF4X3NlcXVlbmNlIjoiMTAwIn0\",\"certificate_signature\":\"yzs_QB1gJGNhPpyT427tTNSsug4g_wW51WMAkRuJdeymSmQzelw_zEgYkbcjPN-zBpsSFJJtsKuTfbRkCg3UCQ\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly8yMTMwNzA2NDMzIiwic2VxdWVuY2UiOiI0MSIsImVudHJpZXMiOlt7InJlbGVhc2VfaWQiOiJjb3JlLTIwMjYtMTEtYSIsImltYWdlX3NoYTI1NiI6ImExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTEiLCJtZWFzdXJlbWVudCI6ImNvcmUtcmVsZWFzZS0yMDI2LTExIiwicGNycyI6eyIwIjoiYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwIiwiMSI6ImIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMSIsIjIiOiJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzIifX1dfQ\",\"policy_signature\":\"VYTJzEWsamB5JPAHi8biHf6T6dhp93IKiJrLWSnXWim4Kb9QnOUCvFklC5wrI8LP4DQO5Rrf-v3p-TgvVOlqBQ\"}",
+      "description": "Origin host is a single decimal integer, which WHATWG URL parsers treat as IPv4. Certificate and policy are both signed with that origin.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "bad-origin",
+        "result": "reject"
+      },
+      "id": "invalid-origin-numeric-integer",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://2130706433",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovLzB4N2YwMDAwMDEiLCJyb290X2lkIjoicmVsZWFzZS1yb290LWRldi0yMDI2LTAxIiwia2V5X2lkIjoiY29yZS1leGFtcGxlLTIwMjYtMDEtYSIsInJlbGVhc2VfcHVibGljX2tleSI6Im1uM2xFZFVCUE9pc2RoeW9ub2JMU2ZWWHFjWnRQQ2VXNFh3bVpNLVV3c1EiLCJtaW5fc2VxdWVuY2UiOiIxIiwibWF4X3NlcXVlbmNlIjoiMTAwIn0\",\"certificate_signature\":\"iJCUyoFywhilIq43Eaw0rHn3VJWutH6Z6IPopOzAuWRuApk9WzT1w-27fAZO4JfiTTSmwxKeq-TT1CAgkTr-Dg\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly8weDdmMDAwMDAxIiwic2VxdWVuY2UiOiI0MSIsImVudHJpZXMiOlt7InJlbGVhc2VfaWQiOiJjb3JlLTIwMjYtMTEtYSIsImltYWdlX3NoYTI1NiI6ImExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTEiLCJtZWFzdXJlbWVudCI6ImNvcmUtcmVsZWFzZS0yMDI2LTExIiwicGNycyI6eyIwIjoiYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwIiwiMSI6ImIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMSIsIjIiOiJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzIifX1dfQ\",\"policy_signature\":\"tgvG6_hWwV6VTz_wblFTUX93R2-c-2nEXR8u6ZtFEgNgFQxm2HWrZyQ0_cGxkl-uv3SuXLKk58efTo4W37IqCA\"}",
+      "description": "Origin host is a single hex integer, which WHATWG URL parsers treat as IPv4. Certificate and policy are both signed with that origin.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "bad-origin",
+        "result": "reject"
+      },
+      "id": "invalid-origin-numeric-hex-integer",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://0x7f000001",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovLzEyNy4xIiwicm9vdF9pZCI6InJlbGVhc2Utcm9vdC1kZXYtMjAyNi0wMSIsImtleV9pZCI6ImNvcmUtZXhhbXBsZS0yMDI2LTAxLWEiLCJyZWxlYXNlX3B1YmxpY19rZXkiOiJtbjNsRWRVQlBPaXNkaHlvbm9iTFNmVlhxY1p0UENlVzRYd21aTS1Vd3NRIiwibWluX3NlcXVlbmNlIjoiMSIsIm1heF9zZXF1ZW5jZSI6IjEwMCJ9\",\"certificate_signature\":\"WPFdzuIYa_jPJdutgFhZ38alBn7LJNvx3OmObDr0BBgmFQgL118ulQADSq1ftM6w6WehDANlglLUdu72Rpk7CQ\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly8xMjcuMSIsInNlcXVlbmNlIjoiNDEiLCJlbnRyaWVzIjpbeyJyZWxlYXNlX2lkIjoiY29yZS0yMDI2LTExLWEiLCJpbWFnZV9zaGEyNTYiOiJhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExIiwibWVhc3VyZW1lbnQiOiJjb3JlLXJlbGVhc2UtMjAyNi0xMSIsInBjcnMiOnsiMCI6ImEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMCIsIjEiOiJiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjEiLCIyIjoiYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyIn19XX0\",\"policy_signature\":\"SMS2dwyZqF-ndsPQdWDYhp5cJ-eJeC0ufBjhvrxpn5Jow-4HSuqcYzit7IttvucfmP5gPZVowOVgz_MqDrYlDA\"}",
+      "description": "Origin host uses WHATWG short dotted IPv4 form. Certificate and policy are both signed with that origin.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "bad-origin",
+        "result": "reject"
+      },
+      "id": "invalid-origin-numeric-short-ipv4",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://127.1",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2Zvby4weDEwIiwicm9vdF9pZCI6InJlbGVhc2Utcm9vdC1kZXYtMjAyNi0wMSIsImtleV9pZCI6ImNvcmUtZXhhbXBsZS0yMDI2LTAxLWEiLCJyZWxlYXNlX3B1YmxpY19rZXkiOiJtbjNsRWRVQlBPaXNkaHlvbm9iTFNmVlhxY1p0UENlVzRYd21aTS1Vd3NRIiwibWluX3NlcXVlbmNlIjoiMSIsIm1heF9zZXF1ZW5jZSI6IjEwMCJ9\",\"certificate_signature\":\"OFQO4NEJeZ5nblghw97sQ0XVexME6Fm9YMtnDibf4FMfwupUV3bYCb03d0X_mkPTVmRazqX_6yYdEUJSFyMOCA\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9mb28uMHgxMCIsInNlcXVlbmNlIjoiNDEiLCJlbnRyaWVzIjpbeyJyZWxlYXNlX2lkIjoiY29yZS0yMDI2LTExLWEiLCJpbWFnZV9zaGEyNTYiOiJhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExIiwibWVhc3VyZW1lbnQiOiJjb3JlLXJlbGVhc2UtMjAyNi0xMSIsInBjcnMiOnsiMCI6ImEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMCIsIjEiOiJiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjEiLCIyIjoiYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyIn19XX0\",\"policy_signature\":\"ecqLj9DwNBF7uH7GW-hn31WdNB9uFDj9r8BNkyDUmkXm51-OBn-BnOjERPtqF-cVH17b7OfzSyTGL36iLFLdAg\"}",
+      "description": "Origin host's last label is 0x-prefixed hex, which WHATWG URL parsers treat as IPv4. Certificate and policy are both signed with that origin.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "bad-origin",
+        "result": "reject"
+      },
+      "id": "invalid-origin-numeric-hex-last-label",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://foo.0x10",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"ciPTJbegO2F_KJmktl1e58tWwSmEOGkCaVgD_2zPf9a2d-f_pZxAnmHkpdZAh6-bzr5j_TXg42zNAQYS8HMWDA\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQxIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMS1hIiwiaW1hZ2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsIm1lYXN1cmVtZW50IjoiY29yZS1yZWxlYXNlLTIwMjYtMTEiLCJwY3JzIjp7IjAiOiJhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTAiLCIxIjoiYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxIiwiMiI6ImMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMiJ9fV19\",\"policy_signature\":\"vg840AaCr8tzwxqMECvZnHYE-8XRmp0D9UTPi3pyP1Y4CNRfG41JJzGGdr83AGHXWoGLJMGkLpRUo1kJ-OwhDw\"}",
+      "description": "Policy signature has one bit flipped; certificate chain is otherwise valid.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "wrong-signature",
+        "result": "reject"
+      },
+      "id": "invalid-wrong-policy-signature",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"cyPTJbegO2F_KJmktl1e58tWwSmEOGkCaVgD_2zPf9a2d-f_pZxAnmHkpdZAh6-bzr5j_TXg42zNAQYS8HMWDA\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQxIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMS1hIiwiaW1hZ2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsIm1lYXN1cmVtZW50IjoiY29yZS1yZWxlYXNlLTIwMjYtMTEiLCJwY3JzIjp7IjAiOiJhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTAiLCIxIjoiYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxIiwiMiI6ImMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMiJ9fV19\",\"policy_signature\":\"vw840AaCr8tzwxqMECvZnHYE-8XRmp0D9UTPi3pyP1Y4CNRfG41JJzGGdr83AGHXWoGLJMGkLpRUo1kJ-OwhDw\"}",
+      "description": "Certificate signature has one bit flipped; policy signature is otherwise valid.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "wrong-signature",
+        "result": "reject"
+      },
+      "id": "invalid-wrong-certificate-signature",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-fixture-untrusted-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZml4dHVyZS11bnRydXN0ZWQtMjAyNi0wMSIsImtleV9pZCI6ImNvcmUtZXhhbXBsZS11bnRydXN0ZWQtMDEtYSIsInJlbGVhc2VfcHVibGljX2tleSI6IjduTGFSTld2SExvd0ZVX29LNTlobkJaaXVtOEowQUZPY0Rzb3ZyU0owU28iLCJtaW5fc2VxdWVuY2UiOiIxIiwibWF4X3NlcXVlbmNlIjoiMTAwIn0\",\"certificate_signature\":\"CMzdFL0gY8YNR2a6qF0mViP938Fc5zuDS78NzXp1ArHzUwIz8ElJFT8NXCnv8pB8qYdyioODWzhhGdw1xG2RCQ\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQxIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMS1hIiwiaW1hZ2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsIm1lYXN1cmVtZW50IjoiY29yZS1yZWxlYXNlLTIwMjYtMTEiLCJwY3JzIjp7IjAiOiJhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTAiLCIxIjoiYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxIiwiMiI6ImMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMiJ9fV19\",\"policy_signature\":\"JREe3gJrBvCcSADqMiFIjeFxi-ru8V0P_tD6NZ-DWr9JlY7kWZgQ7PFBghF8wGNYqoUPkRe3GPEXbLq3dye5BA\"}",
+      "description": "Release chain is rooted in the negative untrusted fixture root (release-root-fixture-untrusted-2026-01), which is absent from the configured trust roots.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "untrusted-root",
+        "result": "reject"
+      },
+      "id": "invalid-untrusted-root",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      },
+      "trust_roots": {
+        "roots": [
+          {
+            "id": "release-root-dev-2026-01",
+            "public_key": "JUO5L_EJVRFHatyDadtt3JM2ZaEZeN2hQE7hBmypVZ0"
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-fixture-rotation-2026-02\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZml4dHVyZS1yb3RhdGlvbi0yMDI2LTAyIiwia2V5X2lkIjoiY29yZS1leGFtcGxlLXJvdGF0aW9uLTAxLWEiLCJyZWxlYXNlX3B1YmxpY19rZXkiOiJqNkdpd0hHMW1rMkFVNEhYOC1XUWp2eFBxX21FZjNfNkx2eTFIaElSQWVZIiwibWluX3NlcXVlbmNlIjoiMSIsIm1heF9zZXF1ZW5jZSI6IjEwMCJ9\",\"certificate_signature\":\"_Ert8sXqcTaJKHRGQ1r64w8CvBsuwUvw5YlIMdeGqai6OfSOXCg5ZFx-Jdu94vQAA1Zt0d08bOjzwDNx9J4WCg\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQxIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMS1hIiwiaW1hZ2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsIm1lYXN1cmVtZW50IjoiY29yZS1yZWxlYXNlLTIwMjYtMTEiLCJwY3JzIjp7IjAiOiJhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTAiLCIxIjoiYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxIiwiMiI6ImMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMiJ9fV19\",\"policy_signature\":\"rK7UjMFW4gVWNH6Shhd7JySCrhZZB3l56WsAYwpClDLS6Q0X_qPNSWNBYJmHFJqKAN_AqKuWlUikf9shx_P0Cg\"}",
+      "description": "A rotation-root certificate and bundle are valid with both pinned roots, but with only the canonical dev root pinned the rotation root is untrusted.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "untrusted-root",
+        "result": "reject"
+      },
+      "id": "invalid-rotation-root-unpinned",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      },
+      "trust_roots": {
+        "roots": [
+          {
+            "id": "release-root-dev-2026-01",
+            "public_key": "JUO5L_EJVRFHatyDadtt3JM2ZaEZeN2hQE7hBmypVZ0"
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"ciPTJbegO2F_KJmktl1e58tWwSmEOGkCaVgD_2zPf9a2d-f_pZxAnmHkpdZAh6-bzr5j_TXg42zNAQYS8HMWDA\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQxIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMS1hIiwiaW1hZ2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsIm1lYXN1cmVtZW50IjoiY29yZS1yZWxlYXNlLTIwMjYtMTEiLCJwY3JzIjp7IjAiOiJhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTAiLCIxIjoiYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxIiwiMiI6ImMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMiJ9fV19\",\"policy_signature\":\"vw840AaCr8tzwxqMECvZnHYE-8XRmp0D9UTPi3pyP1Y4CNRfG41JJzGGdr83AGHXWoGLJMGkLpRUo1kJ-OwhDw\"}",
+      "description": "A release-mode build is configured with fixture test roots; admission must fail closed even though the chain verifies.",
+      "expected": {
+        "code": "release-untrusted",
+        "failure_class": "fixture-root-in-release-mode",
+        "result": "reject"
+      },
+      "id": "invalid-fixture-root-in-release-mode",
+      "kind": "admission",
+      "mode": "release",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"ciPTJbegO2F_KJmktl1e58tWwSmEOGkCaVgD_2zPf9a2d-f_pZxAnmHkpdZAh6-bzr5j_TXg42zNAQYS8HMWDA\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQyIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMS1hIiwiaW1hZ2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsIm1lYXN1cmVtZW50IjoiY29yZS1yZWxlYXNlLTIwMjYtMTEiLCJwY3JzIjp7IjAiOiJhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTAiLCIxIjoiYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxIiwiMiI6ImMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMiJ9fSx7InJlbGVhc2VfaWQiOiJjb3JlLTIwMjYtMTItYSIsImltYWdlX3NoYTI1NiI6ImIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjIiLCJtZWFzdXJlbWVudCI6ImNvcmUtcmVsZWFzZS0yMDI2LTEyIiwicGNycyI6eyIwIjoiZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzIiwiMSI6ImU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNCIsIjIiOiJmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjUifX1dfQ\",\"policy_signature\":\"G1VeYxoCtcbBqi4icI26q_2OnRbjbwUuxK9MGwq7L_efXE-j_qxW7rrJn0Bc7UFrLKFOrin-9Uppk5xRQVX3CA\"}",
+      "description": "Bundle is fully valid at sequence 42, but the fresh quote PCR tuple matches no entry in that exact policy; the floor must not advance.",
+      "expected": {
+        "code": "release-mismatch",
+        "failure_class": "no-matching-quote-entry",
+        "result": "reject"
+      },
+      "id": "invalid-no-matching-quote-entry",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "1": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "2": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"ciPTJbegO2F_KJmktl1e58tWwSmEOGkCaVgD_2zPf9a2d-f_pZxAnmHkpdZAh6-bzr5j_TXg42zNAQYS8HMWDA\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQwIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMS1hIiwiaW1hZ2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsIm1lYXN1cmVtZW50IjoiY29yZS1yZWxlYXNlLTIwMjYtMTEiLCJwY3JzIjp7IjAiOiJhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTAiLCIxIjoiYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxIiwiMiI6ImMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMiJ9fV19\",\"policy_signature\":\"WwExBcRniVQvXqyf5Fxm26fBBEsKl99d3j5Ug9zfhGTs4WoJaykq3MhR1LoDrgOiuyb1MRgeEVCEoeXOjsa6Cw\"}",
+      "description": "Policy is valid at sequence 40, below the durable floor at sequence 41.",
+      "expected": {
+        "code": "release-downgrade",
+        "failure_class": "lower-sequence",
+        "result": "reject"
+      },
+      "id": "invalid-lower-sequence",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": {
+        "policy_sha256": "a01a97e783f859c17db15d2675f2c9aa52d5ee3de3e0fd7fc5135c9137ccc1c4",
+        "sequence": "41",
+        "version": 1
+      },
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"ciPTJbegO2F_KJmktl1e58tWwSmEOGkCaVgD_2zPf9a2d-f_pZxAnmHkpdZAh6-bzr5j_TXg42zNAQYS8HMWDA\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQxIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMi1hIiwiaW1hZ2Vfc2hhMjU2IjoiYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMiIsIm1lYXN1cmVtZW50IjoiY29yZS1yZWxlYXNlLTIwMjYtMTIiLCJwY3JzIjp7IjAiOiJkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDMiLCIxIjoiZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0IiwiMiI6ImY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNSJ9fV19\",\"policy_signature\":\"lD_TY8F7g2ym79RvLV9A-3Kfd_BiNTFRdwI-E4n8dPgV8io83B89oWZNhUPjp7xX6PhU8rvFh2qdmmiO4y7bBg\"}",
+      "description": "Policy bytes differ from the admitted policy but carry the same sequence 41 as the durable floor.",
+      "expected": {
+        "code": "release-conflict",
+        "failure_class": "conflicting-sequence",
+        "result": "reject"
+      },
+      "id": "invalid-conflicting-sequence",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": {
+        "policy_sha256": "a01a97e783f859c17db15d2675f2c9aa52d5ee3de3e0fd7fc5135c9137ccc1c4",
+        "sequence": "41",
+        "version": 1
+      },
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3",
+          "1": "e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4",
+          "2": "f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"ciPTJbegO2F_KJmktl1e58tWwSmEOGkCaVgD_2zPf9a2d-f_pZxAnmHkpdZAh6-bzr5j_TXg42zNAQYS8HMWDA\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQyIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMi1hIiwiaW1hZ2Vfc2hhMjU2IjoiYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMiIsIm1lYXN1cmVtZW50IjoiY29yZS1yZWxlYXNlLTIwMjYtMTIiLCJwY3JzIjp7IjAiOiJkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDMiLCIxIjoiZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0IiwiMiI6ImY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNSJ9fV19\",\"policy_signature\":\"tlMvv73EGWbN7ywjZOwpMBz6j2xut121IVzbhTFf_Ld0fCe0CK0eFGhOVbd4S0uBNdKx2j6_iHo0vVyeho5BCw\"}",
+      "description": "Policy at sequence 42 contains only the new entry; the pending legacy browser digest of the removed old entry matches no entry, so admission is migration-required.",
+      "expected": {
+        "code": "release-migration-required",
+        "failure_class": "missing-migration-digest",
+        "result": "reject"
+      },
+      "id": "invalid-missing-migration-digest",
+      "kind": "admission",
+      "legacy": {
+        "pending_digests": [
+          "f25e682a0785935a69b9124f9831674c2204aa66a155c3a6d6b830bedbc0c5fb"
+        ]
+      },
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3",
+          "1": "e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4",
+          "2": "f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5"
+        }
+      }
+    },
+    {
+      "certification": {
+        "max_sequence": "150",
+        "min_sequence": "100",
+        "origin": "https://core.example",
+        "prior_max_sequence": "100",
+        "root_id": "release-root-dev-2026-01"
+      },
+      "description": "A new certificate range [100,150] starts at the prior issuance high-water mark 100 for the same origin; the issuance ledger must reject overlap.",
+      "expected": {
+        "failure_class": "overlapping-certificate-range",
+        "result": "reject"
+      },
+      "id": "invalid-overlapping-certificate-range",
+      "kind": "certification"
+    }
+  ],
+  "shared_error_codes": [
+    "release-missing",
+    "release-untrusted",
+    "release-mismatch",
+    "release-downgrade",
+    "release-conflict",
+    "release-migration-required",
+    "release-storage"
+  ],
+  "trust_roots": {
+    "roots": [
+      {
+        "id": "release-root-dev-2026-01",
+        "public_key": "JUO5L_EJVRFHatyDadtt3JM2ZaEZeN2hQE7hBmypVZ0"
+      },
+      {
+        "id": "release-root-fixture-rotation-2026-02",
+        "public_key": "2ekzECTMDRZClHFPDq4cJFrpDnH7ynR1-XkRe1yZ9KY"
+      }
+    ],
+    "version": 1
+  },
+  "valid": [
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"ciPTJbegO2F_KJmktl1e58tWwSmEOGkCaVgD_2zPf9a2d-f_pZxAnmHkpdZAh6-bzr5j_TXg42zNAQYS8HMWDA\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQxIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMS1hIiwiaW1hZ2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsIm1lYXN1cmVtZW50IjoiY29yZS1yZWxlYXNlLTIwMjYtMTEiLCJwY3JzIjp7IjAiOiJhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTAiLCIxIjoiYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxIiwiMiI6ImMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMiJ9fV19\",\"policy_signature\":\"vw840AaCr8tzwxqMECvZnHYE-8XRmp0D9UTPi3pyP1Y4CNRfG41JJzGGdr83AGHXWoGLJMGkLpRUo1kJ-OwhDw\"}",
+      "description": "First valid admission of a fresh origin creates the floor at sequence 41.",
+      "expected": {
+        "floor": {
+          "policy_sha256": "a01a97e783f859c17db15d2675f2c9aa52d5ee3de3e0fd7fc5135c9137ccc1c4",
+          "sequence": "41",
+          "version": 1
+        },
+        "matched_release_id": "core-2026-11-a",
+        "release": {
+          "key_id": "core-example-2026-01-a",
+          "origin": "https://core.example",
+          "policy_sha256": "a01a97e783f859c17db15d2675f2c9aa52d5ee3de3e0fd7fc5135c9137ccc1c4",
+          "release_id": "core-2026-11-a",
+          "root_id": "release-root-dev-2026-01",
+          "sequence": "41"
+        },
+        "result": "admit"
+      },
+      "id": "valid-first-use",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"ciPTJbegO2F_KJmktl1e58tWwSmEOGkCaVgD_2zPf9a2d-f_pZxAnmHkpdZAh6-bzr5j_TXg42zNAQYS8HMWDA\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQyIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMS1hIiwiaW1hZ2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsIm1lYXN1cmVtZW50IjoiY29yZS1yZWxlYXNlLTIwMjYtMTEiLCJwY3JzIjp7IjAiOiJhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTAiLCIxIjoiYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxIiwiMiI6ImMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMiJ9fSx7InJlbGVhc2VfaWQiOiJjb3JlLTIwMjYtMTItYSIsImltYWdlX3NoYTI1NiI6ImIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjIiLCJtZWFzdXJlbWVudCI6ImNvcmUtcmVsZWFzZS0yMDI2LTEyIiwicGNycyI6eyIwIjoiZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzIiwiMSI6ImU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNCIsIjIiOiJmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjUifX1dfQ\",\"policy_signature\":\"G1VeYxoCtcbBqi4icI26q_2OnRbjbwUuxK9MGwq7L_efXE-j_qxW7rrJn0Bc7UFrLKFOrin-9Uppk5xRQVX3CA\"}",
+      "description": "A higher-sequence roll policy carries both the old and new entries; a quote matching the new entry advances the floor.",
+      "expected": {
+        "floor": {
+          "policy_sha256": "19a11a5cf064363a0ebb3c96aa2a03a857a9345f74c354929de88cd199ac5839",
+          "sequence": "42",
+          "version": 1
+        },
+        "matched_release_id": "core-2026-12-a",
+        "release": {
+          "key_id": "core-example-2026-01-a",
+          "origin": "https://core.example",
+          "policy_sha256": "19a11a5cf064363a0ebb3c96aa2a03a857a9345f74c354929de88cd199ac5839",
+          "release_id": "core-2026-12-a",
+          "root_id": "release-root-dev-2026-01",
+          "sequence": "42"
+        },
+        "result": "admit"
+      },
+      "id": "valid-roll-two-entries",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": {
+        "policy_sha256": "a01a97e783f859c17db15d2675f2c9aa52d5ee3de3e0fd7fc5135c9137ccc1c4",
+        "sequence": "41",
+        "version": 1
+      },
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3",
+          "1": "e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4",
+          "2": "f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"ciPTJbegO2F_KJmktl1e58tWwSmEOGkCaVgD_2zPf9a2d-f_pZxAnmHkpdZAh6-bzr5j_TXg42zNAQYS8HMWDA\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQyIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMS1hIiwiaW1hZ2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsIm1lYXN1cmVtZW50IjoiY29yZS1yZWxlYXNlLTIwMjYtMTEiLCJwY3JzIjp7IjAiOiJhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTAiLCIxIjoiYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxIiwiMiI6ImMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMiJ9fSx7InJlbGVhc2VfaWQiOiJjb3JlLTIwMjYtMTItYSIsImltYWdlX3NoYTI1NiI6ImIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjIiLCJtZWFzdXJlbWVudCI6ImNvcmUtcmVsZWFzZS0yMDI2LTEyIiwicGNycyI6eyIwIjoiZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzIiwiMSI6ImU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNCIsIjIiOiJmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjUifX1dfQ\",\"policy_signature\":\"G1VeYxoCtcbBqi4icI26q_2OnRbjbwUuxK9MGwq7L_efXE-j_qxW7rrJn0Bc7UFrLKFOrin-9Uppk5xRQVX3CA\"}",
+      "description": "Re-admitting identical policy bytes at the same sequence under the same certificate keeps the identity and succeeds.",
+      "expected": {
+        "floor": {
+          "policy_sha256": "19a11a5cf064363a0ebb3c96aa2a03a857a9345f74c354929de88cd199ac5839",
+          "sequence": "42",
+          "version": 1
+        },
+        "matched_release_id": "core-2026-12-a",
+        "release": {
+          "key_id": "core-example-2026-01-a",
+          "origin": "https://core.example",
+          "policy_sha256": "19a11a5cf064363a0ebb3c96aa2a03a857a9345f74c354929de88cd199ac5839",
+          "release_id": "core-2026-12-a",
+          "root_id": "release-root-dev-2026-01",
+          "sequence": "42"
+        },
+        "repeat": true,
+        "result": "admit"
+      },
+      "id": "valid-repeat-identical-policy",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": {
+        "policy_sha256": "19a11a5cf064363a0ebb3c96aa2a03a857a9345f74c354929de88cd199ac5839",
+        "sequence": "42",
+        "version": 1
+      },
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3",
+          "1": "e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4",
+          "2": "f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1iIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoiaDctemhnaml3WkFOaTJJei1yWnlSUWZnYks2Z2dERWM4dUV4U1FzQjVTbyIsIm1pbl9zZXF1ZW5jZSI6IjEwMSIsIm1heF9zZXF1ZW5jZSI6IjIwMCJ9\",\"certificate_signature\":\"dY02oKEoFNrKFUIf_eA-DMrC1yEj2Y1jBxl0U9XQaD9BZ-TEBncyxYD6IX8vdAV9L7Xh4_UKbdcnQjedRU7IAQ\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjEwMSIsImVudHJpZXMiOlt7InJlbGVhc2VfaWQiOiJjb3JlLTIwMjYtMTItYSIsImltYWdlX3NoYTI1NiI6ImIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjIiLCJtZWFzdXJlbWVudCI6ImNvcmUtcmVsZWFzZS0yMDI2LTEyIiwicGNycyI6eyIwIjoiZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzIiwiMSI6ImU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNCIsIjIiOiJmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjUifX1dfQ\",\"policy_signature\":\"i1Sg9i6v2Ptjtu90cOySDfta5Sr0YHtoT-oC0NCkba_HvZzsBrpqaN5IruRHs-0Cl3N_kd3E47WCONtgiJIHAQ\"}",
+      "description": "Sequential certificates have disjoint inclusive ranges: certificate A covers [1,100] and certificate B starts at 101. A sequence 101 policy under certificate B advances past floor 100.",
+      "expected": {
+        "floor": {
+          "policy_sha256": "d22c5fd2492b29f57cfab6f760c5cf6c4827f1461725b2146a1240411a1ce54f",
+          "sequence": "101",
+          "version": 1
+        },
+        "matched_release_id": "core-2026-12-a",
+        "release": {
+          "key_id": "core-example-2026-01-b",
+          "origin": "https://core.example",
+          "policy_sha256": "d22c5fd2492b29f57cfab6f760c5cf6c4827f1461725b2146a1240411a1ce54f",
+          "release_id": "core-2026-12-a",
+          "root_id": "release-root-dev-2026-01",
+          "sequence": "101"
+        },
+        "result": "admit"
+      },
+      "id": "valid-disjoint-sequential-certificates",
+      "kind": "admission",
+      "mode": "test",
+      "previous_certificate": {
+        "key_id": "core-example-2026-01-a",
+        "max_sequence": "100",
+        "min_sequence": "1",
+        "root_id": "release-root-dev-2026-01"
+      },
+      "prior_floor": {
+        "policy_sha256": "b7abfd1c195b614eaf01ddbf63e802c4fffb0506b048d9ec8f1c66e924e586e8",
+        "sequence": "100",
+        "version": 1
+      },
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3",
+          "1": "e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4",
+          "2": "f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"ciPTJbegO2F_KJmktl1e58tWwSmEOGkCaVgD_2zPf9a2d-f_pZxAnmHkpdZAh6-bzr5j_TXg42zNAQYS8HMWDA\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjEiLCJlbnRyaWVzIjpbeyJyZWxlYXNlX2lkIjoiY29yZS0yMDI2LTExLWEiLCJpbWFnZV9zaGEyNTYiOiJhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExIiwibWVhc3VyZW1lbnQiOiJjb3JlLXJlbGVhc2UtMjAyNi0xMSIsInBjcnMiOnsiMCI6ImEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMCIsIjEiOiJiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjEiLCIyIjoiYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyIn19XX0\",\"policy_signature\":\"MtVjjZ_6POXiPj5o-ktUyFYW5ze5rhqUO4zKwriogEwNyGkHgLd5lpjYFY24Wb8WBmkLN9ykV1IqDBQQEGhQCA\"}",
+      "description": "Policy sequence equals the certificate min_sequence endpoint (1) and is admitted.",
+      "expected": {
+        "floor": {
+          "policy_sha256": "a72189ba003b9bf1333a6bc2b8d7dee6582fc104bca20bd2c3a1793d2de9d9dc",
+          "sequence": "1",
+          "version": 1
+        },
+        "matched_release_id": "core-2026-11-a",
+        "release": {
+          "key_id": "core-example-2026-01-a",
+          "origin": "https://core.example",
+          "policy_sha256": "a72189ba003b9bf1333a6bc2b8d7dee6582fc104bca20bd2c3a1793d2de9d9dc",
+          "release_id": "core-2026-11-a",
+          "root_id": "release-root-dev-2026-01",
+          "sequence": "1"
+        },
+        "result": "admit"
+      },
+      "id": "valid-min-sequence-endpoint",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"ciPTJbegO2F_KJmktl1e58tWwSmEOGkCaVgD_2zPf9a2d-f_pZxAnmHkpdZAh6-bzr5j_TXg42zNAQYS8HMWDA\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjEwMCIsImVudHJpZXMiOlt7InJlbGVhc2VfaWQiOiJjb3JlLTIwMjYtMTEtYSIsImltYWdlX3NoYTI1NiI6ImExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTEiLCJtZWFzdXJlbWVudCI6ImNvcmUtcmVsZWFzZS0yMDI2LTExIiwicGNycyI6eyIwIjoiYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwIiwiMSI6ImIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMSIsIjIiOiJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzIifX1dfQ\",\"policy_signature\":\"37f_wKQdtVbrnjNSS-qDM9_n1R2jDANpqSm3-fFjeTlXBP9qV_Ob1pAqHpYGbXCDB5N04yhrXljVrscqD3QxDQ\"}",
+      "description": "Policy sequence equals the certificate max_sequence endpoint (100) and is admitted.",
+      "expected": {
+        "floor": {
+          "policy_sha256": "b7abfd1c195b614eaf01ddbf63e802c4fffb0506b048d9ec8f1c66e924e586e8",
+          "sequence": "100",
+          "version": 1
+        },
+        "matched_release_id": "core-2026-11-a",
+        "release": {
+          "key_id": "core-example-2026-01-a",
+          "origin": "https://core.example",
+          "policy_sha256": "b7abfd1c195b614eaf01ddbf63e802c4fffb0506b048d9ec8f1c66e924e586e8",
+          "release_id": "core-2026-11-a",
+          "root_id": "release-root-dev-2026-01",
+          "sequence": "100"
+        },
+        "result": "admit"
+      },
+      "id": "valid-max-sequence-endpoint",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"ciPTJbegO2F_KJmktl1e58tWwSmEOGkCaVgD_2zPf9a2d-f_pZxAnmHkpdZAh6-bzr5j_TXg42zNAQYS8HMWDA\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQxIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMS1hIiwiaW1hZ2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsIm1lYXN1cmVtZW50IjoiY29yZS1yZWxlYXNlLTIwMjYtMTEiLCJwY3JzIjp7IjAiOiJhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTAiLCIxIjoiYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxIiwiMiI6ImMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMiJ9fV19\",\"policy_signature\":\"vw840AaCr8tzwxqMECvZnHYE-8XRmp0D9UTPi3pyP1Y4CNRfG41JJzGGdr83AGHXWoGLJMGkLpRUo1kJ-OwhDw\"}",
+      "description": "Trust roots pin the canonical dev root and a test-only rotation fixture root; a release chain rooted in the canonical pinned root is admitted while the second root is also pinned.",
+      "expected": {
+        "floor": {
+          "policy_sha256": "a01a97e783f859c17db15d2675f2c9aa52d5ee3de3e0fd7fc5135c9137ccc1c4",
+          "sequence": "41",
+          "version": 1
+        },
+        "matched_release_id": "core-2026-11-a",
+        "release": {
+          "key_id": "core-example-2026-01-a",
+          "origin": "https://core.example",
+          "policy_sha256": "a01a97e783f859c17db15d2675f2c9aa52d5ee3de3e0fd7fc5135c9137ccc1c4",
+          "release_id": "core-2026-11-a",
+          "root_id": "release-root-dev-2026-01",
+          "sequence": "41"
+        },
+        "result": "admit"
+      },
+      "id": "valid-two-pinned-roots",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-fixture-rotation-2026-02\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZml4dHVyZS1yb3RhdGlvbi0yMDI2LTAyIiwia2V5X2lkIjoiY29yZS1leGFtcGxlLXJvdGF0aW9uLTAxLWEiLCJyZWxlYXNlX3B1YmxpY19rZXkiOiJqNkdpd0hHMW1rMkFVNEhYOC1XUWp2eFBxX21FZjNfNkx2eTFIaElSQWVZIiwibWluX3NlcXVlbmNlIjoiMSIsIm1heF9zZXF1ZW5jZSI6IjEwMCJ9\",\"certificate_signature\":\"_Ert8sXqcTaJKHRGQ1r64w8CvBsuwUvw5YlIMdeGqai6OfSOXCg5ZFx-Jdu94vQAA1Zt0d08bOjzwDNx9J4WCg\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQxIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMS1hIiwiaW1hZ2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsIm1lYXN1cmVtZW50IjoiY29yZS1yZWxlYXNlLTIwMjYtMTEiLCJwY3JzIjp7IjAiOiJhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTAiLCIxIjoiYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxIiwiMiI6ImMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMiJ9fV19\",\"policy_signature\":\"rK7UjMFW4gVWNH6Shhd7JySCrhZZB3l56WsAYwpClDLS6Q0X_qPNSWNBYJmHFJqKAN_AqKuWlUikf9shx_P0Cg\"}",
+      "description": "Trust roots pin both the canonical dev root and the test-only rotation fixture root; a certificate and bundle signed by the second pinned rotation root are admitted.",
+      "expected": {
+        "floor": {
+          "policy_sha256": "a01a97e783f859c17db15d2675f2c9aa52d5ee3de3e0fd7fc5135c9137ccc1c4",
+          "sequence": "41",
+          "version": 1
+        },
+        "matched_release_id": "core-2026-11-a",
+        "release": {
+          "key_id": "core-example-rotation-01-a",
+          "origin": "https://core.example",
+          "policy_sha256": "a01a97e783f859c17db15d2675f2c9aa52d5ee3de3e0fd7fc5135c9137ccc1c4",
+          "release_id": "core-2026-11-a",
+          "root_id": "release-root-fixture-rotation-2026-02",
+          "sequence": "41"
+        },
+        "result": "admit"
+      },
+      "id": "valid-two-pinned-roots-rotation",
+      "kind": "admission",
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+          "1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+          "2": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+        }
+      }
+    },
+    {
+      "bundle_raw": "{\"version\":1,\"root_id\":\"release-root-dev-2026-01\",\"certificate\":\"eyJ2ZXJzaW9uIjoxLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2Uta2V5LXYxIiwic2VydmljZSI6ImNvcmUtcHJveHkiLCJvcmlnaW4iOiJodHRwczovL2NvcmUuZXhhbXBsZSIsInJvb3RfaWQiOiJyZWxlYXNlLXJvb3QtZGV2LTIwMjYtMDEiLCJrZXlfaWQiOiJjb3JlLWV4YW1wbGUtMjAyNi0wMS1hIiwicmVsZWFzZV9wdWJsaWNfa2V5IjoibW4zbEVkVUJQT2lzZGh5b25vYkxTZlZYcWNadFBDZVc0WHdtWk0tVXdzUSIsIm1pbl9zZXF1ZW5jZSI6IjEiLCJtYXhfc2VxdWVuY2UiOiIxMDAifQ\",\"certificate_signature\":\"ciPTJbegO2F_KJmktl1e58tWwSmEOGkCaVgD_2zPf9a2d-f_pZxAnmHkpdZAh6-bzr5j_TXg42zNAQYS8HMWDA\",\"policy\":\"eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQyIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMS1hIiwiaW1hZ2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsIm1lYXN1cmVtZW50IjoiY29yZS1yZWxlYXNlLTIwMjYtMTEiLCJwY3JzIjp7IjAiOiJhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTAiLCIxIjoiYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxIiwiMiI6ImMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMiJ9fSx7InJlbGVhc2VfaWQiOiJjb3JlLTIwMjYtMTItYSIsImltYWdlX3NoYTI1NiI6ImIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjIiLCJtZWFzdXJlbWVudCI6ImNvcmUtcmVsZWFzZS0yMDI2LTEyIiwicGNycyI6eyIwIjoiZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzIiwiMSI6ImU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNCIsIjIiOiJmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjUifX1dfQ\",\"policy_signature\":\"G1VeYxoCtcbBqi4icI26q_2OnRbjbwUuxK9MGwq7L_efXE-j_qxW7rrJn0Bc7UFrLKFOrin-9Uppk5xRQVX3CA\"}",
+      "description": "Fresh origin with pending legacy core digests: the roll policy still contains the old entry matching both browser and native legacy encodings, while the quote matches the new entry.",
+      "expected": {
+        "floor": {
+          "policy_sha256": "19a11a5cf064363a0ebb3c96aa2a03a857a9345f74c354929de88cd199ac5839",
+          "sequence": "42",
+          "version": 1
+        },
+        "legacy_matches": [
+          {
+            "digest": "f25e682a0785935a69b9124f9831674c2204aa66a155c3a6d6b830bedbc0c5fb",
+            "encoding": "browser",
+            "release_id": "core-2026-11-a"
+          },
+          {
+            "digest": "07d202d2052d7affa279cf7571e64c110c63a7b5176dc54916df6a021a0c05a6",
+            "encoding": "native",
+            "release_id": "core-2026-11-a"
+          }
+        ],
+        "matched_release_id": "core-2026-12-a",
+        "release": {
+          "key_id": "core-example-2026-01-a",
+          "origin": "https://core.example",
+          "policy_sha256": "19a11a5cf064363a0ebb3c96aa2a03a857a9345f74c354929de88cd199ac5839",
+          "release_id": "core-2026-12-a",
+          "root_id": "release-root-dev-2026-01",
+          "sequence": "42"
+        },
+        "result": "admit"
+      },
+      "id": "valid-legacy-migration-old-new-entries",
+      "kind": "admission",
+      "legacy": {
+        "pending_digests": [
+          "f25e682a0785935a69b9124f9831674c2204aa66a155c3a6d6b830bedbc0c5fb",
+          "07d202d2052d7affa279cf7571e64c110c63a7b5176dc54916df6a021a0c05a6"
+        ]
+      },
+      "mode": "test",
+      "prior_floor": null,
+      "quote": {
+        "origin": "https://core.example",
+        "pcrs": {
+          "0": "d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3",
+          "1": "e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4",
+          "2": "f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5"
+        }
+      }
+    }
+  ],
+  "version": 1
+}

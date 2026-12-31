@@ -7,6 +7,7 @@ import {
   trustDigestBlockDescription,
   trustDigestBlockTitle,
   trustProtectionFacts,
+  trustReleaseErrorDetail,
   trustSurface,
   trustCheckedBody,
   trustUnreadableBody,
@@ -180,4 +181,45 @@ test("failure before and after the request keep their contract sentences", () =>
   });
   expect(after.label).toBe("Not confirmed");
   expect(after.detail).toBe("The last prompt may have been submitted; no reply was accepted.");
+});
+
+test("a verified release identity renders its sequence and release id, and failures render the release code", () => {
+  const release = {
+    origin: "https://core.example",
+    sequence: "42",
+    release_id: "core-2026-12-a",
+    key_id: "core-example-2026-01-a",
+    root_id: "release-root-dev-2026-01",
+    policy_sha256: "bb".repeat(32)
+  };
+  const verified = trustSurface({
+    ...initialTrustState,
+    status: "verified",
+    digestTrust: "match",
+    summary: {
+      verified: true,
+      steps: [],
+      freshness: { state: "fresh", label: "Fresh" },
+      cryptoMaterial: [],
+      release
+    }
+  });
+  expect(verified.label).toBe("Encrypted");
+  expect(verified.body).toContain("Release 42 (core-2026-12-a)");
+  expect(verified.firstUse).toBe(false);
+
+  const failed = trustSurface({
+    ...initialTrustState,
+    status: "failed",
+    error: {
+      category: "attestation",
+      reason: "rejected",
+      message: "release check failed",
+      releaseError: "release-mismatch"
+    }
+  });
+  expect(failed.label).toBe("Not sent");
+  expect(failed.detail).toContain(trustReleaseErrorDetail("release-mismatch"));
+  expect(failed.detail).toContain("release-mismatch");
+  expect(failed.blocked).toBe(true);
 });

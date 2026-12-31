@@ -58,6 +58,29 @@ TypeScript client uses generated pins (`bun scripts/generate-client-pins.ts`)
 and release builds require `COTTAGE_RELEASE_BUILD=1` with a non-placeholder,
 non-test-vector pin.
 
+## Release bundle runtime mount
+
+No Dockerfile copies a signed release bundle into the core image. The bundle
+is supplied at runtime as one complete JSON file mounted read-only, with
+`COTTAGE_RELEASE_BUNDLE_PATH` naming that file for the core process. For
+example, an operator-supplied mount:
+
+```bash
+docker run --rm -p 127.0.0.1:8080:8080 \
+  -v /secure/cottage/release-bundle.json:/run/cottage/release-bundle.json:ro \
+  -e COTTAGE_RELEASE_BUNDLE_PATH=/run/cottage/release-bundle.json \
+  cottage-core:nitro
+```
+
+The core serves the file's exact bytes at `GET` and `HEAD /release/v1/bundle`
+with `Cache-Control: no-store`, reading it per request (maximum 16 KiB) so an
+atomic rename publishes a new bundle without restarting the process. Unset,
+missing, unreadable, empty, or oversized files answer 503. The bundle is
+unmeasured runtime data and remains untrusted until clients verify its
+signature and floor checks. The file is not part of the measured image and
+must not be baked into it. `build/compose.yaml` is a dev harness and mounts no
+bundle.
+
 ## Building by hand
 
 ```bash

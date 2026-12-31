@@ -1,0 +1,36 @@
+{
+  "description": "Shared release_floor_admit reply fixture: camelCase exact keys; policyBytes is canonical unpadded base64url of exact policy bytes. Consumed by TS and Rust contract tests.",
+  "command": "release_floor_admit",
+  "args": {
+    "origin": "https://core.example"
+  },
+  "reply": {
+    "origin": "https://core.example",
+    "sequence": "42",
+    "releaseId": "core-2026-12-a",
+    "keyId": "core-example-2026-01-a",
+    "rootId": "release-root-dev-2026-01",
+    "policySha256": "19a11a5cf064363a0ebb3c96aa2a03a857a9345f74c354929de88cd199ac5839",
+    "policyBytes": "eyJ2ZXJzaW9uIjoyLCJwdXJwb3NlIjoiY290dGFnZS1jb3JlLXJlbGVhc2UtcG9saWN5LXYxIiwib3JpZ2luIjoiaHR0cHM6Ly9jb3JlLmV4YW1wbGUiLCJzZXF1ZW5jZSI6IjQyIiwiZW50cmllcyI6W3sicmVsZWFzZV9pZCI6ImNvcmUtMjAyNi0xMS1hIiwiaW1hZ2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsIm1lYXN1cmVtZW50IjoiY29yZS1yZWxlYXNlLTIwMjYtMTEiLCJwY3JzIjp7IjAiOiJhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTBhMGEwYTAiLCIxIjoiYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxYjFiMWIxIiwiMiI6ImMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMmMyYzJjMiJ9fSx7InJlbGVhc2VfaWQiOiJjb3JlLTIwMjYtMTItYSIsImltYWdlX3NoYTI1NiI6ImIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjIiLCJtZWFzdXJlbWVudCI6ImNvcmUtcmVsZWFzZS0yMDI2LTEyIiwicGNycyI6eyIwIjoiZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzZDNkM2QzIiwiMSI6ImU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNGU0ZTRlNCIsIjIiOiJmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjVmNWY1ZjUifX1dfQ"
+  },
+  "legacy_commands": {
+    "import": {
+      "command": "agent_import_legacy_pins",
+      "args": {
+        "pins": [
+          {
+            "host": "core.example",
+            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ],
+        "proxyUrl": "https://core.example/"
+      }
+    },
+    "complete": {
+      "command": "agent_legacy_import_complete",
+      "args": {
+        "proxyUrl": "https://core.example/"
+      }
+    }
+  }
+}

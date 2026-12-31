@@ -18,7 +18,9 @@ import { resolveNativeAppOrigin } from "@/config/adoptNativeOrigin";
 import { isDeviceApprovalEntry } from "@/m1/deviceApprovalEntry";
 import { isSessionsEntry } from "@/m1/sessionsEntry";
 import { isTeamInviteEntry } from "@/m1/team/teamInviteEntry";
-import { m1Enabled, m1ProxyReady } from "@/m1/config";
+import { M1_PROXY_URL, m1Enabled, m1ProxyReady } from "@/m1/config";
+import { bootstrapNativeLegacyPins } from "@/m1/releaseTrust/nativeLegacy";
+import { defaultInvoke } from "@/platform/invoke";
 import { selectEntry } from "@/m1/entryPolicy";
 import { createPlatform } from "@/platform/platform";
 import { bootstrapTheme } from "./themeBootstrap";
@@ -257,6 +259,19 @@ async function initializeApp() {
     // A build-time `VITE_APP_ORIGIN` that differs is tolerated (a dev build
     // warns); only a missing or malformed origin fails closed.
     if (!(await resolveNativeAppOrigin((command) => invoke<string>(command)))) {
+      showConfigurationError();
+      return;
+    }
+
+    // Trusted app bootstrap: hand browser legacy core pins to the native
+    // runtime and mark the import complete before any core admission can run.
+    try {
+      await bootstrapNativeLegacyPins({
+        invoke: defaultInvoke,
+        storage: window.localStorage,
+        proxyUrl: M1_PROXY_URL
+      });
+    } catch {
       showConfigurationError();
       return;
     }

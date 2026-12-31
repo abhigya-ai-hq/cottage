@@ -2,7 +2,13 @@ import { beforeEach, expect, jest, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import type { PointerEvent as ReactPointerEvent, ReactElement } from "react";
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from "react-test-renderer";
-import { AttestationError, NetworkError, type VerificationReport } from "./coreProxy";
+import {
+  AttestationError,
+  NetworkError,
+  ReleaseTrustError,
+  buildReleaseFailureReport,
+  type VerificationReport
+} from "./coreProxy";
 import type { AuthPort } from "@/ports/auth";
 import type { BillingPort, BillingTeamPort } from "@/ports/billing";
 import { AuthFailure } from "@/ports/auth";
@@ -141,6 +147,37 @@ const connection = {
  * The same verified connection, answering the model catalog. The injected
  * stream never reaches it, so its only job is `/v1/models`.
  */
+const RELEASE_IDENTITY = {
+  origin: "https://core.example",
+  sequence: "42",
+  release_id: "core-2026-12-a",
+  key_id: "core-example-2026-01-a",
+  root_id: "release-root-dev-2026-01",
+  policy_sha256: "ab".repeat(32)
+} as const;
+
+function releaseConnection(): M1Connection {
+  const base = fixtureReport.toJSON();
+  const report = {
+    ...fixtureReport,
+    toJSON: () => ({
+      ...base,
+      metadata: { ...base.metadata, host: "core.example" },
+      verified_facts: { ...base.verified_facts, release: { ...RELEASE_IDENTITY } }
+    })
+  } as unknown as VerificationReport;
+  return {
+    ...connection,
+    host: "core.example",
+    report,
+    client: {
+      ...connection.client,
+      ensureVerified: async () => report,
+      currentVerification: () => report
+    }
+  } as unknown as M1Connection;
+}
+
 const catalogConnection = {
   ...connection,
   client: {
@@ -12601,4 +12638,92 @@ test("the device-file action reports an open refusal and stays hidden without a 
   await settle();
   expect(desktop.root.findAllByProps({ "data-testid": "m1-open-device-file" })).toHaveLength(0);
   desktop.unmount();
+});
+
+test("a verified release report bypasses legacy digest pinning and shows release identity", async () => {
+  const storage = new MemoryStorage();
+  writeTrustPin(storage, "core.example", OTHER_DIGEST, PIN_TIME);
+  const root = await render({
+    connect: async () => releaseConnection(),
+    streamChat: fixtureStream,
+    storage,
+    conversationStorage: null
+  });
+
+  expect(root.root.findAllByProps({ "data-testid": "m1-trust" })).toHaveLength(0);
+  expect(text(root)).not.toContain("This server's program changed.");
+  expect(root.root.findAllByType("textarea")).toHaveLength(1);
+  expect(
+    (JSON.parse(storage.getItem(trustPinKey("core.example")) ?? "{}") as { digest?: string }).digest
+  ).toBe(OTHER_DIGEST);
+  root.unmount();
+});
+
+test("unrelated host pins keep their changed behavior beside a release report", async () => {
+  const storage = new MemoryStorage();
+  writeTrustPin(storage, "router.example.test", OTHER_DIGEST, PIN_TIME);
+  const root = await render({
+    connect: async () => releaseConnection(),
+    streamChat: fixtureStream,
+    storage,
+    conversationStorage: null
+  });
+
+  expect(root.root.findAllByType("textarea")).toHaveLength(1);
+  expect(JSON.parse(storage.getItem(trustPinKey("router.example.test")) ?? "{}")).toMatchObject({
+    version: 1,
+    host: "router.example.test",
+    digest: OTHER_DIGEST
+  });
+  expect(storage.getItem(trustPinKey("core.example"))).toBeNull();
+  root.unmount();
+});
+
+test("a release verification failure preserves the release error code and failure report", async () => {
+  const error = new ReleaseTrustError("release downgrade detected", "release-downgrade");
+  error.report = buildReleaseFailureReport("release-downgrade", {
+    host: "core.example",
+    nowMs: NOW.getTime()
+  });
+  const root = await render({
+    connect: async () => {
+      throw error;
+    },
+    storage: new MemoryStorage(),
+    conversationStorage: null
+  });
+
+  const rendered = text(root);
+  expect(rendered).toContain("The server didn't pass the check.");
+  expect(rendered).toContain("release-downgrade");
+  expect(root.root.findByProps({ "aria-label": "Send message" }).props.disabled).toBe(true);
+  root.unmount();
+});
+
+test("a send release failure keeps releaseError and release_error through trust state", async () => {
+  const failureReport = buildReleaseFailureReport("release-conflict", {
+    host: "core.example",
+    nowMs: NOW.getTime()
+  }).toJSON();
+  const root = await render({
+    connect: async () => releaseConnection(),
+    streamChat: async () => {
+      throw new ChatFailure(
+        "attestation",
+        "release conflict",
+        undefined,
+        undefined,
+        "release-conflict",
+        failureReport
+      );
+    },
+    storage: new MemoryStorage(),
+    conversationStorage: null
+  });
+
+  await submit(root, "hello");
+  await settle();
+  const rendered = text(root);
+  expect(rendered).toContain("release-conflict");
+  root.unmount();
 });

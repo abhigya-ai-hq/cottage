@@ -1,7 +1,9 @@
-// Command tool validates, signs, and verifies the Nitro measurement manifest.
+// Command tool validates, signs, and verifies the Nitro measurement manifest
+// and certifies release keys and signs release-trust bundles.
 //
-// It uses only the Go standard library. The private signing key is read only
-// from the file named by COTTAGE_RELEASE_SIGNING_KEY_FILE and is never printed.
+// It uses the Go standard library and the repository's pinned x/sys dependency
+// for advisory ledger locks. Private keys are read only from the named files
+// and are never printed.
 package main
 
 import (
@@ -34,6 +36,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = runInspect(args[1:], stdout, stderr)
 	case "key-to-hex":
 		err = runKeyToHex(args[1:], stdout, stderr)
+	case "certify":
+		err = runCertify(args[1:], stdout, stderr)
+	case "sign-release":
+		err = runSignRelease(args[1:], stdout, stderr)
 	case "-h", "--help", "help":
 		printUsage(stdout)
 		return 0
@@ -56,10 +62,14 @@ func printUsage(w io.Writer) {
   tool verify --manifest <path> --signature <path> --public-key-file <path>
   tool inspect --manifest <path>
   tool key-to-hex --public-key-file <path>
+  tool certify --root-key-file <path> --root-id <id> --release-public-key <path> --key-id <id> --origin <origin> --min-sequence <n> --max-sequence <n> --issuance-ledger-dir <dir> --out <path>
+  tool sign-release --policy <path> --certificate <path> --trust-roots <path> --release-key-file <path> --ledger-dir <dir> --out <path>
 
-The signing key is read only from the file named by
+The manifest signing key is read only from the file named by
 COTTAGE_RELEASE_SIGNING_KEY_FILE (raw 32-byte Ed25519 seed, or standard/base64url
-base64 of the 32-byte seed).`)
+base64 of the 32-byte seed). certify and sign-release key path flags accept raw
+32-byte keys or standard/base64url base64 (padded or unpadded) of 32 bytes; hex
+is rejected.`)
 }
 
 func runValidate(args []string, stdout, stderr io.Writer) error {

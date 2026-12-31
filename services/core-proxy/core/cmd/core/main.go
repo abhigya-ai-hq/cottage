@@ -78,6 +78,7 @@ func run(logger *slog.Logger) error {
 		UsageSink:            usageSink,
 		EntitlementPublicKey: ed25519.PublicKey(entitlementKey),
 		Logger:               logger,
+		ReleaseBundlePath:    os.Getenv("COTTAGE_RELEASE_BUNDLE_PATH"),
 	})
 	if err != nil {
 		return err
