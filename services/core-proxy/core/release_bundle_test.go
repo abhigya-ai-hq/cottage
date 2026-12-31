@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -11,10 +12,19 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 func newReleaseBundleServer(t *testing.T, bundlePath string) *httptest.Server {
+	t.Helper()
+	public := httptest.NewServer(newReleaseBundleHandler(t, bundlePath))
+	t.Cleanup(public.Close)
+	return public
+}
+
+func newReleaseBundleHandler(t *testing.T, bundlePath string) http.Handler {
 	t.Helper()
 	entitlementPublic, _, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -39,9 +49,7 @@ func newReleaseBundleServer(t *testing.T, bundlePath string) *httptest.Server {
 	if err != nil {
 		t.Fatalf("server: %v", err)
 	}
-	public := httptest.NewServer(server.Handler())
-	t.Cleanup(public.Close)
-	return public
+	return server.Handler()
 }
 
 func writeBundle(t *testing.T, path string, data []byte) {
@@ -171,6 +179,17 @@ func TestReleaseBundleRejectsUnavailableRuntimeFile(t *testing.T) {
 			if !strings.Contains(string(body), "release_bundle_unavailable") {
 				t.Fatalf("503 body = %s", body)
 			}
+
+			response, body = releaseBundleRequest(t, public.URL, http.MethodHead)
+			if response.StatusCode != http.StatusServiceUnavailable {
+				t.Fatalf("HEAD status = %d, want 503", response.StatusCode)
+			}
+			if len(body) != 0 {
+				t.Fatalf("HEAD body = %q, want empty", body)
+			}
+			if got := response.Header.Get("Cache-Control"); got != "no-store" {
+				t.Fatalf("HEAD Cache-Control = %q, want no-store", got)
+			}
 		})
 	}
 }
@@ -233,6 +252,107 @@ func TestReleaseBundleObservesAtomicReplacementWithoutRestart(t *testing.T) {
 	}
 	if got := response.Header.Get("Content-Length"); got != strconv.Itoa(len(second)) {
 		t.Fatalf("second HEAD Content-Length = %q, want %d", got, len(second))
+	}
+}
+
+func TestReleaseBundleConcurrentReadersSeeWholeBundleDuringAtomicReplacement(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "bundle.json")
+	first := []byte(`{"sequence":1,"state":"first","padding":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}`)
+	second := []byte(`{"sequence":2,"state":"second","padding":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}`)
+	writeBundle(t, path, first)
+	public := newReleaseBundleServer(t, path)
+
+	const readers = 4
+	const replacements = 150
+	stop := make(chan struct{})
+	var stopOnce sync.Once
+	stopReaders := func() {
+		stopOnce.Do(func() { close(stop) })
+	}
+	errs := make(chan error, readers)
+	var wg sync.WaitGroup
+	for i := 0; i < readers; i++ {
+		wg.Add(1)
+		go func(index int) {
+			defer wg.Done()
+			for n := 0; ; n++ {
+				select {
+				case <-stop:
+					return
+				default:
+				}
+				method := http.MethodGet
+				if (n+index)%2 == 1 {
+					method = http.MethodHead
+				}
+				request, err := http.NewRequest(method, public.URL+"/release/v1/bundle", nil)
+				if err != nil {
+					errs <- err
+					return
+				}
+				response, err := http.DefaultClient.Do(request)
+				if err != nil {
+					errs <- err
+					return
+				}
+				body, readErr := io.ReadAll(response.Body)
+				response.Body.Close()
+				if readErr != nil {
+					errs <- readErr
+					return
+				}
+				if response.StatusCode != http.StatusOK {
+					errs <- fmt.Errorf("%s status = %d", method, response.StatusCode)
+					return
+				}
+				if got := response.Header.Get("Cache-Control"); got != "no-store" {
+					errs <- fmt.Errorf("%s Cache-Control = %q", method, got)
+					return
+				}
+				if method == http.MethodHead {
+					if len(body) != 0 {
+						errs <- fmt.Errorf("HEAD body = %q, want empty", body)
+						return
+					}
+					length := response.Header.Get("Content-Length")
+					if length != strconv.Itoa(len(first)) && length != strconv.Itoa(len(second)) {
+						errs <- fmt.Errorf("HEAD Content-Length = %q, want %d or %d", length, len(first), len(second))
+						return
+					}
+					continue
+				}
+				if !bytes.Equal(body, first) && !bytes.Equal(body, second) {
+					errs <- fmt.Errorf("GET body was not one complete bundle: %q", body)
+					return
+				}
+			}
+		}(i)
+	}
+	defer func() {
+		stopReaders()
+		wg.Wait()
+	}()
+
+	for i := 0; i < replacements; i++ {
+		next := first
+		if i%2 == 0 {
+			next = second
+		}
+		temp := filepath.Join(dir, "bundle.json.tmp")
+		if err := os.WriteFile(temp, next, 0o600); err != nil {
+			t.Fatalf("write replacement: %v", err)
+		}
+		if err := os.Rename(temp, path); err != nil {
+			t.Fatalf("rename replacement: %v", err)
+		}
+		time.Sleep(200 * time.Microsecond)
+	}
+	stopReaders()
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Error(err)
 	}
 }
 

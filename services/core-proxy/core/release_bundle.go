@@ -51,16 +51,26 @@ func writeReleaseBundleError(w http.ResponseWriter, r *http.Request, status int,
 
 // readReleaseBundle reads at most MaxReleaseBundleBytes plus one byte so an
 // oversized or unbounded file is never read whole. Missing, unreadable, empty,
-// or oversized files fail closed.
+// non-regular, or oversized files fail closed.
 func readReleaseBundle(path string) ([]byte, bool) {
 	if path == "" {
 		return nil, false
 	}
-	file, err := os.Open(path)
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return nil, false
+	}
+	file, err := openReleaseBundleFile(path)
 	if err != nil {
 		return nil, false
 	}
 	defer file.Close()
+	// Re-check the opened descriptor so a swap between Stat and open cannot
+	// substitute a FIFO or device for the regular file.
+	opened, err := file.Stat()
+	if err != nil || !opened.Mode().IsRegular() {
+		return nil, false
+	}
 	data, err := io.ReadAll(io.LimitReader(file, MaxReleaseBundleBytes+1))
 	if err != nil || len(data) == 0 || len(data) > MaxReleaseBundleBytes {
 		return nil, false
