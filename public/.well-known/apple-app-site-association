@@ -1,6 +1,18 @@
 {
   "applinks": {
     "apps": [],
-    "details": []
+    "details": [
+      {
+        "appIDs": [
+          "UVLRK3ZDWK.ai.cottage.app"
+        ],
+        "components": [
+          {
+            "/": "/api/auth/native/callback",
+            "comment": "Cottage native auth callback"
+          }
+        ]
+      }
+    ]
   }
 }
