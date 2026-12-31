@@ -371,9 +371,8 @@ test("a tile writes its state and never relies on hover", async () => {
   expect(todoist).toContain("Reconnect needed");
   expect(todoist).toContain("Disconnect");
 
-  const monday = textContent(tile(root, "monday:")!);
-  expect(monday).toContain("Not available on this build");
-  expect(monday).not.toContain("Disconnect");
+  // A saved account this build cannot refresh is not shown at all.
+  expect(tile(root, "monday:")).toBeUndefined();
 
   // A connected provider is not offered a second time in the catalog.
   expect(tile(root, "notion")).toBeUndefined();
@@ -393,10 +392,10 @@ test("an unconnected tile says what the app is for and offers one plus", async (
   root.unmount();
 });
 
-test("an address-only entry says it is unavailable instead of offering Connect", async () => {
+test("an address-only entry is not shown", async () => {
   // A local fixture rather than the shared catalog: the build's catalog drops
-  // address-only entries, so the picker's own refusal branch needs an entry
-  // that still reaches it.
+  // address-only entries, so the picker's own guard needs a fixture that still
+  // reaches it.
   const addressOnly = entry("home-assistant", "Home Assistant", "productivity", {
     kind: "address",
     auth: "none",
@@ -404,16 +403,13 @@ test("an address-only entry says it is unavailable instead of offering Connect",
   });
   const root = await render(fakePort({ catalog: [addressOnly] }));
 
-  const unavailable = tile(root, "home-assistant");
-  expect(unavailable).toBeDefined();
-  expect(textContent(unavailable!)).toContain("Not available on this build");
-  expect(textContent(unavailable!)).not.toContain("Connect");
-  expect(unavailable?.type).toBe("div");
+  expect(tile(root, "home-assistant")).toBeUndefined();
+  expect(textContent(root.root)).not.toContain("Not available on this build");
 
   root.unmount();
 });
 
-test("a catalog entry unavailable on this build is inert and writes the state", async () => {
+test("a catalog entry unavailable on this build is not shown", async () => {
   const catalog = [
     entry("notion", "Notion", "productivity"),
     entry("slack", "Slack", "communication", { available: false }),
@@ -421,19 +417,10 @@ test("a catalog entry unavailable on this build is inert and writes the state", 
   ];
   const root = await render(fakePort({ catalog }));
 
-  const slack = tile(root, "slack");
-  expect(slack).toBeDefined();
-  expect(slack?.type).toBe("div");
-  expect(slack?.props.onClick).toBeUndefined();
-  expect(slack?.props["aria-haspopup"]).toBeUndefined();
-  const face = textContent(slack!);
-  expect(face).toContain("Not available on this build");
-  // The summary is replaced by the written state.
-  expect(face).not.toContain("Notes about slack.");
-  expect(face).not.toContain("Connect");
-  expect(root.root.findAllByProps({ "data-testid": "m1-connector-disconnect-slack" })).toHaveLength(
-    0
-  );
+  expect(tile(root, "slack")).toBeUndefined();
+  expect(tile(root, "notion")).toBeDefined();
+  expect(tile(root, "stripe")).toBeDefined();
+  expect(textContent(root.root)).not.toContain("Not available on this build");
 
   root.unmount();
 });

@@ -167,7 +167,7 @@ export const Connected: Story = {
   render: () => <Stage statuses={CONNECTED} />
 };
 
-/** A saved account this build cannot refresh: the state must stay readable. */
+/** A saved account this build cannot refresh is left off the page. */
 export const Unsupported: Story = {
   name: "Connectors — unsupported account",
   render: () => (
