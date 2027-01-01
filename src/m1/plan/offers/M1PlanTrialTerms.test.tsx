@@ -78,6 +78,9 @@ test("shows the exact disclosure, monthly price with tax, and unchecked consent"
   expect(price).toContain("$29/month");
   expect(price).toContain("Plus applicable tax");
   expect(text(rendered.root.root.findByType("label"))).toContain(trialConsentCopy("$29"));
+  expect(text(rendered.root.root.findByType("label"))).toContain(
+    "I understand Pro continues at $29/month after the trial unless I cancel."
+  );
   expect(checkbox(rendered.root).props.checked).toBe(false);
   const describedBy = String(checkbox(rendered.root).props["aria-describedby"]);
   const disclosureId = rendered.root.root.findByProps({
@@ -120,4 +123,28 @@ test("pending disables the confirm CTA and close can hide details", () => {
     .find((node) => text(node) === "Hide trial details")!;
   act(() => hide.props.onClick());
   expect(rendered.closed).toBe(1);
+});
+
+test("missing charge dates never show a countdown disclosure and disable the CTA", () => {
+  for (const overrides of [
+    { firstChargeAt: undefined },
+    { endsAt: undefined },
+    { firstChargeAt: "" },
+    { endsAt: "not-a-date" }
+  ] as Partial<M1PlanTrialTermsProps>[]) {
+    const rendered = render(overrides);
+    const disclosure = text(
+      rendered.root.root.findByProps({ "data-testid": "m1-plan-trial-disclosure" })
+    );
+    expect(disclosure).not.toContain("Cancel any time before this charge.");
+    expect(disclosure).not.toMatch(/\b7-day trial ends,/);
+    expect(disclosure).toContain("Reload the page");
+    expect(text(rendered.root.root.findByProps({ "data-testid": "m1-plan-trial-reload" }))).toBe(
+      "Reload the page to start your trial."
+    );
+    act(() => checkbox(rendered.root).props.onChange({ target: { checked: true } }));
+    expect(confirmButton(rendered.root).props.disabled).toBe(true);
+    act(() => confirmButton(rendered.root).props.onClick());
+    expect(rendered.confirmed).toBe(0);
+  }
 });

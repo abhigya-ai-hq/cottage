@@ -1454,7 +1454,7 @@ const TRIAL_ACTIVE_OVERVIEW = trialOverview({
 });
 
 const FREE_REWARD_OVERVIEW: BillingOverview = overview({
-  plan: "free",
+  plan: "pro",
   entitlementSource: "reward",
   referral: {
     enabled: true,
@@ -1504,7 +1504,7 @@ test("eligible trial defaults to monthly and gates checkout behind inline, unche
   expect(checkbox.props.type).toBe("checkbox");
   expect(checkbox.props.checked).toBe(false);
   expect(allText(root)).toContain(
-    "I understand Pro continues at $29/month after the 7-day trial unless I cancel."
+    "I understand Pro continues at $29/month after the trial unless I cancel."
   );
 
   const confirmBefore = buttonIn(proCard, "Start 7-day Pro trial");
@@ -1759,9 +1759,23 @@ test("past_due recovery prefers manage URL, then support URL, then Settings with
   expect(settings).toEqual([1]);
   expect(navigate).toEqual([]);
   root.unmount();
+
+  const settingsAbsentNavigate: string[] = [];
+  const absentPort = fakePort({ overview: pastDue({ manageUrl: " ", supportUrl: null }) });
+  const absentRoot = await mount(absentPort.port, {
+    locale: "en-US",
+    timeZone: "UTC",
+    navigate: (url) => settingsAbsentNavigate.push(url)
+  });
+  const disabledUpdate = button(absentRoot, "Update payment method");
+  expect(disabledUpdate?.props.disabled).toBe(true);
+  await act(async () => disabledUpdate?.props.onClick?.());
+  expect(settingsAbsentNavigate).toEqual([]);
+  expect(absentPort.requests).toHaveLength(0);
+  absentRoot.unmount();
 });
 
-test("reward-active Free keeps Pro purchasable with optional note", async () => {
+test("reward-active canonical Pro entitlement keeps Pro purchasable with optional note", async () => {
   const { port, requests } = fakePort({ overview: FREE_REWARD_OVERVIEW });
   const root = await mount(port, { locale: "en-US", timeZone: "UTC" });
   const proCard = root.root.findByProps({ "data-testid": "m1-plan-card-pro" });
@@ -1865,4 +1879,104 @@ test("pending checkout opens provider URL without duplicate checkout and retries
     }
   ]);
   expiredRoot.unmount();
+});
+
+test("trial offer with missing charge date disables the card CTA and never opens checkout", async () => {
+  const { port, requests } = fakePort({
+    overview: trialOverview({ trial: trialSummary({ firstChargeAt: undefined }) })
+  });
+  const root = await mount(port, { locale: "en-US", timeZone: "UTC" });
+  const proCard = root.root.findByProps({ "data-testid": "m1-plan-card-pro" });
+  const start = buttonIn(proCard, "Start 7-day Pro trial");
+  expect(start?.props.disabled).toBe(true);
+  expect(allText(root)).toContain("Reload the page to start your trial.");
+  await act(async () => start?.props.onClick());
+  expect(requests).toHaveLength(0);
+  root.unmount();
+});
+
+test("store platforms render pending trial as information only", async () => {
+  const pending = trialOverview({
+    trial: trialSummary({ status: "pending" }),
+    pendingCheckout: {
+      status: "pending",
+      url: "https://checkout.example.test/pending",
+      expiresAt: "2020-01-01T00:00:00.000Z"
+    }
+  });
+  for (const storePlatform of ["ios", "android"] as const) {
+    const { port, requests } = fakePort({ overview: pending });
+    const root = await mount(port, {
+      storePlatform,
+      locale: "en-US",
+      timeZone: "UTC",
+      navigate: () => {}
+    });
+    expect(allText(root)).toContain("Confirming your trial");
+    expect(button(root, "Open checkout")).toBeUndefined();
+    expect(button(root, "Try again")).toBeUndefined();
+    expect(requests).toHaveLength(0);
+    root.unmount();
+  }
+});
+
+test("annual toggle while trial is offered still checks out a monthly trial", async () => {
+  const { port, requests } = fakePort({ overview: trialOverview() });
+  const root = await mount(port, { locale: "en-US", timeZone: "UTC" });
+  const toggle = root.root.findByProps({ "data-testid": "m1-plan-cycle-toggle" });
+  expect(text(toggle)).toBe("Switch to yearly · Save up to 16%");
+  await act(async () => toggle.props.onClick());
+  expect(text(root.root.findByProps({ "data-testid": "m1-plan-cycle-toggle" }))).toBe(
+    "Switch to monthly"
+  );
+  const proCard = root.root.findByProps({ "data-testid": "m1-plan-card-pro" });
+  expect(root.root.findByProps({ "data-testid": "m1-plan-price-pro" }).props.children).toBe("$29");
+  await act(async () => buttonIn(proCard, "Start 7-day Pro trial")?.props.onClick());
+  const checkbox = root.root.findByType("input");
+  await act(async () => checkbox.props.onChange({ target: { checked: true } }));
+  await act(async () => buttonIn(proCard, "Start 7-day Pro trial")?.props.onClick());
+  await flush();
+  expect(requests).toEqual([
+    {
+      plan: "pro",
+      cycle: "monthly",
+      currency: "USD",
+      offerId: "pro_monthly_trial",
+      trialConsentVersion: "trial-v1"
+    }
+  ]);
+  root.unmount();
+});
+
+test("after a trial ends the page shows Free and an enabled Pro chooser", async () => {
+  for (const ended of [
+    trialOverview({
+      plan: "free",
+      entitlementSource: "free",
+      subscription: null,
+      trial: trialSummary({ status: "canceled" })
+    }),
+    trialOverview({
+      plan: "free",
+      entitlementSource: "free",
+      subscription: null,
+      trial: trialSummary({ status: "expired" })
+    })
+  ]) {
+    const { port, requests } = fakePort({ overview: ended });
+    const root = await mount(port, { locale: "en-US", timeZone: "UTC" });
+    expect(text(root.root.findByProps({ "data-testid": "m1-plan-access-name" })).trim()).toBe(
+      "Free"
+    );
+    expect(button(root, "Cancel auto-renew")).toBeUndefined();
+    const proCard = root.root.findByProps({ "data-testid": "m1-plan-card-pro" });
+    const choose = buttonIn(proCard, "Choose Pro");
+    expect(choose?.props.disabled).toBe(false);
+    await act(async () => choose?.props.onClick());
+    await flush();
+    expect(requests).toEqual([{ plan: "pro", cycle: "monthly", currency: "USD" }]);
+    expect(requests[0].offerId).toBeUndefined();
+    expect(requests[0].trialConsentVersion).toBeUndefined();
+    root.unmount();
+  }
 });

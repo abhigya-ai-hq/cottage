@@ -83,7 +83,7 @@ function proMonthlyPrice(overview: BillingOverview, options: OfferCopyOptions): 
 }
 
 export function trialConsentCopy(price: string): string {
-  return `I understand Pro continues at ${price}/month after the 7-day trial unless I cancel.`;
+  return `I understand Pro continues at ${price}/month after the trial unless I cancel.`;
 }
 
 export function trialDisclosureCopy(
@@ -622,25 +622,40 @@ function proCardFor(
     };
   }
   if (access.state === "reward_active") {
-    const current = overview.plan === "pro";
+    // Reward access is an entitlement, not a paid subscription. A reward can
+    // make `overview.plan` report "pro", so never derive paid-current from it:
+    // the user must still be able to subscribe before the reward ends.
     return {
       kind: "reward_active",
-      current,
-      purchasable: !current,
-      ctaLabel: current ? "Current plan" : purchaseCtaLabel(overview.plan),
-      ctaKind: current ? "none" : "checkout",
+      current: false,
+      purchasable: true,
+      ctaLabel: "Choose Pro",
+      ctaKind: "checkout",
       note: "You have Pro from a referral. Subscribe to keep Pro after it ends.",
-      ...(overview.plan === "free" ? { optional: true } : {})
+      optional: true
     };
   }
-  if (access.state === "team" || overview.plan === "pro") {
-    const current = access.state !== "team" && overview.plan === "pro";
+  const paidCurrent =
+    access.state === "paid" &&
+    overview.plan === "pro" &&
+    (overview.entitlementSource === "paid" ||
+      (overview.entitlementSource === undefined && overview.subscription?.status === "active"));
+  if (access.state === "team") {
     return {
-      kind: current ? "current" : "purchase",
-      current,
-      purchasable: !current,
-      ctaLabel: current ? "Current plan" : purchaseCtaLabel(overview.plan),
-      ctaKind: current ? "none" : "checkout"
+      kind: "purchase",
+      current: false,
+      purchasable: true,
+      ctaLabel: purchaseCtaLabel(overview.plan),
+      ctaKind: "checkout"
+    };
+  }
+  if (paidCurrent) {
+    return {
+      kind: "current",
+      current: true,
+      purchasable: false,
+      ctaLabel: "Current plan",
+      ctaKind: "none"
     };
   }
   return {

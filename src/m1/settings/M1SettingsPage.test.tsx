@@ -1616,3 +1616,11 @@ test("the same save control renders and reports on web, desktop and ios", async 
     root.unmount();
   }
 });
+
+test("Settings carries a real support entry with a mailto link", () => {
+  const root = renderSettings();
+  const support = root.root.findByProps({ "data-testid": "m1-settings-support" });
+  const link = support.findByType("a");
+  expect(textContent(link)).toBe("Contact support");
+  expect(link.props.href).toBe("mailto:support@cottage.ai");
+});

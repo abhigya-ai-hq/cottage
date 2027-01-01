@@ -125,10 +125,10 @@ test("Free names Free in plain words", () => {
   expect(root.root.findAllByProps({ "data-testid": "m1-plan-access-timeline" })).toHaveLength(0);
 });
 
-test("Free plus an active reward names Pro from referral, never Free", () => {
+test("active reward on canonical Pro entitlement names Pro from referral, never Free", () => {
   const root = render(
     overview({
-      plan: "free",
+      plan: "pro",
       entitlementSource: "reward",
       referral: referral({ rewards: [reward({ status: "active", endsAt: END })] })
     })
@@ -330,4 +330,23 @@ test("referral action is hidden when acquisition is unavailable", () => {
     { onRefer: () => {} }
   );
   expect(button(root, "Refer a friend")).toBeUndefined();
+});
+
+test("store platforms show pending checkout as information without web checkout or retry", () => {
+  const root = render(
+    overview({
+      plan: "pro",
+      trial: trial({ status: "pending" }),
+      pendingCheckout: {
+        status: "pending",
+        url: "https://checkout.example.test/pending",
+        expiresAt: "2020-01-01T00:00:00.000Z"
+      }
+    }),
+    { allowPendingActions: false }
+  );
+  expect(root.root.findByProps({ "data-testid": "m1-plan-pending-checkout" })).toBeDefined();
+  expect(allText(root)).toContain("Confirming your trial");
+  expect(button(root, "Open checkout")).toBeUndefined();
+  expect(button(root, "Try again")).toBeUndefined();
 });

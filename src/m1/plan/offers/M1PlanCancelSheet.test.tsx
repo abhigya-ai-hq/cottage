@@ -149,3 +149,14 @@ test("absent cancelSubscription surfaces cancellation unavailable", () => {
   );
   expect(button(root, "Cancel auto-renew").props.disabled).toBe(true);
 });
+
+test("error disables support when neither handler nor support URL is available", async () => {
+  const root = mount({
+    supportUrl: undefined,
+    onOpenSupport: undefined,
+    onCancel: async () => ({ kind: "unavailable" })
+  });
+  await click(button(root, "Cancel auto-renew"));
+  expect(button(root, "Contact support").props.disabled).toBe(true);
+  expect(Boolean(button(root, "Try again").props.disabled)).toBe(false);
+});

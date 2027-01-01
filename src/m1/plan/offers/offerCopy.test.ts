@@ -106,7 +106,7 @@ describe("copy bank helpers", () => {
   test("uses the exact trial consent and disclosure phrases", () => {
     expect(TRIAL_COPY.cta).toBe("Start 7-day Pro trial");
     expect(trialConsentCopy("$29")).toBe(
-      "I understand Pro continues at $29/month after the 7-day trial unless I cancel."
+      "I understand Pro continues at $29/month after the trial unless I cancel."
     );
     expect(trialDisclosureCopy({ endsAt: END, firstChargeAt: CHARGE, price: "$29" }, OPTIONS)).toBe(
       "Your trial ends Jan 8, 2027 at 10:30 AM UTC. On Jan 15, 2027 at 10:30 AM UTC, Pro begins at $29/month, including tax where shown. Cancel any time before this charge."
@@ -672,6 +672,26 @@ describe("derivePlanUiState", () => {
       optional: true,
       note: "You have Pro from a referral. Subscribe to keep Pro after it ends."
     });
+
+    const canonicalReward = derivePlanUiState(
+      overview({
+        plan: "pro",
+        entitlementSource: "reward",
+        referral: referral({ rewards: [reward({ status: "active", endsAt: END })] })
+      }),
+      OPTIONS
+    );
+    expect(canonicalReward.entitledPlan).toBe("pro");
+    expect(canonicalReward.pro).toMatchObject({
+      kind: "reward_active",
+      current: false,
+      purchasable: true,
+      ctaLabel: "Choose Pro",
+      ctaKind: "checkout",
+      optional: true,
+      note: "You have Pro from a referral. Subscribe to keep Pro after it ends."
+    });
+    expect(isPlanPurchasable(canonicalReward, "pro")).toBe(true);
 
     const bankedMax = derivePlanUiState(
       overview({

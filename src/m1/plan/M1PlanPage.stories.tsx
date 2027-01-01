@@ -124,7 +124,7 @@ const TRIAL_AVAILABLE: BillingOverview = {
 
 const FREE_REWARD: BillingOverview = {
   ...FREE,
-  plan: "free",
+  plan: "pro",
   entitlementSource: "reward",
   referral: {
     enabled: true,
@@ -295,6 +295,7 @@ const meta = {
   parameters: { layout: "fullscreen" },
   args: {
     onBack: () => {},
+    onOpenSettings: () => {},
     initialCurrency: "USD" as const,
     billing: storyPort(FREE)
   },

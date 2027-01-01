@@ -17,6 +17,11 @@ export interface M1PlanAccessPanelProps {
   readonly onRefer?: () => void;
   readonly onOpenPendingCheckout?: (url: string) => void;
   readonly onRetryPendingCheckout?: () => void;
+  /**
+   * Whether pending-checkout actions may open the web checkout or retry it.
+   * Store platforms render the pending state as information only.
+   */
+  readonly allowPendingActions?: boolean;
 }
 
 const PANEL_CLASS = "rounded-m1-lg border border-m1-line bg-m1-surface p-5";
@@ -116,12 +121,15 @@ export function M1PlanAccessPanel({
   onUpdatePayment,
   onRefer,
   onOpenPendingCheckout,
-  onRetryPendingCheckout
+  onRetryPendingCheckout,
+  allowPendingActions = true
 }: M1PlanAccessPanelProps) {
   const options = { locale, timeZone };
   const copy = copyForAccess(overview, options);
   const derived = derivePlanUiState(overview, options);
   const pending = derived.pendingCheckout;
+  const pendingUrl = allowPendingActions ? pending?.url : undefined;
+  const pendingRetry = allowPendingActions ? pending?.canRetry === true : false;
   const pastDueNeedsSettingsFallback =
     copy.state === "past_due" &&
     (overview.manageUrl === null ||
@@ -202,27 +210,27 @@ export function M1PlanAccessPanel({
           className="flex flex-col gap-3 rounded-m1-md border border-m1-line bg-m1-surface-2 p-4"
         >
           <p className="text-m1-sm leading-5 text-m1-ink-2">{pending.detail}</p>
-          {pending.url === undefined && !pending.canRetry ? null : (
+          {pendingUrl === undefined && !pendingRetry ? null : (
             <div className="flex flex-wrap items-center gap-3">
-              {pending.url === undefined ? null : (
+              {pendingUrl === undefined ? null : (
                 <M1Button
                   variant="primary"
                   size="lg"
                   onClick={() => {
-                    if (pending.url === undefined) return;
+                    if (pendingUrl === undefined) return;
                     if (onOpenPendingCheckout !== undefined) {
-                      onOpenPendingCheckout(pending.url);
+                      onOpenPendingCheckout(pendingUrl);
                     } else if (typeof window !== "undefined") {
-                      window.open(pending.url, "_blank", "noopener,noreferrer");
+                      window.open(pendingUrl, "_blank", "noopener,noreferrer");
                     }
                   }}
                 >
                   Open checkout
                 </M1Button>
               )}
-              {pending.canRetry ? (
+              {pendingRetry ? (
                 <M1Button
-                  variant={pending.url === undefined ? "primary" : "secondary"}
+                  variant={pendingUrl === undefined ? "primary" : "secondary"}
                   size="lg"
                   disabled={onRetryPendingCheckout === undefined}
                   onClick={onRetryPendingCheckout}

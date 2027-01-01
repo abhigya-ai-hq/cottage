@@ -1363,14 +1363,14 @@ function M1PlanPageView({
     openExternalUrl(url);
   }
 
-  function supportAction(): void {
+  function supportDestination(): (() => void) | undefined {
     const overview = loadState.status === "ready" ? loadState.overview : null;
     const support = overview?.supportUrl?.trim();
     if (support !== undefined && support !== "") {
-      openSupportUrl(support);
-      return;
+      return () => openSupportUrl(support);
     }
-    onOpenSettings?.();
+    if (onOpenSettings !== undefined) return () => onOpenSettings();
+    return undefined;
   }
 
   function handleUpdatePayment(): void {
@@ -1388,11 +1388,17 @@ function M1PlanPageView({
     onOpenSettings?.();
   }
 
+  function isStorePlatformNow(): boolean {
+    return storePlatform === "android" || storePlatform === "ios";
+  }
+
   function handleOpenPendingCheckout(url: string): void {
+    if (isStorePlatformNow()) return;
     openExternalUrl(url);
   }
 
   function handleRetryPendingTrial(): void {
+    if (isStorePlatformNow()) return;
     if (loadState.status !== "ready" || derived?.pendingCheckout?.canRetry !== true) return;
     const trial = loadState.overview.trial;
     if (trial === undefined) return;
@@ -1509,6 +1515,10 @@ function M1PlanPageView({
 
     const activeTeam = activeTeamWorkspace(overview);
     const canCancel = typeof billing?.cancelSubscription === "function" && derived !== null;
+    const hasPaymentDestination =
+      (overview.manageUrl?.trim() ?? "") !== "" ||
+      (overview.supportUrl?.trim() ?? "") !== "" ||
+      onOpenSettings !== undefined;
     const accessPanel = (
       <M1PlanAccessPanel
         overview={overview}
@@ -1516,10 +1526,11 @@ function M1PlanPageView({
         timeZone={timeZone}
         onCancel={canCancel ? () => setCancelSheetOpen(true) : undefined}
         onContinuePro={goToChooser}
-        onUpdatePayment={handleUpdatePayment}
+        onUpdatePayment={hasPaymentDestination ? handleUpdatePayment : undefined}
         onRefer={handleRefer}
-        onOpenPendingCheckout={handleOpenPendingCheckout}
-        onRetryPendingCheckout={handleRetryPendingTrial}
+        onOpenPendingCheckout={isStorePlatform ? undefined : handleOpenPendingCheckout}
+        onRetryPendingCheckout={isStorePlatform ? undefined : handleRetryPendingTrial}
+        allowPendingActions={!isStorePlatform}
       />
     );
     const showWebChooser =
@@ -1544,16 +1555,22 @@ function M1PlanPageView({
       switch (pro.kind) {
         case "trial_available": {
           const consentVersion = trialSummary?.consentVersion ?? "";
+          const endsAt = trialSummary?.endsAt ?? trialSummary?.accessEndsAt;
+          const firstChargeAt = trialSummary?.firstChargeAt;
+          const exactMoment = (value: string | undefined): value is string =>
+            value !== undefined && value.trim() !== "" && Number.isFinite(Date.parse(value));
+          const hasDates = exactMoment(endsAt) && exactMoment(firstChargeAt);
           const hasConsent = consentVersion.trim() !== "";
+          const canStartTrial = hasConsent && hasDates;
           const proPrices = plan.prices[currency];
           const price = formatBillingMoney(proPrices.monthlyMinor, currency);
           const taxLine = taxLineFor(currency, proPrices, "monthly");
           const terms =
-            hasConsent && trialTermsOpen && trialSummary !== undefined ? (
+            canStartTrial && trialTermsOpen && trialSummary !== undefined ? (
               <M1PlanTrialTerms
                 days={trialSummary.days}
-                endsAt={trialSummary.endsAt ?? trialSummary.accessEndsAt}
-                firstChargeAt={trialSummary.firstChargeAt}
+                endsAt={endsAt}
+                firstChargeAt={firstChargeAt}
                 price={price}
                 taxLine={taxLine}
                 consentVersion={consentVersion}
@@ -1568,7 +1585,7 @@ function M1PlanPageView({
                 }
                 onClose={() => setTrialTermsOpen(false)}
               />
-            ) : hasConsent ? undefined : (
+            ) : canStartTrial ? undefined : (
               <p
                 data-testid="m1-plan-trial-reload"
                 role="status"
@@ -1583,12 +1600,12 @@ function M1PlanPageView({
             pill: pro.pill ?? "7 days free",
             note: `7 days free, then ${price}/month.`,
             ctaLabel: pro.ctaLabel,
-            ctaDisabled: !hasConsent || pendingPlan !== null || checkoutConfirming,
+            ctaDisabled: !canStartTrial || pendingPlan !== null || checkoutConfirming,
             displayCycle: "monthly",
-            hideCta: hasConsent && trialTermsOpen,
+            hideCta: canStartTrial && trialTermsOpen,
             extraContent: terms,
             onChoose: () => {
-              if (!hasConsent) return;
+              if (!canStartTrial) return;
               setTrialTermsOpen(true);
             }
           };
@@ -1923,7 +1940,7 @@ function M1PlanPageView({
           loadState.overview.subscription?.cancelAtPeriodEnd === true
         }
         onCancel={typeof billing?.cancelSubscription === "function" ? handleCancelTrial : undefined}
-        onOpenSupport={supportAction}
+        onOpenSupport={supportDestination()}
         supportUrl={loadState.overview.supportUrl}
         locale={locale}
         timeZone={timeZone}

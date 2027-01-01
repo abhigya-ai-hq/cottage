@@ -1431,6 +1431,17 @@ export function M1SettingsPage({
               </Section>
             ) : null}
           </div>
+
+          <div
+            data-testid="m1-settings-support"
+            className="flex flex-col gap-1 border-t border-m1-line pt-6"
+          >
+            <p className="text-m1-body font-medium leading-6 text-m1-ink">Need help?</p>
+            <p className={rowHint}>Questions about billing, access, or your account.</p>
+            <a href="mailto:support@cottage.ai" className={textAction}>
+              Contact support
+            </a>
+          </div>
         </div>
       </div>
 

@@ -22,8 +22,11 @@ export interface M1PlanTrialTermsProps {
   readonly onClose?: () => void;
 }
 
+function isExactMoment(value: string | undefined): value is string {
+  return value !== undefined && value.trim() !== "" && Number.isFinite(Date.parse(value));
+}
+
 export function M1PlanTrialTerms({
-  days = 7,
   endsAt,
   firstChargeAt,
   price,
@@ -41,15 +44,14 @@ export function M1PlanTrialTerms({
   const priceId = `m1-trial-price-${generatedId}`;
   const checkboxId = `m1-trial-consent-${generatedId}`;
   const consentReady = consentVersion.trim() !== "";
-  const hasDates =
-    endsAt !== undefined &&
-    endsAt.trim() !== "" &&
-    firstChargeAt !== undefined &&
-    firstChargeAt.trim() !== "";
-  const disclosure = hasDates
-    ? trialDisclosureCopy({ endsAt, firstChargeAt, price }, { locale, timeZone })
-    : `Your ${days}-day trial ends, then Pro begins at ${price}/month, including tax where shown. Cancel any time before this charge.`;
-  const canConfirm = consentReady && checked && !pending;
+  const endsReady = isExactMoment(endsAt);
+  const chargeReady = isExactMoment(firstChargeAt);
+  const datesReady = endsReady && chargeReady;
+  const disclosure =
+    endsReady && chargeReady
+      ? trialDisclosureCopy({ endsAt, firstChargeAt, price }, { locale, timeZone })
+      : "Trial charge dates aren't available. Reload the page to try again.";
+  const canConfirm = consentReady && datesReady && checked && !pending;
 
   return (
     <div
@@ -87,7 +89,7 @@ export function M1PlanTrialTerms({
         <span className="min-w-0">{trialConsentCopy(price)}</span>
       </label>
 
-      {consentReady ? null : (
+      {consentReady && datesReady ? null : (
         <p
           role="status"
           data-testid="m1-plan-trial-reload"
