@@ -1,41 +1,8 @@
 import { useEffect, useState, type CSSProperties } from "react";
-import { FileText, PenLine, Scale, type LucideIcon } from "lucide-react";
 
 export const M1_START_COPY = {
   hero: "What are we working on?"
 } as const;
-
-export type M1StarterIcon = LucideIcon;
-
-export interface M1Starter {
-  id: string;
-  /** The seed written into the composer, and the chip's visible label. */
-  label: string;
-  prompt: string;
-  icon: M1StarterIcon;
-}
-
-/** Retained for older callers; the start sheet no longer renders starter chips. */
-export const M1_STARTERS: readonly M1Starter[] = [
-  {
-    id: "decide",
-    label: "Pressure-test a decision",
-    prompt: "Pressure-test a decision",
-    icon: Scale
-  },
-  {
-    id: "draft",
-    label: "Draft a difficult message",
-    prompt: "Draft a difficult message",
-    icon: PenLine
-  },
-  {
-    id: "explain",
-    label: "Explain a tricky clause",
-    prompt: "Explain a tricky clause",
-    icon: FileText
-  }
-];
 
 /**
  * The one entrance on the sheet. One soft settle for the seal and headline,
