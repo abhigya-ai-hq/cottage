@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { Meta, StoryObj } from "@storybook/react";
 import { useOptionalTheme } from "@/contexts/ThemeContext";
 import type { AuthPort } from "@/ports/auth";
+import type { FileSaveOutcome } from "@/ports/file";
 import type { SessionsPort } from "@/adapters/better-auth/sessions";
 import type { ConversationRecord } from "@/m1/conversationStore";
 import { Sessions, type DeviceTablePort } from "@/m1/Sessions";
@@ -11,7 +12,7 @@ import type { MemoryRepository } from "@/m1/evoluMemory";
 import type { MemoryEnabledStorage } from "@/m1/memory/memoryEnabled";
 import { MEMORY_ENABLED_STORAGE_KEY } from "@/m1/memory/memoryEnabled";
 import type { MemoryRecord } from "@/m1/memory/types";
-import { M1ExportSourceContext } from "@/m1/export";
+import { M1ExportSourceContext, type ExportFile } from "@/m1/export";
 import {
   M1_PREFERENCES_SCHEMA,
   M1_PREFERENCES_STORAGE_KEY,
@@ -19,6 +20,7 @@ import {
 } from "@/m1/preferences";
 import {
   M1SettingsPage,
+  type AccountDataPort,
   type DeviceGrantsPort,
   type M1SettingsTheme
 } from "@/m1/settings/M1SettingsPage";
@@ -413,6 +415,21 @@ const STORY_READ_ALOUD: ReadAloudEngine = createReadAloud(
   }
 );
 
+const ACCOUNT_STORY_FILE: ExportFile = {
+  fileName: "cottage-account-data-2026-12-01.json",
+  mime: "application/json;charset=utf-8",
+  parts: ['{"kind":"cottage.account.export","plaintext":true}']
+};
+
+const STORY_ACCOUNT_DATA: AccountDataPort = {
+  exportAccountData: async () => ({ kind: "ok", file: ACCOUNT_STORY_FILE }),
+  deleteAccount: async () => ({ kind: "deleted" })
+};
+
+async function storySaveAccountData(): Promise<FileSaveOutcome> {
+  return { status: "requested" };
+}
+
 /**
  * A quiet, empty desk: the page is the subject. The wrapper supplies the same
  * token scope the app shell does (`data-m1-app`) and the positioned parent the
@@ -424,6 +441,7 @@ function PageStage({
   email = "person@example.test",
   textSize,
   exportOpen = false,
+  deleteOpen = false,
   devicesPanel,
   deviceGrants,
   trustDetails,
@@ -432,7 +450,10 @@ function PageStage({
   memoryStorage,
   memoryEventTarget,
   tab = "appearance",
-  onOpenConnectors
+  onOpenConnectors,
+  accountData,
+  onOpenPlan,
+  save
 }: {
   historyMode: "local" | "synced";
   storageLabel: string;
@@ -440,6 +461,7 @@ function PageStage({
   email?: string | null;
   textSize?: "larger";
   exportOpen?: boolean;
+  deleteOpen?: boolean;
   devicesPanel?: ReactNode;
   deviceGrants?: DeviceGrantsPort;
   trustDetails?: ReactNode;
@@ -452,6 +474,9 @@ function PageStage({
   tab?: SettingsTab;
   /** The Connectors row exists only where the connector runtime does. */
   onOpenConnectors?: () => void;
+  accountData?: AccountDataPort;
+  onOpenPlan?: () => void;
+  save?: (file: ExportFile) => Promise<FileSaveOutcome>;
 }) {
   const themeContext = useOptionalTheme();
   const compact = useIsCompactLayout();
@@ -490,6 +515,9 @@ function PageStage({
           onOpenConnectors={onOpenConnectors}
           conversationCount={RECORDS.length}
           storageLabel={storageLabel}
+          accountData={accountData}
+          onOpenPlan={onOpenPlan}
+          save={save}
           dataActions={
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
               <p className="text-m1-sm leading-5 text-m1-ink-3">{clearAllCopy.hint}</p>
@@ -508,6 +536,7 @@ function PageStage({
           memoryStorage={memoryStorage}
           memoryEventTarget={memoryEventTarget}
           initialExportOpen={exportOpen}
+          initialDeleteOpen={deleteOpen}
           tab={tab}
           compact={compact}
           onOpenSections={compact ? () => {} : undefined}
@@ -722,4 +751,33 @@ export const Permissions: Story = {
 export const Export: Story = {
   name: "Settings — export",
   render: () => <PageStage historyMode="synced" storageLabel="Synced" tab="data" exportOpen />
+};
+
+export const DataAccount: Story = {
+  name: "Settings — data and account",
+  render: () => (
+    <PageStage
+      historyMode="synced"
+      storageLabel="Synced"
+      tab="data"
+      accountData={STORY_ACCOUNT_DATA}
+      onOpenPlan={() => {}}
+      save={storySaveAccountData}
+    />
+  )
+};
+
+export const DeleteAccount: Story = {
+  name: "Settings — delete account",
+  render: () => (
+    <PageStage
+      historyMode="synced"
+      storageLabel="Synced"
+      tab="data"
+      accountData={STORY_ACCOUNT_DATA}
+      onOpenPlan={() => {}}
+      save={storySaveAccountData}
+      deleteOpen
+    />
+  )
 };

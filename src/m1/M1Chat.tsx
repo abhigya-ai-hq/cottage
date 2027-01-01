@@ -10729,6 +10729,7 @@ export function M1Chat({
                 conversationCount={currentRecords.length}
                 storageLabel={storageLabel}
                 dataActions={clearAllAction}
+                onOpenPlan={billing === null ? undefined : () => openPlan()}
                 save={filePort?.save}
                 tab={shownSettingsTab}
                 compact={compact}
