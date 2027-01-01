@@ -107,7 +107,7 @@ export function RemovedDeviceScreen({
         }
       : {
           title: "Link this device again?",
-          body: "Linking again creates a new device identity without deleting threads stored on this device. The old device stays removed. You will need a link from a device you still control.",
+          body: "Linking again sets this device up as new without deleting threads stored on this device. The old device stays removed. You will need a link from a device you still control.",
           action: "Link again",
           run: onRelink
         };

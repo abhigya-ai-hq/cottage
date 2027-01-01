@@ -68,7 +68,7 @@ test("a changed digest is its own state, not a verification failure", () => {
 
 test("the blocked screen names what changed and why it matters", () => {
   const changed = trustWith("changed");
-  expect(trustDigestBlockTitle(changed)).toBe("The router's code changed");
+  expect(trustDigestBlockTitle(changed)).toBe("The AI service's code changed");
   expect(trustDigestBlockDescription(changed, HOST)).toContain(HOST);
   expect(trustDigestBlockDescription(changed, HOST)).toContain(
     "attested different code from the one you accepted"
@@ -80,7 +80,7 @@ test("the blocked screen names what changed and why it matters", () => {
   const unreadable = trustWith("unreadable");
   expect(trustDigestBlockTitle(unreadable)).toBe("The saved code can't be read");
   expect(trustDigestBlockDescription(unreadable, HOST)).toContain("can't be read");
-  expect(trustDigestBlockDescription(unreadable, undefined)).toContain("This router");
+  expect(trustDigestBlockDescription(unreadable, undefined)).toContain("This AI service");
 });
 
 test("the card's three facts stay in the plain voice, in order", () => {

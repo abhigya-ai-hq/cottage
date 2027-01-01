@@ -348,7 +348,7 @@ function TextSizeControl({
       ? "Couldn't save on this device, so this size lasts until you close the app."
       : notice.kind === "saved"
         ? "Saved."
-        : "On this device only.";
+        : "";
 
   function choose(next: M1TextSize): void {
     if (next === textSize) return;
@@ -400,7 +400,7 @@ function VerbosityControls({ storage }: { storage?: M1PreferenceStorage | null }
   );
   const [notice, setNotice] = useState<TextSizeNotice>({ kind: "idle" });
 
-  const copy = notice.kind === "failed" ? "Couldn't save on this device." : "On this device only.";
+  const copy = notice.kind === "failed" ? "Couldn't save on this device." : "";
 
   function choose(next: boolean): void {
     setShowToolDetail(next);
@@ -418,11 +418,7 @@ function VerbosityControls({ storage }: { storage?: M1PreferenceStorage | null }
   );
 
   return (
-    <SettingRow
-      label="Show extra detail while the assistant works"
-      labelId={TOOL_DETAIL_LABEL_ID}
-      hint={status}
-    >
+    <SettingRow label="Show work details" labelId={TOOL_DETAIL_LABEL_ID} hint={status}>
       <SegmentedChoice
         testId="m1-settings-tool-detail-group"
         labelId={TOOL_DETAIL_LABEL_ID}
@@ -1345,12 +1341,12 @@ export function M1SettingsPage({
                   >
                     <span className="min-w-0 flex-1">
                       <span className="block text-m1-body font-medium leading-6 text-m1-ink">
-                        Sync registration
+                        Save to your account
                       </span>
                       <span className={cn(rowHint, "block")}>
                         {syncRegistration.needsAction
-                          ? "This device isn't syncing this account"
-                          : "This device syncs threads with your account"}
+                          ? "This device isn't saving to your account"
+                          : "This device saves threads to your account"}
                       </span>
                     </span>
                     <ChevronRight
@@ -1427,10 +1423,6 @@ export function M1SettingsPage({
                 {trustDetails === undefined ? null : (
                   <div className="flex min-w-0 flex-col">{trustDetails}</div>
                 )}
-                <p data-testid="m1-settings-trust-controls-note" className={rowHint}>
-                  Shell commands stay sandboxed to the folder; web search sends queries and page
-                  addresses through Kagi outside the enclave. Both live in the composer.
-                </p>
               </Section>
             ) : null}
           </div>

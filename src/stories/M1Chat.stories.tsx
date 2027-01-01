@@ -1291,7 +1291,7 @@ export const TrustUnreachable: Story = {
  * names the saved-here state while conversation storage holds the thread.
  */
 export const SavedHere: Story = {
-  name: "Saved here (not syncing)",
+  name: "Saved here (not saving to your account)",
   args: {
     auth: signedInAuth,
     connect: verifiedConnect,

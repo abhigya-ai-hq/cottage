@@ -101,7 +101,7 @@ function SidebarStage({ initialWidth }: { initialWidth?: number }) {
         onSetConversationPinned={() => {}}
         accountEmail="person@example.test"
         statusTone="ok"
-        statusLabel="Synced"
+        statusLabel="Saved to your account"
         connectors={{ open: false, onOpen: () => {} }}
         onOpenSettings={() => {}}
         onOpenCommandPalette={() => {}}

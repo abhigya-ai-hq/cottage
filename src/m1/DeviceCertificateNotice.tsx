@@ -95,7 +95,7 @@ export function DeviceCertificateNotice({
               variant="ghost"
               size="sm"
               className="px-2"
-              aria-label="Dismiss sync notice"
+              aria-label="Dismiss notice"
               data-testid="m1-cert-notice-dismiss"
               onClick={onDismiss}
               disabled={busy}

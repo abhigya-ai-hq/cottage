@@ -93,8 +93,8 @@ export function WorkspaceResetDialog({
             Delete threads and reset?
           </h2>
           <p id={descriptionId} className="text-pretty text-m1-sm leading-5 text-m1-ink-2">
-            Threads are deleted from Cottage. Other devices stop syncing and can still read the
-            threads saved on them. This can&apos;t be undone.
+            Threads are deleted from Cottage. Other devices stop updating and keep the threads saved
+            on them. This can&apos;t be undone.
           </p>
         </div>
         {error === null ? null : (
