@@ -179,9 +179,7 @@ jobs:
               exit 1
               ;;
           esac
-          echo "COTTAGE_PROXY_URL=$RELEASE_PROXY_URL" >> "$GITHUB_ENV"
-          echo "VITE_PROXY_URL=$RELEASE_PROXY_URL" >> "$GITHUB_ENV"
-          echo "exported COTTAGE_PROXY_URL and VITE_PROXY_URL from the single release variable"
+          echo "validated release proxy environment"
 
       - name: Set up Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -217,6 +215,14 @@ jobs:
 
       - name: Test
         run: bun run test
+
+      - name: Export release proxy environment
+        shell: bash
+        env:
+          RELEASE_PROXY_URL: ${{ vars.COTTAGE_PROXY_URL }}
+        run: |
+          echo "COTTAGE_PROXY_URL=$RELEASE_PROXY_URL" >> "$GITHUB_ENV"
+          echo "VITE_PROXY_URL=$RELEASE_PROXY_URL" >> "$GITHUB_ENV"
 
       - name: Stage owner release trust roots
         id: stage_trust_roots
@@ -632,9 +638,7 @@ jobs:
               exit 1
               ;;
           esac
-          echo "COTTAGE_PROXY_URL=$RELEASE_PROXY_URL" >> "$GITHUB_ENV"
-          echo "VITE_PROXY_URL=$RELEASE_PROXY_URL" >> "$GITHUB_ENV"
-          echo "exported COTTAGE_PROXY_URL and VITE_PROXY_URL from the single release variable"
+          echo "validated release proxy environment"
 
       - name: Set up Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -682,6 +686,14 @@ jobs:
         if: runner.os != 'Windows'
         run: bun run test
 
+      - name: Export release proxy environment
+        shell: bash
+        env:
+          RELEASE_PROXY_URL: ${{ vars.COTTAGE_PROXY_URL }}
+        run: |
+          echo "COTTAGE_PROXY_URL=$RELEASE_PROXY_URL" >> "$GITHUB_ENV"
+          echo "VITE_PROXY_URL=$RELEASE_PROXY_URL" >> "$GITHUB_ENV"
+
       - name: Stage owner release trust roots
         id: stage_trust_roots
         shell: bash
@@ -727,6 +739,11 @@ jobs:
         if: runner.os == 'Linux'
         shell: bash
         run: bash src-tauri/scripts/provide-linux-onnxruntime.sh >> "$GITHUB_ENV"
+
+      - name: Install unzip (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: choco install unzip -y --no-progress
 
       - name: Provide ONNX Runtime and VC runtime pins (Windows)
         if: runner.os == 'Windows'
