@@ -412,6 +412,7 @@ jobs:
         env:
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          NOTARY_TIMEOUT_SECONDS: "5400"
         run: |
           set -euo pipefail
           bundle_root="src-tauri/target/universal-apple-darwin/release/bundle"
@@ -425,27 +426,7 @@ jobs:
           app_zip="$RUNNER_TEMP/cottage-app-notarize.zip"
           rm -f "$app_zip"
           ditto -c -k --sequesterRsrc --keepParent "$app" "$app_zip"
-          notary_json="$RUNNER_TEMP/app-notarytool-result.json"
-          submit_rc=0
-          xcrun notarytool submit "$app_zip" \
-            --key "$APPLE_API_KEY_PATH" \
-            --key-id "$APPLE_API_KEY" \
-            --issuer "$APPLE_API_ISSUER" \
-            --wait --timeout 120m --output-format json > "$notary_json" || submit_rc=$?
-          parse_notary_field() {
-            node -e '
-              const fs = require("node:fs");
-              const payload = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
-              process.stdout.write(String(payload[process.argv[2]] ?? ""));
-            ' "$notary_json" "$1"
-          }
-          status=$(parse_notary_field status 2>/dev/null || true)
-          submission_id=$(parse_notary_field id 2>/dev/null || true)
-          if [ "$submit_rc" -ne 0 ] || [ "$status" != "Accepted" ]; then
-            echo "app notarization failed: submission id ${submission_id:-unknown}, status ${status:-unknown}" >&2
-            exit 1
-          fi
-          echo "app notarization accepted: submission ${submission_id}"
+          bash scripts/release/notarize.sh "$app_zip"
           xcrun stapler staple "$app"
           xcrun stapler validate "$app"
 
@@ -515,6 +496,7 @@ jobs:
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          NOTARY_TIMEOUT_SECONDS: "5400"
         run: |
           set -euo pipefail
           expected_identity="Developer ID Application: Abhigya AI Private Limited (UVLRK3ZDWK)"
@@ -531,27 +513,7 @@ jobs:
           hdiutil create -volname "Cottage" -srcfolder "$dmg_stage" -ov -format UDZO "$final_dmg" >/dev/null
           security unlock-keychain -p "$(cat "$APPLE_KEYCHAIN_PASSWORD_FILE")" "$APPLE_KEYCHAIN_PATH"
           codesign --force --sign "$APPLE_SIGNING_IDENTITY" --keychain "$APPLE_KEYCHAIN_PATH" --timestamp "$final_dmg"
-          notary_json="$RUNNER_TEMP/dmg-notarytool-result.json"
-          submit_rc=0
-          xcrun notarytool submit "$final_dmg" \
-            --key "$APPLE_API_KEY_PATH" \
-            --key-id "$APPLE_API_KEY" \
-            --issuer "$APPLE_API_ISSUER" \
-            --wait --timeout 120m --output-format json > "$notary_json" || submit_rc=$?
-          parse_notary_field() {
-            node -e '
-              const fs = require("node:fs");
-              const payload = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
-              process.stdout.write(String(payload[process.argv[2]] ?? ""));
-            ' "$notary_json" "$1"
-          }
-          status=$(parse_notary_field status 2>/dev/null || true)
-          submission_id=$(parse_notary_field id 2>/dev/null || true)
-          if [ "$submit_rc" -ne 0 ] || [ "$status" != "Accepted" ]; then
-            echo "DMG notarization failed: submission id ${submission_id:-unknown}, status ${status:-unknown}" >&2
-            exit 1
-          fi
-          echo "DMG notarization accepted: submission ${submission_id}"
+          bash scripts/release/notarize.sh "$final_dmg"
           xcrun stapler staple "$final_dmg"
           xcrun stapler validate "$final_dmg"
           codesign --verify --verbose=2 "$final_dmg"
