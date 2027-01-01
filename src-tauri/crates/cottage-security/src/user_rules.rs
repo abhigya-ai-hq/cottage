@@ -11,6 +11,7 @@
 
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
+#[cfg(unix)]
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -40,9 +41,11 @@ pub const MAX_SEGMENT_TOKENS: usize = 128;
 pub const MAX_TOKEN_BYTES: usize = 4096;
 
 /// The runtime directory mode.
+#[cfg(unix)]
 const DIRECTORY_MODE: u32 = 0o700;
 
 /// The rule-file mode: owner read and write only.
+#[cfg(unix)]
 const FILE_MODE: u32 = 0o600;
 
 /// A command that cannot become an exact rule.
@@ -277,7 +280,7 @@ pub fn save_rules(path: &Path, rules: &[Rule]) -> Result<(), RulesError> {
             "the runtime directory is a symlink",
         )));
     }
-    fs::set_permissions(parent, fs::Permissions::from_mode(DIRECTORY_MODE))?;
+    tighten_directory(parent)?;
 
     match fs::symlink_metadata(path) {
         Ok(metadata) if metadata.file_type().is_symlink() => {
@@ -309,16 +312,27 @@ fn temp_path(path: &Path) -> PathBuf {
     path.with_file_name(format!(".{name}.{}.{serial}.tmp", std::process::id()))
 }
 
+#[cfg(unix)]
+fn tighten_directory(path: &Path) -> io::Result<()> {
+    fs::set_permissions(path, fs::Permissions::from_mode(DIRECTORY_MODE))
+}
+
+#[cfg(not(unix))]
+fn tighten_directory(_path: &Path) -> io::Result<()> {
+    Ok(())
+}
+
 fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(FILE_MODE)
-        .open(path)?;
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    options.mode(FILE_MODE);
+    let mut file = options.open(path)?;
     file.write_all(bytes)?;
     file.sync_all()?;
     // `create_new` with `.mode` is subject to the umask; set the mode again so
     // the file is exactly 0600 whatever the process inherited.
+    #[cfg(unix)]
     fs::set_permissions(path, fs::Permissions::from_mode(FILE_MODE))?;
     // Keep the handle alive until the bytes are on disk.
     drop(file);
@@ -402,8 +416,11 @@ mod tests {
         let loaded = load_rules(&path);
         assert_eq!(loaded.rules, rules);
         assert!(loaded.warning.is_none());
-        let metadata = fs::metadata(&path).expect("metadata");
-        assert_eq!(metadata.permissions().mode() & 0o777, FILE_MODE);
+        #[cfg(unix)]
+        {
+            let metadata = fs::metadata(&path).expect("metadata");
+            assert_eq!(metadata.permissions().mode() & 0o777, FILE_MODE);
+        }
         assert_eq!(
             fs::read_dir(dir.path()).expect("dir").count(),
             1,
@@ -423,6 +440,7 @@ mod tests {
         assert!(loaded.warning.is_some());
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_symlinked_file_is_refused() {
         let dir = tempfile::tempdir().expect("temp dir");
