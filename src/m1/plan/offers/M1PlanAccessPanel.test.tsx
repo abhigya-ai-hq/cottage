@@ -332,6 +332,17 @@ test("referral action is hidden when acquisition is unavailable", () => {
   expect(button(root, "Refer a friend")).toBeUndefined();
 });
 
+test("referral action is hidden on a store surface even when the capability flag is missing", () => {
+  const root = render(
+    overview({
+      plan: "free",
+      referral: referral()
+    }),
+    { onRefer: () => {}, allowAcquisition: false }
+  );
+  expect(button(root, "Refer a friend")).toBeUndefined();
+});
+
 test("store platforms show pending checkout as information without web checkout or retry", () => {
   const root = render(
     overview({

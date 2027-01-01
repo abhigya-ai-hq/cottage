@@ -2114,12 +2114,13 @@ test("phone with a banked reward shows only reward status on the plan page", asy
   root.unmount();
 });
 
-test("invitee claim entry is gated by canClaim and refreshes after a neutral applied result", async () => {
+test("invitee claim entry is gated by canClaim and keeps its neutral result after refresh clears canClaim", async () => {
   const claimable = referralOverview({}, { canClaim: true, code: undefined, sharePath: undefined });
+  const claimed = referralOverview({}, { canClaim: false, code: undefined, sharePath: undefined });
   const { port, claimCodes, overviewCalls } = fakePort({
     overviews: [
       { kind: "ok", overview: claimable },
-      { kind: "ok", overview: claimable }
+      { kind: "ok", overview: claimed }
     ],
     claimReferral: async () => ({ kind: "applied" })
   });
@@ -2137,6 +2138,7 @@ test("invitee claim entry is gated by canClaim and refreshes after a neutral app
   expect(claimCodes).toEqual(["FRIEND-CODE-1234"]);
   expect(overviewCalls()).toBe(2);
   expect(allText(root)).toContain("Referral code applied.");
+  expect(button(root, "Have a code?")).toBeUndefined();
   root.unmount();
 });
 
@@ -2165,5 +2167,72 @@ test("replace code calls the billing port, rotates the displayed code, and refre
   expect(text(root.root.findByProps({ "data-testid": "m1-plan-referral-code" }))).toBe(
     "NEW-CODE-9Q4Z"
   );
+  root.unmount();
+});
+
+test("store platforms hide Refer a friend and the panel even when capability is true or missing", async () => {
+  const withTrue = referralOverview();
+  const missingCapabilities = overview({
+    referral: {
+      enabled: true,
+      canClaim: false,
+      code: REFERRAL_CODE,
+      sharePath: REFERRAL_SHARE_PATH,
+      rewards: [],
+      rewardDays: { pro: 15, max: 30, ultra: 60 }
+    }
+  });
+  for (const overviewValue of [withTrue, missingCapabilities]) {
+    for (const storePlatform of ["ios", "android"] as const) {
+      const { port } = fakePort({ overview: overviewValue });
+      const root = await mount(port, { storePlatform });
+      expect(root.root.findAllByProps({ "data-testid": "m1-plan-referral" })).toHaveLength(0);
+      expect(button(root, "Refer a friend")).toBeUndefined();
+      expect(allText(root)).not.toContain(REFERRAL_CODE);
+      root.unmount();
+    }
+  }
+});
+
+test("Refer a friend scrolls to and focuses the rendered referral target", async () => {
+  const { port } = fakePort({ overview: referralOverview() });
+  const root = await mount(port);
+  const g = globalThis as unknown as { document?: unknown; HTMLElement?: unknown };
+  const hadDocument = Object.prototype.hasOwnProperty.call(g, "document");
+  const hadHTMLElement = Object.prototype.hasOwnProperty.call(g, "HTMLElement");
+  const previousDocument = g.document;
+  const previousHTMLElement = g.HTMLElement;
+  class FakeHTMLElement {
+    readonly scrollCalls: unknown[] = [];
+    readonly focusCalls: unknown[] = [];
+    scrollIntoView(options?: unknown): void {
+      this.scrollCalls.push(options);
+    }
+    focus(options?: unknown): void {
+      this.focusCalls.push(options);
+    }
+  }
+  const target = new FakeHTMLElement();
+  const selectors: string[] = [];
+  g.document = {
+    querySelector: (selector: string) => {
+      selectors.push(selector);
+      return selector === '[data-testid="m1-plan-referral"]' ? target : null;
+    }
+  };
+  g.HTMLElement = FakeHTMLElement;
+  try {
+    await act(async () => {
+      button(root, "Refer a friend")?.props.onClick();
+    });
+  } finally {
+    if (hadDocument) g.document = previousDocument;
+    else Reflect.deleteProperty(g, "document");
+    if (hadHTMLElement) g.HTMLElement = previousHTMLElement;
+    else Reflect.deleteProperty(g, "HTMLElement");
+  }
+  expect(selectors).toEqual(['[data-testid="m1-plan-referral"]']);
+  expect(target.scrollCalls).toEqual([{ block: "start" }]);
+  expect(target.focusCalls).toEqual([{ preventScroll: true }]);
   root.unmount();
 });

@@ -22,6 +22,11 @@ export interface M1PlanAccessPanelProps {
    * Store platforms render the pending state as information only.
    */
   readonly allowPendingActions?: boolean;
+  /**
+   * Whether referral acquisition is available on this surface. Store platforms
+   * pass false so the action never points at a hidden referral panel.
+   */
+  readonly allowAcquisition?: boolean;
 }
 
 const PANEL_CLASS = "rounded-m1-lg border border-m1-line bg-m1-surface p-5";
@@ -122,7 +127,8 @@ export function M1PlanAccessPanel({
   onRefer,
   onOpenPendingCheckout,
   onRetryPendingCheckout,
-  allowPendingActions = true
+  allowPendingActions = true,
+  allowAcquisition = true
 }: M1PlanAccessPanelProps) {
   const options = { locale, timeZone };
   const copy = copyForAccess(overview, options);
@@ -146,6 +152,7 @@ export function M1PlanAccessPanel({
   const bankedRewards =
     overview.referral?.rewards.filter((reward) => reward.status === "banked") ?? [];
   const showRefer =
+    allowAcquisition &&
     onRefer !== undefined &&
     overview.referral?.enabled === true &&
     overview.capabilities?.referralAcquisition !== false;

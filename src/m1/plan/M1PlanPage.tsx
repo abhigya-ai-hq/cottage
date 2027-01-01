@@ -1565,6 +1565,7 @@ function M1PlanPageView({
         onOpenPendingCheckout={isStorePlatform ? undefined : handleOpenPendingCheckout}
         onRetryPendingCheckout={isStorePlatform ? undefined : handleRetryPendingTrial}
         allowPendingActions={!isStorePlatform}
+        allowAcquisition={!isStorePlatform}
       />
     );
     const showWebChooser =

@@ -494,6 +494,46 @@ test("claim disclosure appears only when enabled and canClaim, and returns neutr
   expect(allText(rejected)).not.toMatch(/fraud|invalid code|expired code/i);
 });
 
+test("claim result stays visible after a refresh clears canClaim", async () => {
+  const claimable: BillingReferralSummary = {
+    enabled: true,
+    canClaim: true,
+    rewards: [],
+    rewardDays: { pro: 15, max: 30, ultra: 60 }
+  };
+  const root = await mount(
+    { referral: claimable },
+    { onClaimCode: async () => ({ kind: "applied" }) }
+  );
+  await click(button(root, "Have a code?"));
+  const input = root.root.findByType("input");
+  await act(async () => {
+    input.props.onChange({ target: { value: "FRIEND-CODE-1234" } });
+  });
+  await act(async () => {
+    root.root.findByType("form").props.onSubmit({ preventDefault: () => {} });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  expect(allText(root)).toContain("Referral code applied.");
+
+  await act(async () => {
+    root.update(
+      <M1PlanReferralPanel
+        overview={overview({
+          referral: { ...claimable, canClaim: false }
+        })}
+        locale="en-US"
+        timeZone="UTC"
+        shareBaseUrl="https://cottage.example"
+        copiedDurationMs={10}
+        onClaimCode={async () => ({ kind: "applied" })}
+      />
+    );
+  });
+  expect(allText(root)).toContain("Referral code applied.");
+  expect(allText(root)).not.toContain("Have a code?");
+});
+
 test("claim disclosure is hidden on phone capability even when canClaim is true", async () => {
   const root = await mount({
     capabilities: {

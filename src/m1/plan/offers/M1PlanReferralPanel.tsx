@@ -545,43 +545,47 @@ export function M1PlanReferralPanel({
         </div>
       </section>
 
-      {canClaim ? (
+      {canClaim || claimStatus !== "" ? (
         <div data-testid="m1-plan-referral-claim" className="flex min-w-0 flex-col gap-2 px-1">
-          <button
-            type="button"
-            aria-expanded={claimOpen}
-            aria-controls={`${claimInputId}-form`}
-            onClick={() => setClaimOpen((open) => !open)}
-            className={`${QUIET_ACTION_CLASS} self-start`}
-          >
-            Have a code?
-          </button>
-          {claimOpen ? (
-            <form
-              id={`${claimInputId}-form`}
-              onSubmit={(event) => void handleClaim(event)}
-              className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-end sm:gap-3"
-            >
-              <M1Field
-                containerClassName="min-w-0 flex-1"
-                label="Referral code"
-                value={claimValue}
-                onChange={(event) => setClaimValue(event.target.value)}
-                autoComplete="off"
-                spellCheck={false}
-                autoCapitalize="none"
-                className="m1-mono"
-              />
-              <M1Button
-                variant="secondary"
-                size="lg"
-                type="submit"
-                disabled={claimPending || claimValue.trim() === ""}
-                aria-busy={claimPending ? true : undefined}
+          {canClaim ? (
+            <>
+              <button
+                type="button"
+                aria-expanded={claimOpen}
+                aria-controls={`${claimInputId}-form`}
+                onClick={() => setClaimOpen((open) => !open)}
+                className={`${QUIET_ACTION_CLASS} self-start`}
               >
-                Add code
-              </M1Button>
-            </form>
+                Have a code?
+              </button>
+              {claimOpen ? (
+                <form
+                  id={`${claimInputId}-form`}
+                  onSubmit={(event) => void handleClaim(event)}
+                  className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-end sm:gap-3"
+                >
+                  <M1Field
+                    containerClassName="min-w-0 flex-1"
+                    label="Referral code"
+                    value={claimValue}
+                    onChange={(event) => setClaimValue(event.target.value)}
+                    autoComplete="off"
+                    spellCheck={false}
+                    autoCapitalize="none"
+                    className="m1-mono"
+                  />
+                  <M1Button
+                    variant="secondary"
+                    size="lg"
+                    type="submit"
+                    disabled={claimPending || claimValue.trim() === ""}
+                    aria-busy={claimPending ? true : undefined}
+                  >
+                    Add code
+                  </M1Button>
+                </form>
+              ) : null}
+            </>
           ) : null}
           <p
             role="status"
