@@ -495,12 +495,19 @@ export function ProjectHome({
               Cottage uses its own folder until you choose one.
             </p>
           ) : (
-            <p
-              data-testid="m1-project-folder-path"
-              className="m1-mono break-all text-m1-sm leading-5 text-m1-ink-2"
-            >
-              {folder.root}
-            </p>
+            <>
+              <p
+                data-testid="m1-project-folder-path"
+                className="m1-mono break-all text-m1-sm leading-5 text-m1-ink-2"
+              >
+                {folder.root}
+              </p>
+              {folder.appliesToNewChats ? (
+                <p className="text-m1-xs leading-5 text-m1-ink-3">
+                  New threads use this folder. Existing threads keep their current folder.
+                </p>
+              ) : null}
+            </>
           )}
         </div>
         <div className="flex flex-wrap items-center gap-4 px-2">

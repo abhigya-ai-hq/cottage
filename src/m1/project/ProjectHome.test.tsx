@@ -260,7 +260,7 @@ test("an unchosen folder collapses to a Not set disclosure that still chooses", 
   root.unmount();
 });
 
-test("the folder shows its path in mono and keeps the new-threads hint in Instructions", () => {
+test("the folder shows its path and a distinct new-threads hint only when chats exist", () => {
   const root = render({ folder: FOLDER, conversations: CHATS });
 
   const path = root.root.findByProps({ "data-testid": "m1-project-folder-path" });
@@ -271,7 +271,23 @@ test("the folder shows its path in mono and keeps the new-threads hint in Instru
   );
   expect(button(root, "Change")).toBeDefined();
   expect(button(root, "Open folder")).toBeDefined();
-  // The hint lives once, in Instructions, not repeated under the folder.
+  // The chosen folder governs only new threads, so it says so in its own words;
+  // the Instructions hint is a separate fact and stays once.
+  expect(visibleText(root.root)).toContain(
+    "New threads use this folder. Existing threads keep their current folder."
+  );
+  expect(occurrences(root, "Applies to new threads.")).toBe(1);
+
+  root.unmount();
+});
+
+test("a fresh project folder stays silent about new threads until chats exist", () => {
+  const root = render({ folder: { ...FOLDER, appliesToNewChats: false }, conversations: [] });
+
+  expect(visibleText(root.root)).not.toContain(
+    "New threads use this folder. Existing threads keep their current folder."
+  );
+  // The Instructions hint still appears, alone.
   expect(occurrences(root, "Applies to new threads.")).toBe(1);
 
   root.unmount();
