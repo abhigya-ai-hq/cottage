@@ -99,6 +99,10 @@ export type M1AuthGateProps = {
   capturedReferralCode?: string | null;
   /** Store platform on native phone shells; referral entry stays hidden there. */
   storePlatform?: "android" | "ios" | null;
+  /** The server offers an eligible, unstarted Pro trial for this account. */
+  trialEligible?: boolean;
+  /** The server has enabled referral acquisition for this account. */
+  referralEnabled?: boolean;
 };
 
 function referralEntryAvailable(storePlatform: M1AuthGateProps["storePlatform"]): boolean {
@@ -248,10 +252,11 @@ const TextButton = forwardRef<
     ariaLabel: string;
     ariaExpanded?: boolean;
     ariaControls?: string;
+    testId?: string;
     size?: "sm" | "md";
   }
 >(function TextButton(
-  { children, onClick, disabled, ariaLabel, ariaExpanded, ariaControls, size = "md" },
+  { children, onClick, disabled, ariaLabel, ariaExpanded, ariaControls, testId, size = "md" },
   ref
 ) {
   return (
@@ -260,6 +265,7 @@ const TextButton = forwardRef<
       type="button"
       onClick={onClick}
       disabled={disabled}
+      data-testid={testId}
       aria-label={ariaLabel}
       aria-expanded={ariaExpanded}
       aria-controls={ariaControls}
@@ -456,7 +462,9 @@ export function M1AuthGate({
   initialNativeReset,
   verifyEmailDescription,
   capturedReferralCode,
-  storePlatform = null
+  storePlatform = null,
+  trialEligible = false,
+  referralEnabled = false
 }: M1AuthGateProps) {
   const showReferralEntry = referralEntryAvailable(storePlatform);
   const [step, setStep] = useState<AuthStep>(initialStep ?? "email");
@@ -624,13 +632,18 @@ export function M1AuthGate({
     setReferralCode(value);
   }
 
-  /** Writes the optional code in memory before any auth path leaves this page. */
-  function commitReferralCode(): string | null {
+  /** Writes an edited optional code in memory before any path leaves this page. */
+  function commitReferralCodeValue(value: string): string | null {
     if (!showReferralEntry) return null;
-    const code = parseReferralCode(referralCode);
+    const code = parseReferralCode(value);
     if (code !== null) pendingReferralCode.store(code);
     else pendingReferralCode.clear();
     return code;
+  }
+
+  /** Writes the optional code in memory before any auth path leaves this page. */
+  function commitReferralCode(): string | null {
+    return commitReferralCodeValue(referralCode);
   }
 
   /**
@@ -775,8 +788,8 @@ export function M1AuthGate({
       <AuthPageLayout
         variant="split"
         testId="m1-auth-state-unentitled"
-        title="This account can't chat yet"
-        description="Contact the person who invited you."
+        title="This needs a paid plan."
+        description="Choose a plan to continue."
       >
         {onOpenPlans === undefined ? null : (
           <M1Button
@@ -789,6 +802,48 @@ export function M1AuthGate({
             See plans
           </M1Button>
         )}
+        {trialEligible && onOpenPlans !== undefined ? (
+          <div className="flex justify-center">
+            <TextButton ariaLabel="See Pro trial" testId="m1-auth-pro-trial" onClick={onOpenPlans}>
+              See Pro trial
+            </TextButton>
+          </div>
+        ) : null}
+        {referralEnabled && showReferralEntry ? (
+          <div className="grid gap-2">
+            <div className="flex justify-center">
+              <TextButton
+                size="sm"
+                ariaLabel="Have a referral code?"
+                ariaExpanded={referralOpen}
+                ariaControls={referralOpen ? "m1-auth-referral-code" : undefined}
+                onClick={() => setReferralOpen((value) => !value)}
+                disabled={pending}
+              >
+                Have a referral code?
+              </TextButton>
+            </div>
+            {referralOpen ? (
+              <M1Field
+                id="m1-auth-referral-code"
+                label="Referral code"
+                variant="rule"
+                type="text"
+                name="referral_code"
+                autoComplete="off"
+                spellCheck={false}
+                hint="You can add it after signing in too."
+                value={referralCode}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  updateReferralCode(value);
+                  commitReferralCodeValue(value);
+                }}
+                disabled={pending}
+              />
+            ) : null}
+          </div>
+        ) : null}
         <M1Button
           type="button"
           variant="secondary"

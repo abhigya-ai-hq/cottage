@@ -221,8 +221,14 @@ import {
   type PermissionMode
 } from "./permissionMode";
 import { M1PlanPage } from "./plan/M1PlanPage";
-import { capitalize } from "./plan/billingFormat";
-import { activeTeamWorkspace } from "./team/teamFormat";
+import {
+  planNavigationState,
+  proModelOffer,
+  referralEntryEnabled,
+  trialOfferEligible,
+  usageNoticeState,
+  type UsageNoticeState
+} from "./plan/planFeatures";
 import { useBillingOverview } from "./plan/useBillingOverview";
 import type { BillingPort } from "@/ports/billing";
 import { readPreferences } from "./preferences";
@@ -1055,6 +1061,7 @@ function ChatPanel({
   onSelectModel,
   onRequestModels,
   onOpenPlans,
+  proModelHint,
   streamChat,
   getToken,
   cacheSecret,
@@ -1155,6 +1162,8 @@ function ChatPanel({
   onRequestModels: (force?: boolean) => void;
   /** Opens the Plan page from the model list. */
   onOpenPlans?: (trigger?: HTMLButtonElement | null) => void;
+  /** Quiet inline note for Pro-only models in the model list. */
+  proModelHint?: string | null;
   streamChat: typeof streamM1Chat;
   getToken: TokenProvider;
   /** Tinfoil prompt-cache namespace. Absent falls back to the SDK default. */
@@ -4888,6 +4897,7 @@ function ChatPanel({
       onSelectModel={onSelectModel}
       onRequestModels={onRequestModels}
       onOpenPlans={onOpenPlans}
+      proModelHint={proModelHint}
       thinking={thinkingChoice}
       onSelectThinking={changeThinking}
       {...(controlsAvailable && webPort !== undefined
@@ -6386,6 +6396,11 @@ export function M1Chat({
   const billingOverview = useBillingOverview(billing, {
     enabled: auth.status === "signed-in" || auth.status === "unentitled"
   });
+  const offerOverview =
+    billingOverview.state.status === "ready" ? billingOverview.state.overview : null;
+  const chatProModelHint = offerOverview === null ? null : proModelOffer(offerOverview).hint;
+  const authTrialEligible = offerOverview !== null && trialOfferEligible(offerOverview);
+  const authReferralEnabled = offerOverview !== null && referralEntryEnabled(offerOverview);
   /** A dialog or confirmation inside the page owns Escape while it is open. */
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   /**
@@ -9550,6 +9565,8 @@ export function M1Chat({
           onRetry={auth.retry}
           capturedReferralCode={capturedReferralCode}
           storePlatform={storePlatform}
+          trialEligible={authTrialEligible}
+          referralEnabled={authReferralEnabled}
           nativeSignIn={
             auth.authMode === "native"
               ? {
@@ -9953,47 +9970,21 @@ export function M1Chat({
       }
     | undefined;
   let accountPlanLabel: string | null | undefined;
-  let usageNotice: string | null = null;
+  let usageNotice: UsageNoticeState | null = null;
   if (billing !== null) {
     const state = billingOverview.state;
     if (state.status === "ready") {
       const { overview } = state;
-      if (activeTeamWorkspace(overview) !== null) {
-        accountPlanLabel = "Team plan";
-        planRow = {
-          open: planOpen,
-          onOpen: handleOpenPlanSidebar,
-          label: "Team plan",
-          actionLabel: "Manage",
-          attention: false
-        };
-      } else {
-        const currentId = overview.subscription ? overview.subscription.plan : overview.plan;
-        const planName =
-          overview.plans.find((plan) => plan.id === currentId)?.name ?? capitalize(currentId);
-        accountPlanLabel = planName;
-        if (overview.usage.state === "low") {
-          usageNotice = "You're nearing this plan's usage limit.";
-        } else if (overview.usage.state === "exhausted") {
-          usageNotice = "You've reached this plan's usage limit for now.";
-        }
-        let label = `${planName} plan`;
-        let actionLabel = "Manage";
-        let attention = false;
-        if (overview.usage.state === "low") {
-          label = "Usage running low";
-          actionLabel = "Upgrade";
-          attention = true;
-        } else if (overview.usage.state === "exhausted") {
-          label = "Usage limit reached";
-          actionLabel = "Upgrade";
-          attention = true;
-        } else if (overview.plan === "free" && overview.subscription === null) {
-          label = "Free plan";
-          actionLabel = "Upgrade";
-        }
-        planRow = { open: planOpen, onOpen: handleOpenPlanSidebar, label, actionLabel, attention };
-      }
+      const navigation = planNavigationState(overview);
+      accountPlanLabel = navigation.accountLabel;
+      usageNotice = usageNoticeState(overview);
+      planRow = {
+        open: planOpen,
+        onOpen: handleOpenPlanSidebar,
+        label: navigation.label,
+        actionLabel: navigation.actionLabel,
+        attention: navigation.attention
+      };
     } else if (state.status !== "unauthenticated" && state.status !== "unavailable") {
       planRow = {
         open: planOpen,
@@ -10278,13 +10269,13 @@ export function M1Chat({
                 data-testid="m1-usage-notice"
                 className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-m1-line bg-m1-surface px-4 py-2 md:px-6"
               >
-                <p className="text-m1-sm leading-5 text-m1-ink-2">{usageNotice}</p>
+                <p className="text-m1-sm leading-5 text-m1-ink-2">{usageNotice.message}</p>
                 <M1Button
                   variant="secondary"
                   size="sm"
                   onClick={(event) => openPlan(event.currentTarget)}
                 >
-                  Upgrade plan
+                  {usageNotice.actionLabel}
                 </M1Button>
               </div>
             ) : null}
@@ -10475,6 +10466,7 @@ export function M1Chat({
                     onOpenPlans={
                       billing === null ? undefined : (trigger) => openPlan(trigger ?? null)
                     }
+                    proModelHint={chatProModelHint}
                     streamChat={streamChat}
                     getToken={auth.tokenProvider}
                     cacheSecret={sessionCacheSecret}

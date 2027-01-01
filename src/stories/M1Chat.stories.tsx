@@ -27,6 +27,7 @@ import { M1FailureNotice, M1TurnRecovery } from "@/m1/chat/M1Notice";
 import { M1AssistantMessage, M1UserMessage } from "@/m1/chat/M1Turn";
 import { M1Wordmark } from "@/m1/ui/M1Wordmark";
 import { AuthFailure, type AuthPort } from "@/ports/auth";
+import type { BillingOverview, BillingPlan, BillingPort } from "@/ports/billing";
 import type { SpeechOutput } from "@/ports/speech";
 import type { WorkspacePort } from "@/ports/workspace";
 
@@ -601,6 +602,138 @@ const STORY_WORKSPACE: WorkspacePort = {
 
 const NOW = () => new Date("2026-11-27T13:00:00.000Z");
 const NOW_LATER = () => new Date("2026-12-02T13:00:00.000Z");
+
+const CHAT_OFFER_PLANS: readonly BillingPlan[] = [
+  {
+    id: "free",
+    name: "Free",
+    tagline: "Try Cottage",
+    models: ["GPT-OSS"],
+    usageMultiplier: 1,
+    prices: null
+  },
+  {
+    id: "pro",
+    name: "Pro",
+    tagline: "For everyday work",
+    models: ["GPT-OSS", "DeepSeek V4.1 Flash", "Gemma 4", "Inkling 2"],
+    usageMultiplier: 20,
+    prices: {
+      USD: { monthlyMinor: 2900, yearlyMinor: 29900, taxIncluded: false },
+      INR: { monthlyMinor: 353900, yearlyMinor: 3539900, taxIncluded: true }
+    }
+  },
+  {
+    id: "max",
+    name: "Max",
+    tagline: "For power users",
+    models: ["GPT-OSS", "DeepSeek V4.1 Flash", "Gemma 4", "Inkling 2", "Kimi K3.1 Pro", "GLM-5.3"],
+    usageMultiplier: 80,
+    prices: {
+      USD: { monthlyMinor: 9900, yearlyMinor: 99900, taxIncluded: false },
+      INR: { monthlyMinor: 1207800, yearlyMinor: 12087900, taxIncluded: true }
+    }
+  },
+  {
+    id: "ultra",
+    name: "Ultra",
+    tagline: "For maximum throughput",
+    models: ["GPT-OSS", "DeepSeek V4.1 Flash", "Gemma 4", "Inkling 2", "Kimi K3.1 Pro", "GLM-5.3"],
+    usageMultiplier: 240,
+    prices: {
+      USD: { monthlyMinor: 19900, yearlyMinor: 199900, taxIncluded: false },
+      INR: { monthlyMinor: 2427800, yearlyMinor: 24287900, taxIncluded: true }
+    }
+  }
+];
+
+const CHAT_TRIAL_END = "2027-01-08T10:30:00.000Z";
+
+const CHAT_TRIAL_ACTIVE: BillingOverview = {
+  plan: "pro",
+  entitlementSource: "trial",
+  subscription: {
+    plan: "pro",
+    status: "trialing",
+    billingCycle: "monthly",
+    currency: "USD",
+    amountMinor: 2900,
+    baseMinor: 2900,
+    taxMinor: 0,
+    taxIncluded: false,
+    currentPeriodEnd: CHAT_TRIAL_END,
+    cancelAtPeriodEnd: false,
+    channel: "razorpay",
+    trialEndsAt: CHAT_TRIAL_END
+  },
+  usage: { state: "low", resetsAt: CHAT_TRIAL_END },
+  plans: CHAT_OFFER_PLANS,
+  canPurchase: true,
+  manageProvider: null,
+  manageUrl: null,
+  trial: {
+    status: "active",
+    eligible: true,
+    days: 7,
+    plan: "pro",
+    consentVersion: "trial-2026-01",
+    endsAt: CHAT_TRIAL_END,
+    firstChargeAt: CHAT_TRIAL_END
+  },
+  components: [{ source: "trial", plan: "pro", state: "low", resetsAt: CHAT_TRIAL_END }],
+  referral: {
+    enabled: true,
+    canClaim: false,
+    rewards: [],
+    rewardDays: { pro: 15, max: 30, ultra: 60 }
+  }
+};
+
+const CHAT_TRIAL_CANCELED: BillingOverview = {
+  ...CHAT_TRIAL_ACTIVE,
+  subscription: { ...CHAT_TRIAL_ACTIVE.subscription!, cancelAtPeriodEnd: true },
+  trial: { ...CHAT_TRIAL_ACTIVE.trial!, status: "canceled", accessEndsAt: CHAT_TRIAL_END },
+  usage: { state: "normal", resetsAt: CHAT_TRIAL_END },
+  components: [{ source: "trial", plan: "pro", state: "normal", resetsAt: CHAT_TRIAL_END }]
+};
+
+const CHAT_TRIAL_AVAILABLE: BillingOverview = {
+  plan: "free",
+  entitlementSource: "free",
+  subscription: null,
+  usage: { state: "normal", resetsAt: null },
+  plans: CHAT_OFFER_PLANS,
+  canPurchase: true,
+  manageProvider: null,
+  manageUrl: null,
+  trial: {
+    status: "available",
+    eligible: true,
+    days: 7,
+    plan: "pro",
+    consentVersion: "trial-2026-01",
+    endsAt: CHAT_TRIAL_END,
+    firstChargeAt: CHAT_TRIAL_END
+  },
+  components: [{ source: "free", plan: "free", state: "normal", resetsAt: CHAT_TRIAL_END }],
+  referral: {
+    enabled: true,
+    canClaim: false,
+    rewards: [],
+    rewardDays: { pro: 15, max: 30, ultra: 60 }
+  }
+};
+
+function chatBilling(overview: BillingOverview): BillingPort {
+  return {
+    async getOverview() {
+      return { kind: "ok", overview };
+    },
+    async checkout() {
+      return { kind: "unknown" };
+    }
+  };
+}
 
 const meta = {
   title: "M1/Chat",
@@ -1539,6 +1672,62 @@ export const Unentitled: Story = {
   name: "Signed in but unentitled",
   args: {
     auth: unentitledAuth,
+    connect: verifiedConnect,
+    storage: null,
+    conversationStorage: null,
+    now: NOW
+  }
+};
+
+export const TrialActive: Story = {
+  name: "Active Pro trial",
+  args: {
+    auth: signedInAuth,
+    connect: verifiedConnect,
+    streamChat: fixtureStream,
+    billing: chatBilling(CHAT_TRIAL_ACTIVE),
+    storage: null,
+    conversationStorage: seededStorage(
+      [
+        { role: "user", text: "Draft a launch checklist for the trial." },
+        {
+          role: "assistant",
+          text: "Here is a short checklist:\n\n- Confirm the trial dates.\n- Invite two teammates.\n- Review the allowance notice."
+        }
+      ],
+      "Trial launch"
+    ),
+    now: NOW
+  }
+};
+
+export const TrialCanceled: Story = {
+  name: "Canceled Pro trial with access",
+  args: {
+    auth: signedInAuth,
+    connect: verifiedConnect,
+    streamChat: fixtureStream,
+    billing: chatBilling(CHAT_TRIAL_CANCELED),
+    storage: null,
+    conversationStorage: seededStorage(
+      [
+        { role: "user", text: "What happens after I cancel the trial?" },
+        {
+          role: "assistant",
+          text: "You keep Pro until the end date shown in the sidebar. You will not be charged."
+        }
+      ],
+      "Trial cancellation"
+    ),
+    now: NOW
+  }
+};
+
+export const UnentitledTrialOffer: Story = {
+  name: "Unentitled with trial and referral",
+  args: {
+    auth: unentitledAuth,
+    billing: chatBilling(CHAT_TRIAL_AVAILABLE),
     connect: verifiedConnect,
     storage: null,
     conversationStorage: null,
