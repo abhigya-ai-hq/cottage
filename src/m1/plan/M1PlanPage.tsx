@@ -11,11 +11,13 @@ import type {
   BillingPlanId,
   BillingPort,
   BillingPurchaseResult,
+  BillingRotateReferralResult,
   BillingSubscription,
   BillingTeamDetail,
   BillingTeamPort,
   BillingWorkspaceSummary
 } from "@/ports/billing";
+import { claimReferralFromInput, type ReferralClaimOutcome } from "@/m1/referral/attribution";
 import { M1Button } from "@/m1/ui/M1Button";
 import { M1IconButton } from "@/m1/ui/M1IconButton";
 import { TeamConsole } from "@/m1/team/TeamConsole";
@@ -58,6 +60,11 @@ import {
 import { M1PlanAccessPanel } from "./offers/M1PlanAccessPanel";
 import { M1PlanAllowance } from "./offers/M1PlanAllowance";
 import { M1PlanCancelSheet } from "./offers/M1PlanCancelSheet";
+import {
+  M1PlanReferralPanel,
+  type ReferralShareOutcome,
+  type ReferralSharePayload
+} from "./offers/M1PlanReferralPanel";
 import { M1PlanTrialTerms } from "./offers/M1PlanTrialTerms";
 import { TRIAL_COPY, derivePlanUiState, type PlanUiState } from "./offers/offerCopy";
 
@@ -90,6 +97,12 @@ export interface M1PlanPageProps {
   timeZone?: string;
   /** Opens Settings for the support fallback when no provider/support URL exists. */
   onOpenSettings?: () => void;
+  /** Story and test seam for the referral clipboard adapter. */
+  copyText?: (text: string) => Promise<boolean>;
+  /** Story and test seam for the native referral share adapter. */
+  nativeShare?: (payload: ReferralSharePayload) => Promise<ReferralShareOutcome>;
+  /** Story and test seam for resolving relative referral share paths. */
+  shareBaseUrl?: string;
 }
 
 const NEXT_PLAN: Readonly<Record<BillingPlanId, BillingPaidPlanId | null>> = {
@@ -1029,7 +1042,10 @@ function M1PlanPageView({
   teamPollIntervalMs,
   locale = "en-US",
   timeZone,
-  onOpenSettings
+  onOpenSettings,
+  copyText,
+  nativeShare,
+  shareBaseUrl
 }: Omit<M1PlanPageProps, "controller"> & { readonly controller: BillingOverviewController }) {
   const { state: loadState, reload, refresh } = controller;
   const [cycleChoice, setCycleChoice] = useState<BillingCycle | null>(null);
@@ -1416,6 +1432,24 @@ function M1PlanPageView({
     target.focus?.({ preventScroll: true });
   }
 
+  async function handleRotateReferralCode(): Promise<BillingRotateReferralResult> {
+    if (typeof billing?.rotateReferralCode !== "function") return { kind: "unavailable" };
+    let result: BillingRotateReferralResult;
+    try {
+      result = await billing.rotateReferralCode();
+    } catch {
+      return { kind: "network" };
+    }
+    if (result.kind === "ok") await refresh();
+    return result;
+  }
+
+  async function handleClaimReferralCode(raw: string): Promise<ReferralClaimOutcome> {
+    const outcome = await claimReferralFromInput(billing, raw);
+    if (outcome.kind === "applied") await refresh();
+    return outcome;
+  }
+
   let body: ReactNode;
 
   if (loadState.status === "loading") {
@@ -1670,6 +1704,24 @@ function M1PlanPageView({
       }
     }
 
+    const referralPanel = (
+      <M1PlanReferralPanel
+        overview={overview}
+        locale={locale}
+        timeZone={timeZone}
+        allowAcquisition={!isStorePlatform}
+        copyText={copyText}
+        nativeShare={nativeShare}
+        shareBaseUrl={shareBaseUrl}
+        onRotateCode={
+          typeof billing?.rotateReferralCode === "function" ? handleRotateReferralCode : undefined
+        }
+        onClaimCode={handleClaimReferralCode}
+        onOpenSupport={supportDestination()}
+        supportUrl={overview.supportUrl}
+      />
+    );
+
     const workspaceSwitcher =
       overview.workspaces !== undefined && overview.workspaces.length > 0 ? (
         <TeamWorkspaceSwitcher
@@ -1898,6 +1950,8 @@ function M1PlanPageView({
               </div>
             </div>
           ) : null}
+
+          {referralPanel}
         </div>
       );
   }

@@ -245,6 +245,8 @@ const MAX_BANKED_REWARD: BillingOverview = {
   referral: {
     enabled: true,
     canClaim: false,
+    code: "COTTAGE-FRIEND-8K2M",
+    sharePath: "/refer/COTTAGE-FRIEND-8K2M",
     rewards: [
       {
         id: "reward_banked",
@@ -253,6 +255,86 @@ const MAX_BANKED_REWARD: BillingOverview = {
         status: "banked"
       }
     ],
+    rewardDays: { pro: 15, max: 30, ultra: 60 }
+  }
+};
+
+const REFERRAL_NO_CODE: BillingOverview = {
+  ...FREE,
+  capabilities: {
+    trial: { web: true, desktop: true, phone: false },
+    referralAcquisition: true
+  },
+  referral: {
+    enabled: true,
+    canClaim: false,
+    rewards: [],
+    rewardDays: { pro: 15, max: 30, ultra: 60 }
+  }
+};
+
+const REFERRAL_CODE: BillingOverview = {
+  ...REFERRAL_NO_CODE,
+  referral: {
+    enabled: true,
+    canClaim: false,
+    code: "COTTAGE-FRIEND-8K2M",
+    sharePath: "/refer/COTTAGE-FRIEND-8K2M",
+    rewards: [],
+    rewardDays: { pro: 15, max: 30, ultra: 60 }
+  }
+};
+
+const REFERRAL_REVERSED: BillingOverview = {
+  ...FREE,
+  plan: "max",
+  billedPlan: "max",
+  entitlementSource: "paid",
+  subscription: {
+    ...ACTIVE.subscription!,
+    plan: "max",
+    amountMinor: 9900,
+    baseMinor: 9900,
+    currentPeriodEnd: "2027-02-08T10:30:00.000Z"
+  },
+  components: [
+    {
+      source: "paid",
+      plan: "max",
+      state: "normal",
+      resetsAt: "2027-02-08T10:30:00.000Z"
+    }
+  ],
+  capabilities: {
+    trial: { web: true, desktop: true, phone: false },
+    referralAcquisition: true
+  },
+  referral: {
+    enabled: true,
+    canClaim: false,
+    code: "COTTAGE-FRIEND-8K2M",
+    sharePath: "/refer/COTTAGE-FRIEND-8K2M",
+    rewards: [
+      { id: "reward_reversed", days: 15, originalDays: 15, status: "reversed" },
+      { id: "reward_review", days: 30, originalDays: 30, status: "review" },
+      { id: "reward_banked", days: 30, originalDays: 30, status: "banked" }
+    ],
+    rewardDays: { pro: 15, max: 30, ultra: 60 }
+  }
+};
+
+const REFERRAL_PHONE_HIDDEN: BillingOverview = {
+  ...FREE,
+  capabilities: {
+    trial: { web: false, desktop: false, phone: true },
+    referralAcquisition: false
+  },
+  referral: {
+    enabled: true,
+    canClaim: true,
+    code: "COTTAGE-FRIEND-8K2M",
+    sharePath: "/refer/COTTAGE-FRIEND-8K2M",
+    rewards: [],
     rewardDays: { pro: 15, max: 30, ultra: 60 }
   }
 };
@@ -267,6 +349,12 @@ function storyPort(overview: BillingOverview, native = false): BillingPort {
     },
     async cancelSubscription() {
       return { kind: "ok" as const, status: "pending" as const };
+    },
+    async claimReferral() {
+      return { kind: "not_applied" as const };
+    },
+    async rotateReferralCode() {
+      return { kind: "unavailable" as const };
     },
     ...(native
       ? {
@@ -287,6 +375,20 @@ function clickButton(canvasElement: HTMLElement, label: string): void {
     (button) => button.textContent?.trim() === label
   );
   target?.click();
+}
+
+function scrollToReferral(canvasElement: HTMLElement): void {
+  canvasElement
+    .querySelector('[data-testid="m1-plan-referral"]')
+    ?.scrollIntoView({ block: "start" });
+}
+
+function referralPlay() {
+  return async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    await settle();
+    scrollToReferral(canvasElement);
+    await settle();
+  };
 }
 
 const meta = {
@@ -357,7 +459,8 @@ export const TrialTermsChecked: Story = {
 export const FreeReward: Story = {
   args: {
     billing: storyPort(FREE_REWARD)
-  }
+  },
+  play: referralPlay()
 };
 
 export const TrialActive: Story = {
@@ -392,6 +495,35 @@ export const FailedConversion: Story = {
 export const MaxBankedReward: Story = {
   args: {
     billing: storyPort(MAX_BANKED_REWARD)
+  },
+  play: referralPlay()
+};
+
+export const ReferralNoCode: Story = {
+  args: {
+    billing: storyPort(REFERRAL_NO_CODE)
+  },
+  play: referralPlay()
+};
+
+export const ReferralCode: Story = {
+  args: {
+    billing: storyPort(REFERRAL_CODE)
+  },
+  play: referralPlay()
+};
+
+export const ReferralReversed: Story = {
+  args: {
+    billing: storyPort(REFERRAL_REVERSED)
+  },
+  play: referralPlay()
+};
+
+export const ReferralPhoneHidden: Story = {
+  args: {
+    storePlatform: "ios",
+    billing: storyPort(REFERRAL_PHONE_HIDDEN, true)
   }
 };
 

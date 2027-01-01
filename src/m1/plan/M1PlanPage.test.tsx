@@ -5,12 +5,14 @@ import type {
   BillingChannel,
   BillingCheckoutRequest,
   BillingCheckoutResult,
+  BillingClaimReferralResult,
   BillingOverview,
   BillingOverviewResult,
   BillingPort,
   BillingPurchaseRequest,
   BillingPurchaseResult,
   BillingRazorpayOpenOptions,
+  BillingRotateReferralResult,
   BillingSubscription
 } from "@/ports/billing";
 import { defaultBillingCurrency, formatBillingMoney } from "./billingFormat";
@@ -106,10 +108,14 @@ function fakePort(
     readonly purchase?: (request: BillingPurchaseRequest) => Promise<BillingPurchaseResult>;
     readonly externalCheckout?: boolean;
     readonly cancelSubscription?: () => Promise<BillingCancelResult>;
+    readonly claimReferral?: (code: string) => Promise<BillingClaimReferralResult>;
+    readonly rotateReferralCode?: () => Promise<BillingRotateReferralResult>;
   } = {}
 ) {
   let overviewCalls = 0;
   let cancelCalls = 0;
+  let rotateCalls = 0;
+  const claimCodes: string[] = [];
   const requests: BillingCheckoutRequest[] = [];
   const purchaseRequests: BillingPurchaseRequest[] = [];
   const queue = options.overviews ? [...options.overviews] : null;
@@ -147,14 +153,32 @@ function fakePort(
           }
         }
       : {}),
-    ...(options.externalCheckout ? { externalCheckout: true } : {})
+    ...(options.externalCheckout ? { externalCheckout: true } : {}),
+    ...(options.claimReferral
+      ? {
+          async claimReferral(code: string): Promise<BillingClaimReferralResult> {
+            claimCodes.push(code);
+            return options.claimReferral!(code);
+          }
+        }
+      : {}),
+    ...(options.rotateReferralCode
+      ? {
+          async rotateReferralCode(): Promise<BillingRotateReferralResult> {
+            rotateCalls += 1;
+            return options.rotateReferralCode!();
+          }
+        }
+      : {})
   };
   return {
     port,
     requests,
     purchaseRequests,
+    claimCodes,
     overviewCalls: () => overviewCalls,
-    cancelCalls: () => cancelCalls
+    cancelCalls: () => cancelCalls,
+    rotateCalls: () => rotateCalls
   };
 }
 
@@ -1979,4 +2003,167 @@ test("after a trial ends the page shows Free and an enabled Pro chooser", async 
     expect(requests[0].trialConsentVersion).toBeUndefined();
     root.unmount();
   }
+});
+
+const REFERRAL_CODE = "COTTAGE-FRIEND-8K2M";
+const REFERRAL_SHARE_PATH = `/refer/${REFERRAL_CODE}`;
+
+function referralOverview(
+  overrides: Partial<BillingOverview> = {},
+  overridesReferral: Partial<NonNullable<BillingOverview["referral"]>> = {}
+): BillingOverview {
+  return overview({
+    capabilities: {
+      trial: { web: true, desktop: true, phone: false },
+      referralAcquisition: true
+    },
+    referral: {
+      enabled: true,
+      canClaim: false,
+      code: REFERRAL_CODE,
+      sharePath: REFERRAL_SHARE_PATH,
+      rewards: [],
+      rewardDays: { pro: 15, max: 30, ultra: 60 },
+      ...overridesReferral
+    },
+    ...overrides
+  });
+}
+
+test("referral panel renders below the chooser, exposes the refer target, and uses injected clipboard", async () => {
+  const copied: string[] = [];
+  const { port } = fakePort({ overview: referralOverview() });
+  const root = await mount(port, {
+    locale: "en-US",
+    timeZone: "UTC",
+    copyText: async (value) => {
+      copied.push(value);
+      return true;
+    }
+  });
+
+  const panel = root.root.findByProps({ "data-testid": "m1-plan-referral" });
+  expect(panel).toBeDefined();
+  expect(panel.props.tabIndex).toBe(-1);
+  expect(allText(root)).toContain("Give Pro days, get Pro days.");
+  expect(allText(root)).toContain("When a friend makes a first payment, you both get Pro days.");
+  expect(allText(root)).toContain(REFERRAL_CODE);
+  expect(allText(root)).toContain("Pro purchase");
+  expect(allText(root)).toContain("1 month = 30 days. Teams excluded.");
+  expect(button(root, "Refer a friend")).toBeDefined();
+  expect(button(root, "Replace code")).toBeUndefined();
+
+  await act(async () => button(root, "Copy code")?.props.onClick());
+  expect(copied).toEqual([REFERRAL_CODE]);
+  expect(text(root.root.findByProps({ "data-testid": "m1-plan-referral-status" }))).toBe(
+    "Referral code copied"
+  );
+  root.unmount();
+});
+
+test("disabled referral hides both the panel and the Refer a friend action", async () => {
+  const { port } = fakePort({
+    overview: referralOverview({}, { enabled: false, code: undefined, sharePath: undefined })
+  });
+  const root = await mount(port);
+  expect(root.root.findAllByProps({ "data-testid": "m1-plan-referral" })).toHaveLength(0);
+  expect(button(root, "Refer a friend")).toBeUndefined();
+  root.unmount();
+});
+
+test("phone capability hides referral acquisition and the panel when no rewards exist", async () => {
+  const phoneOverview = referralOverview(
+    {
+      capabilities: {
+        trial: { web: true, desktop: true, phone: true },
+        referralAcquisition: false
+      }
+    },
+    { canClaim: true }
+  );
+  const { port } = fakePort({ overview: phoneOverview });
+  const root = await mount(port, { storePlatform: "ios" });
+  expect(root.root.findAllByProps({ "data-testid": "m1-plan-referral" })).toHaveLength(0);
+  expect(button(root, "Refer a friend")).toBeUndefined();
+  expect(allText(root)).not.toContain(REFERRAL_CODE);
+  root.unmount();
+});
+
+test("phone with a banked reward shows only reward status on the plan page", async () => {
+  const phoneOverview = referralOverview(
+    {
+      plan: "max",
+      billedPlan: "max",
+      entitlementSource: "paid",
+      capabilities: {
+        trial: { web: true, desktop: true, phone: true },
+        referralAcquisition: false
+      }
+    },
+    {
+      rewards: [{ id: "reward_phone", days: 30, originalDays: 30, status: "banked" }]
+    }
+  );
+  const { port } = fakePort({ overview: phoneOverview });
+  const root = await mount(port, { storePlatform: "android" });
+  expect(root.root.findAllByProps({ "data-testid": "m1-plan-referral" })).toHaveLength(1);
+  expect(allText(root)).toContain("30 Pro days saved — starts after your Max plan ends.");
+  expect(allText(root)).not.toContain("Copy code");
+  expect(allText(root)).not.toContain("Share");
+  expect(allText(root)).not.toContain(REFERRAL_CODE);
+  root.unmount();
+});
+
+test("invitee claim entry is gated by canClaim and refreshes after a neutral applied result", async () => {
+  const claimable = referralOverview({}, { canClaim: true, code: undefined, sharePath: undefined });
+  const { port, claimCodes, overviewCalls } = fakePort({
+    overviews: [
+      { kind: "ok", overview: claimable },
+      { kind: "ok", overview: claimable }
+    ],
+    claimReferral: async () => ({ kind: "applied" })
+  });
+  const root = await mount(port);
+  expect(button(root, "Have a code?")).toBeDefined();
+  await act(async () => button(root, "Have a code?")?.props.onClick());
+  const input = root.root.findByType("input");
+  await act(async () => {
+    input.props.onChange({ target: { value: "  FRIEND-CODE-1234  " } });
+  });
+  await act(async () => {
+    root.root.findByType("form").props.onSubmit({ preventDefault: () => {} });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  expect(claimCodes).toEqual(["FRIEND-CODE-1234"]);
+  expect(overviewCalls()).toBe(2);
+  expect(allText(root)).toContain("Referral code applied.");
+  root.unmount();
+});
+
+test("replace code calls the billing port, rotates the displayed code, and refreshes", async () => {
+  const before = referralOverview();
+  const after = referralOverview({}, { code: "NEW-CODE-9Q4Z", sharePath: "/refer/NEW-CODE-9Q4Z" });
+  const { port, rotateCalls, overviewCalls } = fakePort({
+    overviews: [
+      { kind: "ok", overview: before },
+      { kind: "ok", overview: after }
+    ],
+    rotateReferralCode: async () => ({
+      kind: "ok",
+      code: "NEW-CODE-9Q4Z",
+      sharePath: "/refer/NEW-CODE-9Q4Z"
+    })
+  });
+  const root = await mount(port, { locale: "en-US", timeZone: "UTC" });
+  await act(async () => button(root, "Replace code")?.props.onClick());
+  await act(async () => {
+    root.root.findByProps({ "data-testid": "m1-plan-referral-replace-confirm" }).props.onClick();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  expect(rotateCalls()).toBe(1);
+  expect(overviewCalls()).toBe(2);
+  expect(text(root.root.findByProps({ "data-testid": "m1-plan-referral-code" }))).toBe(
+    "NEW-CODE-9Q4Z"
+  );
+  root.unmount();
 });
