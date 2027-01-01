@@ -262,14 +262,14 @@ One exchange is a container with a 16 px gap; exchanges are 32 px apart. Every
 boundary below is measured on the committed stories by `bun run ui:rhythm` at
 1280×800 and 390×800 with a ±1 px tolerance.
 
-| Boundary                                  | Value                           |
-| ----------------------------------------- | ------------------------------- |
-| User turn bottom → answer top             | 16 px                           |
-| Answer bottom → next bubble top           | 32 px                           |
-| Day divider block (space + label + space) | 80 px (32 + 16 + 32)            |
-| Last reply → composer sheet top           | 32 px                           |
-| Transcript top padding                    | 24 px                           |
-| User bubble padding                       | 12 px horizontal, 8 px vertical |
+| Boundary                                                      | Value                           |
+| ------------------------------------------------------------- | ------------------------------- |
+| User turn bottom → answer top                                 | 16 px                           |
+| Answer bottom → next bubble top                               | 32 px                           |
+| Day divider block (space + label + space)                     | 80 px (32 + 16 + 32)            |
+| Last reply → composer top edge (visible sheet/console border) | 32 px                           |
+| Transcript top padding                                        | 24 px                           |
+| User bubble padding                                           | 12 px horizontal, 8 px vertical |
 
 The phone action strip is part of the user turn, not of the gap. On a phone the
 edit and branch controls sit in flow under the bubble; from 768 px up they are
@@ -277,8 +277,9 @@ absolutely positioned beside it. The 16 px boundary is therefore measured from
 the user turn's bottom edge, which is the bubble's own edge on a desktop and the
 strip's on a phone. Do not add the strip's height to the gap.
 
-The transcript ends at the composer sheet's top edge. What sits below the sheet
-is the shell's own inset, owned by the shell, not a boundary of this contract.
+The transcript ends at the composer top edge (the visible sheet/console border).
+What sits below that edge is the shell's own inset, owned by the shell, not a
+boundary of this contract.
 
 Sheet heights are not spacing. The thread sheet has a **112 px minimum height**,
 which is a size constant: the minimum of one control, not a gap between two

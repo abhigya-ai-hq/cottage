@@ -361,7 +361,9 @@ export function DevicePicker({
     >
       <div
         className={cn(
-          capsule ? "flex min-w-0 items-center" : "inline-flex shrink-0 items-center",
+          capsule
+            ? "flex h-[calc(100%+2px)] min-w-0 items-center"
+            : "inline-flex shrink-0 items-center",
           tray && "flex-1",
           !capsule && "h-11 min-w-11 [@media(pointer:fine)]:h-7"
         )}
@@ -399,7 +401,7 @@ export function DevicePicker({
           className={cn(
             header
               ? cn(
-                  "m1-press relative inline-flex h-full min-w-0 items-center gap-1.5 rounded-full px-2.5 text-m1-xs font-medium transition-colors duration-120 ease-m1-out after:absolute after:inset-0 after:content-[''] hover:bg-m1-surface hover:text-m1-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-m1-signal-text focus-visible:ring-offset-2 focus-visible:ring-offset-m1-surface disabled:cursor-not-allowed disabled:opacity-60",
+                  "m1-press relative inline-flex h-full min-w-0 items-center gap-1.5 rounded-full border-y border-transparent bg-clip-padding px-2.5 text-m1-xs font-medium transition-colors duration-120 ease-m1-out after:absolute after:inset-0 after:content-[''] hover:bg-m1-surface hover:text-m1-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-m1-signal-text focus-visible:ring-offset-2 focus-visible:ring-offset-m1-surface disabled:cursor-not-allowed disabled:opacity-60",
                   headerCompact ? "max-w-[11rem]" : "max-w-[13rem]",
                   "text-m1-ink-2",
                   open && "bg-m1-surface text-m1-ink"

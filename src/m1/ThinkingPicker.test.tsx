@@ -189,6 +189,17 @@ test("markOnly drops the level's name below md and keeps it above", () => {
   expect(plainName).not.toContain("hidden");
 });
 
+test("option rows keep a 44px touch height and stay 32px under a hover pointer", () => {
+  const renderer = render({ defaultOpen: true });
+  const row = options(renderer)[0]!;
+  const className = row.props.className as string;
+
+  expect(className).toContain("min-h-11");
+  expect(className).toContain("[@media(hover:hover)]:min-h-8");
+  expect(className).toContain("px-2 py-1.5");
+  expect(row.props.role).toBe("option");
+});
+
 test("a closing list plays its exit before unmounting", async () => {
   const renderer = render({ defaultOpen: true });
 

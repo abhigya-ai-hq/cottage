@@ -243,7 +243,11 @@ function parseState(body: unknown): WorkspaceState | null {
 
 function validateLabel(label: string): boolean {
   const trimmed = label.trim();
-  return trimmed.length > 0 && trimmed.length <= WORKSPACE_LABEL_MAX_LENGTH;
+  return (
+    trimmed.length > 0 &&
+    trimmed.length <= WORKSPACE_LABEL_MAX_LENGTH &&
+    !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(trimmed)
+  );
 }
 
 function claimBody(input: WorkspaceClaimInput): string | null {

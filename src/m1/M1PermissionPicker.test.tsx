@@ -142,6 +142,18 @@ test("the shell switch is hidden when unavailable and toggles in place when pres
   expect(trigger(renderer).props["aria-expanded"]).toBe(true);
 });
 
+test("the shell switch grows to a 44px touch row only without hover", () => {
+  const renderer = render({
+    defaultOpen: true,
+    shellEnabled: false,
+    onToggleShell: async () => {}
+  });
+  const toggle = renderer.root.findByProps({ role: "switch" });
+  expect(toggle.props.className).toContain("[@media(hover:none)]:min-h-11");
+  expect(toggle.props.className).toContain("px-2 py-1.5");
+  expect(toggle.props["aria-label"]).toBe("Shell commands");
+});
+
 test("a refused shell save reverts the switch and shows one short error", async () => {
   const renderer = render({
     defaultOpen: true,
