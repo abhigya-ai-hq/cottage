@@ -4621,7 +4621,7 @@ export function M1App({
         replaceIntentRef.current = null;
         const warning =
           opened.tampered && opened.failedVersion !== null
-            ? `A newer account envelope (version ${opened.failedVersion}) was present but failed to open. This device restored version ${opened.candidate.version} instead and recorded the higher envelope as tampered.`
+            ? `A newer saved copy (version ${opened.failedVersion}) failed to open. It was flagged as damaged and was not used. This device restored version ${opened.candidate.version} instead.`
             : null;
         setOwnerView({
           status: "ready",

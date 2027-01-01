@@ -219,7 +219,7 @@ test("Permissions on compact keeps only Apps; capability controls stay in the co
   root.unmount();
 });
 
-test("Trust carries the report and one static disclosure, not permission controls", () => {
+test("Trust carries the report without permission controls or a separate mechanism note", () => {
   const root = renderSettings({
     tab: "trust",
     trustDetails: <div data-testid="trust-report">Full report</div>,
@@ -232,15 +232,11 @@ test("Trust carries the report and one static disclosure, not permission control
   expect(root.root.findAllByProps({ "data-testid": "m1-settings-local-bash" })).toHaveLength(0);
   expect(root.root.findAllByProps({ "data-testid": "m1-settings-web-search" })).toHaveLength(0);
   expect(root.root.findAllByProps({ "data-testid": "m1-settings-connectors" })).toHaveLength(0);
-
-  const note = root.root.findByProps({ "data-testid": "m1-settings-trust-controls-note" });
-  const copy = textContent(note);
-  expect(copy).toContain("Shell commands stay on this device");
-  expect(copy).toContain("Web search sends queries off this device");
-  expect(copy).toContain("composer");
-  expect(note.findAll((node) => node.props.role === "switch")).toHaveLength(0);
-  expect(note.findAllByType("button")).toHaveLength(0);
-  expect(note.findAllByType("input")).toHaveLength(0);
+  expect(
+    root.root.findAllByProps({ "data-testid": "m1-settings-trust-controls-note" })
+  ).toHaveLength(0);
+  expect(root.root.findAll((node) => node.props.role === "switch")).toHaveLength(0);
+  expect(root.root.findAllByType("input")).toHaveLength(0);
 
   root.unmount();
 });
@@ -827,19 +823,18 @@ test("a failed clear keeps the rows and says the update failed", async () => {
   root.unmount();
 });
 
-test("Trust disclosure is static and points to the composer for both controls", () => {
+test("Trust leaves mechanism facts to the report rather than a separate note", () => {
   const root = renderSettings({
     tab: "trust",
     deviceGrants: grantsPort(),
     trustDetails: <div data-testid="trust-report">Full report</div>
   });
 
-  const note = root.root.findByProps({ "data-testid": "m1-settings-trust-controls-note" });
-  expect(note.type).toBe("p");
-  expect(note.props.role).toBeUndefined();
-  expect(note.props.onClick).toBeUndefined();
-  expect(textContent(note)).toContain("Shell commands");
-  expect(textContent(note)).toContain("Web search");
+  expect(root.root.findByProps({ "data-testid": "trust-report" })).toBeDefined();
+  expect(
+    root.root.findAllByProps({ "data-testid": "m1-settings-trust-controls-note" })
+  ).toHaveLength(0);
+  expect(textContent(root.root)).not.toContain("Kagi");
 
   root.unmount();
 });

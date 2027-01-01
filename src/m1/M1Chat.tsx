@@ -428,7 +428,7 @@ const BUSY_ACTION_NOTICE =
  * second error system here; these only name what happened.
  */
 const AGENT_STOPPED = "The reply is saved as far as it got.";
-const AGENT_PERMISSION_FAILED = "The answer didn't reach the agent. Try again.";
+const AGENT_PERMISSION_FAILED = "The answer didn't reach Cottage. Try again.";
 /**
  * The device list refused one more name. The answer still reached the agent,
  * so the card closes and the note says what the device did instead.
@@ -436,7 +436,7 @@ const AGENT_PERMISSION_FAILED = "The answer didn't reach the agent. Try again.";
 const AGENT_PERMISSION_GRANTS_FULL = "agent-grants-full";
 const AGENT_PERMISSION_ONCE_ONLY = "Approved once";
 /** A run that reported a code this build does not know had already started. */
-const AGENT_RUN_STOPPED = "The agent stopped before it could finish. Try again.";
+const AGENT_RUN_STOPPED = "Cottage stopped before it could finish. Try again.";
 /**
  * The remote helper lost the session it was running. One reconnect with the
  * same history gets the turn back; a second loss is a failure like any other.
@@ -480,7 +480,7 @@ const AGENT_MODEL_CHANGED =
 const NO_TRACE_ROWS: readonly ToolCallRow[] = [];
 const NO_TRACE_STEPS: readonly AgentTraceStep[] = [];
 /** Refusals before a branch is written; nothing is written and nothing moves. */
-const BRANCH_CHAT_CAP_NOTICE = `You have ${M1_MAX_STORED_CONVERSATIONS} threads, the most this build keeps. Delete one to branch.`;
+const BRANCH_CHAT_CAP_NOTICE = `You have ${M1_MAX_STORED_CONVERSATIONS} threads, the most this version keeps. Delete one to branch.`;
 const BRANCH_MESSAGE_CAP_NOTICE = `This thread is too long to branch. The limit is ${M1_MAX_STORED_MESSAGES} messages.`;
 const BRANCH_STORE_FAILURE = "The branch couldn't be created.";
 const BRANCH_ANNOUNCEMENT = "Branched to a new thread";
@@ -4893,7 +4893,7 @@ function ChatPanel({
         supported: modelFor(models, activeModel).supportsImages === true,
         modelName: modelFor(models, activeModel).name,
         ...(agentMode && (remoteTarget !== null || controlRemoteActive)
-          ? { reason: "Photos aren't available in a remote agent session." }
+          ? { reason: "Photos aren't available when Cottage runs on another device." }
           : {})
       }}
       {...(processPhoto === undefined ? {} : { processPhoto })}
@@ -9757,7 +9757,7 @@ export function M1Chat({
                   : history.status !== "ready"
                     ? "Loading history"
                     : syncedViaRelay
-                      ? "Up to date"
+                      ? "Saved to your account"
                       : "Saving to your account";
   // The footer prints the short label; the full diagnostic stays in the
   // accessible name and tooltip so the notice slot remains its only visible home.

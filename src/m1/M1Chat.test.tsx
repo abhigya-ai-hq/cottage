@@ -7523,7 +7523,7 @@ test("a full device list says the answer was approved once only", async () => {
   expect(text(root)).toContain(
     "This device already allows the most tools it can, so this one is approved once only."
   );
-  expect(text(root)).not.toContain("The answer didn't reach the agent.");
+  expect(text(root)).not.toContain("The answer didn't reach Cottage.");
   root.unmount();
 });
 
@@ -8233,7 +8233,7 @@ test("a settled run with no stored row drops its live reasoning", async () => {
     expect(root.root.findAllByProps({ "data-testid": "m1-streaming-turn" })).toHaveLength(0);
     expect(root.root.findAllByProps({ "data-testid": "m1-thinking-toggle" })).toHaveLength(0);
     expect(text(root)).not.toContain("Thought for");
-    expect(text(root)).toContain("The agent stopped before it could finish. Try again.");
+    expect(text(root)).toContain("Cottage stopped before it could finish. Try again.");
     root.unmount();
   } finally {
     jest.useRealTimers();
@@ -8419,7 +8419,7 @@ test("a runtime error ends the run and names the real cause", async () => {
   // command does; the generic "stopped before it could finish" would hide a
   // provider outage behind an unexplained failure.
   expect(occurrences(text(root), "The sealed model service couldn't be reached.")).toBe(1);
-  expect(text(root)).not.toContain("The agent stopped before it could finish.");
+  expect(text(root)).not.toContain("Cottage stopped before it could finish.");
   expect(text(root)).not.toContain("The agent couldn't start.");
   // The runtime's code and message are not user-facing copy.
   expect(text(root)).not.toContain("provider timed out");
@@ -8463,7 +8463,7 @@ test("an unknown mid-run code reads as a stopped run, not a start that failed", 
 
   // The session had started before it failed, so "couldn't start" would be a
   // false claim about what the person just watched.
-  expect(occurrences(text(root), "The agent stopped before it could finish. Try again.")).toBe(1);
+  expect(occurrences(text(root), "Cottage stopped before it could finish. Try again.")).toBe(1);
   expect(text(root)).not.toContain("The agent couldn't start. Check the connection");
   expect(text(root)).not.toContain("channel closed");
   root.unmount();
@@ -11324,7 +11324,7 @@ test("a remote permission answer goes to the host, not the local runtime", async
     }
   ]);
   expect(calls.permissionReply).toHaveLength(0);
-  expect(text(root)).not.toContain("The answer didn't reach the agent.");
+  expect(text(root)).not.toContain("The answer didn't reach Cottage.");
   root.unmount();
 });
 
@@ -11371,7 +11371,7 @@ test("a remote permission answer that fails says so once and does not retry", as
 
   expect(remoteCalls.permissionReply).toHaveLength(1);
   expect(calls.permissionReply).toHaveLength(0);
-  expect(text(root)).toContain("The answer didn't reach the agent. Try again.");
+  expect(text(root)).toContain("The answer didn't reach Cottage. Try again.");
   // The card went: the daemon holds the request, and a second click cannot
   // answer it.
   expect(hostButton(root, "Once")).toBeUndefined();
@@ -11462,7 +11462,7 @@ test("a remote card without a live remote target never answers the local runtime
   await settle();
 
   expect(calls.permissionReply).toHaveLength(0);
-  expect(text(root)).toContain("The answer didn't reach the agent.");
+  expect(text(root)).toContain("The answer didn't reach Cottage.");
   root.unmount();
 });
 
@@ -11505,7 +11505,7 @@ test("a local write permission still answers the local runtime", async () => {
   expect(calls.permissionReply).toEqual([
     { conversationId, requestId: "request-4", confirmed: true, remember: false }
   ]);
-  expect(text(root)).not.toContain("The answer didn't reach the agent.");
+  expect(text(root)).not.toContain("The answer didn't reach Cottage.");
   root.unmount();
 });
 
@@ -11554,7 +11554,7 @@ test("a denied remote write that fails to reach the host says so once", async ()
     { conversationId: AGENT_CONVERSATION, requestId: "ap-4", approved: false, remember: false }
   ]);
   expect(calls.permissionReply).toHaveLength(0);
-  expect(text(root)).toContain("The answer didn't reach the agent. Try again.");
+  expect(text(root)).toContain("The answer didn't reach Cottage. Try again.");
   expect(hostButton(root, "Deny")).toBeUndefined();
   expect(hostButton(root, "Once")).toBeUndefined();
   root.unmount();

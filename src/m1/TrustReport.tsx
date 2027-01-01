@@ -199,6 +199,11 @@ export function TrustReport({
             ))}
           </ul>
         ) : null}
+
+        <p data-testid="m1-trust-mechanism" className="text-m1-xs leading-5 text-m1-ink-3">
+          Shell commands stay sandboxed to the project folder. Web search sends queries and page
+          addresses through Kagi outside the secure environment. Both live in the composer.
+        </p>
       </section>
 
       <div className="flex flex-wrap items-center gap-3">

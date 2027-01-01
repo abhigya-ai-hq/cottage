@@ -68,6 +68,15 @@ test("the verified card states the verdict once and backs it with three facts", 
     trustProtectionFacts.join("")
   );
   expect(card.findAllByProps({ "data-testid": "m1-trust-facts" })).toHaveLength(1);
+
+  const mechanism = textOf(card.findByProps({ "data-testid": "m1-trust-mechanism" })).replace(
+    /\s+/g,
+    " "
+  );
+  expect(mechanism).toContain("Shell commands stay sandboxed to the project folder.");
+  expect(mechanism).toContain("Web search sends queries and page addresses through Kagi");
+  expect(mechanism).toContain("outside the secure environment");
+  expect(mechanism).toContain("Both live in the composer.");
 });
 
 test("no technical panel survives: no disclosure, table, digest, host or JSON", () => {

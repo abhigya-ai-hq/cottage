@@ -364,7 +364,7 @@ test("sync state is a quiet dot, not visible copy", async () => {
 
   const synced = await render(fakeHistory([record("conversation-a", "Alpha")], { type: "Synced" }));
   const syncedStatus = synced.root.findByProps({ "data-testid": "m1-account-status" });
-  expect(syncedStatus.props["aria-label"]).toBe("Up to date");
+  expect(syncedStatus.props["aria-label"]).toBe("Saved to your account");
   expect(visibleText(synced.root)).not.toContain("Synced");
   synced.unmount();
 });

@@ -1420,10 +1420,6 @@ export function M1SettingsPage({
                 {trustDetails === undefined ? null : (
                   <div className="flex min-w-0 flex-col">{trustDetails}</div>
                 )}
-                <p data-testid="m1-settings-trust-controls-note" className={rowHint}>
-                  Shell commands stay on this device. Web search sends queries off this device. Both
-                  live in the composer.
-                </p>
               </Section>
             ) : null}
           </div>

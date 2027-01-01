@@ -1972,9 +1972,10 @@ test("restore warns when a newer envelope was present but invalid", async () => 
   await flush(400);
 
   const status = root.root.findByProps({ "data-testid": "m1-account-status" });
-  expect(status.props["aria-label"]).toContain("newer account envelope (version 2)");
+  expect(status.props["aria-label"]).toContain("A newer saved copy (version 2) failed to open.");
+  expect(status.props["aria-label"]).toContain("flagged as damaged and was not used");
   expect(status.props.title).toContain("restored version 1 instead");
-  expect(screenText(root)).not.toContain("newer account envelope (version 2)");
+  expect(screenText(root)).not.toContain("A newer saved copy (version 2)");
   expect(acquired).toEqual([expectedOwner.id]);
   const stored = (await createAccountSecretStore(values, "user-a").load()) as AccountSecretRecord;
   expect(stored.pinnedEnvelopeVersion).toBe(1);
@@ -7913,7 +7914,7 @@ describe("workspace destructive reset", () => {
     const t = screenText(root);
     expect(t).toContain("Delete threads and reset?");
     expect(t).toContain(
-      "Threads are deleted from Cottage. Other devices keep the threads saved on them. This can't be undone."
+      "Threads are deleted from Cottage. Other devices stop updating and keep the threads saved on them. This can't be undone."
     );
     expect(t).toContain("Cancel");
     expect(t).toContain("Delete and reset");
