@@ -424,10 +424,10 @@ describe("TeamConsole", () => {
         <TeamConsole team={team} workspaceId={WORKSPACE_ID} storePlatform={platform} />
       );
       const copy = allText(root);
-      expect(copy).toContain("Team billing can only be changed on the web or desktop.");
+      expect(copy).toContain("Teams billing can only be changed on the web or desktop.");
       expect(button(root, "Update seats")).toBeUndefined();
       expect(button(root, "Cancel at period end")).toBeUndefined();
-      expect(button(root, "Create Team plan")).toBeUndefined();
+      expect(button(root, "Create a Teams plan")).toBeUndefined();
       expect(root.root.findAllByProps({ "data-testid": "m1-team-seats" })).toHaveLength(0);
       expect(root.root.findAllByType("a")).toHaveLength(0);
       expect(copy).not.toContain("checkout");
@@ -519,7 +519,7 @@ describe("TeamConsole", () => {
       button(root, "Cancel at period end")?.props.onClick();
     });
     const dialog = root.root.findByProps({ "data-testid": "m1-team-confirm" });
-    expect(text(dialog)).toContain("Cancel the team plan?");
+    expect(text(dialog)).toContain("Cancel the Teams plan?");
     await act(async () => {
       buttonIn(dialog, "Keep plan")?.props.onClick();
     });
@@ -537,7 +537,7 @@ describe("TeamConsole", () => {
     await flush(40);
     expect(calls.cancelTeam).toEqual([WORKSPACE_ID]);
     expect(calls.getTeam).toBeGreaterThanOrEqual(3);
-    expect(allText(root)).toContain("Team plan will cancel at the end of the billing period.");
+    expect(allText(root)).toContain("Teams plan will cancel at the end of the billing period.");
     expect(allText(root)).toContain("Cancels at period end");
     expect(changed).toBe(1);
     root.unmount();
@@ -619,7 +619,7 @@ describe("TeamConsole", () => {
       <TeamConsole team={inactiveTeam.team} workspaceId={WORKSPACE_ID} />
     );
     expect(allText(inactiveRoot)).toContain(
-      "You can invite teammates once the team plan is active."
+      "You can invite teammates once the Teams plan is active."
     );
     expect(button(inactiveRoot, "Send invite")).toBeUndefined();
     expect(button(inactiveRoot, "Update seats")).toBeUndefined();

@@ -9886,11 +9886,11 @@ export function M1Chat({
     if (state.status === "ready") {
       const { overview } = state;
       if (activeTeamWorkspace(overview) !== null) {
-        accountPlanLabel = "Team plan";
+        accountPlanLabel = "Teams plan";
         planRow = {
           open: planOpen,
           onOpen: handleOpenPlanSidebar,
-          label: "Team plan",
+          label: "Teams plan",
           actionLabel: "Manage",
           attention: false
         };

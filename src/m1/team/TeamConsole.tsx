@@ -309,7 +309,7 @@ export function TeamConsole({
       ) {
         if (!mountedRef.current) return;
         setCancelWaiting(false);
-        setActionNotice("Team plan will cancel at the end of the billing period.");
+        setActionNotice("Teams plan will cancel at the end of the billing period.");
         try {
           await onChangedRef.current?.();
         } catch {
@@ -428,7 +428,7 @@ export function TeamConsole({
       detail.seats.available <= 0 &&
       detail.seats.occupied + detail.seats.pendingInvites >= detail.seats.purchased;
     if (!isLiveTeamSubscription(detail.subscription)) {
-      setInviteError("You can invite teammates once the team plan is active.");
+      setInviteError("You can invite teammates once the Teams plan is active.");
       return;
     }
     if (seatsFull) {
@@ -490,7 +490,7 @@ export function TeamConsole({
     const target = clampTeamSeats(seatsDraft, baseMinSeats);
     if (target < minSeatsForUpdate || target < baseMinSeats || target > TEAM_MAX_SEATS) {
       setActionError(
-        "Choose at least the seats in use and pending invites, and make sure the team plan is active."
+        "Choose at least the seats in use and pending invites, and make sure the Teams plan is active."
       );
       return;
     }
@@ -587,7 +587,7 @@ export function TeamConsole({
           ? "Member removed."
           : action.kind === "transfer"
             ? "Ownership transferred."
-            : "Team updated."
+            : "Teams updated."
       );
       try {
         await onChangedRef.current?.();
@@ -703,8 +703,8 @@ export function TeamConsole({
         confirmLabel = "Leave team";
         break;
       case "cancel":
-        confirmTitle = "Cancel the team plan?";
-        confirmDescription = `Cancel the team plan at the end of the billing period? Team access continues until ${formatBillingDate(detail.subscription?.currentPeriodEnd ?? "")}.`;
+        confirmTitle = "Cancel the Teams plan?";
+        confirmDescription = `Cancel the Teams plan at the end of the billing period? Teams access continues until ${formatBillingDate(detail.subscription?.currentPeriodEnd ?? "")}.`;
         confirmLabel = "Cancel at period end";
         break;
     }
@@ -714,7 +714,7 @@ export function TeamConsole({
     <div data-testid="m1-team-console" className="flex flex-col gap-5">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">
-          <p className={TEAM_EYEBROW_CLASS}>Team console</p>
+          <p className={TEAM_EYEBROW_CLASS}>Teams console</p>
           <h2 className="truncate text-m1-title font-semibold text-m1-ink">
             {detail.workspace.name}
           </h2>
@@ -788,7 +788,7 @@ export function TeamConsole({
       >
         <TeamSectionHeading
           id="m1-team-overview-title"
-          description="Your team plan and seats at a glance."
+          description="Your Teams plan and seats at a glance."
         >
           Overview
         </TeamSectionHeading>
@@ -830,7 +830,7 @@ export function TeamConsole({
         </dl>
         {subscription === null ? (
           <p className="text-m1-xs leading-5 text-m1-ink-3">
-            No Team subscription is active for this workspace.
+            No Teams subscription is active for this workspace.
           </p>
         ) : (
           <div className="flex flex-col gap-1 border-t border-m1-line pt-3">
@@ -846,7 +846,7 @@ export function TeamConsole({
             ) : null}
             {subscription.cancelAtPeriodEnd ? (
               <p className="text-m1-xs leading-5 text-m1-ink-3">
-                Team access continues until the end of the current billing period.
+                Teams access continues until the end of the current billing period.
               </p>
             ) : null}
           </div>
@@ -982,7 +982,7 @@ export function TeamConsole({
 
           {!liveSub ? (
             <p data-testid="m1-team-invite-inactive" className="text-m1-xs leading-5 text-m1-ink-3">
-              You can invite teammates once the team plan is active.
+              You can invite teammates once the Teams plan is active.
             </p>
           ) : seatsFull ? (
             <p data-testid="m1-team-invite-full" className="text-m1-xs leading-5 text-m1-ink-3">
@@ -1114,7 +1114,7 @@ export function TeamConsole({
       >
         <TeamSectionHeading
           id="m1-team-billing-title"
-          description="Seats, price, and renewal for the team plan."
+          description="Seats, price, and renewal for the Teams plan."
         >
           Billing
         </TeamSectionHeading>
@@ -1123,7 +1123,7 @@ export function TeamConsole({
           <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2 md:grid-cols-3">
             <div className="flex flex-col gap-0.5">
               <dt className="text-m1-xs text-m1-ink-3">Plan</dt>
-              <dd className="text-m1-body font-medium text-m1-ink">Team</dd>
+              <dd className="text-m1-body font-medium text-m1-ink">Teams</dd>
             </div>
             <div className="flex flex-col gap-0.5">
               <dt className="text-m1-xs text-m1-ink-3">Status</dt>
@@ -1188,7 +1188,7 @@ export function TeamConsole({
             data-testid="m1-team-billing-store-note"
             className="border-t border-m1-line pt-3 text-m1-xs leading-5 text-m1-ink-3"
           >
-            Team billing can only be changed on the web or desktop.
+            Teams billing can only be changed on the web or desktop.
           </p>
         ) : null}
 
@@ -1198,14 +1198,14 @@ export function TeamConsole({
               data-testid="m1-team-billing-inactive"
               className="border-t border-m1-line pt-3 text-m1-xs leading-5 text-m1-ink-3"
             >
-              Team billing isn&apos;t active yet.
+              Teams billing isn&apos;t active yet.
             </p>
           ) : !liveSub ? (
             <p
               data-testid="m1-team-billing-inactive"
               className="border-t border-m1-line pt-3 text-m1-xs leading-5 text-m1-ink-3"
             >
-              Seats and cancellation can be changed while the team plan is active.
+              Seats and cancellation can be changed while the Teams plan is active.
             </p>
           ) : (
             <div className="flex flex-col gap-5 border-t border-m1-line pt-4">
@@ -1253,7 +1253,7 @@ export function TeamConsole({
                     data-testid="m1-team-cancels-at-period-end"
                     className="text-m1-sm leading-5 text-m1-ink-2"
                   >
-                    Cancels at period end. Team access continues until{" "}
+                    Cancels at period end. Teams access continues until{" "}
                     {formatBillingDate(subscription.currentPeriodEnd)}.
                   </p>
                 ) : cancelWaiting ? (

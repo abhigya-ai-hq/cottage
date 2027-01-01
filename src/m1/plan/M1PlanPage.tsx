@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, Check, ExternalLink } from "lucide-react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowLeft, Check, ExternalLink, Mail, X } from "lucide-react";
 import type {
   BillingCheckoutResult,
   BillingCurrency,
@@ -10,6 +10,7 @@ import type {
   BillingPlanId,
   BillingPort,
   BillingPurchaseResult,
+  BillingPricingPage,
   BillingSubscription,
   BillingTeamDetail,
   BillingTeamPort,
@@ -29,17 +30,14 @@ import {
   CYCLE_LABELS
 } from "@/m1/team/teamFormat";
 import { cn } from "@/utils/utils";
+import { openExternalUrl } from "@/utils/openUrl";
 import {
   CHANNEL_LABELS,
   STORE_NAMES,
   capitalize,
   dateLabelFor,
-  defaultBillingCurrency,
   formatBillingDate,
   formatBillingMoney,
-  monthlyEquivalentMinor,
-  originalYearlyMinor,
-  savingPercent,
   subscriptionStatusLabel
 } from "./billingFormat";
 import {
@@ -54,6 +52,7 @@ import {
   usageHeadline,
   usageLevel
 } from "./planFeatures";
+import { PlanFeatureList } from "./PlanFeatureList";
 
 export interface M1PlanPageProps {
   /** The billing port from the composition root. Omitted in builds without it. */
@@ -64,7 +63,7 @@ export interface M1PlanPageProps {
    * carries a purchase bridge.
    */
   storePlatform?: "android" | "ios" | null;
-  /** Story and test seam; production detects the default from locale/time zone. */
+  /** Story and test seam; production reads the stored region, defaulting to India. */
   initialCurrency?: BillingCurrency;
   /** Story and test seam; production assigns the checkout URL to the window. */
   navigate?: (url: string) => void;
@@ -81,6 +80,20 @@ export interface M1PlanPageProps {
   teamPollIntervalMs?: number;
 }
 
+type PricingRegion = "in" | "us";
+
+const REGION_STORAGE_KEY = "cottage-region";
+/** Website-identical copy used when an older server omits pricing metadata. */
+const DEFAULT_PRICING_LEAD = "Every plan includes end-to-end encryption";
+const DEFAULT_ANNUAL_BADGE = "Save up to 17%";
+const DEFAULT_ENTERPRISE: BillingPricingPage["enterprise"] = {
+  name: "Enterprises",
+  note: "Contact our sales team to discuss enterprise pricing",
+  ctaLabel: "Contact Sales",
+  email: "sales@abhigya.ai",
+  subject: "cottage Enterprise"
+};
+
 const NEXT_PLAN: Readonly<Record<BillingPlanId, BillingPaidPlanId | null>> = {
   free: "pro",
   pro: "max",
@@ -88,88 +101,52 @@ const NEXT_PLAN: Readonly<Record<BillingPlanId, BillingPaidPlanId | null>> = {
   ultra: null
 };
 
+const PLAN_ORDER: readonly BillingPlanId[] = ["free", "pro", "max", "ultra"];
+
 const PANEL_CLASS = "rounded-m1-lg border border-m1-line bg-m1-surface p-5";
 const EYEBROW_CLASS = "text-m1-2xs font-semibold uppercase tracking-[0.12em] text-m1-ink-3";
 
-function BillingToggle({
-  cycle,
-  maxSaving,
-  disabled,
-  onChange
-}: {
-  cycle: BillingCycle;
-  maxSaving: number | null;
-  disabled: boolean;
-  onChange: (cycle: BillingCycle) => void;
-}) {
-  const yearly = cycle === "yearly";
-  const yearlyLabel =
-    maxSaving === null ? "Switch to yearly" : `Switch to yearly · Save up to ${maxSaving}%`;
-  return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-      <p
-        data-testid="m1-plan-billing-summary"
-        aria-live="polite"
-        className="text-m1-sm font-medium leading-5 text-m1-ink-2"
-      >
-        {yearly ? "Yearly billing" : "Monthly billing"}
-      </p>
-      <button
-        type="button"
-        data-testid="m1-plan-cycle-toggle"
-        disabled={disabled}
-        onClick={() => onChange(yearly ? "monthly" : "yearly")}
-        className={cn(
-          "relative inline-flex min-h-11 items-center rounded-m1-xs px-1 text-m1-sm font-medium leading-4 transition-colors duration-120 ease-m1-out after:absolute after:-inset-x-1 after:-inset-y-2 after:content-[''] hover:underline hover:underline-offset-[3px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-m1-signal-text disabled:pointer-events-none disabled:text-m1-disabled-ink md:min-h-8",
-          yearly ? "text-m1-ink-3 hover:text-m1-ink" : "text-m1-signal-text"
-        )}
-      >
-        {yearly ? "Switch to monthly" : yearlyLabel}
-      </button>
-    </div>
-  );
+function currencyForRegion(region: PricingRegion): BillingCurrency {
+  return region === "us" ? "USD" : "INR";
 }
 
-function UsageFeature({
-  plan,
-  allMultipliers
-}: {
-  plan: BillingPlan;
-  allMultipliers: readonly number[];
-}) {
-  if (plan.usageMultiplier === undefined) return null;
-  const multiplier = plan.usageMultiplier;
-  const level = usageLevel(multiplier, allMultipliers);
-  return (
-    <div className="flex flex-col gap-2" data-testid={`m1-plan-usage-${plan.id}`}>
-      <p className={EYEBROW_CLASS}>Usage</p>
-      <div className="flex items-center gap-2">
-        <span aria-hidden="true" className="flex items-center gap-1">
-          {[1, 2, 3, 4].map((bar) => (
-            <span
-              key={bar}
-              className={cn(
-                "h-3 w-1.5 rounded-full",
-                bar <= level ? "bg-m1-signal" : "bg-m1-surface-2"
-              )}
-            />
-          ))}
-        </span>
-        <span className="text-m1-sm font-semibold leading-5 text-m1-ink">
-          {usageHeadline(multiplier)}
-        </span>
-      </div>
-      <p className="text-m1-xs leading-4 text-m1-ink-3">{usageDetail(multiplier)}</p>
-    </div>
-  );
+function regionForCurrency(currency: BillingCurrency): PricingRegion {
+  return currency === "INR" ? "in" : "us";
 }
 
-function resetSentence(resetsAt: string | null): string | null {
-  if (resetsAt === null) return null;
-  return `Usage resets on ${formatBillingDate(resetsAt)}.`;
+/** The website defaults India/INR unless the stored region is `us`. */
+function readStoredRegion(): PricingRegion {
+  try {
+    if (typeof localStorage !== "undefined" && localStorage.getItem(REGION_STORAGE_KEY) === "us") {
+      return "us";
+    }
+  } catch {
+    // Private storage access can throw; fall back to the India default.
+  }
+  return "in";
 }
 
-function taxLineFor(
+function storeRegion(region: PricingRegion): void {
+  try {
+    if (typeof localStorage !== "undefined") localStorage.setItem(REGION_STORAGE_KEY, region);
+  } catch {
+    // Storage can be unavailable; selection still applies for this session.
+  }
+}
+
+function enterpriseMailto(email: string, subject: string): string {
+  return `mailto:${email}?subject=${encodeURIComponent(subject)}`;
+}
+
+interface PriceDisplayView {
+  readonly price: string;
+  readonly period: string;
+  readonly tax: string | null;
+  readonly approx: string | null;
+  readonly save: string | null;
+}
+
+function legacyTaxLine(
   currency: BillingCurrency,
   prices: NonNullable<BillingPlan["prices"]>[BillingCurrency],
   cycle: BillingCycle
@@ -183,6 +160,183 @@ function taxLineFor(
     return "Includes GST";
   }
   return prices.taxIncluded ? "Tax included" : "Plus applicable tax";
+}
+
+/**
+ * Renders the server's display strings verbatim when present. Only a server
+ * that omits `display` falls back to formatting raw minor units.
+ */
+function planPriceView(
+  plan: Pick<BillingPlan, "display" | "prices">,
+  currency: BillingCurrency,
+  cycle: BillingCycle
+): PriceDisplayView {
+  const display = plan.display?.[currency];
+  if (display !== undefined) {
+    return cycle === "yearly"
+      ? {
+          price: display.yearlyPrice,
+          period: display.yearlyPeriod,
+          tax: display.taxLabel,
+          approx: display.yearlyApprox,
+          save: display.yearlySave
+        }
+      : {
+          price: display.monthlyPrice,
+          period: display.monthlyPeriod,
+          tax: display.taxLabel,
+          approx: null,
+          save: null
+        };
+  }
+  if (plan.prices === null) {
+    return {
+      price: formatBillingMoney(0, currency),
+      period: cycle === "yearly" ? "/ year" : "/ month",
+      tax: null,
+      approx: null,
+      save: null
+    };
+  }
+  const prices = plan.prices[currency];
+  const amount = cycle === "yearly" ? prices.yearlyMinor : prices.monthlyMinor;
+  return {
+    price: formatBillingMoney(amount, currency),
+    period: cycle === "yearly" ? "/ year" : "/ month",
+    tax: legacyTaxLine(currency, prices, cycle),
+    approx: null,
+    save: null
+  };
+}
+
+interface SegmentOption<T extends string> {
+  readonly value: T;
+  readonly label: string;
+  readonly testId: string;
+  readonly badge?: string | null;
+  readonly badgeTestId?: string;
+}
+
+/** Accessible pressed-button segmented control used for period and region. */
+function SegmentedControl<T extends string>({
+  label,
+  value,
+  options,
+  disabled,
+  onChange,
+  testId
+}: {
+  label: string;
+  value: T;
+  options: readonly SegmentOption<T>[];
+  disabled: boolean;
+  onChange: (next: T) => void;
+  testId: string;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      data-testid={testId}
+      className="inline-flex rounded-m1-sm border border-m1-line-strong bg-m1-surface p-0.5"
+    >
+      {options.map((option) => {
+        const selected = option.value === value;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            data-testid={option.testId}
+            aria-pressed={selected}
+            disabled={disabled}
+            onClick={() => onChange(option.value)}
+            className={cn(
+              "relative inline-flex min-h-11 items-center gap-1.5 rounded-m1-xs px-3 text-m1-sm font-medium transition-colors duration-120 ease-m1-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-m1-signal-text disabled:pointer-events-none disabled:text-m1-disabled-ink md:min-h-8",
+              selected
+                ? "bg-m1-signal-soft text-m1-signal-text"
+                : "text-m1-ink-2 hover:bg-m1-surface-2 hover:text-m1-ink"
+            )}
+          >
+            {option.label}
+            {option.badge === null || option.badge === undefined ? null : (
+              <>
+                {" "}
+                <span
+                  data-testid={option.badgeTestId}
+                  className="rounded-m1-xs border border-m1-line-strong px-1 py-0.5 text-m1-2xs font-semibold leading-none"
+                >
+                  {option.badge}
+                </span>
+              </>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function BillingPeriodToggle({
+  cycle,
+  annualBadge,
+  showBadge,
+  disabled,
+  onChange
+}: {
+  cycle: BillingCycle;
+  annualBadge: string;
+  showBadge: boolean;
+  disabled: boolean;
+  onChange: (cycle: BillingCycle) => void;
+}) {
+  return (
+    <SegmentedControl
+      label="Billing period"
+      testId="m1-plan-cycle-toggle"
+      value={cycle}
+      disabled={disabled}
+      onChange={onChange}
+      options={[
+        { value: "monthly", label: "Monthly", testId: "m1-plan-cycle-monthly" },
+        {
+          value: "yearly",
+          label: "Annual",
+          testId: "m1-plan-cycle-yearly",
+          badge: showBadge ? annualBadge : null,
+          badgeTestId: "m1-plan-annual-badge"
+        }
+      ]}
+    />
+  );
+}
+
+function RegionSelector({
+  region,
+  disabled,
+  onChange
+}: {
+  region: PricingRegion;
+  disabled: boolean;
+  onChange: (region: PricingRegion) => void;
+}) {
+  return (
+    <SegmentedControl
+      label="Region"
+      testId="m1-plan-region"
+      value={region}
+      disabled={disabled}
+      onChange={onChange}
+      options={[
+        { value: "in", label: "India", testId: "m1-plan-region-in" },
+        { value: "us", label: "US", testId: "m1-plan-region-us" }
+      ]}
+    />
+  );
+}
+
+function resetSentence(resetsAt: string | null): string | null {
+  if (resetsAt === null) return null;
+  return `Usage resets on ${formatBillingDate(resetsAt)}.`;
 }
 
 function UsageNotice({
@@ -234,7 +388,54 @@ function UsageNotice({
   );
 }
 
-function ModelList({
+/** Server usage headline, or the legacy multiplier copy for older servers. */
+function PlanUsageBlock({
+  plan,
+  allMultipliers
+}: {
+  plan: BillingPlan;
+  allMultipliers: readonly number[];
+}) {
+  if (plan.usageHeadline !== undefined) {
+    if (plan.usageHeadline === null) return null;
+    return (
+      <p
+        data-testid={`m1-plan-usage-${plan.id}`}
+        className="text-m1-sm font-semibold leading-5 text-m1-ink"
+      >
+        {plan.usageHeadline}
+      </p>
+    );
+  }
+  if (plan.usageMultiplier === undefined) return null;
+  const multiplier = plan.usageMultiplier;
+  const level = usageLevel(multiplier, allMultipliers);
+  return (
+    <div className="flex flex-col gap-2" data-testid={`m1-plan-usage-${plan.id}`}>
+      <p className={EYEBROW_CLASS}>Usage</p>
+      <div className="flex items-center gap-2">
+        <span aria-hidden="true" className="flex items-center gap-1">
+          {[1, 2, 3, 4].map((bar) => (
+            <span
+              key={bar}
+              className={cn(
+                "h-3 w-1.5 rounded-full",
+                bar <= level ? "bg-m1-signal" : "bg-m1-surface-2"
+              )}
+            />
+          ))}
+        </span>
+        <span className="text-m1-sm font-semibold leading-5 text-m1-ink">
+          {usageHeadline(multiplier)}
+        </span>
+      </div>
+      <p className="text-m1-xs leading-4 text-m1-ink-3">{usageDetail(multiplier)}</p>
+    </div>
+  );
+}
+
+/** Legacy cumulative model list kept only when a server omits `features`. */
+function LegacyModelList({
   models,
   currentModels,
   showNew,
@@ -278,7 +479,142 @@ function ModelList({
   );
 }
 
-function PlanCard({
+function PlanFeaturesBlock({
+  plan,
+  currentModels,
+  allModelsCount,
+  showNew
+}: {
+  plan: BillingPlan;
+  currentModels: ReadonlySet<string>;
+  allModelsCount: number;
+  showNew: boolean;
+}) {
+  if (plan.features !== undefined) {
+    return <PlanFeatureList features={plan.features} testId={`m1-plan-features-${plan.id}`} />;
+  }
+  return (
+    <LegacyModelList
+      models={plan.models}
+      currentModels={currentModels}
+      showNew={showNew}
+      headline={planModelsHeadline(plan.models.length, allModelsCount)}
+    />
+  );
+}
+
+function PlanPriceBlock({
+  planId,
+  view,
+  cycle
+}: {
+  planId: BillingPlanId;
+  view: PriceDisplayView;
+  cycle: BillingCycle;
+}) {
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+        <span
+          data-testid={`m1-plan-price-${planId}`}
+          className="text-m1-display font-semibold tracking-[-0.03em] tabular-nums text-m1-ink"
+        >
+          {view.price}
+        </span>
+        <span data-testid={`m1-plan-period-${planId}`} className="text-m1-sm text-m1-ink-3">
+          {view.period}
+        </span>
+        {view.tax === null ? null : (
+          <span
+            data-testid={`m1-plan-tax-${planId}`}
+            className="text-m1-xs leading-4 text-m1-ink-3"
+          >
+            {view.tax}
+          </span>
+        )}
+      </div>
+      {cycle === "yearly" && view.approx !== null ? (
+        <p
+          data-testid={`m1-plan-yearly-approx-${planId}`}
+          className="text-m1-xs leading-4 text-m1-ink-3"
+        >
+          {view.approx}
+        </p>
+      ) : null}
+      {cycle === "yearly" && view.save !== null ? (
+        <span
+          data-testid={`m1-plan-yearly-save-${planId}`}
+          className="self-start rounded-full bg-m1-signal-soft px-2 py-0.5 text-m1-2xs font-semibold leading-4 text-m1-signal-text"
+        >
+          {view.save}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+function FreePlanCard({
+  plan,
+  currentPlanId,
+  cycle,
+  currency
+}: {
+  plan: BillingPlan;
+  currentPlanId: BillingPlanId;
+  cycle: BillingCycle;
+  currency: BillingCurrency;
+}) {
+  const isCurrent = currentPlanId === "free";
+  const view = planPriceView(plan, currency, cycle);
+  const emptyModels = new Set<string>();
+  return (
+    <article
+      data-testid="m1-plan-card-free"
+      aria-labelledby="m1-plan-card-title-free"
+      className={cn(
+        "flex min-w-0 flex-col gap-4 rounded-m1-lg border bg-m1-surface p-5",
+        isCurrent ? "border-m1-line-strong" : "border-m1-line"
+      )}
+    >
+      <div className="flex flex-col gap-1.5">
+        <div className="flex min-h-5 items-start justify-between gap-2">
+          <h3 id="m1-plan-card-title-free" className="text-m1-title font-semibold text-m1-ink">
+            {plan.name}
+          </h3>
+          {isCurrent ? (
+            <span className="shrink-0 rounded-full bg-m1-surface-2 px-2 py-0.5 text-m1-2xs font-semibold leading-4 text-m1-ink-2">
+              Current
+            </span>
+          ) : null}
+        </div>
+        <p className="text-m1-sm leading-5 text-m1-ink-2">{plan.tagline}</p>
+      </div>
+
+      <PlanPriceBlock planId="free" view={view} cycle={cycle} />
+
+      {plan.trialNote === undefined || plan.trialNote === null ? null : (
+        <p
+          data-testid="m1-plan-free-trial"
+          className="flex flex-col gap-0.5 text-m1-xs leading-4 text-m1-ink-3"
+        >
+          <span className="font-semibold text-m1-ink-2">{plan.trialNote.label}</span>
+          <span>{plan.trialNote.detail}</span>
+        </p>
+      )}
+
+      <div className="h-px w-full bg-m1-line" />
+
+      <PlanFeaturesBlock
+        plan={plan}
+        currentModels={emptyModels}
+        allModelsCount={plan.models.length}
+        showNew={false}
+      />
+    </article>
+  );
+}
+
+function PaidPlanCard({
   plan,
   planIndex,
   currentPlanId,
@@ -309,11 +645,7 @@ function PlanCard({
   onChoose: (planId: BillingPaidPlanId) => void;
 }) {
   const planId = plan.id;
-  const prices = plan.prices[currency];
-  const amountMinor = cycle === "yearly" ? prices.yearlyMinor : prices.monthlyMinor;
-  const suffix = cycle === "yearly" ? "/year" : "/month";
-  const saving = cycle === "yearly" ? savingPercent(prices.monthlyMinor, prices.yearlyMinor) : null;
-  const taxLine = taxLineFor(currency, prices, cycle);
+  const view = planPriceView(plan, currency, cycle);
   const isPending = pendingPlan === planId;
   const isCurrent = currentPlanId === planId;
   const emphasized = !isCurrent && NEXT_PLAN[currentPlanId] === planId;
@@ -357,51 +689,17 @@ function PlanCard({
         <p className="text-m1-sm leading-5 text-m1-ink-2">{plan.tagline}</p>
       </div>
 
-      <div className="flex flex-col gap-1">
-        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-          <span
-            data-testid={`m1-plan-price-${planId}`}
-            className="text-m1-display font-semibold tracking-[-0.03em] tabular-nums text-m1-ink"
-          >
-            {formatBillingMoney(amountMinor, currency)}
-          </span>
-          <span className="text-m1-sm text-m1-ink-3">{suffix}</span>
-        </div>
-        {cycle === "yearly" && saving !== null ? (
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="sr-only">Original yearly price if billed monthly:</span>
-            <span
-              data-testid={`m1-plan-original-price-${planId}`}
-              className="text-m1-sm tabular-nums text-m1-ink-3 line-through"
-            >
-              {formatBillingMoney(originalYearlyMinor(prices.monthlyMinor), currency)}
-            </span>
-            <span
-              data-testid={`m1-plan-saving-${planId}`}
-              className="rounded-full bg-m1-signal-soft px-2 py-0.5 text-m1-2xs font-semibold leading-4 text-m1-signal-text"
-            >
-              Save {saving}%
-            </span>
-          </div>
-        ) : null}
-        {cycle === "yearly" ? (
-          <p className="text-m1-xs leading-4 text-m1-ink-3">
-            Equivalent to {formatBillingMoney(monthlyEquivalentMinor(prices.yearlyMinor), currency)}
-            /month, billed yearly.
-          </p>
-        ) : null}
-        <p className="text-m1-xs leading-4 text-m1-ink-3">{taxLine}</p>
-      </div>
+      <PlanPriceBlock planId={planId} view={view} cycle={cycle} />
 
       <div className="h-px w-full bg-m1-line" />
 
-      <UsageFeature plan={plan} allMultipliers={allUsageMultipliers} />
+      <PlanUsageBlock plan={plan} allMultipliers={allUsageMultipliers} />
 
-      <ModelList
-        models={plan.models}
+      <PlanFeaturesBlock
+        plan={plan}
         currentModels={currentModels}
+        allModelsCount={allModelsCount}
         showNew={!isCurrent}
-        headline={planModelsHeadline(plan.models.length, allModelsCount)}
       />
 
       <M1Button
@@ -496,13 +794,13 @@ function NativePlanCard({
 
       <div className="h-px w-full bg-m1-line" />
 
-      <UsageFeature plan={plan} allMultipliers={allUsageMultipliers} />
+      <PlanUsageBlock plan={plan} allMultipliers={allUsageMultipliers} />
 
-      <ModelList
-        models={plan.models}
+      <PlanFeaturesBlock
+        plan={plan}
         currentModels={currentModels}
+        allModelsCount={allModelsCount}
         showNew={!isCurrent}
-        headline={planModelsHeadline(plan.models.length, allModelsCount)}
       />
 
       <M1Button
@@ -517,6 +815,185 @@ function NativePlanCard({
         {visibleLabel}
       </M1Button>
     </article>
+  );
+}
+
+function ComparePlansSection({ compare }: { compare: BillingPricingPage["compare"] }) {
+  const titleId = "m1-plan-compare-title";
+  return (
+    <section
+      data-testid="m1-plan-compare"
+      aria-labelledby={titleId}
+      className="flex min-w-0 flex-col gap-3"
+    >
+      <div className="flex flex-col gap-1">
+        <h2 id={titleId} className="text-m1-title font-semibold text-m1-ink">
+          {compare.title}
+        </h2>
+        <p data-testid="m1-plan-compare-hint" className="text-m1-xs leading-4 text-m1-ink-3">
+          {compare.hint} <span aria-hidden="true">→</span>
+        </p>
+      </div>
+      <div
+        role="region"
+        aria-labelledby={titleId}
+        tabIndex={0}
+        data-testid="m1-plan-compare-scroll"
+        className="max-w-full overflow-x-auto rounded-m1-md border border-m1-line-strong bg-m1-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-m1-signal-text"
+      >
+        <table className="w-full min-w-[640px] border-collapse text-left">
+          <caption className="sr-only">{compare.title}</caption>
+          <thead>
+            <tr>
+              <th
+                scope="col"
+                className="sticky left-0 z-10 border-b border-m1-line-strong bg-m1-surface-2 px-3 py-2.5 text-m1-2xs font-semibold uppercase tracking-[0.12em] text-m1-ink-3"
+              >
+                <span className="sr-only">Feature</span>
+              </th>
+              {compare.columns.map((column, index) => (
+                <th
+                  key={`${column}-${index}`}
+                  scope="col"
+                  className="border-b border-m1-line-strong bg-m1-surface-2 px-2 py-2.5 text-center text-m1-sm font-semibold text-m1-ink"
+                >
+                  {column}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {compare.groups.map((group) => (
+              <Fragment key={group.label}>
+                <tr>
+                  <th
+                    colSpan={compare.columns.length + 1}
+                    scope="colgroup"
+                    className="border-y border-m1-line bg-m1-surface-2 px-3 py-1.5 text-left text-m1-2xs font-semibold uppercase tracking-[0.12em] text-m1-ink-3"
+                  >
+                    {group.label}
+                  </th>
+                </tr>
+                {group.rows.map((row) => (
+                  <tr key={row.label} className="border-b border-m1-line last:border-b-0">
+                    <th
+                      scope="row"
+                      className="sticky left-0 z-10 border-r border-m1-line bg-m1-surface px-3 py-2 text-m1-sm font-medium text-m1-ink"
+                    >
+                      {row.label}
+                    </th>
+                    {row.values.map((value, index) => (
+                      <td
+                        key={`${row.label}-${index}`}
+                        className="border-r border-m1-line px-2 py-2 text-center text-m1-sm text-m1-ink-2 last:border-r-0"
+                      >
+                        {typeof value === "boolean" ? (
+                          value ? (
+                            <>
+                              <Check
+                                aria-hidden="true"
+                                strokeWidth={2}
+                                className="mx-auto h-4 w-4 text-m1-signal-text"
+                              />
+                              <span className="sr-only">Included</span>
+                            </>
+                          ) : (
+                            <>
+                              <X
+                                aria-hidden="true"
+                                strokeWidth={2}
+                                className="mx-auto h-4 w-4 text-m1-ink-3"
+                              />
+                              <span className="sr-only">Not included</span>
+                            </>
+                          )
+                        ) : (
+                          value
+                        )}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+function ReferralsSection({ referrals }: { referrals: BillingPricingPage["referrals"] }) {
+  const titleId = "m1-plan-referrals-title";
+  return (
+    <section
+      data-testid="m1-plan-referrals"
+      aria-labelledby={titleId}
+      className={cn(PANEL_CLASS, "flex flex-col gap-4")}
+    >
+      <h2 id={titleId} className="text-m1-title font-semibold text-m1-ink">
+        {referrals.heading}
+      </h2>
+      <div
+        role="group"
+        aria-label="Referral rewards"
+        data-testid="m1-plan-referral-rewards"
+        className="overflow-hidden rounded-m1-md border border-m1-line-strong bg-m1-surface"
+      >
+        <div className="grid grid-cols-2 gap-3 border-b border-m1-line-strong bg-m1-surface-2 px-4 py-2.5 text-m1-2xs font-semibold uppercase tracking-[0.09em] text-m1-ink-3">
+          <span>{referrals.nameColumn}</span>
+          <span>{referrals.rewardColumn}</span>
+        </div>
+        <ul>
+          {referrals.rewards.map((reward) => (
+            <li
+              key={reward.plan}
+              data-testid={`m1-plan-referral-${reward.plan.toLowerCase()}`}
+              className="grid grid-cols-2 items-baseline gap-3 border-t border-m1-line px-4 py-3 first:border-t-0"
+            >
+              <span className="text-m1-body font-semibold text-m1-ink">{reward.plan}</span>
+              <span className="text-m1-body font-semibold text-m1-signal-text">
+                {reward.reward}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+function EnterpriseRow({ enterprise }: { enterprise: BillingPricingPage["enterprise"] }) {
+  const mailto = enterpriseMailto(enterprise.email, enterprise.subject);
+  return (
+    <section
+      data-testid="m1-plan-enterprise"
+      aria-labelledby="m1-plan-enterprise-title"
+      className={cn(
+        PANEL_CLASS,
+        "flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
+      )}
+    >
+      <div className="flex min-w-0 flex-col gap-1">
+        <h2 id="m1-plan-enterprise-title" className="text-m1-title font-semibold text-m1-ink">
+          {enterprise.name}
+        </h2>
+        <p className="text-m1-sm leading-5 text-m1-ink-2">{enterprise.note}</p>
+      </div>
+      <M1Button asChild variant="secondary" size="lg" className="w-full sm:w-auto">
+        <a
+          href={mailto}
+          data-testid="m1-plan-enterprise-cta"
+          onClick={(event) => {
+            event.preventDefault();
+            void openExternalUrl(mailto);
+          }}
+        >
+          <Mail className="h-4 w-4" aria-hidden="true" strokeWidth={1.75} />
+          {enterprise.ctaLabel}
+        </a>
+      </M1Button>
+    </section>
   );
 }
 
@@ -706,18 +1183,18 @@ function teamRenewalLine(detail: BillingTeamDetail): string | null {
   return `Current period ends ${formatBillingDate(subscription.currentPeriodEnd)}`;
 }
 function teamPlanMessage(subscription: BillingTeamDetail["subscription"]): string {
-  if (subscription === null) return "No Team plan is active for this workspace yet.";
+  if (subscription === null) return "No Teams plan is active for this workspace yet.";
   if (subscription.status === "pending")
-    return "Checkout is pending. Team access starts after payment is confirmed.";
+    return "Checkout is pending. Teams access starts after payment is confirmed.";
   if (subscription.status === "past_due")
     return "There's a problem with the last payment. Access may end unless the payment is resolved.";
   if (subscription.status === "trialing")
-    return "Your trial is active. Access continues on the Team plan after the trial ends.";
+    return "Your trial is active. Access continues on the Teams plan after the trial ends.";
   if (subscription.status === "canceled" || subscription.status === "expired")
-    return "This Team plan has ended.";
+    return "This Teams plan has ended.";
   return subscription.cancelAtPeriodEnd
-    ? "Team access continues until the end of the billing period."
-    : "The Team plan is active for this workspace.";
+    ? "Teams access continues until the end of the billing period."
+    : "The Teams plan is active for this workspace.";
 }
 function TeamPlanSummary({
   workspace,
@@ -764,14 +1241,14 @@ function TeamPlanSummary({
       >
         <span className={EYEBROW_CLASS}>Current plan</span>
         <h2 id="m1-team-plan-title" className={TEAM_PLAN_HEADING_CLASS}>
-          Team
+          Teams
         </h2>
         {loading ? (
           <p className="text-m1-sm leading-5 text-m1-ink-2">Loading {workspace.name} plan…</p>
         ) : (
           <>
             <p className="text-m1-body font-semibold leading-6 text-m1-ink">
-              Couldn&apos;t load this team
+              Couldn&apos;t load these Teams details
             </p>
             <p className="text-m1-sm leading-5 text-m1-ink-2">
               {teamDetailErrorMessage(state.failure)}
@@ -809,7 +1286,7 @@ function TeamPlanSummary({
           </div>
           <div className="flex flex-col gap-1">
             <h2 id="m1-team-plan-title" className={TEAM_PLAN_HEADING_CLASS}>
-              Team
+              Teams
             </h2>
             <p data-testid="m1-team-plan-name" className="text-m1-sm leading-5 text-m1-ink-2">
               {detail.workspace.name}
@@ -868,8 +1345,8 @@ function LoadingPanel() {
           <div className="h-4 w-64 max-w-full rounded-m1-xs bg-m1-surface-2 motion-safe:animate-pulse" />
         </div>
       </div>
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3" aria-hidden="true">
-        {[0, 1, 2].map((item) => (
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-4" aria-hidden="true">
+        {[0, 1, 2, 3].map((item) => (
           <div
             key={item}
             className="flex min-h-[220px] flex-col gap-4 rounded-m1-lg border border-m1-line bg-m1-surface p-5"
@@ -933,13 +1410,11 @@ function M1PlanPageView({
   teamPollIntervalMs
 }: Omit<M1PlanPageProps, "controller"> & { readonly controller: BillingOverviewController }) {
   const { state: loadState, reload, refresh } = controller;
-  const [cycle, setCycle] = useState<BillingCycle>("yearly");
-  const [deviceCurrency, setDeviceCurrency] = useState<BillingCurrency>(
-    () => initialCurrency ?? defaultBillingCurrency()
+  const [cycle, setCycle] = useState<BillingCycle>("monthly");
+  const [currency, setCurrency] = useState<BillingCurrency>(
+    () => initialCurrency ?? currencyForRegion(readStoredRegion())
   );
-  const activeSubscriptionCurrency =
-    loadState.status === "ready" ? loadState.overview.subscription?.currency : undefined;
-  const currency = activeSubscriptionCurrency ?? deviceCurrency;
+  const region = regionForCurrency(currency);
   const [pendingPlan, setPendingPlan] = useState<BillingPaidPlanId | null>(null);
   const [checkoutError, setCheckoutError] = useState("");
   const [checkoutNotice, setCheckoutNotice] = useState("");
@@ -961,18 +1436,16 @@ function M1PlanPageView({
   }, []);
 
   useEffect(() => {
-    if (initialCurrency !== undefined || typeof window === "undefined") return;
-    const update = () => setDeviceCurrency(defaultBillingCurrency());
-    window.addEventListener("languagechange", update);
-    return () => window.removeEventListener("languagechange", update);
-  }, [initialCurrency]);
-
-  useEffect(() => {
     if (loadState.status !== "ready") return;
     if (reportedOverviewRef.current === loadState.overview) return;
     reportedOverviewRef.current = loadState.overview;
     onOverviewChange?.(loadState.overview);
   }, [loadState, onOverviewChange]);
+
+  function handleRegionChange(next: PricingRegion): void {
+    storeRegion(next);
+    setCurrency(currencyForRegion(next));
+  }
 
   function retry(): void {
     setCheckoutError("");
@@ -1050,7 +1523,7 @@ function M1PlanPageView({
             opened = await billing.openRazorpayCheckout({
               keyId: checkout.keyId,
               subscriptionId: checkout.subscriptionId,
-              description: `${capitalize(planId)} plan, billed ${cycle}`,
+              description: `${capitalize(planId)} plan, billed ${cycle === "yearly" ? "annually" : "monthly"}`,
               onSuccess: () => {
                 successHandled = true;
                 setPendingPlan(null);
@@ -1239,31 +1712,33 @@ function M1PlanPageView({
     const canPurchaseOnWeb = overview.canPurchase && !isStorePlatform;
     const canUpgrade =
       overview.plan !== "ultra" && overview.canPurchase && (!isStorePlatform || nativePurchase);
-    const paidPlans = overview.plans.filter(
-      (
-        plan
-      ): plan is BillingPlan & {
-        readonly id: BillingPaidPlanId;
-        readonly prices: NonNullable<BillingPlan["prices"]>;
-      } => plan.id !== "free" && plan.prices !== null
-    );
+    const planById = new Map(overview.plans.map((plan) => [plan.id, plan] as const));
+    const paidPlans = PLAN_ORDER.flatMap((id) => {
+      const plan = planById.get(id);
+      if (plan === undefined || plan.id === "free" || plan.prices === null) return [];
+      return [
+        plan as BillingPlan & {
+          readonly id: BillingPaidPlanId;
+          readonly prices: NonNullable<BillingPlan["prices"]>;
+        }
+      ];
+    });
     const allModelsCount = countDistinctModels(overview.plans.map((plan) => plan.models));
     const allUsageMultipliers = overview.plans.flatMap((plan) =>
       plan.usageMultiplier === undefined ? [] : [plan.usageMultiplier]
     );
-    const maxSaving = paidPlans.reduce<number | null>((best, plan) => {
-      const prices = plan.prices[currency];
-      const saving = savingPercent(prices.monthlyMinor, prices.yearlyMinor);
-      if (saving === null) return best;
-      return best === null || saving > best ? saving : best;
-    }, null);
+    const freePlan = planById.get("free") ?? null;
+    const pricingPage = overview.pricingPage;
+    const pricingLead = pricingPage?.lead ?? DEFAULT_PRICING_LEAD;
+    const annualBadge = pricingPage?.annualBadge ?? DEFAULT_ANNUAL_BADGE;
+    const enterprise = pricingPage?.enterprise ?? DEFAULT_ENTERPRISE;
     const nativeBillingNote =
       cycle === "yearly"
-        ? `Billed yearly through ${storeName}. Includes 12 monthly usage allowances, not all at once. Auto-renews each year through ${storeName}.`
+        ? `Billed annually through ${storeName}. Includes 12 monthly usage allowances, not all at once. Auto-renews annually through ${storeName}.`
         : `Billed monthly through ${storeName}. Auto-renews each month through ${storeName}.`;
     const billingNote =
       cycle === "yearly"
-        ? `Billed yearly. Includes 12 monthly usage allowances, not all at once. Auto-renews each year.${
+        ? `Billed annually. Includes 12 monthly usage allowances, not all at once. Auto-renews annually.${
             currency === "INR"
               ? " For large INR payments, your bank may ask you to approve each renewal."
               : ""
@@ -1305,16 +1780,6 @@ function M1PlanPageView({
 
           {workspaceSwitcher}
 
-          {overview.team?.enabled === true && billing?.team && !isStorePlatform ? (
-            <TeamCreateSection
-              billing={billing}
-              overview={overview}
-              onRefresh={refresh}
-              defaultCurrency={currency}
-              pollIntervalMs={teamPollIntervalMs}
-            />
-          ) : null}
-
           {isStorePlatform && !nativePurchase && overview.canPurchase ? (
             <div className={cn(PANEL_CLASS, "flex flex-col gap-1")}>
               <p className="text-m1-body font-semibold leading-6 text-m1-ink">
@@ -1340,9 +1805,10 @@ function M1PlanPageView({
                     Compare what each plan includes.
                   </p>
                 </div>
-                <BillingToggle
+                <BillingPeriodToggle
                   cycle={cycle}
-                  maxSaving={null}
+                  annualBadge={annualBadge}
+                  showBadge={false}
                   disabled={nativePending !== null}
                   onChange={setCycle}
                 />
@@ -1410,26 +1876,45 @@ function M1PlanPageView({
               ref={chooserRef}
               tabIndex={-1}
               data-testid="m1-plan-chooser"
-              className="flex flex-col gap-4 focus:outline-none"
+              className="flex flex-col gap-6 focus:outline-none"
             >
               <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between md:gap-6">
-                <div className="flex flex-col gap-1">
-                  <h2 className="text-m1-title font-semibold text-m1-ink">Choose a plan</h2>
-                  <p className="text-m1-sm leading-5 text-m1-ink-2">
-                    Compare what each plan includes.
-                  </p>
+                <p
+                  data-testid="m1-plan-lead"
+                  className="text-m1-title leading-6 text-m1-ink-2 md:text-m1-heading"
+                >
+                  {pricingLead}
+                </p>
+                <div className="flex flex-wrap items-center gap-3">
+                  <BillingPeriodToggle
+                    cycle={cycle}
+                    annualBadge={annualBadge}
+                    showBadge
+                    disabled={pendingPlan !== null || checkoutConfirming}
+                    onChange={setCycle}
+                  />
+                  <RegionSelector
+                    region={region}
+                    disabled={pendingPlan !== null || checkoutConfirming}
+                    onChange={handleRegionChange}
+                  />
                 </div>
-                <BillingToggle
-                  cycle={cycle}
-                  maxSaving={maxSaving}
-                  disabled={pendingPlan !== null || checkoutConfirming}
-                  onChange={setCycle}
-                />
               </div>
 
-              <div data-testid="m1-plan-cards" className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              <div
+                data-testid="m1-plan-cards"
+                className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
+              >
+                {freePlan === null ? null : (
+                  <FreePlanCard
+                    plan={freePlan}
+                    currentPlanId={cardCurrentPlanId}
+                    cycle={cycle}
+                    currency={currency}
+                  />
+                )}
                 {paidPlans.map((plan, index) => (
-                  <PlanCard
+                  <PaidPlanCard
                     key={plan.id}
                     plan={plan}
                     planIndex={index}
@@ -1446,6 +1931,19 @@ function M1PlanPageView({
                   />
                 ))}
               </div>
+
+              {overview.team?.enabled === true && billing?.team ? (
+                <TeamCreateSection
+                  billing={billing}
+                  overview={overview}
+                  onRefresh={refresh}
+                  cycle={cycle}
+                  currency={currency}
+                  pollIntervalMs={teamPollIntervalMs}
+                />
+              ) : null}
+
+              <EnterpriseRow enterprise={enterprise} />
 
               <div className="flex flex-col gap-1.5 border-t border-m1-line pt-4">
                 <p
@@ -1473,6 +1971,13 @@ function M1PlanPageView({
                   {checkoutError || checkoutNotice}
                 </p>
               </div>
+
+              {pricingPage !== undefined ? (
+                <>
+                  <ComparePlansSection compare={pricingPage.compare} />
+                  <ReferralsSection referrals={pricingPage.referrals} />
+                </>
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -1524,7 +2029,7 @@ function M1PlanPageView({
               tabIndex={-1}
               className="text-m1-display font-semibold text-m1-ink focus:outline-none"
             >
-              {consoleOpen ? "Team" : "Plan"}
+              {consoleOpen ? "Teams" : "Plan"}
             </h1>
             <p className="text-m1-body text-m1-ink-2">
               {consoleOpen

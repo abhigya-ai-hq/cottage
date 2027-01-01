@@ -145,8 +145,8 @@ describe("team format helpers", () => {
       "Transfer ownership before leaving the team."
     );
     expect(teamAckErrorMessage("conflict", "seats")).toContain("seats in use");
-    expect(teamAckErrorMessage("conflict", "cancel")).toBe("Team billing isn't active.");
-    expect(teamCreateErrorMessage("team-unavailable")).toContain("Team plans");
+    expect(teamAckErrorMessage("conflict", "cancel")).toBe("Teams billing isn't active.");
+    expect(teamCreateErrorMessage("team-unavailable")).toContain("Teams plans");
     expect(teamInviteErrorMessage("network")).toContain("connection");
     for (const message of [
       teamAckErrorMessage("unknown", "role"),

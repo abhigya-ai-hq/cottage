@@ -141,7 +141,7 @@ describe("TeamWorkspaceSwitcher", () => {
     expect(copy).toContain("Workspace");
     expect(copy).toContain("Personal");
     expect(copy).toContain("Acme Team");
-    expect(copy).toContain("Team · Owner · 3 seats");
+    expect(copy).toContain("Teams · Owner · 3 seats");
     expect(copy).toContain("Active");
     expect(root.root.findByProps({ "data-testid": "m1-workspace-option-0" }).props.disabled).toBe(
       false
@@ -153,7 +153,7 @@ describe("TeamWorkspaceSwitcher", () => {
     expect(root.root.findAllByType("a")).toHaveLength(0);
 
     await act(async () => {
-      button(root, "Open Team console")?.props.onClick();
+      button(root, "Open Teams console")?.props.onClick();
     });
     expect(opened).toEqual(["ws-fixture-team-1"]);
     root.unmount();
@@ -234,10 +234,10 @@ describe("TeamWorkspaceSwitcher", () => {
       />
     );
     await act(async () => {
-      button(withTeamWorkspace, "Manage team")?.props.onClick();
+      button(withTeamWorkspace, "Manage Teams")?.props.onClick();
     });
     // No team port means manage callback is absent; switching explains unavailability.
-    expect(allText(withTeamWorkspace)).toContain("Team · Owner · 3 seats");
+    expect(allText(withTeamWorkspace)).toContain("Teams · Owner · 3 seats");
     await act(async () => {
       withTeamWorkspace.root
         .findByProps({ "data-testid": "m1-workspace-option-1" })

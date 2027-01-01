@@ -874,3 +874,99 @@ describe("native Team billing transport", () => {
     }
   });
 });
+
+test("native overview parser carries additive plan metadata and rejects malformed present values", () => {
+  const display = {
+    USD: {
+      monthlyPrice: "$29",
+      yearlyPrice: "$299",
+      monthlyPeriod: "/ month",
+      yearlyPeriod: "/ year",
+      taxLabel: null,
+      yearlyApprox: "≈ $24.92 / month",
+      yearlySave: "Save $49 a year"
+    },
+    INR: {
+      monthlyPrice: "Rs. 2,999",
+      yearlyPrice: "Rs. 29,999",
+      monthlyPeriod: "/ month",
+      yearlyPeriod: "/ year",
+      taxLabel: "+ 18% GST",
+      yearlyApprox: "≈ Rs. 2,500 / month + 18% GST",
+      yearlySave: "Save Rs. 7,069 a year"
+    }
+  };
+  const base = {
+    plan: "free",
+    subscription: null,
+    usage: { state: "normal", resetsAt: null },
+    plans: [
+      {
+        id: "free",
+        name: "Free",
+        tagline: "Try cottage",
+        models: ["GPT-OSS"],
+        prices: null,
+        features: [
+          { label: "GPT-OSS", included: true },
+          { label: "Voice", included: false }
+        ],
+        trialNote: { label: "1-week Pro trial", detail: "after adding a payment method" },
+        display
+      }
+    ],
+    canPurchase: true,
+    manageProvider: null,
+    manageUrl: null,
+    pricingPage: {
+      lead: "Every plan includes end-to-end encryption",
+      annualBadge: "Save up to 17%",
+      compare: {
+        title: "Compare plans",
+        hint: "Scroll sideways to see every plan",
+        columns: ["Free", "Pro", "Max", "Ultra"],
+        groups: [
+          {
+            label: "Usage",
+            rows: [
+              {
+                label: "Usage allowance",
+                values: ["Limited usage", "Higher usage", "4× Pro", "3× Max"]
+              }
+            ]
+          }
+        ]
+      },
+      enterprise: {
+        name: "Enterprises",
+        note: "Contact our sales team to discuss enterprise pricing",
+        ctaLabel: "Contact Sales",
+        email: "sales@abhigya.ai",
+        subject: "cottage Enterprise"
+      },
+      referrals: {
+        heading: "Invite a friend and both of you get free Pro",
+        nameColumn: "Your friend choose",
+        rewardColumn: "Both of you get",
+        rewards: [{ plan: "Pro", reward: "15 days of Pro" }]
+      }
+    }
+  };
+  const parsed = parseBillingOverviewBody(JSON.stringify(base));
+  expect(parsed?.plans[0]?.features).toEqual(base.plans[0]!.features);
+  expect(parsed?.plans[0]?.trialNote).toEqual(base.plans[0]!.trialNote);
+  expect(parsed?.plans[0]?.display).toEqual(display);
+  expect(parsed?.pricingPage).toEqual(base.pricingPage);
+
+  const malformedPlan = {
+    ...base,
+    plans: [{ ...base.plans[0], display: { USD: display.USD } }]
+  };
+  expect(parseBillingOverviewBody(JSON.stringify(malformedPlan))).toBeNull();
+
+  const malformedPricing = {
+    ...base,
+    pricingPage: { ...base.pricingPage, annualBadge: "" }
+  };
+  expect(parseBillingOverviewBody(JSON.stringify(malformedPricing))).toBeNull();
+});

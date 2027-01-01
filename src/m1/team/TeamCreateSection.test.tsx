@@ -3,6 +3,7 @@ import type { ReactElement } from "react";
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from "react-test-renderer";
 import type {
   BillingCurrency,
+  BillingCycle,
   BillingOverview,
   BillingPort,
   BillingRazorpayOpenOptions,
@@ -16,27 +17,12 @@ import type {
 } from "@/ports/billing";
 import type { BillingLoadState } from "@/m1/plan/useBillingOverview";
 import { formatBillingMoney } from "@/m1/plan/billingFormat";
+import { WEBSITE_TEAM_CATALOG } from "@/m1/fixtures/billingWebsite";
 import { TeamCreateSection } from "./TeamCreateSection";
 
 const WORKSPACE_ID = "ws-fixture-team-1";
 
-const CATALOG: BillingTeamCatalog = {
-  enabled: true,
-  minSeats: 2,
-  usageMultiplier: 20,
-  prices: {
-    USD: { monthlyMinor: 1000, yearlyMinor: 10000, taxIncluded: false },
-    INR: {
-      monthlyMinor: 118000,
-      yearlyMinor: 1180000,
-      baseMonthlyMinor: 100000,
-      taxMonthlyMinor: 18000,
-      baseYearlyMinor: 1000000,
-      taxYearlyMinor: 180000,
-      taxIncluded: true
-    }
-  }
-};
+const CATALOG: BillingTeamCatalog = WEBSITE_TEAM_CATALOG;
 
 function overview(
   options: {
@@ -76,7 +62,7 @@ function overview(
       {
         id: "free",
         name: "Free",
-        tagline: "Try Cottage",
+        tagline: "Try cottage",
         models: ["GPT-OSS"],
         usageMultiplier: 1,
         prices: null
@@ -108,9 +94,9 @@ function detail(
       seatCount,
       billingCycle: "monthly",
       currency: "USD",
-      perSeatMinor: 1000,
-      amountMinor: seatCount * 1000,
-      baseMinor: seatCount * 1000,
+      perSeatMinor: 4900,
+      amountMinor: seatCount * 4900,
+      baseMinor: seatCount * 4900,
       taxMinor: 0,
       taxIncluded: false,
       currentPeriodEnd: "2027-01-21T00:00:00.000Z",
@@ -250,6 +236,35 @@ async function mount(element: ReactElement): Promise<ReactTestRenderer> {
   return root;
 }
 
+async function update(root: ReactTestRenderer, element: ReactElement): Promise<void> {
+  await act(async () => {
+    root.update(element);
+  });
+  await flush(2);
+}
+
+function section(
+  billing: BillingPort,
+  overviewValue: BillingOverview,
+  props: {
+    readonly cycle?: BillingCycle;
+    readonly currency?: BillingCurrency;
+    readonly onRefresh?: () => Promise<BillingLoadState | null>;
+    readonly pollIntervalMs?: number;
+  } = {}
+): ReactElement {
+  return (
+    <TeamCreateSection
+      billing={billing}
+      overview={overviewValue}
+      cycle={props.cycle ?? "yearly"}
+      currency={props.currency ?? "USD"}
+      onRefresh={props.onRefresh ?? (async () => null)}
+      pollIntervalMs={props.pollIntervalMs}
+    />
+  );
+}
+
 async function setField(root: ReactTestRenderer, value: string): Promise<void> {
   const input = root.root
     .findAllByType("input")
@@ -260,51 +275,119 @@ async function setField(root: ReactTestRenderer, value: string): Promise<void> {
 }
 
 describe("TeamCreateSection", () => {
-  test("only renders for enabled catalog with a team port and previews catalog prices", async () => {
+  test("renders Teams website copy and follows controlled cycle and currency", async () => {
     const { billing } = fakeBilling();
-    const root = await mount(
-      <TeamCreateSection
-        billing={billing}
-        overview={overview()}
-        onRefresh={async () => ({ status: "ready", overview: overview() })}
-      />
-    );
+    const base = overview();
+    const root = await mount(section(billing, base, { cycle: "monthly", currency: "USD" }));
     const copy = allText(root);
-    expect(copy).toContain("Create a Team");
-    expect(copy).toContain(formatBillingMoney(10000, "USD"));
-    expect(copy).toContain(formatBillingMoney(20000, "USD"));
-    expect(copy).toContain("Billed yearly. Includes 12 monthly usage allowances");
-    expect(copy).toContain("20× the Free plan's usage allowance");
+
+    expect(copy).toContain("Teams plan");
+    expect(copy).toContain("For teams, priced per user");
+    expect(copy).toContain("2× Pro usage per member");
+    expect(copy).toContain("Everything in Pro");
+    expect(copy).toContain("Credits pooled across the team");
+    expect(copy).toContain("One bill for the whole team");
+    expect(copy).toContain("Create a Teams plan");
+    expect(button(root, "Create a Team")).toBeUndefined();
+    expect(text(root.root.findByProps({ "data-testid": "m1-team-price-per-seat" }))).toBe("$49");
+    expect(text(root.root.findByProps({ "data-testid": "m1-team-price-period" }))).toBe(
+      "/ month / user"
+    );
+    expect(text(root.root.findByProps({ "data-testid": "m1-team-price-total" }))).toBe("$98");
+    expect(root.root.findAllByProps({ "data-testid": "m1-team-tax-label" })).toHaveLength(0);
+    expect(root.root.findAllByProps({ "data-testid": "m1-team-yearly-approx" })).toHaveLength(0);
+    expect(root.root.findAllByProps({ "data-testid": "m1-team-yearly-save" })).toHaveLength(0);
+    expect(copy).toContain("Billed monthly. Auto-renews each month.");
+    expect(copy).toContain("Includes 40× the Free plan's usage allowance.");
     expect(root.root.findAllByType("a")).toHaveLength(0);
+    // The section no longer renders its own cycle/currency controls.
+    expect(root.root.findAllByProps({ "data-testid": "m1-team-cycle" })).toHaveLength(0);
+    expect(root.root.findAllByProps({ "data-testid": "m1-team-currency" })).toHaveLength(0);
 
     await act(async () => {
       buttonByTestId(root, "m1-team-seats-increase")?.props.onClick();
     });
-    expect(text(root.root.findByProps({ "data-testid": "m1-team-price-total" }))).toBe(
-      formatBillingMoney(30000, "USD")
-    );
+    expect(text(root.root.findByProps({ "data-testid": "m1-team-price-total" }))).toBe("$147");
 
-    await act(async () => {
-      buttonByTestId(root, "m1-team-cycle-monthly")?.props.onClick();
-    });
+    // Shared page toggle to Annual updates the section price and metadata.
+    await update(root, section(billing, base, { cycle: "yearly", currency: "USD" }));
+    expect(text(root.root.findByProps({ "data-testid": "m1-team-price-per-seat" }))).toBe("$499");
+    expect(text(root.root.findByProps({ "data-testid": "m1-team-price-period" }))).toBe(
+      "/ year / user"
+    );
+    expect(text(root.root.findByProps({ "data-testid": "m1-team-yearly-approx" }))).toBe(
+      "≈ $41.58 / user / month"
+    );
+    expect(text(root.root.findByProps({ "data-testid": "m1-team-yearly-save" }))).toBe(
+      "Save $89 a year"
+    );
+    expect(text(root.root.findByProps({ "data-testid": "m1-team-price-total" }))).toBe("$1,497");
+    expect(allText(root)).toContain("Billed annually. Includes 12 monthly usage allowances");
+    expect(allText(root)).toContain("Auto-renews annually.");
+
+    // Shared page region switch to India/INR renders GST copy and hides annual-only strings.
+    await update(root, section(billing, base, { cycle: "monthly", currency: "INR" }));
     expect(text(root.root.findByProps({ "data-testid": "m1-team-price-per-seat" }))).toBe(
-      formatBillingMoney(1000, "USD")
+      "Rs. 4,999"
     );
-    expect(text(root.root.findByProps({ "data-testid": "m1-team-price-total" }))).toBe(
-      formatBillingMoney(3000, "USD")
-    );
-    expect(allText(root)).toContain("Billed monthly. Auto-renews each month.");
+    expect(text(root.root.findByProps({ "data-testid": "m1-team-tax-label" }))).toBe("+ 18% GST");
+    expect(root.root.findAllByProps({ "data-testid": "m1-team-yearly-approx" })).toHaveLength(0);
+    expect(root.root.findAllByProps({ "data-testid": "m1-team-yearly-save" })).toHaveLength(0);
+    expect(text(root.root.findByProps({ "data-testid": "m1-team-price-total" }))).toBe("₹17,697");
+    expect(allText(root)).not.toContain("your bank may ask you to approve");
 
-    await act(async () => {
-      buttonByTestId(root, "m1-team-currency-INR")?.props.onClick();
-    });
+    await update(root, section(billing, base, { cycle: "yearly", currency: "INR" }));
+    expect(text(root.root.findByProps({ "data-testid": "m1-team-price-per-seat" }))).toBe(
+      "Rs. 49,999"
+    );
+    expect(allText(root)).toContain("your bank may ask you to approve each renewal");
+    expect(text(root.root.findByProps({ "data-testid": "m1-team-yearly-approx" }))).toBe(
+      "≈ Rs. 4,167 / user / month + 18% GST"
+    );
+    expect(text(root.root.findByProps({ "data-testid": "m1-team-yearly-save" }))).toBe(
+      "Save Rs. 11,789 a year"
+    );
+    expect(text(root.root.findByProps({ "data-testid": "m1-team-price-total" }))).toBe("₹1,76,997");
+    root.unmount();
+  });
+
+  test("falls back to website copy and per-seat raw totals when catalog metadata is absent", async () => {
+    const { billing } = fakeBilling();
+    const legacy: BillingTeamCatalog = {
+      enabled: true,
+      minSeats: 2,
+      usageMultiplier: 20,
+      prices: {
+        USD: { monthlyMinor: 1000, yearlyMinor: 10000, taxIncluded: false },
+        INR: {
+          monthlyMinor: 118000,
+          yearlyMinor: 1180000,
+          baseMonthlyMinor: 100000,
+          taxMonthlyMinor: 18000,
+          baseYearlyMinor: 1000000,
+          taxYearlyMinor: 180000,
+          taxIncluded: true
+        }
+      }
+    };
+    const root = await mount(
+      section(billing, overview({ team: legacy }), { cycle: "monthly", currency: "INR" })
+    );
+    const copy = allText(root);
+    expect(copy).toContain("Teams");
+    expect(copy).toContain("For teams, priced per user");
+    expect(copy).toContain("2× Pro usage per member");
+    expect(copy).toContain("Credits pooled across the team");
     expect(text(root.root.findByProps({ "data-testid": "m1-team-price-per-seat" }))).toBe(
       formatBillingMoney(118000, "INR")
     );
     expect(text(root.root.findByProps({ "data-testid": "m1-team-price-total" }))).toBe(
-      formatBillingMoney(354000, "INR")
+      formatBillingMoney(236000, "INR")
     );
-    expect(allText(root)).toContain("Includes 18% GST");
+    expect(text(root.root.findByProps({ "data-testid": "m1-team-tax-line" }))).toBe(
+      "Includes 18% GST (₹2,000 + ₹360)"
+    );
+    expect(root.root.findAllByProps({ "data-testid": "m1-team-yearly-save" })).toHaveLength(0);
     root.unmount();
   });
 
@@ -312,45 +395,28 @@ describe("TeamCreateSection", () => {
     const { billing } = fakeBilling();
     let root!: ReactTestRenderer;
     await act(async () => {
-      root = create(
-        <TeamCreateSection
-          billing={billing}
-          overview={overview({ team: null })}
-          onRefresh={async () => null}
-        />
-      );
+      root = create(section(billing, overview({ team: null })));
     });
     expect(root.toJSON()).toBeNull();
     root.unmount();
 
     const noTeamBilling: BillingPort = { ...billing, team: undefined };
     await act(async () => {
-      root = create(
-        <TeamCreateSection
-          billing={noTeamBilling}
-          overview={overview()}
-          onRefresh={async () => null}
-        />
-      );
+      root = create(section(noTeamBilling, overview()));
     });
     expect(root.toJSON()).toBeNull();
     root.unmount();
   });
 
-  test("validates name before checkout and submits trimmed values", async () => {
+  test("validates name before checkout and submits trimmed shared cycle and currency", async () => {
     const { billing, calls } = fakeBilling({
       open: async () => true
     });
-    const root = await mount(
-      <TeamCreateSection
-        billing={billing}
-        overview={overview()}
-        onRefresh={async () => ({ status: "ready", overview: overview() })}
-      />
-    );
+    const base = overview();
+    const root = await mount(section(billing, base, { cycle: "yearly", currency: "USD" }));
 
     await act(async () => {
-      button(root, "Create Team plan")?.props.onClick();
+      button(root, "Create a Teams plan")?.props.onClick();
     });
     await flush();
     expect(allText(root)).toContain("Enter a team name between 1 and 80 characters.");
@@ -359,11 +425,10 @@ describe("TeamCreateSection", () => {
     await setField(root, "  Acme Product  ");
     await act(async () => {
       buttonByTestId(root, "m1-team-seats-increase")?.props.onClick();
-      buttonByTestId(root, "m1-team-cycle-monthly")?.props.onClick();
-      buttonByTestId(root, "m1-team-currency-INR")?.props.onClick();
     });
+    await update(root, section(billing, base, { cycle: "monthly", currency: "INR" }));
     await act(async () => {
-      button(root, "Create Team plan")?.props.onClick();
+      button(root, "Create a Teams plan")?.props.onClick();
     });
     await flush();
 
@@ -373,7 +438,7 @@ describe("TeamCreateSection", () => {
     expect(calls.open).toHaveLength(1);
     expect(calls.open[0]?.keyId).toBe("fixture-checkout-key");
     expect(calls.open[0]?.subscriptionId).toBe("fixture-subscription-id");
-    expect(calls.open[0]?.description).toBe("Team plan, 3 seats, billed monthly");
+    expect(calls.open[0]?.description).toBe("Teams plan, 3 seats, billed monthly");
     expect(
       root.root.findAllByProps({
         href: SUCCESS_CHECKOUT.kind === "ok" ? SUCCESS_CHECKOUT.checkoutUrl : ""
@@ -395,30 +460,22 @@ describe("TeamCreateSection", () => {
       }),
       open: async () => true
     });
-    let root = await mount(
-      <TeamCreateSection billing={missingIds} overview={overview()} onRefresh={async () => null} />
-    );
+    let root = await mount(section(missingIds, overview()));
     await setField(root, "Acme");
     await act(async () => {
-      button(root, "Create Team plan")?.props.onClick();
+      button(root, "Create a Teams plan")?.props.onClick();
     });
     await flush();
     expect(allText(root)).toContain("Checkout isn't available right now. Try again.");
     expect(missingCalls.open).toEqual([]);
-    expect(button(root, "Create Team plan")?.props.disabled).toBe(false);
+    expect(button(root, "Create a Teams plan")?.props.disabled).toBe(false);
     root.unmount();
 
     const { billing: missingOpener } = fakeBilling();
-    root = await mount(
-      <TeamCreateSection
-        billing={missingOpener}
-        overview={overview()}
-        onRefresh={async () => null}
-      />
-    );
+    root = await mount(section(missingOpener, overview()));
     await setField(root, "Acme");
     await act(async () => {
-      button(root, "Create Team plan")?.props.onClick();
+      button(root, "Create a Teams plan")?.props.onClick();
     });
     await flush();
     expect(allText(root)).toContain("Checkout isn't available right now. Try again.");
@@ -431,58 +488,51 @@ describe("TeamCreateSection", () => {
       }
     ]) {
       const { billing: failingOpen } = fakeBilling({ open });
-      root = await mount(
-        <TeamCreateSection
-          billing={failingOpen}
-          overview={overview()}
-          onRefresh={async () => null}
-        />
-      );
+      root = await mount(section(failingOpen, overview()));
       await setField(root, "Acme");
       await act(async () => {
-        button(root, "Create Team plan")?.props.onClick();
+        button(root, "Create a Teams plan")?.props.onClick();
       });
       await flush();
       expect(allText(root)).toContain("Couldn't open checkout. Try again.");
-      expect(button(root, "Create Team plan")?.props.disabled).toBe(false);
+      expect(button(root, "Create a Teams plan")?.props.disabled).toBe(false);
       root.unmount();
     }
   });
 
-  test("create errors map to fixed copy", async () => {
+  test("create errors map to fixed Teams copy", async () => {
     for (const item of [
-      { kind: "team-unavailable" as const, copy: "Team plans aren't available right now." },
-      { kind: "already-subscribed" as const, copy: "You're already subscribed to a team plan." },
+      { kind: "team-unavailable" as const, copy: "Teams plans aren't available right now." },
+      {
+        kind: "already-subscribed" as const,
+        copy: "You're already subscribed to a Teams plan."
+      },
       { kind: "unavailable" as const, copy: "Payments aren't available right now." },
-      { kind: "unauthenticated" as const, copy: "Sign in to create a team." },
+      { kind: "unauthenticated" as const, copy: "Sign in to create a Teams plan." },
       { kind: "network" as const, copy: "Couldn't reach the server." },
       { kind: "invalid" as const, copy: "Check your team name and seats" },
-      { kind: "unknown" as const, copy: "Couldn't start team checkout." }
+      { kind: "unknown" as const, copy: "Couldn't start Teams checkout." }
     ]) {
       const { billing, calls } = fakeBilling({ checkout: async () => ({ kind: item.kind }) });
-      const root = await mount(
-        <TeamCreateSection billing={billing} overview={overview()} onRefresh={async () => null} />
-      );
+      const root = await mount(section(billing, overview()));
       await setField(root, "Acme");
       await act(async () => {
-        button(root, "Create Team plan")?.props.onClick();
+        button(root, "Create a Teams plan")?.props.onClick();
       });
       await flush();
       expect(allText(root)).toContain(item.copy);
       expect(calls.open).toEqual([]);
-      expect(button(root, "Create Team plan")?.props.disabled).toBe(false);
+      expect(button(root, "Create a Teams plan")?.props.disabled).toBe(false);
       root.unmount();
     }
   });
 
   test("dismiss resets the flow cleanly and allows another attempt", async () => {
     const { billing, calls } = fakeBilling({ open: async () => true });
-    const root = await mount(
-      <TeamCreateSection billing={billing} overview={overview()} onRefresh={async () => null} />
-    );
+    const root = await mount(section(billing, overview()));
     await setField(root, "Acme");
     await act(async () => {
-      button(root, "Create Team plan")?.props.onClick();
+      button(root, "Create a Teams plan")?.props.onClick();
     });
     await flush();
     expect(calls.open).toHaveLength(1);
@@ -493,12 +543,12 @@ describe("TeamCreateSection", () => {
       calls.open[0]?.onDismiss();
     });
     await flush(2);
-    expect(button(root, "Create Team plan")?.props.disabled).toBe(false);
+    expect(button(root, "Create a Teams plan")?.props.disabled).toBe(false);
     expect(allText(root)).not.toContain("Complete payment in the checkout window.");
     expect(buttonByTestId(root, "m1-team-create-submit")?.props.disabled).toBe(false);
 
     await act(async () => {
-      button(root, "Create Team plan")?.props.onClick();
+      button(root, "Create a Teams plan")?.props.onClick();
     });
     await flush();
     expect(calls.checkout).toHaveLength(2);
@@ -548,17 +598,10 @@ describe("TeamCreateSection", () => {
       return state;
     };
 
-    const root = await mount(
-      <TeamCreateSection
-        billing={billing}
-        overview={startOverview}
-        onRefresh={onRefresh}
-        pollIntervalMs={30}
-      />
-    );
+    const root = await mount(section(billing, startOverview, { onRefresh, pollIntervalMs: 30 }));
     await setField(root, "Acme");
     await act(async () => {
-      button(root, "Create Team plan")?.props.onClick();
+      button(root, "Create a Teams plan")?.props.onClick();
     });
     await flush();
     expect(openOptions).not.toBeNull();
@@ -571,14 +614,14 @@ describe("TeamCreateSection", () => {
     });
     await flush(2);
     // First poll is still pending while the webhook has not confirmed.
-    expect(allText(root)).toContain("Payment received. Confirming your team…");
+    expect(allText(root)).toContain("Payment received. Confirming your Teams plan…");
     expect(calls.getTeam).toBeGreaterThanOrEqual(1);
     await flush(50);
 
     expect(getTeamCall).toBeGreaterThanOrEqual(2);
     expect(calls.switchWorkspace).toEqual([WORKSPACE_ID]);
     expect(refreshedStates.length).toBeGreaterThanOrEqual(3);
-    expect(allText(root)).toContain("Team created. You're now using Acme Team.");
+    expect(allText(root)).toContain("Your Teams plan is active. You're now using Acme Team.");
     expect(root.toJSON()).not.toBeNull();
     expect(JSON.stringify(root.toJSON())).not.toContain("checkout.example.test");
     expect(root.root.findAllByType("a")).toHaveLength(0);
@@ -595,24 +638,23 @@ describe("TeamCreateSection", () => {
       switchWorkspace: async () => ({ kind: "network" })
     });
     const root = await mount(
-      <TeamCreateSection
-        billing={billing}
-        overview={overview()}
-        onRefresh={async () =>
+      section(billing, overview(), {
+        onRefresh: async () =>
           ({
             status: "ready",
             overview: overview({ includeTeamWorkspace: true })
-          }) as BillingLoadState
-        }
-        pollIntervalMs={5}
-      />
+          }) as BillingLoadState,
+        pollIntervalMs: 5
+      })
     );
     await setField(root, "Acme");
     await act(async () => {
-      button(root, "Create Team plan")?.props.onClick();
+      button(root, "Create a Teams plan")?.props.onClick();
     });
     await flush(30);
-    expect(allText(root)).toContain("Team created, but we couldn't switch workspaces.");
+    expect(allText(root)).toContain(
+      "Your Teams plan is active, but we couldn't switch workspaces."
+    );
     root.unmount();
   });
 
@@ -641,12 +683,10 @@ describe("TeamCreateSection", () => {
             return true;
           }
         });
-        const root = await mount(
-          <TeamCreateSection billing={billing} overview={overview()} onRefresh={async () => null} />
-        );
+        const root = await mount(section(billing, overview()));
         await setField(root, "Acme");
         await act(async () => {
-          button(root, "Create Team plan")?.props.onClick();
+          button(root, "Create a Teams plan")?.props.onClick();
         });
         await flush();
         expect(options).not.toBeNull();
@@ -665,21 +705,17 @@ describe("TeamCreateSection", () => {
     }
   });
 
-  test("defaultCurrency sets the initial currency and minSeats config raises the floor", async () => {
+  test("minSeats raises the floor and controlled shared currency drives the preview", async () => {
     const { billing } = fakeBilling();
     const catalog: BillingTeamCatalog = { ...CATALOG, minSeats: 3 };
     const root = await mount(
-      <TeamCreateSection
-        billing={billing}
-        overview={overview({ team: catalog })}
-        defaultCurrency={"INR" satisfies BillingCurrency}
-        onRefresh={async () => null}
-      />
+      section(billing, overview({ team: catalog }), { cycle: "yearly", currency: "INR" })
     );
     expect(text(root.root.findByProps({ "data-testid": "m1-team-seats-value" }))).toBe("3 seats");
     expect(text(root.root.findByProps({ "data-testid": "m1-team-price-per-seat" }))).toBe(
-      formatBillingMoney(1180000, "INR")
+      "Rs. 49,999"
     );
+    expect(text(root.root.findByProps({ "data-testid": "m1-team-price-total" }))).toBe("₹1,76,997");
     expect(buttonByTestId(root, "m1-team-seats-decrease")?.props.disabled).toBe(true);
     root.unmount();
   });

@@ -1,7 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import type { BillingCurrency, BillingCycle, BillingOverview, BillingPort } from "@/ports/billing";
+import type {
+  BillingCurrency,
+  BillingCycle,
+  BillingOverview,
+  BillingPlanFeature,
+  BillingPort,
+  BillingTeamCatalog
+} from "@/ports/billing";
 import type { BillingLoadState } from "@/m1/plan/useBillingOverview";
 import { formatBillingMoney } from "@/m1/plan/billingFormat";
+import { PlanFeatureList } from "@/m1/plan/PlanFeatureList";
 import { M1Button } from "@/m1/ui/M1Button";
 import { M1Field } from "@/m1/ui/M1Field";
 import {
@@ -13,35 +21,85 @@ import {
   TEAM_MIN_SEATS,
   validateTeamName
 } from "./teamFormat";
-import {
-  ChoiceGroup,
-  SeatStepper,
-  TeamNotice,
-  TEAM_EYEBROW_CLASS,
-  TEAM_PANEL_CLASS
-} from "./TeamUi";
+import { SeatStepper, TeamNotice, TEAM_EYEBROW_CLASS, TEAM_PANEL_CLASS } from "./TeamUi";
 import { cn } from "@/utils/utils";
 
 const TEAM_POLL_ATTEMPTS = 20;
+
+/** Website-identical copy used when an older server omits Teams metadata. */
+const TEAMS_FALLBACK_NAME = "Teams";
+const TEAMS_FALLBACK_TAGLINE = "For teams, priced per user";
+const TEAMS_FALLBACK_USAGE_HEADLINE = "2× Pro usage per member";
+const TEAMS_FALLBACK_FEATURES: readonly BillingPlanFeature[] = [
+  { label: "Everything in Pro", included: true },
+  { label: "Credits pooled across the team", included: true },
+  { label: "One bill for the whole team", included: true }
+];
 
 export interface TeamCreateSectionProps {
   readonly billing: BillingPort;
   readonly overview: BillingOverview;
   readonly onRefresh: () => Promise<BillingLoadState | null>;
-  readonly defaultCurrency?: BillingCurrency;
+  /** Shared page billing cycle; checkout posts `monthly`/`yearly`. */
+  readonly cycle: BillingCycle;
+  /** Shared page currency selected by region. */
+  readonly currency: BillingCurrency;
   /** Test seam; production waits 1.5s between confirmation reads. */
   readonly pollIntervalMs?: number;
 }
 
+interface TeamPriceView {
+  readonly price: string;
+  readonly period: string;
+  readonly tax: string | null;
+  readonly approx: string | null;
+  readonly save: string | null;
+}
+
+/** Server display strings win; raw catalog prices are only a legacy fallback. */
+function teamPriceView(
+  catalog: BillingTeamCatalog,
+  currency: BillingCurrency,
+  cycle: BillingCycle,
+  seats: number
+): { readonly display: TeamPriceView | null; readonly fallbackTaxLine: string } {
+  const display = catalog.display?.[currency];
+  if (display !== undefined) {
+    const view =
+      cycle === "yearly"
+        ? {
+            price: display.yearlyPrice,
+            period: display.yearlyPeriod,
+            tax: display.taxLabel,
+            approx: display.yearlyApprox,
+            save: display.yearlySave
+          }
+        : {
+            price: display.monthlyPrice,
+            period: display.monthlyPeriod,
+            tax: display.taxLabel,
+            approx: null,
+            save: null
+          };
+    return { display: view, fallbackTaxLine: "" };
+  }
+  const preview = teamPricePreview(catalog, cycle, currency, seats);
+  return {
+    display: null,
+    fallbackTaxLine: preview.taxLine
+  };
+}
+
 /**
- * Create Team flow for web and desktop. Mobile shells never render this
+ * Teams plan creation for web and desktop. Mobile shells never render this
  * section, and no branch navigates the window to a hosted checkout URL.
  */
 export function TeamCreateSection({
   billing,
   overview,
   onRefresh,
-  defaultCurrency = "USD",
+  cycle,
+  currency,
   pollIntervalMs = 1500
 }: TeamCreateSectionProps) {
   const team = billing.team ?? null;
@@ -50,8 +108,6 @@ export function TeamCreateSection({
 
   const [name, setName] = useState("");
   const [seats, setSeats] = useState(() => clampTeamSeats(minSeats, minSeats));
-  const [cycle, setCycle] = useState<BillingCycle>("yearly");
-  const [currency, setCurrency] = useState<BillingCurrency>(defaultCurrency);
   const [pending, setPending] = useState(false);
   const [externalOpened, setExternalOpened] = useState(false);
   const [confirming, setConfirming] = useState<{
@@ -106,7 +162,7 @@ export function TeamCreateSection({
 
       if (detail.kind === "ok" && isConfirmedTeamSubscription(detail.detail.subscription)) {
         const workspaceName = detail.detail.workspace.name;
-        setNotice("Team created. Your plan is active.");
+        setNotice("Your Teams plan is active.");
 
         const refreshedOverview = next?.status === "ready" ? next.overview : null;
         const activeId =
@@ -127,18 +183,18 @@ export function TeamCreateSection({
                 // The workspace is switched; a stale overview refreshes on return.
               }
               if (cancelled) return;
-              setNotice(`Team created. You're now using ${workspaceName}.`);
+              setNotice(`Your Teams plan is active. You're now using ${workspaceName}.`);
             } else if (switched.kind === "unauthenticated") {
               setNotice("Your session expired. Sign in again.");
             } else {
               setNotice(
-                "Team created, but we couldn't switch workspaces. Choose it under Workspace."
+                "Your Teams plan is active, but we couldn't switch workspaces. Choose it under Workspace."
               );
             }
           } catch {
             if (cancelled) return;
             setNotice(
-              "Team created, but we couldn't switch workspaces. Choose it under Workspace."
+              "Your Teams plan is active, but we couldn't switch workspaces. Choose it under Workspace."
             );
           }
         }
@@ -148,7 +204,7 @@ export function TeamCreateSection({
 
       attempts += 1;
       if (attempts >= TEAM_POLL_ATTEMPTS) {
-        setNotice("Payment received. Your team will update once confirmation completes.");
+        setNotice("Payment received. Your Teams plan will update once confirmation completes.");
         setConfirming(null);
         return;
       }
@@ -168,10 +224,19 @@ export function TeamCreateSection({
 
   const seatsValue = clampTeamSeats(seats, minSeats);
   const preview = teamPricePreview(catalog, cycle, currency, seatsValue);
+  const price = teamPriceView(catalog, currency, cycle, seatsValue);
+  const teamsName = catalog.name ?? TEAMS_FALLBACK_NAME;
+  const teamsTagline = catalog.tagline ?? TEAMS_FALLBACK_TAGLINE;
+  const teamsUsageHeadline = catalog.usageHeadline ?? TEAMS_FALLBACK_USAGE_HEADLINE;
+  const teamsFeatures = catalog.features ?? TEAMS_FALLBACK_FEATURES;
+  const perSeatPrice = price.display?.price ?? formatBillingMoney(preview.perSeatMinor, currency);
+  const perSeatPeriod =
+    price.display?.period ?? (cycle === "yearly" ? "/ year / user" : "/ month / user");
+  const taxLabel = price.display?.tax ?? null;
   const busy = pending || confirming !== null;
   const billingNote =
     cycle === "yearly"
-      ? `Billed yearly. Includes 12 monthly usage allowances, not all at once. Auto-renews each year.${
+      ? `Billed annually. Includes 12 monthly usage allowances, not all at once. Auto-renews annually.${
           currency === "INR"
             ? " For large INR payments, your bank may ask you to approve each renewal."
             : ""
@@ -236,14 +301,14 @@ export function TeamCreateSection({
       opened = await billing.openRazorpayCheckout({
         keyId: razorpay.keyId,
         subscriptionId: razorpay.subscriptionId,
-        description: `Team plan, ${seatsValue} seats, billed ${cycle}`,
+        description: `Teams plan, ${seatsValue} seats, billed ${cycle === "yearly" ? "annually" : "monthly"}`,
         onSuccess: () => {
           if (successHandled || !mountedRef.current) return;
           successHandled = true;
           setPending(false);
           setExternalOpened(false);
           setFormError("");
-          setNotice("Payment received. Confirming your team…");
+          setNotice("Payment received. Confirming your Teams plan…");
           setConfirming({ workspaceId: result.workspaceId, seats: seatsValue });
         },
         onDismiss: () => {
@@ -280,14 +345,52 @@ export function TeamCreateSection({
       className={cn(TEAM_PANEL_CLASS, "flex flex-col gap-5")}
     >
       <div className="flex flex-col gap-1">
-        <p className={TEAM_EYEBROW_CLASS}>Team plan</p>
+        <p className={TEAM_EYEBROW_CLASS}>Teams plan</p>
         <h2 id="m1-team-create-title" className="text-m1-title font-semibold text-m1-ink">
-          Create a Team
+          {teamsName}
         </h2>
-        <p className="text-m1-sm leading-5 text-m1-ink-2">
-          Share one Team plan with your teammates. Seats include you, and every member gets their
-          own private chats.
+        <p className="text-m1-sm leading-5 text-m1-ink-2">{teamsTagline}</p>
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+          <span
+            data-testid="m1-team-price-per-seat"
+            className="text-m1-display font-semibold tracking-[-0.03em] tabular-nums text-m1-ink"
+          >
+            {perSeatPrice}
+          </span>
+          <span data-testid="m1-team-price-period" className="text-m1-sm text-m1-ink-3">
+            {perSeatPeriod}
+          </span>
+          {taxLabel === null ? null : (
+            <span data-testid="m1-team-tax-label" className="text-m1-xs leading-4 text-m1-ink-3">
+              {taxLabel}
+            </span>
+          )}
+        </div>
+        {cycle === "yearly" &&
+        price.display?.approx !== null &&
+        price.display?.approx !== undefined ? (
+          <p data-testid="m1-team-yearly-approx" className="text-m1-xs leading-4 text-m1-ink-3">
+            {price.display.approx}
+          </p>
+        ) : null}
+        {cycle === "yearly" && price.display?.save !== null && price.display?.save !== undefined ? (
+          <span
+            data-testid="m1-team-yearly-save"
+            className="self-start rounded-full bg-m1-signal-soft px-2 py-0.5 text-m1-2xs font-semibold leading-4 text-m1-signal-text"
+          >
+            {price.display.save}
+          </span>
+        ) : null}
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <p data-testid="m1-team-usage" className="text-m1-sm font-semibold leading-5 text-m1-ink">
+          {teamsUsageHeadline}
         </p>
+        <PlanFeatureList features={teamsFeatures} testId="m1-team-features" />
       </div>
 
       <form
@@ -333,57 +436,24 @@ export function TeamCreateSection({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-start gap-5">
-          <div className="flex flex-col gap-1.5">
-            <span className="text-m1-xs font-medium text-m1-ink-2">Billing cycle</span>
-            <ChoiceGroup
-              label="Billing cycle"
-              testId="m1-team-cycle"
-              value={cycle}
-              disabled={busy}
-              onChange={setCycle}
-              options={[
-                { value: "monthly", label: "Monthly", testId: "m1-team-cycle-monthly" },
-                { value: "yearly", label: "Yearly", testId: "m1-team-cycle-yearly" }
-              ]}
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <span className="text-m1-xs font-medium text-m1-ink-2">Currency</span>
-            <ChoiceGroup
-              label="Currency"
-              testId="m1-team-currency"
-              value={currency}
-              disabled={busy}
-              onChange={setCurrency}
-              options={[
-                { value: "USD", label: "USD", testId: "m1-team-currency-USD" },
-                { value: "INR", label: "INR", testId: "m1-team-currency-INR" }
-              ]}
-            />
-          </div>
-        </div>
-
         <div
           data-testid="m1-team-preview"
           className="flex flex-col gap-2 rounded-m1-md border border-m1-line bg-m1-surface-2/60 p-4"
         >
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <span className="text-m1-sm text-m1-ink-2">
-              <span data-testid="m1-team-price-per-seat">
-                {formatBillingMoney(preview.perSeatMinor, currency)}
-              </span>{" "}
-              per seat / {cycle === "yearly" ? "year" : "month"}
-            </span>
+            <span className="text-m1-sm text-m1-ink-2">Total for {seatsValue} seats</span>
             <span className="text-m1-body font-semibold text-m1-ink">
-              Total:{" "}
               <span data-testid="m1-team-price-total">
                 {formatBillingMoney(preview.totalMinor, currency)}
               </span>
               {cycle === "yearly" ? " / year" : " / month"}
             </span>
           </div>
-          <p className="text-m1-xs leading-4 text-m1-ink-3">{preview.taxLine}</p>
+          {price.fallbackTaxLine === "" ? null : (
+            <p data-testid="m1-team-tax-line" className="text-m1-xs leading-4 text-m1-ink-3">
+              {price.fallbackTaxLine}
+            </p>
+          )}
           <p className="text-m1-xs leading-4 text-m1-ink-3" data-testid="m1-team-allowance">
             Includes {catalog.usageMultiplier}× the Free plan&apos;s usage allowance.
           </p>
@@ -406,7 +476,7 @@ export function TeamCreateSection({
                 ? "Starting checkout…"
                 : confirming !== null
                   ? "Confirming…"
-                  : "Create Team plan"}
+                  : "Create a Teams plan"}
             </M1Button>
             {externalOpened ? (
               <span className="text-m1-xs leading-4 text-m1-ink-3">
