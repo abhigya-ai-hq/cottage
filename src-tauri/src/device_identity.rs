@@ -40,6 +40,9 @@ pub fn sanitize_model(raw: &str) -> Option<String> {
     if trimmed.is_empty() {
         return None;
     }
+    if trimmed.chars().any(is_unsafe_model_char) {
+        return None;
+    }
     let lowered = trimmed.to_ascii_lowercase();
     if matches!(
         lowered.as_str(),
@@ -62,6 +65,35 @@ pub fn sanitize_model(raw: &str) -> Option<String> {
     } else {
         Some(bounded.to_string())
     }
+}
+
+/// Control, format, and line-separator code points are rejected from a device
+/// label so it can never break the workspace JSON contract or render as
+/// spoofed text. A rejected name falls back to the app's composite label.
+fn is_unsafe_model_char(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{00AD}'
+                | '\u{061C}'
+                | '\u{06DD}'
+                | '\u{070F}'
+                | '\u{0890}'..='\u{0891}'
+                | '\u{08E2}'
+                | '\u{180E}'
+                | '\u{200B}'..='\u{200F}'
+                | '\u{2028}'..='\u{202E}'
+                | '\u{2060}'..='\u{206F}'
+                | '\u{FEFF}'
+                | '\u{FFF9}'..='\u{FFFB}'
+                | '\u{110BD}'
+                | '\u{110CD}'
+                | '\u{13430}'..='\u{1343F}'
+                | '\u{1BCA0}'..='\u{1BCA3}'
+                | '\u{1D173}'..='\u{1D17A}'
+                | '\u{E0001}'
+                | '\u{E0020}'..='\u{E007F}'
+        )
 }
 
 /// Trims and bounds a raw OS machine id. It is opaque input, not a display
@@ -300,6 +332,16 @@ mod tests {
             sanitize_model(&long).map(|value| value.chars().count()),
             Some(MAX_MODEL_CHARS)
         );
+    }
+
+    #[test]
+    fn rejects_control_and_format_characters_in_model_names() {
+        assert_eq!(sanitize_model("MacBook\nPro"), None);
+        assert_eq!(sanitize_model("MacBook\tPro"), None);
+        assert_eq!(sanitize_model("MacBook\u{202E}Pro"), None);
+        assert_eq!(sanitize_model("MacBook\u{200B}Pro"), None);
+        assert_eq!(sanitize_model("MacBook\u{2028}Pro"), None);
+        assert_eq!(sanitize_model("MacBook Pro"), Some("MacBook Pro".into()));
     }
 
     #[test]

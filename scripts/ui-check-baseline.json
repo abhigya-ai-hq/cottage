@@ -15,8 +15,8 @@
     "values": ["6px"]
   },
   "layout-spacing|src/m1/M1Chat.tsx": {
-    "count": 5,
-    "values": ["6px", "10px", "18px", "56px", "64px"]
+    "count": 3,
+    "values": ["6px", "10px", "18px"]
   },
   "layout-spacing|src/m1/M1Sidebar.tsx": {
     "count": 7,

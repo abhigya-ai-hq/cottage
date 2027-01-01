@@ -91,10 +91,20 @@ export function androidDeviceName(userAgent: string | null): string | null {
  */
 let nativeModelOverride: string | null = null;
 
+/** Control, format, and line-separator code points are never valid in a label. */
+const UNSAFE_DEVICE_LABEL_CHARS = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+
+function hasUnsafeDeviceLabelChars(value: string): boolean {
+  return UNSAFE_DEVICE_LABEL_CHARS.test(value);
+}
+
 /** Any native platform's OS-reported model, when the shell has read it. */
 export function setNativeDeviceModel(model: string | null): void {
   const trimmed = model?.trim() ?? "";
-  nativeModelOverride = trimmed === "" ? null : trimmed.slice(0, DEVICE_LABEL_MAX_LENGTH);
+  nativeModelOverride =
+    trimmed === "" || hasUnsafeDeviceLabelChars(trimmed)
+      ? null
+      : trimmed.slice(0, DEVICE_LABEL_MAX_LENGTH);
 }
 
 /** Back-compat name for the Android caller; the override is shared native state. */
@@ -109,7 +119,7 @@ export function nativeAppDeviceLabel(
   if (nativeModelOverride !== null) return nativeModelOverride;
   if (platform === "android") {
     const model = androidDeviceName(userAgent);
-    if (model !== null) return model;
+    if (model !== null && !hasUnsafeDeviceLabelChars(model)) return model;
   }
   return `Cottage on ${NATIVE_PLATFORM_LABEL[platform]}`;
 }
