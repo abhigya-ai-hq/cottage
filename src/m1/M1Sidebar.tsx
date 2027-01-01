@@ -769,8 +769,7 @@ function ConversationRow({
               id={`m1-delete-${record.id}-description`}
               className="text-m1-xs leading-5 text-m1-ink"
             >
-              Delete this thread? It disappears from every device you're signed in on. An encrypted
-              copy stays on our servers.
+              Delete this thread? An encrypted copy stays on our servers.
             </p>
             {busy ? (
               <p
