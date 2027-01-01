@@ -260,7 +260,7 @@ function noticeMessage(
 ): string {
   const period = /[.!?]$/.test(label) ? label : `${label}.`;
   if (resetsAt === null || resetsAt === undefined) return period;
-  const verb = source === "reward" ? "Expires" : "Resets";
+  const verb = source === "reward" ? "Expires" : source === "trial" ? "Ends" : "Resets";
   return `${period} ${verb} ${formatMoment(resetsAt, options)}.`;
 }
 
@@ -362,5 +362,7 @@ export function trialOfferEligible(overview: BillingOverview): boolean {
 
 /** True when the server has enabled referral acquisition for this account. */
 export function referralEntryEnabled(overview: BillingOverview): boolean {
-  return overview.referral?.enabled === true;
+  return (
+    overview.referral?.enabled === true && overview.capabilities?.referralAcquisition !== false
+  );
 }

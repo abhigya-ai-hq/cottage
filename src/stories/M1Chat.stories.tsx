@@ -693,8 +693,8 @@ const CHAT_TRIAL_CANCELED: BillingOverview = {
   ...CHAT_TRIAL_ACTIVE,
   subscription: { ...CHAT_TRIAL_ACTIVE.subscription!, cancelAtPeriodEnd: true },
   trial: { ...CHAT_TRIAL_ACTIVE.trial!, status: "canceled", accessEndsAt: CHAT_TRIAL_END },
-  usage: { state: "normal", resetsAt: CHAT_TRIAL_END },
-  components: [{ source: "trial", plan: "pro", state: "normal", resetsAt: CHAT_TRIAL_END }]
+  usage: { state: "low", resetsAt: CHAT_TRIAL_END },
+  components: [{ source: "trial", plan: "pro", state: "low", resetsAt: CHAT_TRIAL_END }]
 };
 
 const CHAT_TRIAL_AVAILABLE: BillingOverview = {

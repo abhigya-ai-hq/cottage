@@ -315,7 +315,8 @@ describe("usageNoticeState", () => {
       })
     );
     expect(full?.message).toContain("Trial allowance running low");
-    expect(full?.message).toContain("Resets");
+    expect(full?.message).toContain("Ends");
+    expect(full?.message).not.toContain("Resets");
     expect(full?.message).toContain("Jan 8, 2027");
     expect(full?.actionLabel).toBe("Upgrade");
 
@@ -336,8 +337,22 @@ describe("usageNoticeState", () => {
       })
     );
     expect(notice?.message).toContain("Pro allowance running low");
+    expect(notice?.message).toContain("Resets");
+    expect(notice?.message).not.toContain("Ends");
     expect(notice?.actionLabel).toBe("See plans");
     expect(notice?.message).toContain(formatOfferMoment(END, "en-US"));
+  });
+
+  test("labels a canceled trial low component with Ends, not Resets", () => {
+    const notice = usageNoticeState(
+      trialCanceled({
+        components: [{ source: "trial", plan: "pro", state: "low", resetsAt: END }]
+      })
+    );
+    expect(notice?.message).toContain("Trial allowance running low");
+    expect(notice?.message).toContain("Ends");
+    expect(notice?.message).not.toContain("Resets");
+    expect(notice?.message).toContain("Jan 8, 2027");
   });
 
   test("labels the maximum plan allowance reached and sees Ultra as an upgrade when published", () => {
@@ -376,6 +391,13 @@ describe("usageNoticeState", () => {
         })
       )?.message
     ).toContain("Expires");
+    expect(
+      usageNoticeState(
+        freeReward({
+          components: [{ source: "reward", plan: "pro", state: "low", resetsAt: REWARD_END }]
+        })
+      )?.message
+    ).not.toContain("Ends");
   });
 
   test("keeps Team quiet and keeps the legacy low fallback", () => {
@@ -451,10 +473,46 @@ describe("auth and referral offer selectors", () => {
     expect(trialOfferEligible(freeReward())).toBe(false);
   });
 
-  test("referralEntryEnabled follows the server referral switch", () => {
+  test("referralEntryEnabled follows the server switch and acquisition capability", () => {
     expect(referralEntryEnabled(overview({ referral: referral() }))).toBe(true);
     expect(referralEntryEnabled(overview({ referral: referral({ enabled: false }) }))).toBe(false);
     expect(referralEntryEnabled(overview())).toBe(false);
+    expect(
+      referralEntryEnabled(
+        overview({
+          referral: referral(),
+          capabilities: {
+            trial: { web: true, desktop: true, phone: false },
+            referralAcquisition: true
+          }
+        })
+      )
+    ).toBe(true);
+    expect(
+      referralEntryEnabled(
+        overview({
+          referral: referral(),
+          capabilities: {
+            trial: { web: true, desktop: true, phone: false },
+            referralAcquisition: false
+          }
+        })
+      )
+    ).toBe(false);
+  });
+
+  test("canonical Team overview with components still resolves Team plan and stays quiet", () => {
+    const team = teamActive({
+      plan: "pro",
+      entitlementSource: "team",
+      components: [{ source: "team", plan: "pro", state: "normal", resetsAt: END }]
+    });
+    expect(planNavigationState(team)).toMatchObject({
+      accountLabel: "Team plan",
+      label: "Team plan",
+      actionLabel: "Manage"
+    });
+    expect(usageNoticeState(team)).toBeNull();
   });
 });
 
@@ -544,7 +602,8 @@ describe("M1AuthGate unentitled offer copy", () => {
     expect(field).toBeDefined();
     expect(field?.props.required).toBeUndefined();
     expect(field?.props.autoComplete).toBe("off");
-    expect(authText(tree)).toContain("You can add it after signing in too.");
+    expect(authText(tree)).toContain("We'll apply it to this account.");
+    expect(authText(tree)).not.toContain("You can add it after signing in too.");
 
     const off = await renderAuth({
       ...baseAuthProps,
@@ -556,6 +615,71 @@ describe("M1AuthGate unentitled offer copy", () => {
       tree.unmount();
       off.unmount();
     });
+  });
+
+  test("hides gate referral entry on phone platforms and applies or clears a code explicitly", async () => {
+    for (const storePlatform of ["ios", "android"] as const) {
+      const phone = await renderAuth({
+        ...baseAuthProps,
+        onOpenPlans: () => {},
+        referralEnabled: true,
+        storePlatform
+      });
+      expect(authButton(phone, "Have a referral code?")).toBeUndefined();
+      await act(async () => phone.unmount());
+    }
+
+    const codes: string[] = [];
+    const tree = await renderAuth({
+      ...baseAuthProps,
+      onOpenPlans: () => {},
+      referralEnabled: true,
+      onApplyReferralCode: async (code) => {
+        codes.push(code);
+        return { kind: "applied" };
+      }
+    });
+    await act(async () => authButton(tree, "Have a referral code?")?.props.onClick());
+    await act(async () => {
+      tree.root
+        .findAllByType("input")
+        .find((node) => node.props.id === "m1-auth-referral-code")
+        ?.props.onChange({ target: { value: "FRIEND_GATE" } });
+    });
+    const apply = tree.root.findByProps({ "data-testid": "m1-auth-referral-apply" });
+    await act(async () => {
+      apply.props.onClick();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(codes).toEqual(["FRIEND_GATE"]);
+    expect(authText(tree)).toContain("Referral code applied.");
+    expect(
+      tree.root.findAllByType("input").find((node) => node.props.id === "m1-auth-referral-code")
+        ?.props.value
+    ).toBe("");
+    await act(async () => tree.unmount());
+
+    const rejected = await renderAuth({
+      ...baseAuthProps,
+      onOpenPlans: () => {},
+      referralEnabled: true,
+      onApplyReferralCode: async () => ({ kind: "not_applied" })
+    });
+    await act(async () => authButton(rejected, "Have a referral code?")?.props.onClick());
+    await act(async () => {
+      rejected.root
+        .findAllByType("input")
+        .find((node) => node.props.id === "m1-auth-referral-code")
+        ?.props.onChange({ target: { value: "BADCODE" } });
+    });
+    await act(async () => {
+      rejected.root.findByProps({ "data-testid": "m1-auth-referral-apply" }).props.onClick();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(authText(rejected)).toContain("We couldn't apply that code. You can still continue.");
+    await act(async () => rejected.unmount());
   });
 });
 

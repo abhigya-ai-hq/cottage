@@ -12733,7 +12733,8 @@ test("an active trial shows Pro trial, its allowance notice, and an Upgrade acti
 
   const notice = tree.root.findByProps({ "data-testid": "m1-usage-notice" });
   expect(visibleText(notice)).toContain("Trial allowance running low");
-  expect(visibleText(notice)).toContain("Resets Jan 8, 2027");
+  expect(visibleText(notice)).toContain("Ends Jan 8, 2027");
+  expect(visibleText(notice)).not.toContain("Resets");
   expect(visibleText(notice)).toContain("Upgrade");
   await act(async () => {
     button(tree, "Account and settings")?.props.onClick();
@@ -12758,6 +12759,25 @@ test("a canceled trial keeps Pro trial until its exact end moment", async () => 
   );
   expect(visibleText(row)).not.toMatch(/Free plan|Upgrade/);
   expect(tree.root.findAllByProps({ "data-testid": "m1-usage-notice" })).toHaveLength(0);
+  tree.unmount();
+});
+
+test("a canceled trial low allowance uses Ends, not Resets", async () => {
+  const tree = await render({
+    billing: offerBilling(
+      chatTrialCanceled({
+        usage: { state: "low", resetsAt: CHAT_TRIAL_END },
+        components: [{ source: "trial", plan: "pro", state: "low", resetsAt: CHAT_TRIAL_END }]
+      })
+    ),
+    storage: null,
+    conversationStorage: null
+  });
+  await settle();
+  const notice = tree.root.findByProps({ "data-testid": "m1-usage-notice" });
+  expect(visibleText(notice)).toContain("Trial allowance running low");
+  expect(visibleText(notice)).toContain("Ends Jan 8, 2027");
+  expect(visibleText(notice)).not.toContain("Resets");
   tree.unmount();
 });
 
@@ -12976,6 +12996,194 @@ test("the unentitled gate offers the eligible Pro trial and optional referral fi
   await settle();
   expect(root.root.findAllByProps({ "data-testid": "m1-plan-page" })).toHaveLength(1);
   root.unmount();
+});
+
+test("the unentitled gate applies or clears a referral code without leaking it into a later session", async () => {
+  const unentitled = signedInAuth({
+    getSession: async () => ({ userId: "user-1", entitled: true }),
+    mintToken: async () => {
+      throw new AuthFailure("entitlement", 402);
+    }
+  });
+  const overview = chatOverview({
+    entitlementSource: "free",
+    trial: chatTrial({ status: "available" }),
+    components: [{ source: "free", plan: "free", state: "normal", resetsAt: CHAT_TRIAL_END }],
+    capabilities: {
+      trial: { web: true, desktop: true, phone: false },
+      referralAcquisition: true
+    },
+    referral: {
+      enabled: true,
+      canClaim: false,
+      rewards: [],
+      rewardDays: { pro: 15, max: 30, ultra: 60 }
+    }
+  });
+  const billingFor = (result: "applied" | "not_applied") => {
+    const claims: string[] = [];
+    const billing: BillingPort = {
+      ...offerBilling(overview),
+      async claimReferral(code) {
+        claims.push(code);
+        return result === "applied"
+          ? { kind: "applied" as const }
+          : { kind: "not_applied" as const };
+      }
+    };
+    return { billing, claims };
+  };
+
+  const applied = billingFor("applied");
+  const root = await render({
+    auth: unentitled,
+    billing: applied.billing,
+    connect: async () => connection,
+    streamChat: fixtureStream,
+    storage: null,
+    conversationStorage: null
+  });
+  await settle();
+  await act(async () => {
+    button(root, "Have a referral code?")?.props.onClick();
+  });
+  await act(async () => {
+    root.root
+      .findAllByType("input")
+      .find((node) => node.props.id === "m1-auth-referral-code")
+      ?.props.onChange({ target: { value: "GATE_APPLY" } });
+  });
+  expect(pendingReferralCode.peek()).toBeNull();
+  await act(async () => {
+    button(root, "Apply code")?.props.onClick();
+    await Promise.resolve();
+  });
+  await settle();
+  expect(applied.claims).toEqual(["GATE_APPLY"]);
+  expect(pendingReferralCode.peek()).toBeNull();
+  expect(text(root)).toContain("Referral code applied.");
+  root.unmount();
+
+  const rejected = billingFor("not_applied");
+  const rejectedRoot = await render({
+    auth: unentitled,
+    billing: rejected.billing,
+    connect: async () => connection,
+    streamChat: fixtureStream,
+    storage: null,
+    conversationStorage: null
+  });
+  await settle();
+  await act(async () => {
+    button(rejectedRoot, "Have a referral code?")?.props.onClick();
+  });
+  await act(async () => {
+    rejectedRoot.root
+      .findAllByType("input")
+      .find((node) => node.props.id === "m1-auth-referral-code")
+      ?.props.onChange({ target: { value: "GATE_REJECT" } });
+  });
+  await act(async () => {
+    button(rejectedRoot, "Apply code")?.props.onClick();
+    await Promise.resolve();
+  });
+  await settle();
+  expect(rejected.claims).toEqual(["GATE_REJECT"]);
+  expect(pendingReferralCode.peek()).toBeNull();
+  expect(text(rejectedRoot)).toContain("We couldn't apply that code. You can still continue.");
+  rejectedRoot.unmount();
+
+  const stale = billingFor("not_applied");
+  const staleRoot = await render({
+    auth: unentitled,
+    billing: stale.billing,
+    connect: async () => connection,
+    streamChat: fixtureStream,
+    storage: null,
+    conversationStorage: null
+  });
+  await settle();
+  await act(async () => {
+    button(staleRoot, "Have a referral code?")?.props.onClick();
+  });
+  await act(async () => {
+    staleRoot.root
+      .findAllByType("input")
+      .find((node) => node.props.id === "m1-auth-referral-code")
+      ?.props.onChange({ target: { value: "GATE_STALE" } });
+  });
+  expect(pendingReferralCode.peek()).toBeNull();
+  staleRoot.unmount();
+  expect(pendingReferralCode.peek()).toBeNull();
+
+  const later = billingFor("applied");
+  const signedIn = await render({
+    billing: later.billing,
+    connect: async () => connection,
+    streamChat: fixtureStream,
+    storage: null,
+    conversationStorage: null
+  });
+  await settle();
+  await settle();
+  expect(later.claims).toEqual([]);
+  signedIn.unmount();
+});
+
+test("the unentitled gate hides referral entry on phones or when acquisition is disabled", async () => {
+  const unentitled = signedInAuth({
+    getSession: async () => ({ userId: "user-1", entitled: true }),
+    mintToken: async () => {
+      throw new AuthFailure("entitlement", 402);
+    }
+  });
+  const base = chatOverview({
+    entitlementSource: "free",
+    trial: chatTrial({ status: "available" }),
+    components: [{ source: "free", plan: "free", state: "normal", resetsAt: CHAT_TRIAL_END }],
+    capabilities: {
+      trial: { web: true, desktop: true, phone: false },
+      referralAcquisition: false
+    },
+    referral: {
+      enabled: true,
+      canClaim: false,
+      rewards: [],
+      rewardDays: { pro: 15, max: 30, ultra: 60 }
+    }
+  });
+  const disabled = await render({
+    auth: unentitled,
+    billing: offerBilling(base),
+    connect: async () => connection,
+    streamChat: fixtureStream,
+    storage: null,
+    conversationStorage: null
+  });
+  await settle();
+  expect(button(disabled, "Have a referral code?")).toBeUndefined();
+  disabled.unmount();
+
+  for (const storePlatform of ["ios", "android"] as const) {
+    const phone = await render({
+      auth: unentitled,
+      billing: offerBilling({
+        ...base,
+        capabilities: {
+          trial: { web: false, desktop: false, phone: true },
+          referralAcquisition: true
+        }
+      }),
+      storePlatform,
+      connect: async () => connection,
+      streamChat: fixtureStream,
+      storage: null,
+      conversationStorage: null
+    });
+    await settle();
+    expect(button(phone, "Have a referral code?")).toBeUndefined();
+    phone.unmount();
+  }
 });
 
 test("the device-file action picks a document and opens the picker-granted URI", async () => {

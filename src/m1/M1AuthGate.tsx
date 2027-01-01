@@ -39,7 +39,11 @@ import { NativeOAuthFailure } from "@/adapters/native/m1OAuthSignIn";
 import { getPlatformType, isTauri } from "@/utils/platform";
 import { openExternalUrl } from "@/utils/openUrl";
 import { currentPasswordResetToken, stripPasswordResetToken } from "./passwordReset";
-import { parseReferralCode, pendingReferralCode } from "./referral/attribution";
+import {
+  parseReferralCode,
+  pendingReferralCode,
+  type ReferralClaimOutcome
+} from "./referral/attribution";
 import type { M1AuthStatus, M1NativeSignInState } from "./useM1Auth";
 import { M1Button } from "./ui/M1Button";
 import { M1Field } from "./ui/M1Field";
@@ -103,7 +107,37 @@ export type M1AuthGateProps = {
   trialEligible?: boolean;
   /** The server has enabled referral acquisition for this account. */
   referralEnabled?: boolean;
+  /** Claims an optional referral code from the already signed-in unentitled gate. */
+  onApplyReferralCode?: (code: string) => Promise<ReferralClaimOutcome>;
 };
+
+type ReferralApplyState =
+  | "idle"
+  | "applying"
+  | "applied"
+  | "not_applied"
+  | "unauthenticated"
+  | "unavailable"
+  | "invalid";
+
+function referralApplyMessage(state: ReferralApplyState): string | null {
+  switch (state) {
+    case "idle":
+      return null;
+    case "applying":
+      return "Applying code…";
+    case "applied":
+      return "Referral code applied.";
+    case "not_applied":
+      return "We couldn't apply that code. You can still continue.";
+    case "unauthenticated":
+      return "Sign in again to apply your code.";
+    case "unavailable":
+      return "Couldn't apply that code right now. Try again.";
+    case "invalid":
+      return "Enter a valid referral code.";
+  }
+}
 
 function referralEntryAvailable(storePlatform: M1AuthGateProps["storePlatform"]): boolean {
   if (storePlatform === "android" || storePlatform === "ios") return false;
@@ -464,9 +498,13 @@ export function M1AuthGate({
   capturedReferralCode,
   storePlatform = null,
   trialEligible = false,
-  referralEnabled = false
+  referralEnabled = false,
+  onApplyReferralCode
 }: M1AuthGateProps) {
   const showReferralEntry = referralEntryAvailable(storePlatform);
+  // The unentitled gate claims directly for the signed-in account, so it must
+  // not prefill from a pending code left by an earlier signed-out visitor.
+  const initialPendingReferral = status === "unentitled" ? null : pendingReferralCode.peek();
   const [step, setStep] = useState<AuthStep>(initialStep ?? "email");
   const [email, setEmail] = useState(initialEmail ?? "");
   const [password, setPassword] = useState("");
@@ -481,11 +519,12 @@ export function M1AuthGate({
   const [canCreate, setCanCreate] = useState(false);
   const [troubleOpen, setTroubleOpen] = useState(initialTroubleOpen);
   const [referralOpen, setReferralOpen] = useState(
-    () => parseReferralCode(capturedReferralCode) !== null || pendingReferralCode.peek() !== null
+    () => parseReferralCode(capturedReferralCode) !== null || initialPendingReferral !== null
   );
   const [referralCode, setReferralCode] = useState(
-    () => parseReferralCode(capturedReferralCode) ?? pendingReferralCode.peek() ?? ""
+    () => parseReferralCode(capturedReferralCode) ?? initialPendingReferral ?? ""
   );
+  const [referralApplyState, setReferralApplyState] = useState<ReferralApplyState>("idle");
   const referralEdited = useRef(false);
   // The Google leg is separate from the password form: it has its own pending
   // flag and its own error row, so it never sets the form's error nonce or
@@ -630,6 +669,45 @@ export function M1AuthGate({
   function updateReferralCode(value: string): void {
     referralEdited.current = true;
     setReferralCode(value);
+    setReferralApplyState("idle");
+  }
+
+  async function applyUnentitledReferral(): Promise<void> {
+    if (pending || referralApplyState === "applying") return;
+    const code = parseReferralCode(referralCode);
+    if (code === null) {
+      setReferralApplyState("invalid");
+      return;
+    }
+    if (onApplyReferralCode === undefined) {
+      setReferralApplyState("unavailable");
+      return;
+    }
+    setReferralApplyState("applying");
+    try {
+      const outcome = await onApplyReferralCode(code);
+      switch (outcome.kind) {
+        case "applied":
+          setReferralApplyState("applied");
+          setReferralCode("");
+          break;
+        case "not_applied":
+          setReferralApplyState("not_applied");
+          break;
+        case "unauthenticated":
+          setReferralApplyState("unauthenticated");
+          break;
+        case "invalid":
+          setReferralApplyState("invalid");
+          break;
+        case "none":
+        case "unavailable":
+          setReferralApplyState("unavailable");
+          break;
+      }
+    } catch {
+      setReferralApplyState("unavailable");
+    }
   }
 
   /** Writes an edited optional code in memory before any path leaves this page. */
@@ -824,23 +902,45 @@ export function M1AuthGate({
               </TextButton>
             </div>
             {referralOpen ? (
-              <M1Field
-                id="m1-auth-referral-code"
-                label="Referral code"
-                variant="rule"
-                type="text"
-                name="referral_code"
-                autoComplete="off"
-                spellCheck={false}
-                hint="You can add it after signing in too."
-                value={referralCode}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  updateReferralCode(value);
-                  commitReferralCodeValue(value);
-                }}
-                disabled={pending}
-              />
+              <div className="grid gap-2">
+                <M1Field
+                  id="m1-auth-referral-code"
+                  label="Referral code"
+                  variant="rule"
+                  type="text"
+                  name="referral_code"
+                  autoComplete="off"
+                  spellCheck={false}
+                  hint="We'll apply it to this account."
+                  value={referralCode}
+                  onChange={(event) => updateReferralCode(event.target.value)}
+                  disabled={pending || referralApplyState === "applying"}
+                />
+                <M1Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  className="w-full"
+                  data-testid="m1-auth-referral-apply"
+                  onClick={() => void applyUnentitledReferral()}
+                  disabled={
+                    pending ||
+                    referralApplyState === "applying" ||
+                    parseReferralCode(referralCode) === null
+                  }
+                >
+                  Apply code
+                </M1Button>
+                {referralApplyMessage(referralApplyState) === null ? null : (
+                  <p
+                    role="status"
+                    data-testid="m1-auth-referral-result"
+                    className="text-m1-sm leading-5 text-m1-ink-2"
+                  >
+                    {referralApplyMessage(referralApplyState)}
+                  </p>
+                )}
+              </div>
             ) : null}
           </div>
         ) : null}
@@ -849,7 +949,10 @@ export function M1AuthGate({
           variant="secondary"
           size="lg"
           className="w-full"
-          onClick={onSignOut}
+          onClick={() => {
+            pendingReferralCode.clear();
+            onSignOut();
+          }}
           aria-label="Sign out"
         >
           Sign out

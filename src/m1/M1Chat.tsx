@@ -42,6 +42,7 @@ import { useM1Auth } from "./useM1Auth";
 import {
   applyPendingReferral,
   captureReferralCodeFromUrl,
+  claimReferralFromInput,
   pendingReferralCode,
   type ReferralClaimOutcome
 } from "./referral/attribution";
@@ -6484,6 +6485,28 @@ export function M1Chat({
     },
     [refreshBilling]
   );
+  const applyGateReferralCode = useCallback(
+    async (code: string): Promise<ReferralClaimOutcome> => {
+      if (billing === null) return { kind: "unavailable" };
+      let outcome: ReferralClaimOutcome;
+      try {
+        outcome = await claimReferralFromInput(billing, code);
+      } catch {
+        outcome = { kind: "unavailable" };
+      } finally {
+        pendingReferralCode.clear();
+      }
+      if (outcome.kind === "applied") {
+        if (referralAliveRef.current) {
+          setReferralNotice(null);
+          setReferralRetry(false);
+        }
+        void refreshBilling();
+      }
+      return outcome;
+    },
+    [billing, refreshBilling]
+  );
   useEffect(() => {
     if (!liveSession) {
       referralAttemptedRef.current = null;
@@ -9567,6 +9590,7 @@ export function M1Chat({
           storePlatform={storePlatform}
           trialEligible={authTrialEligible}
           referralEnabled={authReferralEnabled}
+          onApplyReferralCode={billing === null ? undefined : applyGateReferralCode}
           nativeSignIn={
             auth.authMode === "native"
               ? {

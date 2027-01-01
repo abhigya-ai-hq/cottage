@@ -57,7 +57,7 @@ test("renders one row per component with its own meter and reset line", () => {
   const list = rows(root);
   expect(list).toHaveLength(3);
   expect(list.map(text).join(" | ")).toContain(`Resets ${PAID_TEXT}`);
-  expect(list.map(text).join(" | ")).toContain(`Resets ${TRIAL_TEXT}`);
+  expect(list.map(text).join(" | ")).toContain(`Ends ${TRIAL_TEXT}`);
   expect(list.map(text).join(" | ")).toContain(`Expires ${REWARD_TEXT}`);
   for (const row of list) {
     expect(row.findAllByProps({ role: "meter" })).toHaveLength(1);

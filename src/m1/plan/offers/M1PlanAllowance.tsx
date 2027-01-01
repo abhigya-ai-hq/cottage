@@ -63,8 +63,12 @@ export function M1PlanAllowance({ overview, locale = "en-US", timeZone }: M1Plan
       <ul className="flex flex-col gap-4">
         {components.map((component, index) => {
           const copy = rowCopy(component);
-          const expiry = component.source === "reward";
-          const verb = expiry ? "Expires" : "Resets";
+          const verb =
+            component.source === "reward"
+              ? "Expires"
+              : component.source === "trial"
+                ? "Ends"
+                : "Resets";
           const when = formatOfferMoment(component.resetsAt, locale, timeZone);
           return (
             <li
