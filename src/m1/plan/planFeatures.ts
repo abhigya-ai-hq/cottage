@@ -1,5 +1,11 @@
 import type { BillingOverview, BillingPlanId, BillingUsageComponent } from "@/ports/billing";
-import { copyForAccess, formatOfferMoment, type OfferCopyOptions } from "./offers/offerCopy";
+import { getPlatformType, hasTauriRuntime } from "@/utils/platform";
+import {
+  copyForAccess,
+  formatOfferMoment,
+  type OfferCopyOptions,
+  type TrialChannel
+} from "./offers/offerCopy";
 
 /** Plain-language model count: "All N models" only when it covers every catalog model. */
 export function planModelsHeadline(count: number, total: number): string {
@@ -355,9 +361,21 @@ export function proModelOffer(
   }
 }
 
+/** Resolve which product channel's trial kill switch applies right now. */
+export function trialChannelFor(storePlatform?: "android" | "ios" | null): TrialChannel {
+  if (storePlatform === "android" || storePlatform === "ios") return "phone";
+  const platform = getPlatformType();
+  if (platform === "ios" || platform === "android") return "phone";
+  if (hasTauriRuntime()) return "desktop";
+  return "web";
+}
+
 /** True only when the server offers an eligible, unstarted Pro trial. */
-export function trialOfferEligible(overview: BillingOverview): boolean {
-  return copyForAccess(overview).state === "trial_available";
+export function trialOfferEligible(
+  overview: BillingOverview,
+  options: OfferCopyOptions = {}
+): boolean {
+  return copyForAccess(overview, options).state === "trial_available";
 }
 
 /** True when the server has enabled referral acquisition for this account. */

@@ -22,6 +22,8 @@ export interface M1PlanCancelSheetProps {
   readonly timeZone?: string;
   /** Optional control that receives focus when the sheet closes. */
   readonly returnFocusRef?: RefObject<HTMLElement | null>;
+  /** Stable target used when the return trigger unmounted before close. */
+  readonly fallbackFocusRef?: RefObject<HTMLElement | null>;
 }
 
 type CancelStage = "idle" | "submitting" | "confirming" | "error";
@@ -54,7 +56,8 @@ export function M1PlanCancelSheet({
   supportUrl,
   locale = "en-US",
   timeZone,
-  returnFocusRef
+  returnFocusRef,
+  fallbackFocusRef
 }: M1PlanCancelSheetProps) {
   const [stage, setStage] = React.useState<CancelStage>("idle");
   const [error, setError] = React.useState<string | null>(null);
@@ -167,6 +170,7 @@ export function M1PlanCancelSheet({
       footer={footer}
       side="bottom"
       returnFocusRef={returnFocusRef}
+      fallbackFocusRef={fallbackFocusRef}
     >
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-1.5">

@@ -54,6 +54,7 @@ import {
 import {
   countDistinctModels,
   planModelsHeadline,
+  trialChannelFor,
   usageDetail,
   usageHeadline,
   usageLevel
@@ -1110,6 +1111,7 @@ function M1PlanPageView({
 }: Omit<M1PlanPageProps, "controller"> & { readonly controller: BillingOverviewController }) {
   const { state: loadState, reload, refresh } = controller;
   const isStorePlatform = storePlatform === "android" || storePlatform === "ios";
+  const trialChannel = trialChannelFor(storePlatform);
   const [cycleChoice, setCycleChoice] = useState<BillingCycle | null>(null);
   const [deviceCurrency, setDeviceCurrency] = useState<BillingCurrency>(
     () => initialCurrency ?? defaultBillingCurrency()
@@ -1128,7 +1130,12 @@ function M1PlanPageView({
   const derived: PlanUiState | null =
     readyOfferOverview === null
       ? null
-      : derivePlanUiState(readyOfferOverview, { locale, timeZone, currency });
+      : derivePlanUiState(readyOfferOverview, {
+          locale,
+          timeZone,
+          currency,
+          trialChannel
+        });
   const requestedCycle: BillingCycle = cycleChoice ?? derived?.defaultCycle ?? "yearly";
   const storeOfferCanLoad =
     isStorePlatform &&
@@ -1175,6 +1182,17 @@ function M1PlanPageView({
     reportedOverviewRef.current = loadState.overview;
     onOverviewChange?.(loadState.overview);
   }, [loadState, onOverviewChange]);
+
+  useEffect(() => {
+    if (loadState.status !== "ready") return;
+    const overview = loadState.overview;
+    const confirmedCanceled =
+      overview.trial?.status === "canceled" || overview.subscription?.cancelAtPeriodEnd === true;
+    if (!confirmedCanceled) return;
+    setCheckoutNotice((notice) =>
+      notice === "Cancellation requested. Waiting for billing to confirm." ? "" : notice
+    );
+  }, [loadState]);
 
   useEffect(() => {
     if (!storeOfferCanLoad || !billing || typeof billing.getStoreOffer !== "function") return;
@@ -1667,6 +1685,7 @@ function M1PlanPageView({
         overview={accessOverview}
         locale={locale}
         timeZone={timeZone}
+        trialChannel={trialChannel}
         onCancel={
           canCancel
             ? (trigger) => {
@@ -2123,6 +2142,7 @@ function M1PlanPageView({
         locale={locale}
         timeZone={timeZone}
         returnFocusRef={cancelTriggerRef}
+        fallbackFocusRef={rootRef}
       />
     ) : null;
 

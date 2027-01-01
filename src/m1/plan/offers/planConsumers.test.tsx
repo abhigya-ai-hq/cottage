@@ -426,6 +426,35 @@ describe("proModelOffer", () => {
     });
   });
 
+  test("honors the active channel trial kill switch when capabilities are present", () => {
+    const capabilities = {
+      trial: { web: false, desktop: true, phone: false },
+      referralAcquisition: true
+    };
+    expect(proModelOffer(available({ capabilities }))).toEqual({
+      locked: true,
+      hint: "Pro models come with Pro"
+    });
+    expect(proModelOffer(available({ capabilities }), { trialChannel: "desktop" })).toEqual({
+      locked: true,
+      hint: "Try Pro models free for 7 days"
+    });
+    const webEnabled = {
+      trial: { web: true, desktop: false, phone: false },
+      referralAcquisition: true
+    };
+    expect(proModelOffer(available({ capabilities: webEnabled }))).toEqual({
+      locked: true,
+      hint: "Try Pro models free for 7 days"
+    });
+    expect(
+      proModelOffer(available({ capabilities: webEnabled }), { trialChannel: "desktop" })
+    ).toEqual({
+      locked: true,
+      hint: "Pro models come with Pro"
+    });
+  });
+
   test("does not offer a trial when the server says the account is ineligible", () => {
     expect(
       proModelOffer(available({ trial: trial({ status: "ineligible", eligible: false }) }))
@@ -471,6 +500,41 @@ describe("auth and referral offer selectors", () => {
     ).toBe(false);
     expect(trialOfferEligible(trialActive())).toBe(false);
     expect(trialOfferEligible(freeReward())).toBe(false);
+  });
+
+  test("trialOfferEligible honors channel capabilities and keeps legacy behavior when absent", () => {
+    const offered = overview({ trial: trial({ status: "available", eligible: true }) });
+    expect(trialOfferEligible(offered)).toBe(true);
+    expect(
+      trialOfferEligible({
+        ...offered,
+        capabilities: {
+          trial: { web: true, desktop: false, phone: false },
+          referralAcquisition: true
+        }
+      })
+    ).toBe(true);
+    expect(
+      trialOfferEligible({
+        ...offered,
+        capabilities: {
+          trial: { web: false, desktop: true, phone: true },
+          referralAcquisition: true
+        }
+      })
+    ).toBe(false);
+    expect(
+      trialOfferEligible(
+        {
+          ...offered,
+          capabilities: {
+            trial: { web: false, desktop: true, phone: false },
+            referralAcquisition: true
+          }
+        },
+        { trialChannel: "desktop" }
+      )
+    ).toBe(true);
   });
 
   test("referralEntryEnabled follows the server switch and acquisition capability", () => {

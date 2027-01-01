@@ -415,11 +415,9 @@ export function M1PlanReferralPanel({
     if (outcome.kind === "applied") setClaimValue("");
   }
 
-  const ladderRows = [
-    { key: "pro", label: "Pro purchase", days: referral.rewardDays.pro },
-    { key: "max", label: "Max purchase", days: referral.rewardDays.max },
-    { key: "ultra", label: "Ultra purchase", days: referral.rewardDays.ultra }
-  ] as const;
+  const ladderRows = REFERRAL_COPY.ladder;
+  const hasShareableCode = displayCode !== undefined && displayCode !== "";
+  const shareInstruction = acquisitionAllowed && hasShareableCode;
 
   const rewardsContent = (
     <div className="flex min-w-0 flex-col gap-2 border-t border-m1-line pt-4">
@@ -438,7 +436,9 @@ export function M1PlanReferralPanel({
           data-testid="m1-plan-referral-empty"
           className="break-words text-m1-sm leading-5 text-m1-ink-2"
         >
-          No rewards yet. Share your code to get started.
+          {shareInstruction
+            ? "No rewards yet. Share your code to get started."
+            : "Referral rewards aren't available right now."}
         </p>
       )}
     </div>
@@ -532,14 +532,13 @@ export function M1PlanReferralPanel({
           <div className="flex min-w-0 flex-col gap-3">
             <ul data-testid="m1-plan-referral-ladder" className="flex min-w-0 flex-col">
               {ladderRows.map((row) => (
-                <li key={row.key} className={LADDER_ROW_CLASS}>
+                <li key={row.plan} className={LADDER_ROW_CLASS}>
                   <span className="min-w-0 break-words">{row.label}</span>
-                  <span className="shrink-0 font-medium tabular-nums">{row.days} days</span>
                 </li>
               ))}
             </ul>
             <p className="break-words text-m1-xs leading-4 text-m1-ink-3">
-              1 month = 30 days. Teams excluded.
+              {REFERRAL_COPY.footnote}
             </p>
           </div>
         </div>

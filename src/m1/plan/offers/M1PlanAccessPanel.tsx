@@ -4,13 +4,15 @@ import {
   copyForAccess,
   derivePlanUiState,
   formatOfferMoment,
-  type OfferAccessCopy
+  type OfferAccessCopy,
+  type TrialChannel
 } from "./offerCopy";
 
 export interface M1PlanAccessPanelProps {
   readonly overview: BillingOverview;
   readonly locale?: string;
   readonly timeZone?: string;
+  readonly trialChannel?: TrialChannel;
   readonly onCancel?: (trigger?: HTMLElement | null) => void;
   readonly onContinuePro?: () => void;
   readonly onUpdatePayment?: () => void;
@@ -124,6 +126,7 @@ export function M1PlanAccessPanel({
   overview,
   locale = "en-US",
   timeZone,
+  trialChannel,
   onCancel,
   onContinuePro,
   onUpdatePayment,
@@ -133,7 +136,7 @@ export function M1PlanAccessPanel({
   allowPendingActions = true,
   allowAcquisition = true
 }: M1PlanAccessPanelProps) {
-  const options = { locale, timeZone };
+  const options = { locale, timeZone, trialChannel };
   const copy = copyForAccess(overview, options);
   const derived = derivePlanUiState(overview, options);
   const pending = derived.pendingCheckout;

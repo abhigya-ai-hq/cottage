@@ -103,13 +103,10 @@ test("renders heading, body, reward ladder, footnote, code, and quiet copy/share
 
   expect(copy).toContain("Give Pro days, get Pro days.");
   expect(copy).toContain("When a friend makes a first payment, you both get Pro days.");
-  expect(copy).toContain("Pro purchase");
-  expect(copy).toContain("15 days");
-  expect(copy).toContain("Max purchase");
-  expect(copy).toContain("30 days");
-  expect(copy).toContain("Ultra purchase");
-  expect(copy).toContain("60 days");
-  expect(copy).toContain("1 month = 30 days. Teams excluded.");
+  expect(copy).toContain("Friend chooses Pro — 15 Pro days each");
+  expect(copy).toContain("Friend chooses Max — 30 Pro days each");
+  expect(copy).toContain("Friend chooses Ultra — 60 Pro days each");
+  expect(copy).toContain("1 month = 30 days. Teams are not eligible.");
   expect(copy).toContain(CODE);
 
   const code = root.root.findByProps({ "data-testid": "m1-plan-referral-code" });
@@ -295,6 +292,23 @@ test("no rewards shows the quiet empty state without shaming", async () => {
   expect(allText(root)).toContain("No rewards yet. Share your code to get started.");
 });
 
+test("enabled referral without a code hides the share instruction and shows a neutral unavailable state", async () => {
+  const root = await mount({
+    referral: {
+      enabled: true,
+      canClaim: false,
+      rewards: [],
+      rewardDays: { pro: 15, max: 30, ultra: 60 }
+    }
+  });
+  const copy = allText(root);
+  expect(copy).toContain("Referral rewards aren't available right now.");
+  expect(copy).not.toContain("Share your code");
+  expect(copy).not.toContain("Copy code");
+  expect(copy).not.toContain("Share");
+  expect(button(root, "Replace code")).toBeUndefined();
+});
+
 test("disabled referral with no rewards renders nothing", async () => {
   const root = await mount({
     referral: {
@@ -332,7 +346,7 @@ test("phone capability hides share, code, rotate, and ladder even with rewards",
   expect(copy).not.toContain("Copy code");
   expect(copy).not.toContain("Share");
   expect(copy).not.toContain("Replace code");
-  expect(copy).not.toContain("Pro purchase");
+  expect(copy).not.toContain("Friend chooses Pro");
   expect(copy).not.toContain("Have a code?");
   expect(root.root.findAllByType("a")).toHaveLength(0);
 });

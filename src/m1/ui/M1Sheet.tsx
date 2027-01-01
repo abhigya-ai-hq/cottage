@@ -30,6 +30,11 @@ export interface M1SheetProps {
    */
   returnFocusRef?: RefObject<HTMLElement | null>;
   /**
+   * Stable target when the return control unmounted before the sheet closed.
+   * The page root or heading is a safe fallback over dropping focus to body.
+   */
+  fallbackFocusRef?: RefObject<HTMLElement | null>;
+  /**
    * The control focus lands on when the panel mounts. Defaults to the first
    * focusable control, which is the header's close button. A form whose first
    * field is the point of the surface names that field instead.
@@ -80,6 +85,15 @@ const SCRIM = "hsl(24 10% 10% / 0.55)";
  */
 const EXIT_MS = 180;
 
+function focusIfConnected(element: HTMLElement | null | undefined): boolean {
+  if (element === null || element === undefined) return false;
+  // Test renderer mocks omit isConnected; only an explicit false means gone.
+  if (element.isConnected === false) return false;
+  if (typeof element.focus !== "function") return false;
+  element.focus();
+  return true;
+}
+
 function focusableWithin(panel: HTMLElement | null): HTMLElement[] {
   if (!panel) return [];
   return Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter((element) => {
@@ -115,6 +129,7 @@ export function M1Sheet({
   description,
   describedBy,
   returnFocusRef,
+  fallbackFocusRef,
   initialFocusRef,
   side = "right",
   variant = "sheet",
@@ -129,6 +144,7 @@ export function M1Sheet({
   const panelRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
   const restoreFocusRef = useRef<HTMLElement | null>(null);
+  const fallbackRestoreRef = useRef<HTMLElement | null>(null);
   const titleId = useId();
   const descriptionId = useId();
   // Mounted is not the same as open: a closing surface stays in the tree for
@@ -148,12 +164,15 @@ export function M1Sheet({
       (typeof document !== "undefined" && document.activeElement instanceof HTMLElement
         ? document.activeElement
         : null);
+    fallbackRestoreRef.current = fallbackFocusRef?.current ?? null;
 
     return () => {
-      restoreFocusRef.current?.focus();
+      const target = restoreFocusRef.current;
+      if (!focusIfConnected(target)) focusIfConnected(fallbackRestoreRef.current);
       restoreFocusRef.current = null;
+      fallbackRestoreRef.current = null;
     };
-  }, [open]);
+  }, [fallbackFocusRef, open, returnFocusRef]);
 
   // Back closes the sheet before it reaches the app, leaving any draft behind it.
   useBackDismiss(open, () => onOpenChange(false));

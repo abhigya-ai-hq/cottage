@@ -349,6 +349,38 @@ describe("copyForAccess", () => {
     );
   });
 
+  test("past-due titles name Max and Ultra instead of hardcoding Pro", () => {
+    for (const plan of ["max", "ultra"] as const) {
+      const name = plan === "max" ? "Max" : "Ultra";
+      const overviewForPlan = overview({
+        plan,
+        subscription: {
+          plan,
+          status: "past_due",
+          billingCycle: "monthly",
+          currency: "USD",
+          amountMinor: 2900,
+          baseMinor: 2900,
+          taxMinor: 0,
+          taxIncluded: false,
+          currentPeriodEnd: END,
+          cancelAtPeriodEnd: false,
+          channel: "razorpay",
+          trialEndsAt: null
+        }
+      });
+      const copy = copyForAccess(overviewForPlan, OPTIONS);
+      expect(copy).toMatchObject({
+        name,
+        title: `We couldn't renew ${name}`,
+        state: "past_due"
+      });
+      expect(copy.detail).toContain(`to keep ${name}.`);
+      const derived = derivePlanUiState(overviewForPlan, OPTIONS);
+      expect(derived.paymentRecovery?.title).toBe(`We couldn't renew ${name}`);
+    }
+  });
+
   test("uses the Team workspace fallback and keeps legacy overview behavior", () => {
     const team = copyForAccess(
       overview({

@@ -4073,7 +4073,9 @@ test("the account footer opens the settings page with real sections and no menu"
   expect(rendered).toContain("Appearance");
   expect(rendered).toContain("Text size");
   expect(rendered).not.toContain("System follows your device");
-  expect(page.findAllByType("a")).toHaveLength(0);
+  expect(
+    page.findAllByType("a").filter((node) => node.props.href !== "mailto:support@cottage.ai")
+  ).toHaveLength(0);
   root.unmount();
 });
 
@@ -4289,7 +4291,9 @@ test("the Devices tab stays honest when the build cannot manage devices", async 
   const page = root.root.findByProps({ "data-testid": "m1-settings-page" });
   expect(page.findAllByProps({ "aria-label": "Sessions" })).toHaveLength(0);
   expect(visibleText(page)).toContain("You can't manage devices in this version.");
-  expect(page.findAllByType("a")).toHaveLength(0);
+  expect(
+    page.findAllByType("a").filter((node) => node.props.href !== "mailto:support@cottage.ai")
+  ).toHaveLength(0);
   root.unmount();
 });
 
@@ -12996,6 +13000,77 @@ test("the unentitled gate offers the eligible Pro trial and optional referral fi
   await settle();
   expect(root.root.findAllByProps({ "data-testid": "m1-plan-page" })).toHaveLength(1);
   root.unmount();
+});
+
+test("trial channel kill switch hides the model hint and See Pro trial gate, while enabled or legacy keeps them", async () => {
+  const unentitled = signedInAuth({
+    getSession: async () => ({ userId: "user-1", entitled: true }),
+    mintToken: async () => {
+      throw new AuthFailure("entitlement", 402);
+    }
+  });
+  const base = chatOverview({
+    entitlementSource: "free",
+    trial: chatTrial({ status: "available" }),
+    components: [{ source: "free", plan: "free", state: "normal", resetsAt: CHAT_TRIAL_END }]
+  });
+  const disabled = await render({
+    auth: unentitled,
+    billing: offerBilling({
+      ...base,
+      capabilities: {
+        trial: { web: false, desktop: true, phone: true },
+        referralAcquisition: true
+      }
+    }),
+    connect: async () => connection,
+    streamChat: fixtureStream,
+    storage: null,
+    conversationStorage: null
+  });
+  await settle();
+  expect(button(disabled, "See Pro trial")).toBeUndefined();
+  disabled.unmount();
+
+  const enabled = await render({
+    auth: unentitled,
+    billing: offerBilling({
+      ...base,
+      capabilities: {
+        trial: { web: true, desktop: false, phone: false },
+        referralAcquisition: true
+      }
+    }),
+    connect: async () => connection,
+    streamChat: fixtureStream,
+    storage: null,
+    conversationStorage: null
+  });
+  await settle();
+  expect(button(enabled, "See Pro trial")).toBeDefined();
+  enabled.unmount();
+
+  const hintDisabled = await render({
+    billing: offerBilling({
+      ...base,
+      capabilities: {
+        trial: { web: false, desktop: true, phone: true },
+        referralAcquisition: true
+      }
+    }),
+    connect: async () => catalogConnection,
+    storage: null,
+    conversationStorage: null
+  });
+  await settle();
+  await act(async () => {
+    hintDisabled.root.findByProps({ "data-testid": "m1-model-picker-trigger" }).props.onClick();
+  });
+  await settle();
+  expect(visibleText(hintDisabled.root.findByProps({ "data-testid": "m1-model-hint" }))).toBe(
+    "Pro models come with Pro"
+  );
+  hintDisabled.unmount();
 });
 
 test("the unentitled gate applies or clears a referral code without leaking it into a later session", async () => {

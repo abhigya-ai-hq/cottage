@@ -36,11 +36,28 @@ export const REFERRAL_COPY = {
   notApplied: "We couldn't apply that code. You can still continue."
 } as const;
 
+export type TrialChannel = "web" | "desktop" | "phone";
+
 export interface OfferCopyOptions {
   readonly locale?: string;
   readonly timeZone?: string;
   /** Overrides the locale-derived display currency when the page has a server currency. */
   readonly currency?: BillingCurrency;
+  /** Active product channel used to honor server trial kill switches. */
+  readonly trialChannel?: TrialChannel;
+}
+
+/**
+ * Whether the active channel may offer the trial. Capabilities missing from a
+ * legacy overview keep the pre-capability behavior.
+ */
+export function trialAllowedOnChannel(
+  overview: BillingOverview,
+  channel: TrialChannel = "web"
+): boolean {
+  const capabilities = overview.capabilities;
+  if (capabilities === undefined) return true;
+  return capabilities.trial[channel] === true;
 }
 
 export function formatOfferMoment(iso: string, locale: string, timeZone?: string): string {
@@ -345,14 +362,15 @@ export function copyForAccess(
     const failedAt =
       overview.notices?.find((notice) => notice.kind === "payment_failed")?.dueAt ??
       subscription.currentPeriodEnd;
+    const planName = paidPlanName(subscription.plan);
     return {
       state: "past_due",
-      name: paidPlanName(subscription.plan),
-      title: TRIAL_COPY.failedTitle,
+      name: planName,
+      title: `We couldn't renew ${planName}`,
       detail: `Your payment on ${formatMoment(
         failedAt,
         options
-      )} didn't go through. Update your payment method to keep ${paidPlanName(subscription.plan)}.`,
+      )} didn't go through. Update your payment method to keep ${planName}.`,
       action: { kind: "update_payment", label: TRIAL_COPY.updatePayment }
     };
   }
@@ -411,7 +429,8 @@ export function copyForAccess(
   if (
     overview.trial?.status === "available" &&
     overview.trial.eligible &&
-    overview.plan === "free"
+    overview.plan === "free" &&
+    trialAllowedOnChannel(overview, options.trialChannel)
   ) {
     return {
       state: "trial_available",
@@ -554,7 +573,7 @@ function paymentRecoveryFor(
     manage !== undefined ? "manage" : support !== undefined ? "support" : "settings";
   return {
     target,
-    title: TRIAL_COPY.failedTitle,
+    title: `We couldn't renew ${access.name}`,
     detail: access.detail,
     actionLabel: access.action?.label ?? TRIAL_COPY.updatePayment,
     ...(target === "settings" ? { note: "Contact support from Settings." } : {})

@@ -1882,6 +1882,48 @@ test("eligible trial defaults to monthly and gates checkout behind inline, unche
   root.unmount();
 });
 
+test("channel trial kill switch hides the trial CTA, consent, and checkout when the active channel is off", async () => {
+  const disabled = trialOverview({
+    capabilities: {
+      trial: { web: false, desktop: true, phone: true },
+      referralAcquisition: true
+    }
+  });
+  const { port, requests } = fakePort({ overview: disabled });
+  const root = await mount(port, { locale: "en-US", timeZone: "UTC" });
+  const copy = allText(root);
+  expect(copy).not.toContain("Start 7-day Pro trial");
+  expect(copy).not.toContain("7 days free");
+  expect(copy).not.toContain("Your 7-day Pro trial is available.");
+  expect(copy).not.toContain("I understand Pro continues");
+  expect(root.root.findAllByProps({ "data-testid": "m1-plan-trial-disclosure" })).toHaveLength(0);
+  expect(root.root.findAllByType("input")).toHaveLength(0);
+  const choose = buttonIn(
+    root.root.findByProps({ "data-testid": "m1-plan-card-pro" }),
+    "Choose Pro"
+  );
+  expect(choose).toBeDefined();
+  await act(async () => choose?.props.onClick());
+  await flush();
+  expect(requests).toEqual([{ plan: "pro", cycle: "monthly", currency: "USD" }]);
+  expect(requests[0].offerId).toBeUndefined();
+  expect(requests[0].trialConsentVersion).toBeUndefined();
+  root.unmount();
+
+  const enabled = trialOverview({
+    capabilities: {
+      trial: { web: true, desktop: false, phone: false },
+      referralAcquisition: true
+    }
+  });
+  const enabledRoot = await mount(fakePort({ overview: enabled }).port, {
+    locale: "en-US",
+    timeZone: "UTC"
+  });
+  expect(allText(enabledRoot)).toContain("Start 7-day Pro trial");
+  enabledRoot.unmount();
+});
+
 test("missing trial consent version disables trial CTA and asks for a reload without checkout", async () => {
   const { port, requests } = fakePort({
     overview: trialOverview({ trial: trialSummary({ consentVersion: "" }) })
@@ -1958,6 +2000,10 @@ test("cancel sheet closes only once overview reports canceled and then shows kee
   expect(allText(root)).toContain(
     "Pro trial ends January 8, 2027 at 10:30 AM Coordinated Universal Time. You will not be charged. You keep Pro until then."
   );
+  const status = root.root.findByProps({ "data-testid": "m1-plan-checkout-status" });
+  expect(text(status)).not.toContain("Cancellation requested");
+  expect(text(status)).not.toContain("Waiting for billing to confirm");
+  expect(text(status)).toBe("");
   const proCard = root.root.findByProps({ "data-testid": "m1-plan-card-pro" });
   expect(buttonIn(proCard, "Current plan")?.props.disabled).toBe(true);
   expect(buttonIn(root.root, "Cancel auto-renew")).toBeUndefined();
@@ -2127,6 +2173,34 @@ test("past_due recovery prefers manage URL, then support URL, then Settings with
   expect(settingsAbsentNavigate).toEqual([]);
   expect(absentPort.requests).toHaveLength(0);
   absentRoot.unmount();
+});
+
+test("past_due title names Max and Ultra instead of hardcoding Pro", async () => {
+  for (const plan of ["max", "ultra"] as const) {
+    const name = plan === "max" ? "Max" : "Ultra";
+    const { port } = fakePort({
+      overview: overview({
+        plan,
+        entitlementSource: "paid",
+        subscription: subscription({
+          plan,
+          status: "past_due",
+          currency: "USD",
+          amountMinor: 9900,
+          baseMinor: 9900,
+          taxMinor: 0,
+          taxIncluded: false
+        }),
+        notices: [{ id: "notice-1", kind: "payment_failed", dueAt: "2027-01-09T08:00:00.000Z" }]
+      })
+    });
+    const root = await mount(port, { locale: "en-US", timeZone: "UTC" });
+    const copy = allText(root);
+    expect(copy).toContain(`We couldn't renew ${name}`);
+    expect(copy).not.toContain("We couldn't renew Pro");
+    expect(copy).toContain(`Update your payment method to keep ${name}.`);
+    root.unmount();
+  }
 });
 
 test("reward-active canonical Pro entitlement keeps Pro purchasable with optional note", async () => {
@@ -2378,8 +2452,10 @@ test("referral panel renders below the chooser, exposes the refer target, and us
   expect(allText(root)).toContain("Give Pro days, get Pro days.");
   expect(allText(root)).toContain("When a friend makes a first payment, you both get Pro days.");
   expect(allText(root)).toContain(REFERRAL_CODE);
-  expect(allText(root)).toContain("Pro purchase");
-  expect(allText(root)).toContain("1 month = 30 days. Teams excluded.");
+  expect(allText(root)).toContain("Friend chooses Pro — 15 Pro days each");
+  expect(allText(root)).toContain("Friend chooses Max — 30 Pro days each");
+  expect(allText(root)).toContain("Friend chooses Ultra — 60 Pro days each");
+  expect(allText(root)).toContain("1 month = 30 days. Teams are not eligible.");
   expect(button(root, "Refer a friend")).toBeDefined();
   expect(button(root, "Replace code")).toBeUndefined();
 

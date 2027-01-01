@@ -226,6 +226,7 @@ import {
   planNavigationState,
   proModelOffer,
   referralEntryEnabled,
+  trialChannelFor,
   trialOfferEligible,
   usageNoticeState,
   type UsageNoticeState
@@ -6399,8 +6400,11 @@ export function M1Chat({
   });
   const offerOverview =
     billingOverview.state.status === "ready" ? billingOverview.state.overview : null;
-  const chatProModelHint = offerOverview === null ? null : proModelOffer(offerOverview).hint;
-  const authTrialEligible = offerOverview !== null && trialOfferEligible(offerOverview);
+  const trialChannel = trialChannelFor(storePlatform);
+  const chatProModelHint =
+    offerOverview === null ? null : proModelOffer(offerOverview, { trialChannel }).hint;
+  const authTrialEligible =
+    offerOverview !== null && trialOfferEligible(offerOverview, { trialChannel });
   const authReferralEnabled = offerOverview !== null && referralEntryEnabled(offerOverview);
   /** A dialog or confirmation inside the page owns Escape while it is open. */
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
