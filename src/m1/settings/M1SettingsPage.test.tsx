@@ -691,6 +691,33 @@ test("the permissions tab lists the tools allowed on this device and revokes one
   root.unmount();
 });
 
+test("each allowed-tools Advanced summary carries a 44px hit halo and keeps its native marker", async () => {
+  const root = renderSettings({
+    tab: "permissions",
+    deviceGrants: {
+      grants: async () => ["payment_upi", "message_compose"],
+      grantRemove: async () => {},
+      grantsClear: async () => {}
+    }
+  });
+  await act(async () => {});
+
+  const summaries = root.root.findAllByType("summary");
+  expect(summaries.length).toBeGreaterThan(0);
+  for (const summary of summaries) {
+    const className: string = summary.props.className;
+    expect(className).toContain("relative");
+    expect(className).toContain("after:h-11");
+    expect(className).toContain("after:w-full");
+    expect(className).toContain("after:content-['']");
+    expect(className).not.toContain("list-none");
+    expect(className).not.toContain("details-marker");
+    expect(className).toContain("cursor-pointer");
+  }
+
+  root.unmount();
+});
+
 test("revoke all asks first, then clears the list and the empty state says so", async () => {
   const calls: string[] = [];
   const root = renderSettings({
