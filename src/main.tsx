@@ -236,6 +236,7 @@ async function initializeApp() {
       { createNativePasswordSignIn },
       { createNativeOAuthSignIn },
       { createNativePassFetch },
+      { createNativeWorkspaceAccess },
       { createNativeDeviceCertClient },
       { createHttpPassSource },
       { invoke },
@@ -248,6 +249,7 @@ async function initializeApp() {
       import("./adapters/native/m1PasswordSignIn"),
       import("./adapters/native/m1OAuthSignIn"),
       import("./adapters/native/m1PassFetch"),
+      import("./adapters/native/m1WorkspaceFetch"),
       import("./adapters/native/m1DeviceCert"),
       import("./m1/passSource"),
       import("@tauri-apps/api/core"),
@@ -288,6 +290,9 @@ async function initializeApp() {
       url: "/api/relay/pass",
       fetchImpl: createNativePassFetch(invoke)
     });
+    // Workspace calls use the keychain bearer in Rust, not a browser cookie.
+    // The session token never enters the webview; only status/body cross IPC.
+    const workspaceAccess = createNativeWorkspaceAccess(invoke);
     // Fails closed until the shell command lands; never rebuild it per render.
     const deviceCert = createNativeDeviceCertClient(invoke);
     App = () => (
@@ -296,6 +301,7 @@ async function initializeApp() {
           ports={{
             auth,
             passSource,
+            workspaceAccess,
             file: platform.file,
             // The agent seeds the accepted trust pins before it starts. Pins
             // live in the webview's own storage, so the shell must hand it
