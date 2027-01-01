@@ -235,9 +235,8 @@ test("Trust carries the report and one static disclosure, not permission control
 
   const note = root.root.findByProps({ "data-testid": "m1-settings-trust-controls-note" });
   const copy = textContent(note);
-  expect(copy).toContain("sandboxed to the folder");
-  expect(copy).toContain("Kagi");
-  expect(copy).toContain("outside the enclave");
+  expect(copy).toContain("Shell commands stay on this device");
+  expect(copy).toContain("Web search sends queries off this device");
   expect(copy).toContain("composer");
   expect(note.findAll((node) => node.props.role === "switch")).toHaveLength(0);
   expect(note.findAllByType("button")).toHaveLength(0);
@@ -470,7 +469,7 @@ test("text size is stored per device and scales the document root", () => {
   // as saved before the first write.
   expect(
     textContent(root.root.findByProps({ "data-testid": "m1-settings-text-size-status" }))
-  ).toBe("On this device only.");
+  ).toBe("");
 
   act(() => button(root, "Larger")?.props.onClick());
 
@@ -623,13 +622,17 @@ test("a refused save still applies the size and says it will not survive a resta
 });
 
 test("describes what is stored in the mode the history actually uses", () => {
-  const synced = renderSettings({ tab: "data", historyMode: "synced", storageLabel: "Synced" });
+  const synced = renderSettings({
+    tab: "data",
+    historyMode: "synced",
+    storageLabel: "Saved to your account"
+  });
   expect(
     synced.root.findByProps({ children: "What this account keeps on our servers." })
   ).toBeDefined();
   // The state itself has one name and the row below carries it: the section
-  // description says where the data is, so "Synced" appears exactly once.
-  expect(textContent(synced.root).match(/Synced/g) ?? []).toHaveLength(1);
+  // description says where the data is, so "Saved to your account" appears exactly once.
+  expect(textContent(synced.root).match(/Saved to your account/g) ?? []).toHaveLength(1);
   synced.unmount();
 
   // Local mode says "Saved on this device" a few lines below, so the section
@@ -836,7 +839,7 @@ test("Trust disclosure is static and points to the composer for both controls", 
   expect(note.props.role).toBeUndefined();
   expect(note.props.onClick).toBeUndefined();
   expect(textContent(note)).toContain("Shell commands");
-  expect(textContent(note)).toContain("web search");
+  expect(textContent(note)).toContain("Web search");
 
   root.unmount();
 });
@@ -873,7 +876,7 @@ test("offers Link a device and SSH setup only from Devices, not from Settings", 
   root.unmount();
 });
 
-test("offers Sync registration only while the composition root can open it and names when it is needed", () => {
+test("offers Save to your account only while the composition root can open it and names when it is needed", () => {
   const withoutRoot = renderSettings({ tab: "devices" });
   expect(
     withoutRoot.root.findAllByProps({ "data-testid": "m1-sync-registration-row" })
@@ -885,8 +888,8 @@ test("offers Sync registration only while the composition root can open it and n
   const root = renderSettings({ tab: "devices" });
 
   expect(root.root.findAllByProps({ "data-testid": "m1-sync-registration-row" })).toHaveLength(1);
-  expect(textContent(root.root)).toContain("Sync registration");
-  expect(textContent(root.root)).toContain("This device isn't syncing this account");
+  expect(textContent(root.root)).toContain("Save to your account");
+  expect(textContent(root.root)).toContain("This device isn't saving to your account");
 
   const row = root.root.findByProps({ "data-testid": "m1-sync-registration-row" });
   expect(row.props["aria-haspopup"]).toBe("dialog");
@@ -899,12 +902,12 @@ test("offers Sync registration only while the composition root can open it and n
   root.unmount();
 });
 
-test("Sync registration row reads as healthy when this device is already registered", () => {
+test("Save to your account row reads as healthy when this device is already registered", () => {
   const unregister = registerSyncRegistrationOpener(() => {}, false);
   const root = renderSettings({ tab: "devices" });
-  expect(textContent(root.root)).toContain("Sync registration");
-  expect(textContent(root.root)).toContain("This device syncs threads with your account");
-  expect(textContent(root.root)).not.toContain("isn't syncing this account");
+  expect(textContent(root.root)).toContain("Save to your account");
+  expect(textContent(root.root)).toContain("This device saves threads to your account");
+  expect(textContent(root.root)).not.toContain("isn't saving to your account");
   unregister();
   root.unmount();
 });

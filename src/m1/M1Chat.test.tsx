@@ -608,7 +608,7 @@ async function deleteConversation(tree: ReactTestRenderer, title: string): Promi
   await act(async () => {
     button(tree, `Delete ${title}`)?.props.onClick();
   });
-  expect(text(tree)).toContain("disappears from every device you're signed in on");
+  expect(text(tree)).toContain("Delete this thread? An encrypted copy stays on our servers.");
   await act(async () => {
     button(tree, "Confirm delete thread")?.props.onClick();
   });
@@ -622,7 +622,7 @@ async function clearLocalData(tree: ReactTestRenderer): Promise<void> {
   await act(async () => {
     clear?.props.onClick();
   });
-  expect(text(tree)).toContain("Clear live and quarantined local data?");
+  expect(text(tree)).toContain("Clear current and set-aside local data?");
   await act(async () => {
     tree.root.findByProps({ "data-testid": "m1-clear-all-confirm-button" }).props.onClick();
     await Promise.resolve();
@@ -2804,7 +2804,7 @@ test("quarantines an unsupported stored document instead of deleting it", async 
   });
   await settle();
 
-  expect(text(root)).toContain("quarantined");
+  expect(text(root)).toContain("A copy was set aside");
   expect(storage.getItem(conversationStorageKey(TEST_USER))).toBe(raw);
   expect(JSON.parse(storage.getItem(conversationQuarantineKey(TEST_USER)) ?? "{}").data).toBe(raw);
 
@@ -2870,7 +2870,7 @@ test("reports nested malformed v1 data before the first write", async () => {
 
   const rendered = text(root);
   expect(rendered).toContain("invalid or oversized entries");
-  expect(rendered).toContain("quarantined");
+  expect(rendered).toContain("A copy was set aside");
   expect(storage.getItem(conversationStorageKey(TEST_USER))).toBe(raw);
   expect(JSON.parse(storage.getItem(conversationQuarantineKey(TEST_USER)) ?? "{}").data).toBe(raw);
   root.unmount();
@@ -4339,7 +4339,7 @@ test("clear all is its own row in Settings → Data, not inside the storage noti
   await openSettings(root, "data");
   const data = root.root.findByProps({ "aria-labelledby": "m1-settings-data" });
   expect(visibleText(data)).toContain(
-    "Removes this browser's stored copy for this account, including an unreadable quarantined copy."
+    "Removes this browser's stored copy for this account, including an unreadable copy set aside."
   );
 
   await act(async () => {
@@ -4351,7 +4351,7 @@ test("clear all is its own row in Settings → Data, not inside the storage noti
   expect(confirm.props["aria-modal"]).toBe("true");
   const question = root.root.findByProps({ id: confirm.props["aria-describedby"] });
   expect(visibleText(question)).toBe(
-    "Clear live and quarantined local data? This removes the stored copy on this device. It can't be undone."
+    "Clear current and set-aside local data? This removes the stored copy on this device. It can't be undone."
   );
 
   // Opening the question removes nothing; the second press is the action.
@@ -5994,7 +5994,7 @@ test("a router that cannot be reached leaves the transcript readable and pauses 
   // A lost path is not a rejected attestation: the blocking screen stays off.
   expect(rendered).not.toContain("The server didn't pass the check.");
   expect(rendered).toContain("Security not checked yet");
-  expect(rendered).toContain("Can't reach the model's router");
+  expect(rendered).toContain("Can't reach the AI service");
   expect(rendered).toContain(M1_START_COPY.hero);
   // One owner for the pause: the composer is disabled, not a second screen.
   expect(root.root.findByType("textarea").props.disabled).toBe(true);
@@ -6014,7 +6014,7 @@ test("a local-only admission leaves the composer quiet", async () => {
 
   expect(root.root.findByType("textarea").props.disabled).toBe(false);
   expect(root.root.findAllByProps({ "data-testid": "m1-composer-notice" })).toHaveLength(0);
-  expect(text(root)).not.toContain("Not syncing until this device is admitted");
+  expect(text(root)).not.toContain("Not saving to your account until this device is approved");
   expect(button(root, "Retry")).toBeUndefined();
   root.unmount();
 });
@@ -6032,7 +6032,7 @@ test("a replace-required admission offers a single-line action without retrying"
 
   expect(root.root.findByType("textarea").props.disabled).toBe(false);
   expect(root.root.findAllByProps({ "data-testid": "m1-composer-notice" })).toHaveLength(1);
-  expect(text(root)).toContain("This device isn't syncing this account.");
+  expect(text(root)).toContain("This device isn't saving to your account.");
   expect(button(root, "Retry")).toBeUndefined();
   await act(async () => {
     button(root, "Use this device for your account")?.props.onClick();
@@ -6131,7 +6131,7 @@ test("a rejected attestation stays blocking even when the platform is offline", 
 
   const rendered = text(root);
   expect(rendered).toContain("The server didn't pass the check.");
-  expect(rendered).not.toContain("Can't reach the model's router");
+  expect(rendered).not.toContain("Can't reach the AI service");
   expect(root.root.findByProps({ "aria-label": "Send message" }).props.disabled).toBe(true);
   root.unmount();
 });
@@ -6150,7 +6150,7 @@ test("an offline start does not hide a changed digest", async () => {
   await settle();
 
   expect(text(root)).toContain("This server's program changed.");
-  expect(text(root)).not.toContain("Can't reach the model's router");
+  expect(text(root)).not.toContain("Can't reach the AI service");
   expect(root.root.findByProps({ "aria-label": "Send message" }).props.disabled).toBe(true);
   root.unmount();
 });

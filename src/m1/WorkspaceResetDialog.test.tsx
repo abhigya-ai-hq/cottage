@@ -47,7 +47,7 @@ test("reset dialog renders exact copy, busy lock, and inline error", () => {
   const t = collect(root.toJSON());
   expect(t).toContain("Delete threads and reset?");
   expect(t).toContain(
-    "Threads are deleted from Cottage. Other devices stop syncing and can still read the threads saved on them. This can't be undone."
+    "Threads are deleted from Cottage. Other devices keep the threads saved on them. This can't be undone."
   );
   expect(t).toContain("Reset didn't finish. Try again.");
   const alert = root.root.findAllByProps({ role: "alert" });

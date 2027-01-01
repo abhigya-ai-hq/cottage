@@ -2460,7 +2460,7 @@ describe("Sessions", () => {
     await clickAria(before, `I don't recognize device ending ${ending}`);
     const prePanel = visibleText(testId(before, "sessions-runbook"));
     expect(prePanel).toContain("it does not stop this device working");
-    expect(prePanel).not.toContain("That stops this device syncing");
+    expect(prePanel).not.toContain("That stops this device saving to your account");
     before.unmount();
 
     const after = await renderSessions(
@@ -2473,7 +2473,7 @@ describe("Sessions", () => {
     await clickAria(after, `I don't recognize device ending ${ending}`);
     const enforcedPanel = visibleText(testId(after, "sessions-runbook"));
     expect(enforcedPanel).toContain(
-      "That stops this device syncing and makes the others sign in again."
+      "That stops this device saving to your account and makes the others sign in again."
     );
     expect(enforcedPanel).not.toContain("it does not stop this device working");
     after.unmount();

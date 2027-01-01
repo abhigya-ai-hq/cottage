@@ -224,7 +224,7 @@ function SidebarStage({
         onSetConversationArchived={() => {}}
         accountEmail="person@example.test"
         statusTone="ok"
-        statusLabel="Synced"
+        statusLabel="Saved to your account"
         onOpenSettings={() => {}}
         onOpenSecurity={() => {}}
         onOpenHelp={() => {}}
@@ -270,7 +270,7 @@ function SettingsStage() {
         onSetConversationArchived={() => {}}
         accountEmail="person@example.test"
         statusTone="ok"
-        statusLabel="Synced"
+        statusLabel="Saved to your account"
         onOpenSettings={() => {}}
         onOpenCommandPalette={() => {}}
         shortcutLabel="⌘K"
@@ -327,7 +327,7 @@ function ProjectStage({
         onDeleteProject={() => {}}
         accountEmail="person@example.test"
         statusTone="ok"
-        statusLabel="Synced"
+        statusLabel="Saved to your account"
         connectors={{ open: false, onOpen: () => {} }}
         activeProjectId={activeProjectId}
         onOpenSettings={() => {}}
@@ -383,7 +383,7 @@ function RailStage({ peek = false }: { peek?: boolean }) {
         onSetConversationArchived={() => {}}
         accountEmail="person@example.test"
         statusTone="ok"
-        statusLabel="Synced"
+        statusLabel="Saved to your account"
         onOpenSettings={() => {}}
         onOpenCommandPalette={() => {}}
         shortcutLabel="⌘K"
