@@ -276,6 +276,10 @@ const NO_RELAY_URLS: readonly string[] = [];
 
 /** How long a progress gate may sit before it admits the step is stuck. */
 const GATE_SLOW_MS = 10_000;
+/** First retry delay for a transient background device report. */
+const REPORT_RETRY_BASE_MS = 5_000;
+/** Ceiling for the exponential background report retry backoff. */
+const REPORT_RETRY_MAX_MS = 60_000;
 
 const FOCUSABLE_SELECTOR = [
   "a[href]",
@@ -544,6 +548,8 @@ export interface M1AppPorts {
   readonly gateSlowMs?: number;
   /** Test seam; production retries a retryable admission after 15 s. */
   readonly admissionRetryMs?: number;
+  /** Test seam; production retries a failed background report after 5 s. */
+  readonly reportRetryMs?: number;
   /** Test seam; production refreshes a certificate 10 min before `notAfter`. */
   readonly certRefreshSkewMs?: number;
   /** Test seam for the web control identity store; production uses localStorage. */
@@ -2194,6 +2200,7 @@ export function M1App({
   const relayConfigError =
     ports.relayConfigError !== undefined ? ports.relayConfigError : M1_RELAY_CONFIG_ERROR;
   const admissionRetryMs = ports.admissionRetryMs ?? 15_000;
+  const reportRetryMs = ports.reportRetryMs ?? REPORT_RETRY_BASE_MS;
   const certRefreshSkewMs = ports.certRefreshSkewMs;
   const linkClientFor = useMemo(
     () => ports.createLinkClient ?? ((baseUrl: string) => createLinkClient({ baseUrl })),
@@ -2244,6 +2251,7 @@ export function M1App({
   const [reportAttempt, setReportAttempt] = useState(0);
   const reportAttemptedRef = useRef<string | null>(null);
   const reportInFlightRef = useRef<string | null>(null);
+  const reportFailuresRef = useRef(0);
   const resetDialogReturnFocusRef = useRef<HTMLElement | null>(null);
   const [joinResetOpen, setJoinResetOpen] = useState(false);
   const [joinResetBusy, setJoinResetBusy] = useState(false);
@@ -3105,6 +3113,7 @@ export function M1App({
       accessResetDoneRef.current = null;
       reportAttemptedRef.current = null;
       reportInFlightRef.current = null;
+      reportFailuresRef.current = 0;
       setAuthUserId(userId);
     },
     [createAccountSecretValues, offlineSession]
@@ -3159,6 +3168,7 @@ export function M1App({
     accessResetDoneRef.current = null;
     reportAttemptedRef.current = null;
     reportInFlightRef.current = null;
+    reportFailuresRef.current = 0;
 
     if (authUserId === null) return;
 
@@ -3527,6 +3537,20 @@ export function M1App({
     const epoch = authEpochRef.current;
     reportInFlightRef.current = key;
     let cancelled = false;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleRetry = () => {
+      if (cancelled) return;
+      reportFailuresRef.current += 1;
+      const exponent = Math.min(reportFailuresRef.current - 1, 10);
+      const delay = Math.max(
+        1,
+        Math.min(reportRetryMs * 2 ** exponent, REPORT_RETRY_MAX_MS)
+      );
+      retryTimer = setTimeout(() => {
+        retryTimer = null;
+        if (!cancelled) setReportAttempt((attempt) => attempt + 1);
+      }, delay);
+    };
     void (async () => {
       try {
         if (storeState.status !== "ready" || storeState.userId !== userId) return;
@@ -3562,7 +3586,11 @@ export function M1App({
           enterWorkspaceReset();
           return;
         }
-        if (report.kind === "active" && report.envelopeScope !== null) {
+        if (report.kind === "error") {
+          if (report.error.code === "unavailable") scheduleRetry();
+          return;
+        }
+        if (report.envelopeScope !== null) {
           const latest = record;
           if (
             latest !== null &&
@@ -3576,16 +3604,21 @@ export function M1App({
             }
           }
         }
-        if (!cancelled) reportAttemptedRef.current = key;
+        if (!cancelled) {
+          reportFailuresRef.current = 0;
+          reportAttemptedRef.current = key;
+        }
       } catch {
         // Device reporting is a background verification. Only an explicit
-        // reset verdict changes the UI; transient failures retry later.
+        // reset verdict changes the UI; transient failures back off and retry.
+        scheduleRetry();
       } finally {
         if (reportInFlightRef.current === key) reportInFlightRef.current = null;
       }
     })();
     return () => {
       cancelled = true;
+      if (retryTimer !== null) clearTimeout(retryTimer);
     };
   }, [
     activeRuntime,
@@ -3596,6 +3629,7 @@ export function M1App({
     ports.workspaceAccess,
     readyOwnerId,
     reportAttempt,
+    reportRetryMs,
     storeState,
     workspaceReset
   ]);
@@ -3616,6 +3650,7 @@ export function M1App({
     if (typeof window === "undefined") return;
     const retry = () => {
       setAdmissionAttempt((attempt) => attempt + 1);
+      reportFailuresRef.current = 0;
       setReportAttempt((attempt) => attempt + 1);
     };
     window.addEventListener("online", retry);
@@ -5040,47 +5075,31 @@ export function M1App({
     // Keep the removed-device view until the deletion settles. On failure the
     // caller still sees the error and can retry with the identity intact.
     void (async () => {
-      if (access !== undefined && accessResetDoneRef.current !== userId) {
-        setBusy(true);
-        setActionError(null);
-        const resetError = await callAccessReset();
-        if (authEpochRef.current !== epoch || authUserRef.current !== userId) {
-          setBusy(false);
-          return;
-        }
-        if (resetError !== null) {
-          setBusy(false);
-          setActionError(resetErrorMessage(resetError));
-          return;
-        }
-        accessResetDoneRef.current = userId;
-        clearReplaceIntent(userId);
-        replaceIntentRef.current = null;
-        setBusy(false);
-      }
       const deleted = await clearLocalDeviceIdentity(view.appOwner, view.accountSecret);
       if (deleted !== "deleted") return;
       if (authEpochRef.current !== epoch || authUserRef.current !== userId) return;
-      // Removing a device is not an explicit reset. A new workspace created from
-      // here is a normal registration, so no replace intent may leak into it.
-      // Clear it while the removed-device view is still mounted: the ready view
-      // must never re-render between these updates.
+      // Removing a local device is not a workspace reset: never delete the
+      // backend workspace here. A new workspace created from here is a normal
+      // registration, so no replace intent may leak into it. Clear it while the
+      // removed-device view is still mounted: the ready view must never
+      // re-render between these updates.
       clearReplaceIntent(userId);
       replaceIntentRef.current = null;
       setRemovedDevice(null);
       if (access !== undefined) {
-        startAutoCreate(userId);
+        // Re-check the backend so an existing workspace lands on join; only a
+        // backend `none` state reaches create.
+        await refreshWorkspace(userId);
       } else {
         setOwnerView({ status: "onboarding", userId });
       }
     })();
   }, [
     authUserId,
-    callAccessReset,
     clearLocalDeviceIdentity,
     ownerView,
     ports.workspaceAccess,
-    startAutoCreate
+    refreshWorkspace
   ]);
 
   const relinkDevice = useCallback(() => {
