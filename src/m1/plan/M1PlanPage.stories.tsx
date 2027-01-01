@@ -92,8 +92,21 @@ const EXHAUSTED: BillingOverview = {
   usage: { state: "exhausted", resetsAt: "2027-01-01T00:00:00.000Z" }
 };
 
-const TRIAL_AVAILABLE: BillingOverview = {
+const FREE_TRIAL_PLAN: BillingOverview = {
   ...FREE,
+  entitlementSource: "free",
+  components: [
+    {
+      source: "free",
+      plan: "free",
+      state: "normal",
+      resetsAt: "2027-02-01T00:00:00.000Z"
+    }
+  ]
+};
+
+const TRIAL_AVAILABLE: BillingOverview = {
+  ...FREE_TRIAL_PLAN,
   trial: {
     status: "available",
     eligible: true,
@@ -104,6 +117,104 @@ const TRIAL_AVAILABLE: BillingOverview = {
   capabilities: {
     trial: { web: true, desktop: true, phone: false },
     referralAcquisition: true
+  }
+};
+
+const FREE_REWARD: BillingOverview = {
+  ...FREE,
+  plan: "free",
+  entitlementSource: "reward",
+  referral: {
+    enabled: true,
+    canClaim: false,
+    rewards: [
+      {
+        id: "reward_active",
+        days: 15,
+        originalDays: 15,
+        status: "active",
+        endsAt: "2027-01-16T09:30:00.000Z"
+      }
+    ],
+    rewardDays: { pro: 15, max: 30, ultra: 60 }
+  },
+  components: [
+    {
+      source: "reward",
+      plan: "pro",
+      state: "normal",
+      resetsAt: "2027-01-16T09:30:00.000Z"
+    }
+  ]
+};
+
+const TRIAL_ACTIVE: BillingOverview = {
+  ...FREE,
+  plan: "pro",
+  entitlementSource: "trial",
+  trial: {
+    status: "active",
+    eligible: true,
+    days: 7,
+    plan: "pro",
+    consentVersion: "trial-2026-01",
+    endsAt: "2027-01-08T10:30:00.000Z",
+    firstChargeAt: "2027-01-08T10:30:00.000Z"
+  },
+  subscription: {
+    ...ACTIVE.subscription!,
+    status: "trialing",
+    currentPeriodEnd: "2027-01-08T10:30:00.000Z",
+    trialEndsAt: "2027-01-08T10:30:00.000Z"
+  },
+  components: [
+    {
+      source: "trial",
+      plan: "pro",
+      state: "low",
+      resetsAt: "2027-01-08T10:30:00.000Z"
+    }
+  ],
+  referral: {
+    enabled: true,
+    canClaim: false,
+    rewards: [],
+    rewardDays: { pro: 15, max: 30, ultra: 60 }
+  }
+};
+
+const MAX_BANKED_REWARD: BillingOverview = {
+  ...FREE,
+  plan: "max",
+  billedPlan: "max",
+  entitlementSource: "paid",
+  subscription: {
+    ...ACTIVE.subscription!,
+    plan: "max",
+    amountMinor: 9900,
+    baseMinor: 9900,
+    currentPeriodEnd: "2027-02-08T10:30:00.000Z"
+  },
+  components: [
+    {
+      source: "paid",
+      plan: "max",
+      state: "normal",
+      resetsAt: "2027-02-08T10:30:00.000Z"
+    }
+  ],
+  referral: {
+    enabled: true,
+    canClaim: false,
+    rewards: [
+      {
+        id: "reward_banked",
+        days: 30,
+        originalDays: 30,
+        status: "banked"
+      }
+    ],
+    rewardDays: { pro: 15, max: 30, ultra: 60 }
   }
 };
 
@@ -169,6 +280,24 @@ export const Exhausted: Story = {
 export const TrialAvailable: Story = {
   args: {
     billing: storyPort(TRIAL_AVAILABLE)
+  }
+};
+
+export const FreeReward: Story = {
+  args: {
+    billing: storyPort(FREE_REWARD)
+  }
+};
+
+export const TrialActive: Story = {
+  args: {
+    billing: storyPort(TRIAL_ACTIVE)
+  }
+};
+
+export const MaxBankedReward: Story = {
+  args: {
+    billing: storyPort(MAX_BANKED_REWARD)
   }
 };
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, Check, ExternalLink } from "lucide-react";
 import type {
+  BillingCancelResult,
   BillingCheckoutResult,
   BillingCurrency,
   BillingCycle,
@@ -54,6 +55,8 @@ import {
   usageHeadline,
   usageLevel
 } from "./planFeatures";
+import { M1PlanAccessPanel } from "./offers/M1PlanAccessPanel";
+import { M1PlanAllowance } from "./offers/M1PlanAllowance";
 
 export interface M1PlanPageProps {
   /** The billing port from the composition root. Omitted in builds without it. */
@@ -90,6 +93,19 @@ const NEXT_PLAN: Readonly<Record<BillingPlanId, BillingPaidPlanId | null>> = {
 
 const PANEL_CLASS = "rounded-m1-lg border border-m1-line bg-m1-surface p-5";
 const EYEBROW_CLASS = "text-m1-2xs font-semibold uppercase tracking-[0.12em] text-m1-ink-3";
+
+function hasOfferOverview(overview: BillingOverview): boolean {
+  return (
+    overview.billedPlan !== undefined ||
+    overview.entitlementSource !== undefined ||
+    overview.components !== undefined ||
+    overview.trial !== undefined ||
+    overview.referral !== undefined ||
+    overview.notices !== undefined ||
+    overview.capabilities !== undefined ||
+    overview.pendingCheckout !== undefined
+  );
+}
 
 function BillingToggle({
   cycle,
@@ -1180,6 +1196,56 @@ function M1PlanPageView({
     }
   }
 
+  async function handleCancelTrial(): Promise<void> {
+    if (!billing?.cancelSubscription) return;
+    setCheckoutError("");
+    setCheckoutNotice("");
+    let result: BillingCancelResult;
+    try {
+      result = await billing.cancelSubscription();
+    } catch {
+      result = { kind: "network" };
+    }
+    switch (result.kind) {
+      case "ok":
+        setCheckoutNotice("Auto-renew canceled. You keep access until your trial ends.");
+        await refresh();
+        return;
+      case "use-store-management":
+        setCheckoutError("Manage this subscription in your app store.");
+        return;
+      case "unauthenticated":
+        setCheckoutError("Sign in to see your plan.");
+        return;
+      case "unavailable":
+        setCheckoutError("Cancellation isn't available right now. Try again later.");
+        return;
+      case "invalid":
+      case "network":
+      case "unknown":
+        setCheckoutError("Couldn't cancel auto-renew. Try again.");
+        return;
+    }
+  }
+
+  function handleUpdatePayment(): void {
+    const overview = loadState.status === "ready" ? loadState.overview : null;
+    const target = overview?.manageUrl ?? overview?.supportUrl ?? null;
+    if (target !== null && typeof window !== "undefined") {
+      window.open(target, "_blank", "noopener,noreferrer");
+      return;
+    }
+    goToChooser();
+  }
+
+  function handleRefer(): void {
+    if (typeof document === "undefined") return;
+    const target = document.querySelector('[data-testid="m1-plan-referral"]');
+    if (!(target instanceof HTMLElement)) return;
+    if (typeof target.scrollIntoView === "function") target.scrollIntoView({ block: "start" });
+    target.focus?.({ preventScroll: true });
+  }
+
   let body: ReactNode;
 
   if (loadState.status === "loading") {
@@ -1271,6 +1337,16 @@ function M1PlanPageView({
         : "Billed monthly. Auto-renews each month.";
 
     const activeTeam = activeTeamWorkspace(overview);
+    const offerOverview = hasOfferOverview(overview);
+    const accessPanel = (
+      <M1PlanAccessPanel
+        overview={overview}
+        onCancel={() => void handleCancelTrial()}
+        onContinuePro={goToChooser}
+        onUpdatePayment={handleUpdatePayment}
+        onRefer={handleRefer}
+      />
+    );
     const workspaceSwitcher =
       overview.workspaces !== undefined && overview.workspaces.length > 0 ? (
         <TeamWorkspaceSwitcher
@@ -1284,24 +1360,38 @@ function M1PlanPageView({
     body =
       activeTeam !== null ? (
         <div className="flex flex-col gap-4 md:gap-6" data-testid="m1-plan-section">
-          <TeamPlanSummary
-            key={activeTeam.id}
-            workspace={activeTeam}
-            team={billing?.team ?? null}
-          />
+          {offerOverview ? (
+            <>
+              {accessPanel}
+              <M1PlanAllowance overview={overview} />
+            </>
+          ) : (
+            <TeamPlanSummary
+              key={activeTeam.id}
+              workspace={activeTeam}
+              team={billing?.team ?? null}
+            />
+          )}
           {workspaceSwitcher}
         </div>
       ) : (
         <div className="flex flex-col gap-4 md:gap-6" data-testid="m1-plan-section">
-          <CurrentPlanPanel
-            overview={overview}
-            planName={planName}
-            planTagline={currentPlan?.tagline ?? null}
-            statusLabel={statusLabel}
-            subscription={subscription}
-            canUpgrade={canUpgrade}
-            onUpgrade={goToChooser}
-          />
+          {offerOverview ? (
+            <>
+              {accessPanel}
+              <M1PlanAllowance overview={overview} />
+            </>
+          ) : (
+            <CurrentPlanPanel
+              overview={overview}
+              planName={planName}
+              planTagline={currentPlan?.tagline ?? null}
+              statusLabel={statusLabel}
+              subscription={subscription}
+              canUpgrade={canUpgrade}
+              onUpgrade={goToChooser}
+            />
+          )}
 
           {workspaceSwitcher}
 
