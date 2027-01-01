@@ -7353,7 +7353,7 @@ describe("one-workspace onboarding gate", () => {
   test("resetting non-retryable shows check-again copy", async () => {
     const access = createFakeWorkspaceAccess({ state: { kind: "resetting", retryable: false } });
     const { root } = await renderGate(access);
-    expect(text(root)).toContain("Reset is still in progress. Check again soon.");
+    expect(text(root)).toContain("Account reset is still in progress. Check again soon.");
   });
 
   test("check error shows Retry and never offers create", async () => {
@@ -7363,7 +7363,7 @@ describe("one-workspace onboarding gate", () => {
     });
     const { root } = await renderGate(access);
     const t = text(root);
-    expect(t).toContain("Couldn't open your workspace.");
+    expect(t).toContain("Couldn't open your account.");
     expect(t).toContain("Retry");
     expect(t).not.toContain("Create workspace");
   });
@@ -8044,7 +8044,7 @@ describe("workspace destructive reset", () => {
     expect(access.resetCalls).toBe(1);
     expect(access.claimCalls.length).toBe(1);
     expect(screenText(root)).toContain(
-      "Your old workspace was reset, but the new one couldn't be created. Try again."
+      "Your old account was reset, but the new one couldn't be created. Try again."
     );
     access.claimError = null;
     await act(async () => {
@@ -8076,7 +8076,7 @@ describe("workspace destructive reset", () => {
     expect(access.claimCalls.length).toBe(1);
     expect(screenText(root)).toContain("Couldn't finish setup. Try again.");
     expect(screenText(root)).not.toContain(
-      "Your old workspace was reset, but the new one couldn't be created. Try again."
+      "Your old account was reset, but the new one couldn't be created. Try again."
     );
     const stored = await createAccountSecretStore(values, "user-a").load();
     expect(stored?.setupPending).toBe(true);
@@ -8123,7 +8123,7 @@ describe("workspace destructive reset", () => {
     await flush(40);
     expect(access.resetCalls).toBe(1);
     expect(screenText(root)).toContain("Reset didn't finish. Try again.");
-    expect(screenText(root)).toContain("Your workspace is resetting. This can take a moment.");
+    expect(screenText(root)).toContain("Your account is resetting. This can take a moment.");
 
     access.resetError = null;
     access.state = { kind: "none" };
