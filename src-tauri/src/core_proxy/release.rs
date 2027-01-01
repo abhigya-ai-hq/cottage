@@ -16,9 +16,9 @@ use ed25519_dalek::{Signature, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::agent::release_floor::{
-    FloorDecision, FloorRecord, LegacyMatch, PendingMigration, ReleaseFloors,
-};
+use crate::agent::release_floor::{FloorDecision, FloorRecord, LegacyMatch, ReleaseFloors};
+#[cfg(test)]
+use crate::agent::release_floor::PendingMigration;
 
 use super::attestation::{reject_duplicate_json_keys, VerifiedAttestation};
 use super::Verifier;

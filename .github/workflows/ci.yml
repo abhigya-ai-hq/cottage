@@ -633,6 +633,15 @@ jobs:
           COTTAGE_RUST_TEST_STUB_AGENTS: "1"
         run: bash scripts/test-rust-main.sh
 
+      # The test build enables dev-dependencies and cfg(test); also compile the
+      # non-test library so release-only imports and dependencies fail here.
+      - name: Main crate non-test library check
+        env:
+          CARGO_PROFILE_DEV_DEBUG: "0"
+          COTTAGE_RUST_TEST_STUB_AGENTS: "1"
+          COTTAGE_RUST_CHECK_ONLY: "1"
+        run: bash scripts/test-rust-main.sh
+
   # Advisory scanner. This job deliberately does not run the parity contract
   # test: verify already runs `bun test`, which includes
   # src/platform/parity.test.ts, and that failure is hard. This job makes new

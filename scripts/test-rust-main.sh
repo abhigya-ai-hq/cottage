@@ -238,6 +238,10 @@ onnx_ready || {
     exit 1
 }
 
+if [ "${COTTAGE_RUST_CHECK_ONLY:-0}" = 1 ]; then
+    cargo check --manifest-path src-tauri/Cargo.toml --lib --locked
+    exit
+fi
 if [ "$#" -gt 0 ]; then
     cargo test --manifest-path src-tauri/Cargo.toml --lib --locked "$@"
 else
