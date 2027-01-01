@@ -1055,11 +1055,14 @@ function AllowedToolsSection({ port }: { readonly port: DeviceGrantsPort }) {
       {listed ? (
         <ul className="flex flex-col">
           {names.map((name) => (
-            <li key={name} className="flex min-h-11 items-center gap-3 md:min-h-9">
+            <li
+              key={name}
+              className="flex min-h-11 items-center gap-3 md:min-h-9 [@media(hover:none)]:min-h-11"
+            >
               <span className="min-w-0 flex-1 text-m1-sm text-m1-ink-2">
                 <span className="block truncate">{toolDisplayName(name)}</span>
                 <details>
-                  <summary className="relative cursor-pointer text-m1-2xs leading-4 text-m1-ink-3 after:absolute after:left-0 after:top-1/2 after:h-11 after:w-full after:-translate-y-1/2 after:content-['']">
+                  <summary className="relative cursor-pointer text-m1-2xs leading-4 text-m1-ink-3 after:absolute after:left-0 after:-bottom-1 after:h-11 after:w-full after:content-[''] md:after:bottom-0 md:after:h-9 [@media(hover:none)]:after:-bottom-1 [@media(hover:none)]:after:h-11">
                     Advanced
                   </summary>
                   <code className="m1-mono break-all text-m1-2xs leading-4 text-m1-ink-3">

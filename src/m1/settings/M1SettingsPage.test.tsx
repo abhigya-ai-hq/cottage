@@ -691,7 +691,7 @@ test("the permissions tab lists the tools allowed on this device and revokes one
   root.unmount();
 });
 
-test("each allowed-tools Advanced summary carries a 44px hit halo and keeps its native marker", async () => {
+test("each allowed-tools Advanced summary carries a row-aligned hit halo and keeps its native marker", async () => {
   const root = renderSettings({
     tab: "permissions",
     deviceGrants: {
@@ -708,11 +708,20 @@ test("each allowed-tools Advanced summary carries a 44px hit halo and keeps its 
     const className: string = summary.props.className;
     expect(className).toContain("relative");
     expect(className).toContain("after:h-11");
+    expect(className).toContain("after:-bottom-1");
+    expect(className).toContain("md:after:h-9");
+    expect(className).toContain("md:after:bottom-0");
+    expect(className).toContain("[@media(hover:none)]:after:h-11");
+    expect(className).toContain("[@media(hover:none)]:after:-bottom-1");
     expect(className).toContain("after:w-full");
     expect(className).toContain("after:content-['']");
+    expect(className).not.toContain("after:top-1/2");
     expect(className).not.toContain("list-none");
     expect(className).not.toContain("details-marker");
     expect(className).toContain("cursor-pointer");
+
+    const row = summary.parent?.parent?.parent;
+    expect(row?.props.className).toContain("[@media(hover:none)]:min-h-11");
   }
 
   root.unmount();
