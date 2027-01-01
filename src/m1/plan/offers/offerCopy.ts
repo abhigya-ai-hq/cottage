@@ -9,6 +9,8 @@ import type {
 } from "@/ports/billing";
 import { defaultBillingCurrency, formatBillingMoney } from "../billingFormat";
 
+export const CHECKOUT_DISMISSED_COPY = "Checkout closed. You have not been charged.";
+
 export const TRIAL_COPY = {
   cta: "Start 7-day Pro trial",
   pendingTitle: "Confirming your trial",

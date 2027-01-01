@@ -525,7 +525,7 @@ test("web checkout opens Razorpay Checkout in-page, confirms through the API, an
   expect(root.root.findAllByProps({ "data-testid": "m1-plan-card-pro" })).toHaveLength(0);
 });
 
-test("dismissing Razorpay Checkout re-enables checkout without navigating or showing an error", async () => {
+test("dismissing Razorpay Checkout re-enables checkout and says nothing was charged", async () => {
   let modalOptions: BillingRazorpayOpenOptions | undefined;
   const { port } = fakePort({
     checkout: async () => ({
@@ -551,7 +551,9 @@ test("dismissing Razorpay Checkout re-enables checkout without navigating or sho
   await flush();
 
   expect(navigated).toEqual([]);
-  expect(text(root.root.findByProps({ "data-testid": "m1-plan-checkout-status" }))).toBe("");
+  expect(text(root.root.findByProps({ "data-testid": "m1-plan-checkout-status" }))).toBe(
+    "Checkout closed. You have not been charged."
+  );
   expect(button(root, "Choose Pro")?.props.disabled).toBe(false);
 });
 
@@ -647,7 +649,7 @@ test("external checkout opens in the browser, keeps pending state, and confirms 
   expect(root.root.findAllByProps({ "data-testid": "m1-plan-card-pro" })).toHaveLength(0);
 });
 
-test("dismissing external checkout clears the pending state and live notice without navigating", async () => {
+test("dismissing external checkout says nothing was charged without navigating", async () => {
   let openOptions: BillingRazorpayOpenOptions | undefined;
   const { port } = fakePort({
     externalCheckout: true,
@@ -678,7 +680,9 @@ test("dismissing external checkout clears the pending state and live notice with
   await flush();
 
   expect(navigated).toEqual([]);
-  expect(text(root.root.findByProps({ "data-testid": "m1-plan-checkout-status" }))).toBe("");
+  expect(text(root.root.findByProps({ "data-testid": "m1-plan-checkout-status" }))).toBe(
+    "Checkout closed. You have not been charged."
+  );
   expect(button(root, "Choose Pro")?.props.disabled).toBe(false);
 });
 

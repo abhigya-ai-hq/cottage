@@ -67,7 +67,12 @@ import {
   type ReferralSharePayload
 } from "./offers/M1PlanReferralPanel";
 import { M1PlanTrialTerms } from "./offers/M1PlanTrialTerms";
-import { TRIAL_COPY, derivePlanUiState, type PlanUiState } from "./offers/offerCopy";
+import {
+  CHECKOUT_DISMISSED_COPY,
+  TRIAL_COPY,
+  derivePlanUiState,
+  type PlanUiState
+} from "./offers/offerCopy";
 
 export interface M1PlanPageProps {
   /** The billing port from the composition root. Omitted in builds without it. */
@@ -1334,7 +1339,7 @@ function M1PlanPageView({
                 if (!successHandled) {
                   setPendingPlan(null);
                   setCheckoutExternalOpened(false);
-                  setCheckoutNotice("");
+                  setCheckoutNotice(CHECKOUT_DISMISSED_COPY);
                 }
               }
             });
