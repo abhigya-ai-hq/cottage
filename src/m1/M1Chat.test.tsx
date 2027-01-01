@@ -9350,7 +9350,10 @@ test("a project folder drills in and returns to the project root", async () => {
   await settle();
 
   await act(async () => {
-    page.root.findByProps({ "aria-label": "Open drafts" }).props.onClick();
+    page.root
+      .findAllByType("button")
+      .find((node) => node.findAllByType("span").some((span) => span.props.title === "drafts"))
+      ?.props.onClick();
   });
   await settle();
   expect(listed).toEqual([null, "/Projects/pilot-renewal/drafts"]);
