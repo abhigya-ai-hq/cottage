@@ -21,7 +21,7 @@ export const AGENT_WORKSPACE_APPROVAL_REQUIRED = "agent-workspace-approval-requi
 
 const FAILURE_COPY: Readonly<Record<string, string>> = {
   "agent-not-configured": "This version has no Cottage AI service configured.",
-  "agent-not-started": "The Cottage session ended. Try again.",
+  "agent-not-started": "Your Cottage session ended. Try again.",
   "agent-empty-prompt": "Enter a message before sending it to Cottage.",
   "agent-invalid-input": "Cottage couldn't accept that request.",
   [AGENT_WORKSPACE_APPROVAL_REQUIRED]: "Approve this folder again to let Cottage use it.",

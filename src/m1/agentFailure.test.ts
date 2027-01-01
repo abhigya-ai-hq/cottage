@@ -16,7 +16,7 @@ describe("agentFailureMessage", () => {
 
   test("reads a code out of an Error as well as a bare rejection", () => {
     expect(agentFailureMessage(new Error("agent-not-started"))).toBe(
-      "The Cottage session ended. Try again."
+      "Your Cottage session ended. Try again."
     );
     expect(agentFailureMessage("agent-signed-out")).toBe("Sign in to use Cottage.");
   });
