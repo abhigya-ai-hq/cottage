@@ -2,15 +2,6 @@
   "focus-removed|src/m1/M1Composer.tsx": {
     "count": 1
   },
-  "ink-4-as-text|src/m1/chat/M1ChatHeader.tsx": {
-    "count": 1
-  },
-  "ink-4-as-text|src/m1/M1App.tsx": {
-    "count": 1
-  },
-  "ink-4-as-text|src/m1/M1AuthGate.tsx": {
-    "count": 1
-  },
   "layout-spacing|src/m1/chat/AgentTrace.tsx": {
     "count": 1,
     "values": ["2px"]
@@ -86,8 +77,5 @@
   "margin-spacing|src/m1/WorkspaceJoin.tsx": {
     "count": 10,
     "values": ["6px", "12px", "16px", "32px"]
-  },
-  "radius|src/m1/m1.css": {
-    "count": 3
   }
 }

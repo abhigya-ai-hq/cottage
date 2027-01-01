@@ -1702,7 +1702,7 @@ export function RecoveryKeyReveal({
             <AlertDialogTrigger asChild>
               <button
                 type="button"
-                className="relative inline-flex min-h-9 items-center rounded-m1-xs px-1 text-m1-xs font-medium text-m1-ink-3 transition-colors duration-120 ease-m1-out after:absolute after:left-1/2 after:top-1/2 after:h-11 after:w-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''] hover:text-m1-danger disabled:text-m1-ink-4"
+                className="relative inline-flex min-h-9 items-center rounded-m1-xs px-1 text-m1-xs font-medium text-m1-ink-3 transition-colors duration-120 ease-m1-out after:absolute after:left-1/2 after:top-1/2 after:h-11 after:w-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''] hover:text-m1-danger disabled:text-m1-disabled-ink"
                 disabled={busy}
               >
                 Start over
