@@ -3,7 +3,6 @@ import {
   CircleHelp,
   CreditCard,
   LogOut,
-  ScrollText,
   Settings as SettingsIcon,
   ShieldCheck
 } from "lucide-react";
@@ -51,13 +50,13 @@ const dangerRowClass = cn(
 
 /**
  * The account menu above the footer. It is the one place the account-scoped
- * destinations live: the two settings sections a reader reaches for most, the
- * trust dialog, help, and sign-out.
+ * destinations live: the settings page a reader reaches for most, the trust
+ * dialog, help, and sign-out.
  *
  * The menu has no identity row: the trigger above it already names the account
  * and its ambient state, so repeating them would duplicate content and put a
- * non-item inside `role="menu"`. Opening focuses Instructions, the first
- * destination.
+ * non-item inside `role="menu"`. Opening focuses the first destination: Plan
+ * when a plan callback exists, otherwise Settings.
  *
  * The trigger is the same footer button as before, so the email and ambient
  * sync line never move. The menu is a sibling of that trigger, anchored to the
@@ -101,8 +100,8 @@ export function M1AccountMenu({
   const signOutTitle = `Sign out of ${accountName}?`;
   const signOutCopy =
     historyMode === "synced"
-      ? "Your encrypted history stays in your workspace."
-      : "The transcript on this device will be removed.";
+      ? "Your chats stay encrypted in your account."
+      : "Chats saved on this device will be removed.";
 
   function close(restoreFocus = true): void {
     setOpen(false);
@@ -332,20 +331,6 @@ export function M1AccountMenu({
                 )}
                 <button
                   ref={onOpenPlan === undefined ? firstItemRef : undefined}
-                  type="button"
-                  role="menuitem"
-                  data-testid="m1-account-menu-instructions"
-                  onClick={() => choose(() => onOpenSettings("instructions"))}
-                  className={menuRowClass}
-                >
-                  <ScrollText
-                    className="h-3.5 w-3.5 shrink-0"
-                    aria-hidden="true"
-                    strokeWidth={1.75}
-                  />
-                  <span className="min-w-0 truncate">Instructions</span>
-                </button>
-                <button
                   type="button"
                   role="menuitem"
                   data-testid="m1-account-menu-settings"
