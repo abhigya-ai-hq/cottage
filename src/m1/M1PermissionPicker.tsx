@@ -367,7 +367,7 @@ export function M1PermissionPicker({
                       void toggleShell();
                     }
                   }}
-                  className="flex w-full items-center justify-between gap-3 rounded-m1-xs px-2 py-1.5 text-left transition-colors duration-120 ease-m1-out hover:bg-m1-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-m1-signal-text disabled:cursor-wait"
+                  className="flex w-full items-center justify-between gap-3 rounded-m1-xs px-2 py-1.5 text-left transition-colors duration-120 ease-m1-out hover:bg-m1-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-m1-signal-text disabled:cursor-wait [@media(hover:none)]:min-h-11"
                 >
                   <span className="text-m1-sm font-medium leading-5 text-m1-ink">
                     Shell commands
