@@ -36,7 +36,7 @@ import {
   NativePasswordFailure
 } from "@/adapters/native/m1PasswordSignIn";
 import { NativeOAuthFailure } from "@/adapters/native/m1OAuthSignIn";
-import { isTauri } from "@/utils/platform";
+import { getPlatformType, isTauri } from "@/utils/platform";
 import { openExternalUrl } from "@/utils/openUrl";
 import { currentPasswordResetToken, stripPasswordResetToken } from "./passwordReset";
 import { parseReferralCode, pendingReferralCode } from "./referral/attribution";
@@ -97,7 +97,15 @@ export type M1AuthGateProps = {
   verifyEmailDescription?: string;
   /** A code captured from the URL before this gate mounted, used to prefill. */
   capturedReferralCode?: string | null;
+  /** Store platform on native phone shells; referral entry stays hidden there. */
+  storePlatform?: "android" | "ios" | null;
 };
+
+function referralEntryAvailable(storePlatform: M1AuthGateProps["storePlatform"]): boolean {
+  if (storePlatform === "android" || storePlatform === "ios") return false;
+  const platform = getPlatformType();
+  return platform !== "ios" && platform !== "android";
+}
 
 const MIN_PASSWORD_LENGTH = 12;
 // The same caps Rust enforces, so an oversize field is fixed here and never
@@ -447,8 +455,10 @@ export function M1AuthGate({
   initialTroubleOpen = false,
   initialNativeReset,
   verifyEmailDescription,
-  capturedReferralCode
+  capturedReferralCode,
+  storePlatform = null
 }: M1AuthGateProps) {
+  const showReferralEntry = referralEntryAvailable(storePlatform);
   const [step, setStep] = useState<AuthStep>(initialStep ?? "email");
   const [email, setEmail] = useState(initialEmail ?? "");
   const [password, setPassword] = useState("");
@@ -616,6 +626,7 @@ export function M1AuthGate({
 
   /** Writes the optional code in memory before any auth path leaves this page. */
   function commitReferralCode(): string | null {
+    if (!showReferralEntry) return null;
     const code = parseReferralCode(referralCode);
     if (code !== null) pendingReferralCode.store(code);
     else pendingReferralCode.clear();
@@ -823,6 +834,7 @@ export function M1AuthGate({
         initialReset={initialNativeReset}
         referralOpen={referralOpen}
         referralCode={referralCode}
+        showReferralEntry={showReferralEntry}
         onToggleReferral={() => setReferralOpen((value) => !value)}
         onReferralCodeChange={updateReferralCode}
         onCommitReferral={commitReferralCode}
@@ -971,35 +983,37 @@ export function M1AuthGate({
             />
           )}
 
-          <div className="grid gap-2">
-            <div className="flex justify-center">
-              <TextButton
-                size="sm"
-                ariaLabel="Have a referral code?"
-                ariaExpanded={referralOpen}
-                ariaControls={referralOpen ? "m1-auth-referral-code" : undefined}
-                onClick={() => setReferralOpen((value) => !value)}
-                disabled={pending}
-              >
-                Have a referral code?
-              </TextButton>
+          {showReferralEntry && (
+            <div className="grid gap-2">
+              <div className="flex justify-center">
+                <TextButton
+                  size="sm"
+                  ariaLabel="Have a referral code?"
+                  ariaExpanded={referralOpen}
+                  ariaControls={referralOpen ? "m1-auth-referral-code" : undefined}
+                  onClick={() => setReferralOpen((value) => !value)}
+                  disabled={pending}
+                >
+                  Have a referral code?
+                </TextButton>
+              </div>
+              {referralOpen && (
+                <M1Field
+                  id="m1-auth-referral-code"
+                  label="Referral code"
+                  variant="rule"
+                  type="text"
+                  name="referral_code"
+                  autoComplete="off"
+                  spellCheck={false}
+                  hint="You can add it after signing in too."
+                  value={referralCode}
+                  onChange={(event) => updateReferralCode(event.target.value)}
+                  disabled={pending}
+                />
+              )}
             </div>
-            {referralOpen && (
-              <M1Field
-                id="m1-auth-referral-code"
-                label="Referral code"
-                variant="rule"
-                type="text"
-                name="referral_code"
-                autoComplete="off"
-                spellCheck={false}
-                hint="You can add it after signing in too."
-                value={referralCode}
-                onChange={(event) => updateReferralCode(event.target.value)}
-                disabled={pending}
-              />
-            )}
-          </div>
+          )}
 
           {error && formError(ERROR_ID, error, errorRef, errorField === "form")}
 
@@ -1516,6 +1530,7 @@ function NativeAuthCard({
   initialReset,
   referralOpen,
   referralCode,
+  showReferralEntry,
   onToggleReferral,
   onReferralCodeChange,
   onCommitReferral
@@ -1527,6 +1542,7 @@ function NativeAuthCard({
   initialReset?: "request" | "sent";
   referralOpen: boolean;
   referralCode: string;
+  showReferralEntry: boolean;
   onToggleReferral(): void;
   onReferralCodeChange(value: string): void;
   onCommitReferral(): string | null;
@@ -1561,6 +1577,7 @@ function NativeAuthCard({
       initialReset={initialReset}
       referralOpen={referralOpen}
       referralCode={referralCode}
+      showReferralEntry={showReferralEntry}
       onToggleReferral={onToggleReferral}
       onReferralCodeChange={onReferralCodeChange}
       onCommitReferral={onCommitReferral}
@@ -1584,6 +1601,7 @@ function NativePasswordCard({
   initialReset,
   referralOpen,
   referralCode,
+  showReferralEntry,
   onToggleReferral,
   onReferralCodeChange,
   onCommitReferral,
@@ -1603,6 +1621,7 @@ function NativePasswordCard({
   initialReset?: "request" | "sent";
   referralOpen: boolean;
   referralCode: string;
+  showReferralEntry: boolean;
   onToggleReferral(): void;
   onReferralCodeChange(value: string): void;
   onCommitReferral(): string | null;
@@ -2000,35 +2019,37 @@ function NativePasswordCard({
             />
           )}
 
-          <div className="grid gap-2">
-            <div className="flex justify-center">
-              <TextButton
-                size="sm"
-                ariaLabel="Have a referral code?"
-                ariaExpanded={referralOpen}
-                ariaControls={referralOpen ? "m1-auth-referral-code" : undefined}
-                onClick={onToggleReferral}
-                disabled={pending}
-              >
-                Have a referral code?
-              </TextButton>
+          {showReferralEntry && (
+            <div className="grid gap-2">
+              <div className="flex justify-center">
+                <TextButton
+                  size="sm"
+                  ariaLabel="Have a referral code?"
+                  ariaExpanded={referralOpen}
+                  ariaControls={referralOpen ? "m1-auth-referral-code" : undefined}
+                  onClick={onToggleReferral}
+                  disabled={pending}
+                >
+                  Have a referral code?
+                </TextButton>
+              </div>
+              {referralOpen && (
+                <M1Field
+                  id="m1-auth-referral-code"
+                  label="Referral code"
+                  variant="rule"
+                  type="text"
+                  name="referral_code"
+                  autoComplete="off"
+                  spellCheck={false}
+                  hint="You can add it after signing in too."
+                  value={referralCode}
+                  onChange={(event) => onReferralCodeChange(event.target.value)}
+                  disabled={pending}
+                />
+              )}
             </div>
-            {referralOpen && (
-              <M1Field
-                id="m1-auth-referral-code"
-                label="Referral code"
-                variant="rule"
-                type="text"
-                name="referral_code"
-                autoComplete="off"
-                spellCheck={false}
-                hint="You can add it after signing in too."
-                value={referralCode}
-                onChange={(event) => onReferralCodeChange(event.target.value)}
-                disabled={pending}
-              />
-            )}
-          </div>
+          )}
 
           {error && formError(ERROR_ID, error, errorRef, errorField === "form")}
 
@@ -2085,7 +2106,10 @@ function NativePasswordCard({
                 variant="secondary"
                 size="lg"
                 className="w-full h-11 justify-center sm:h-11"
-                onClick={() => void onBegin()}
+                onClick={() => {
+                  onCommitReferral();
+                  void onBegin();
+                }}
                 disabled={pending || storeUnavailable}
                 aria-describedby={storeUnavailable ? DEVICE_UNAVAILABLE_ID : undefined}
                 aria-label="Use a device code"

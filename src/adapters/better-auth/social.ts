@@ -223,6 +223,7 @@ function returnUrl(state: string, referralCode?: string): string | null {
 
   url.searchParams.delete(OAUTH_RETURN_PARAM);
   url.searchParams.delete(OAUTH_ERROR_PARAM);
+  url.searchParams.delete(REFERRAL_PARAM);
   const code = parseReferralCode(referralCode);
   if (code !== null) url.searchParams.set(REFERRAL_PARAM, code);
   url.searchParams.set(OAUTH_RETURN_PARAM, state);

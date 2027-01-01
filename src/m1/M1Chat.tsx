@@ -9549,6 +9549,7 @@ export function M1Chat({
           onOpenPlans={billing === null ? undefined : () => openPlan()}
           onRetry={auth.retry}
           capturedReferralCode={capturedReferralCode}
+          storePlatform={storePlatform}
           nativeSignIn={
             auth.authMode === "native"
               ? {

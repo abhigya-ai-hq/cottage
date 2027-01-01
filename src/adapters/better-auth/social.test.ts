@@ -200,7 +200,7 @@ test("begin carries a referral code on the return leg through the provider round
 });
 
 test("begin drops an invalid referral code from the return leg", async () => {
-  installWindow("https://app.test/");
+  installWindow("https://app.test/?ref=STALE");
   const { calls, fetch } = stubFetch(() =>
     json({ url: "https://accounts.google.test/o/oauth2/v2/auth" })
   );
@@ -208,6 +208,18 @@ test("begin drops an invalid referral code from the return leg", async () => {
   await createGoogleSignInClient({ baseUrl: "/api/auth", fetch }).begin({
     referralCode: "bad code!"
   });
+
+  const body = JSON.parse(String(calls[0]?.init.body)) as { callbackURL: string };
+  expect(new URL(body.callbackURL).searchParams.has("ref")).toBe(false);
+});
+
+test("begin drops an existing return-leg ref when no valid code is supplied", async () => {
+  installWindow("https://app.test/?ref=STALE");
+  const { calls, fetch } = stubFetch(() =>
+    json({ url: "https://accounts.google.test/o/oauth2/v2/auth" })
+  );
+
+  await createGoogleSignInClient({ baseUrl: "/api/auth", fetch }).begin();
 
   const body = JSON.parse(String(calls[0]?.init.body)) as { callbackURL: string };
   expect(new URL(body.callbackURL).searchParams.has("ref")).toBe(false);

@@ -1173,3 +1173,53 @@ test("native Google keeps a pasted referral code in memory before the handoff", 
   expect(pendingReferralCode.peek()).toBe("NATIVE_GOOGLE");
   await unmount(tree);
 });
+
+test("native referral entry shows on desktop and stays hidden on phone", async () => {
+  const desktop = await render({
+    ...baseProps,
+    storePlatform: null,
+    nativeSignIn: native()
+  });
+  expect(hostButton(desktop, "Have a referral code?")).toBeDefined();
+  await unmount(desktop);
+
+  for (const storePlatform of ["android", "ios"] as const) {
+    const phone = await render({
+      ...baseProps,
+      storePlatform,
+      nativeSignIn: native()
+    });
+    expect(
+      phone.root
+        .findAllByType("button")
+        .some((button) => button.props["aria-label"] === "Have a referral code?")
+    ).toBe(false);
+    expect(field(phone, "m1-auth-referral-code")).toBeUndefined();
+    await unmount(phone);
+  }
+});
+
+test("native device-code handoff keeps a typed referral code in memory", async () => {
+  const seen: Array<string | null> = [];
+  const tree = await render({
+    ...baseProps,
+    nativeSignIn: native({
+      onBegin: async () => {
+        seen.push(pendingReferralCode.peek());
+      }
+    })
+  });
+  await act(async () => {
+    hostButton(tree, "Have a referral code?").props.onClick();
+  });
+  await fill(tree, "m1-auth-referral-code", " DEVICE_1 ");
+  await openTrouble(tree);
+  await act(async () => {
+    hostButton(tree, "Use a device code").props.onClick();
+    await Promise.resolve();
+  });
+
+  expect(seen).toEqual(["DEVICE_1"]);
+  expect(pendingReferralCode.peek()).toBe("DEVICE_1");
+  await unmount(tree);
+});
