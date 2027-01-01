@@ -252,7 +252,7 @@ const TextButton = forwardRef<
       aria-label={ariaLabel}
       aria-expanded={ariaExpanded}
       aria-controls={ariaControls}
-      className={`inline-flex items-center justify-start rounded-m1-xs text-m1-sm font-medium text-m1-ink-3 underline decoration-m1-ink-3 decoration-1 underline-offset-4 transition-colors duration-120 ease-m1-out hover:text-m1-ink hover:decoration-m1-ink disabled:text-m1-ink-4 ${
+      className={`inline-flex items-center justify-start rounded-m1-xs text-m1-sm font-medium text-m1-ink-3 underline decoration-m1-ink-3 decoration-1 underline-offset-4 transition-colors duration-120 ease-m1-out hover:text-m1-ink hover:decoration-m1-ink disabled:text-m1-disabled-ink ${
         size === "sm" ? "min-h-6 [@media(hover:none)]:min-h-11" : "min-h-11"
       }`}
     >
