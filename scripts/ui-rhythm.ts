@@ -201,13 +201,13 @@ async function measureDayDivider(page: Page, storyId: string): Promise<Record<st
 }
 
 /**
- * The bottom stack, measured where the contract ends: the visible composer
- * sheet's top edge. In a thread the sheet sits inside the 2px-bordered thread
- * console, which draws the visible top edge and removes the sheet's own border;
- * the console is therefore the boundary when present. The form is not used,
- * because it can wrap the sheet with a notice or a toolbar and would move the
- * boundary silently. The inset below the composer is a shell constant owned by
- * the shell, not part of this contract.
+ * The bottom stack, measured where the contract ends: the composer top edge
+ * (the visible sheet/console border). In a thread the sheet sits inside the
+ * 2px-bordered thread console, which draws the visible top edge and removes the
+ * sheet's own border; the console is therefore the boundary when present. The
+ * form is not used, because it can wrap the sheet with a notice or a toolbar
+ * and would move the boundary silently. The inset below the composer is a shell
+ * constant owned by the shell, not part of this contract.
  *
  * The reply's turn is the unit, not its Markdown. The newest reply keeps its
  * action rail in flow inside `[data-m1-turn="assistant"]`, so the turn's bottom

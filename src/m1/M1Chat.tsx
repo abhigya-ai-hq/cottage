@@ -5598,10 +5598,10 @@ function ChatPanel({
                 newest reply's rail is in flow, so the padding below it is real
                 clearance and a control's 44px hit halo stays inside it. The
                 column fills the log and bottom-anchors its content, so a short
-                transcript sits 32px above the composer sheet and a long one
-                scrolls with that same 32px at the live edge. The clip only
-                keeps the scroll range equal to the padding box if a future
-                control grows past it. */}
+                transcript sits 32px above the composer top edge (the visible
+                sheet/console border) and a long one scrolls with that same 32px
+                at the live edge. The clip only keeps the scroll range equal to
+                the padding box if a future control grows past it. */}
               <div className="mx-auto flex min-h-full w-full max-w-[896px] flex-col justify-end overflow-clip px-4 pt-6 pb-8 md:px-6">
                 <div>
                   {remoteHostActivity}
