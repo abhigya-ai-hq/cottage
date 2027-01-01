@@ -213,7 +213,7 @@ const RUNBOOK_EFFECT =
   "Remove it and sign out every other session. That records the removal and makes the others sign in again, but it does not stop this device working until you delete Cottage's data on that device.";
 
 const RUNBOOK_EFFECT_ENFORCED =
-  "Remove it and sign out every other session. That stops this device syncing and makes the others sign in again.";
+  "Remove it and sign out every other session. That stops this device saving to your account and makes the others sign in again.";
 
 /**
  * Which request failed. A revoke that fails and a list that fails are the same
@@ -596,7 +596,7 @@ function deviceEnding(deviceId: string): string {
 /** One line under the row's name; the full consequence is in the section intro. */
 function removeConfirmCopy(name: string, enforced: boolean): string {
   return enforced
-    ? `Remove ${name}? It stops syncing and sending; chats already downloaded stay on it.`
+    ? `Remove ${name}? It stops saving to your account and sending; chats already downloaded stay on it.`
     : `Remove ${name}? Its sessions are deleted, but it can keep working until you delete Cottage's data on that device.`;
 }
 

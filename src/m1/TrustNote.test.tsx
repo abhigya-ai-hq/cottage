@@ -54,7 +54,7 @@ test("the checked note is one paragraph, a date, and Details", () => {
   const visible = textOf(note).replace(/\s+/g, " ");
 
   expect(visible).toContain("Locked before it leaves this device.");
-  expect(visible).toContain("The network sees the envelope, not the letter.");
+  expect(visible).toContain("The network sees a sealed message, not what it says.");
   expect(visible).toContain("Checked Today, 14:32");
 
   act(() => buttonNamed(note, "Details")?.props.onClick());

@@ -19,7 +19,7 @@ export function WorkspaceResetBanner({
       className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-m1-line bg-m1-surface-2 px-4 py-3 text-m1-sm md:px-6"
     >
       <div className="flex min-w-0 flex-col gap-0.5">
-        <p className="font-medium text-m1-ink">Your workspace was reset on another device.</p>
+        <p className="font-medium text-m1-ink">Your account was reset on another device.</p>
         <p className="text-m1-ink-2">This device is read-only.</p>
       </div>
       {onSignOutAndClear === undefined ? null : (

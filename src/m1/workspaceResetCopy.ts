@@ -7,9 +7,9 @@ import { WorkspaceAccessError } from "./workspaceAccess";
 
 export const RESET_DID_NOT_FINISH_COPY = "Reset didn't finish. Try again.";
 export const RESET_LEGACY_COPY =
-  "Reset isn't available for this workspace yet. Nothing was deleted. Use your recovery key on this device, or open Cottage on another signed-in device, then try again. If you have neither, reset isn't possible.";
+  "Reset isn't available for this account yet. Nothing was deleted. Use your recovery key on this device, or open Cottage on another signed-in device, then try again. If you have neither, reset isn't possible.";
 export const RESET_SUCCEEDED_CREATE_FAILED_COPY =
-  "Your old workspace was reset, but the new one couldn't be created. Try again.";
+  "Your old account was reset, but the new one couldn't be created. Try again.";
 
 function isSameLocalDay(left: Date, right: Date): boolean {
   return (

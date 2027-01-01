@@ -182,7 +182,7 @@ describe("the bundled voice picker", () => {
       "George",
       "Emma",
       "Device voice",
-      "Cloud voice (sealed service)"
+      "Cloud voice"
     ]);
     expect(selectOf(root).props.value).toBe("3");
   });
@@ -201,7 +201,7 @@ describe("the bundled voice picker", () => {
       root.root.findAll(
         (node) => node.props["data-testid"] === "m1-settings-bundled-voice-status"
       )[0].props.children
-    ).toBe("zm_999 isn't in this build, so replies use the default voice.");
+    ).toBe("zm_999 isn't in this version, so replies use the default voice.");
   });
 
   test("a dropped voice with a known label is named the way the menu names it", async () => {
@@ -211,7 +211,7 @@ describe("the bundled voice picker", () => {
       root.root.findAll(
         (node) => node.props["data-testid"] === "m1-settings-bundled-voice-status"
       )[0].props.children
-    ).toBe("Sky isn't in this build, so replies use the default voice.");
+    ).toBe("Sky isn't in this version, so replies use the default voice.");
   });
 
   test("a voice pinned on a build that cannot speak says why it fell back", async () => {
@@ -221,12 +221,14 @@ describe("the bundled voice picker", () => {
     );
 
     expect(selectOf(root).props.value).toBe("device");
-    expect(optionsOf(root)).toEqual(["Device voice", "Cloud voice (sealed service)"]);
+    expect(optionsOf(root)).toEqual(["Device voice", "Cloud voice"]);
     expect(
       root.root.findAll(
         (node) => node.props["data-testid"] === "m1-settings-bundled-voice-status"
       )[0].props.children
-    ).toBe("Not in use: the voice model is not in this build, so replies use the platform voice.");
+    ).toBe(
+      "Not in use: the voice model is not in this version, so replies use the platform voice."
+    );
   });
 
   test("choosing a voice stores its stable name and reports the save", async () => {
@@ -292,7 +294,7 @@ describe("the bundled voice picker", () => {
       root.root.findAll(
         (node) => node.props["data-testid"] === "m1-settings-bundled-voice-status"
       )[0].props.children
-    ).toContain("sealed service");
+    ).toContain("cloud voice");
   });
 
   test("choosing the cloud voice stores the engine and keeps the bundled name", async () => {
@@ -348,7 +350,7 @@ describe("the bundled voice picker", () => {
       (node) => node.props["data-testid"] === "m1-settings-bundled-voice-status"
     )[0].props.children;
 
-    expect(status).toContain("sealed service");
+    expect(status).toContain("cloud voice");
     expect(status).not.toContain("Not in use");
   });
 
@@ -356,7 +358,7 @@ describe("the bundled voice picker", () => {
     const root = await renderControl(bundledEngine({ answer: false }), memoryStorage());
 
     expect(selectOf(root).props.value).toBe("device");
-    expect(optionsOf(root)).toEqual(["Device voice", "Cloud voice (sealed service)"]);
+    expect(optionsOf(root)).toEqual(["Device voice", "Cloud voice"]);
   });
 
   test("the row is absent on a build with no bundled engine", async () => {
@@ -388,7 +390,7 @@ describe("the voice row on a phone", () => {
     const root = await renderControl(phoneEngine(), memoryStorage());
 
     expect(selectOf(root)).toBeUndefined();
-    expect(statusOf(root)).toContain("sealed service");
+    expect(statusOf(root)).toContain("cloud voice");
   });
 
   test("a stored preset on a phone is explained and left stored", async () => {
@@ -396,7 +398,7 @@ describe("the voice row on a phone", () => {
     const root = await renderControl(phoneEngine(), storage);
 
     expect(selectOf(root)).toBeUndefined();
-    expect(statusOf(root)).toBe("Emma is a desktop voice, so replies use the sealed service.");
+    expect(statusOf(root)).toBe("Emma is a desktop voice, so replies use the cloud voice.");
     expect(JSON.parse(storage.values.get(M1_PREFERENCES_STORAGE_KEY) ?? "")).toMatchObject({
       readAloudBundledVoice: "bf_emma"
     });
@@ -486,7 +488,7 @@ describe("leaving the cloud voice", () => {
     const root = await renderControl(engine, storage);
 
     expect(selectOf(root).props.value).toBe("cloud");
-    expect(optionsOf(root)).toEqual(["Device voice", "Cloud voice (sealed service)"]);
+    expect(optionsOf(root)).toEqual(["Device voice", "Cloud voice"]);
 
     await act(async () => {
       selectOf(root).props.onChange({ target: { value: "device" } });

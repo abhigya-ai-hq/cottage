@@ -106,7 +106,7 @@ export function TrustReport({
             </p>
             <p className="text-m1-sm leading-5 text-m1-ink-2">
               {trust.digestTrust === "changed"
-                ? "The digest measures the code running in the router, and every prompt is sealed to the key that code holds. Accept only if you expected this deployment."
+                ? "The digest measures the code running in the AI service, and every prompt is sealed to the key that code holds. Accept only if you expected this deployment."
                 : "Cottage does not replace a saved digest on its own, because an unreadable record looks the same as a tampered one. Accepting stores the digest attested now."}
             </p>
           </div>
@@ -199,6 +199,11 @@ export function TrustReport({
             ))}
           </ul>
         ) : null}
+
+        <p data-testid="m1-trust-mechanism" className="text-m1-xs leading-5 text-m1-ink-3">
+          Shell commands stay sandboxed to the project folder. Web search sends queries and page
+          addresses through Kagi outside the secure environment. Both live in the composer.
+        </p>
       </section>
 
       <div className="flex flex-wrap items-center gap-3">

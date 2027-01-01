@@ -62,6 +62,6 @@ test("reset error mapping is single and never claims the old workspace stayed in
   }
   expect(resetErrorMessage(new Error("boom"))).toBe(RESET_DID_NOT_FINISH_COPY);
   expect(RESET_SUCCEEDED_CREATE_FAILED_COPY).toBe(
-    "Your old workspace was reset, but the new one couldn't be created. Try again."
+    "Your old account was reset, but the new one couldn't be created. Try again."
   );
 });

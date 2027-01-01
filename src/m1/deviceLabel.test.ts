@@ -102,6 +102,27 @@ test("the native model override wins on every native platform and falls back cle
   }
 });
 
+test("unsafe model characters fall back to the app composite label", () => {
+  setNativeDeviceModel(null);
+  try {
+    for (const model of [
+      "MacBook\nPro",
+      "MacBook\tPro",
+      "MacBook\u202EPro",
+      "MacBook\u200BPro",
+      "MacBook\u2028Pro"
+    ]) {
+      setNativeDeviceModel(model);
+      expect(nativeAppDeviceLabel("macos", null)).toBe("Cottage on macOS");
+      expect(nativeAppDeviceLabel("ios", SAFARI_IPHONE_UA)).toBe("Cottage on iPhone");
+    }
+    setNativeDeviceModel("MacBook Pro");
+    expect(nativeAppDeviceLabel("macos", null)).toBe("MacBook Pro");
+  } finally {
+    setNativeDeviceModel(null);
+  }
+});
+
 test("model labels are not generated while platform and browser labels are", () => {
   expect(isGeneratedDeviceLabel("Cottage on macOS")).toBe(true);
   expect(isGeneratedDeviceLabel("Cottage on Android")).toBe(true);

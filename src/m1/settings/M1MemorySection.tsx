@@ -200,7 +200,7 @@ export function M1MemorySection({ repository, storage, root }: M1MemorySectionPr
           hint={
             <span id={TOGGLE_HINT_ID}>
               {enabled
-                ? "Your memory paragraph syncs encrypted with your account and is used as context in thread requests. The model may update it after a reply."
+                ? "Your memory paragraph is saved encrypted to your account and used as context for new threads. The model may update it after a reply."
                 : "Existing memories stay until you delete them, and none are used while this is off."}
             </span>
           }
@@ -286,8 +286,8 @@ export function M1MemorySection({ repository, storage, root }: M1MemorySectionPr
       <Panel>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
           <p className={sectionNote}>
-            Deleting a memory removes it from your synced devices. Like a deleted chat, an encrypted
-            copy can remain in sync history.
+            Deleting a memory removes it from all your devices. Like a deleted chat, an encrypted
+            copy can remain on our servers.
           </p>
           {hasMemories && !editing ? (
             confirmingClear ? (

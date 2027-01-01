@@ -187,8 +187,8 @@ describe("TeamWorkspaceSwitcher", () => {
     for (const item of [
       { kind: "network" as const, copy: "Couldn't reach the server" },
       { kind: "unauthenticated" as const, copy: "Your session expired" },
-      { kind: "invalid" as const, copy: "That workspace is no longer available." },
-      { kind: "unknown" as const, copy: "Couldn't switch workspaces" }
+      { kind: "invalid" as const, copy: "That account is no longer available." },
+      { kind: "unknown" as const, copy: "Couldn't switch accounts" }
     ]) {
       const { team } = fakeTeam(async () => ({ kind: item.kind }));
       let refreshes = 0;

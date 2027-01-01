@@ -233,8 +233,7 @@ test("409 replace_required maps by purpose and a superseded body is a plain refu
   }).mint({ ...request, purpose: "register" });
   await expect(registerError).rejects.toMatchObject({
     code: "replace-required",
-    message:
-      "This account already has a workspace on the relay. Replace its relay registration to continue."
+    message: "This account is already set up. Use this device for your account to continue."
   });
 
   const replacement = sequence([challenge, () => response(409, { error: "replace_required" })]);
@@ -247,7 +246,7 @@ test("409 replace_required maps by purpose and a superseded body is a plain refu
   await expect(replaceError).rejects.toMatchObject({
     code: "refused",
     message:
-      "The relay refused to replace this account's registration. Sign in again with the current Account Secret, then retry."
+      "Our servers refused to switch this account to this device. Sign in again with the current Account Secret, then retry."
   });
 
   // The backend no longer emits `superseded_key`; if an old body says it, it is

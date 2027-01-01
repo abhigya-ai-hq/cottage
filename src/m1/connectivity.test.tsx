@@ -580,7 +580,7 @@ describe("admission", () => {
 
   test("replace-required names the action and its effect on other devices", () => {
     const detail = m1SyncPausedDetail("replace-required");
-    expect(detail).toContain("this device has a different sync registration");
+    expect(detail).toContain("this device is linked to another account");
     expect(detail).toContain("other devices must be linked again");
     expect(detail).not.toContain("main device");
   });

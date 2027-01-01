@@ -274,7 +274,7 @@ async function createRuntime(
         return {
           ok: false,
           reason: "held",
-          message: "Another tab has this workspace open. Close it, then retry deleting local data."
+          message: "Another tab has this account open. Close it, then retry deleting local data."
         };
       }
       return {

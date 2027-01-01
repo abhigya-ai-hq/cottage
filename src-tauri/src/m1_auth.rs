@@ -4,8 +4,18 @@
 //! store and in this module's memory. No command returns it to the webview,
 //! writes it to disk, or logs it. Only short-lived material crosses IPC: the
 //! two-part Ed25519 entitlement token minted at
-//! `/api/auth/entitlement-token`, and the relay pass JSON minted by the narrow
-//! `m1_pass_fetch` bridge.
+//! `/api/auth/entitlement-token`, the relay pass JSON minted by the narrow
+//! `m1_pass_fetch` bridge, and the raw status/body relayed by the narrow
+//! `m1_workspace_fetch` bridge.
+//!
+//! `m1_workspace_fetch` accepts only four workspace routes: `GET /api/workspace`
+//! and `POST /api/workspace/reset` with no body, plus `POST /api/workspace/claim`
+//! and `POST /api/workspace/device` with a JSON object whose exact key set
+//! matches the backend (`ownerAuthPub`, `deviceId`, `label`, and optionally
+//! `locator` on `device`). Request bodies are capped at 8 KiB and the whole
+//! request has a 10-second Rust budget. The bearer token stays in Rust: a 401
+//! discards the stored session and answers `signed-out`, and no result or error
+//! ever carries the session token.
 //!
 //! Error values are stable machine codes (`signed-out`, `denied`, `expired`,
 //! …), never backend text or transport details, so the frontend can render
@@ -49,6 +59,10 @@ const DEVICE_CERT_PATH: &str = "/api/devices/cert";
 const DEVICE_STATUS_PATH: &str = "/api/devices/status";
 const DEVICE_SESSIONS_PATH: &str = "/api/auth/device/sessions";
 const DEVICE_SESSIONS_REVOKE_PATH: &str = "/api/auth/device/sessions/revoke";
+const WORKSPACE_STATE_PATH: &str = "/api/workspace";
+const WORKSPACE_CLAIM_PATH: &str = "/api/workspace/claim";
+const WORKSPACE_DEVICE_PATH: &str = "/api/workspace/device";
+const WORKSPACE_RESET_PATH: &str = "/api/workspace/reset";
 
 const DEVICE_CLIENT_ID: &str = "cottage-app";
 const OAUTH_CLIENT_ID: &str = "cottage-app";
@@ -96,6 +110,9 @@ const DEVICE_INTERVAL_MAX_SECONDS: u64 = 60;
 const JWT_CACHE_MARGIN_SECONDS: u64 = 60;
 const MAX_RESPONSE_BYTES: usize = 64 * 1024;
 const MAX_DEVICE_REQUEST_BYTES: usize = 2048;
+/// The workspace routes reject any body above 8 KiB, so check the encoded
+/// request in Rust before opening a socket.
+const MAX_WORKSPACE_REQUEST_BYTES: usize = 8 * 1024;
 /// Refused before a socket opens. better-auth caps an email at 254 bytes and
 /// a password at 128; these limits are deliberately generous, not policy.
 const MAX_EMAIL_BYTES: usize = 320;
@@ -109,6 +126,9 @@ const DEVICE_CERT_TTL_SECONDS: u64 = 24 * 60 * 60;
 const DEVICE_CERT_TTL_SKEW_SECONDS: u64 = 5 * 60;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
+/// Whole-request budget for the workspace bridge. It sits below the webview's
+/// own timeout so the Rust deadline settles an IPC call first.
+const WORKSPACE_REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 
 const ERR_SIGNED_OUT: &str = "signed-out";
 const ERR_NOT_ENTITLED: &str = "not-entitled";
@@ -276,6 +296,15 @@ pub trait AuthHttp: Send + Sync {
         path: &'a str,
         bearer: &'a str,
     ) -> impl Future<Output = Result<HttpReply, String>> + Send + 'a;
+
+    /// A POST with no body and no content-type, used by routes that reject any
+    /// request payload. `Content-Length: 0` is explicit so the server reads it
+    /// as an empty body instead of waiting for chunked data.
+    fn post_empty<'a>(
+        &'a self,
+        path: &'a str,
+        bearer: &'a str,
+    ) -> impl Future<Output = Result<HttpReply, String>> + Send + 'a;
 }
 
 pub struct ReqwestAuthHttp {
@@ -359,6 +388,25 @@ impl AuthHttp for ReqwestAuthHttp {
             let response = self
                 .client
                 .get(url)
+                .bearer_auth(bearer)
+                .send()
+                .await
+                .map_err(|_| ERR_NETWORK.to_string())?;
+            read_reply(response).await
+        }
+    }
+
+    fn post_empty<'a>(
+        &'a self,
+        path: &'a str,
+        bearer: &'a str,
+    ) -> impl Future<Output = Result<HttpReply, String>> + Send + 'a {
+        async move {
+            let url = self.url(path)?;
+            let response = self
+                .client
+                .post(url)
+                .header(reqwest::header::CONTENT_LENGTH, "0")
                 .bearer_auth(bearer)
                 .send()
                 .await
@@ -962,6 +1010,105 @@ pub struct PassFetchRequest {
 pub struct PassFetchReply {
     status: u16,
     body: String,
+}
+
+/// Narrow authenticated bridge for the workspace routes. The path, method, and
+/// body shape are checked in Rust against the backend contract, so the webview
+/// cannot turn this into a general authenticated fetch. No `Debug` impl: the
+/// body carries owner-scoped workspace metadata.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkspaceFetchRequest {
+    method: String,
+    path: String,
+    body: Option<String>,
+}
+
+/// Raw workspace reply status and UTF-8 body. No `Debug` impl: the body may
+/// carry workspace metadata that should not reach logs.
+#[derive(Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceFetchReply {
+    status: u16,
+    body: String,
+}
+
+const WORKSPACE_CLAIM_REQUIRED_KEYS: [&str; 3] = ["ownerAuthPub", "deviceId", "label"];
+const WORKSPACE_DEVICE_OPTIONAL_KEYS: [&str; 1] = ["locator"];
+
+enum WorkspaceAction {
+    GetState,
+    Claim(Value),
+    Device(Value),
+    Reset,
+}
+
+fn validate_workspace_body(
+    body: &Option<String>,
+    required: &[&str],
+    optional: &[&str],
+) -> Result<Value, String> {
+    let Some(raw) = body else {
+        return Err(ERR_INVALID.to_string());
+    };
+    if raw.trim().is_empty() || raw.len() > MAX_WORKSPACE_REQUEST_BYTES {
+        return Err(ERR_INVALID.to_string());
+    }
+    let value: Value = serde_json::from_str(raw).map_err(|_| ERR_INVALID.to_string())?;
+    let Some(object) = value.as_object() else {
+        return Err(ERR_INVALID.to_string());
+    };
+    for (key, value) in object {
+        if !required.contains(&key.as_str()) && !optional.contains(&key.as_str()) {
+            return Err(ERR_INVALID.to_string());
+        }
+        if !value.is_string() {
+            return Err(ERR_INVALID.to_string());
+        }
+    }
+    if required.iter().any(|key| !object.contains_key(*key)) {
+        return Err(ERR_INVALID.to_string());
+    }
+    Ok(value)
+}
+
+fn validate_workspace_request(request: &WorkspaceFetchRequest) -> Result<WorkspaceAction, String> {
+    let no_body = || -> Result<(), String> {
+        if request.body.is_some() {
+            return Err(ERR_INVALID.to_string());
+        }
+        Ok(())
+    };
+    match (request.path.as_str(), request.method.as_str()) {
+        (WORKSPACE_STATE_PATH, "GET") => {
+            no_body()?;
+            Ok(WorkspaceAction::GetState)
+        }
+        (WORKSPACE_RESET_PATH, "POST") => {
+            no_body()?;
+            Ok(WorkspaceAction::Reset)
+        }
+        (WORKSPACE_CLAIM_PATH, "POST") => Ok(WorkspaceAction::Claim(validate_workspace_body(
+            &request.body,
+            &WORKSPACE_CLAIM_REQUIRED_KEYS,
+            &[],
+        )?)),
+        (WORKSPACE_DEVICE_PATH, "POST") => Ok(WorkspaceAction::Device(validate_workspace_body(
+            &request.body,
+            &WORKSPACE_CLAIM_REQUIRED_KEYS,
+            &WORKSPACE_DEVICE_OPTIONAL_KEYS,
+        )?)),
+        _ => Err(ERR_STATE.to_string()),
+    }
+}
+
+/// Only fixed transport codes leave the bridge. Any unexpected error text is
+/// collapsed to `network`, so a token can never ride an error string out.
+fn workspace_http_error(error: String) -> String {
+    match error.as_str() {
+        ERR_INVALID_RESPONSE | ERR_UNAVAILABLE | ERR_STATE | ERR_INVALID | ERR_NETWORK => error,
+        _ => ERR_NETWORK.to_string(),
+    }
 }
 
 const BILLING_OVERVIEW_PATH: &str = "/api/billing/overview";
@@ -2312,6 +2459,60 @@ impl<H: AuthHttp, S: TokenStore> M1AuthService<H, S> {
         })
     }
 
+    /// Fetch a workspace route with the keychain bearer token. Only the four
+    /// backend workspace paths are reachable, with their exact methods and JSON
+    /// body shapes; the token never enters the webview. A 401 discards the
+    /// stored session and answers `signed-out`.
+    pub async fn workspace_fetch(
+        &self,
+        request: WorkspaceFetchRequest,
+    ) -> Result<WorkspaceFetchReply, String> {
+        self.workspace_fetch_with_budget(request, WORKSPACE_REQUEST_TIMEOUT)
+            .await
+    }
+
+    async fn workspace_fetch_with_budget(
+        &self,
+        request: WorkspaceFetchRequest,
+        budget: Duration,
+    ) -> Result<WorkspaceFetchReply, String> {
+        let action = validate_workspace_request(&request)?;
+        let Some(token) = self.load_token()? else {
+            return Err(ERR_SIGNED_OUT.to_string());
+        };
+        let reply = tokio::time::timeout(budget, async {
+            match action {
+                WorkspaceAction::GetState => self.http.get(WORKSPACE_STATE_PATH, &token).await,
+                WorkspaceAction::Reset => self.http.post_empty(WORKSPACE_RESET_PATH, &token).await,
+                WorkspaceAction::Claim(body) => {
+                    self.http
+                        .post_json(WORKSPACE_CLAIM_PATH, &body, Some(&token))
+                        .await
+                }
+                WorkspaceAction::Device(body) => {
+                    self.http
+                        .post_json(WORKSPACE_DEVICE_PATH, &body, Some(&token))
+                        .await
+                }
+            }
+        })
+        .await
+        .map_err(|_| ERR_UNAVAILABLE.to_string())?;
+        let reply = reply.map_err(workspace_http_error)?;
+        if reply.status == 401 {
+            self.discard_session().await;
+            return Err(ERR_SIGNED_OUT.to_string());
+        }
+        if reply.body.len() > MAX_RESPONSE_BYTES {
+            return Err(ERR_INVALID_RESPONSE.to_string());
+        }
+        let body = String::from_utf8(reply.body).map_err(|_| ERR_INVALID_RESPONSE.to_string())?;
+        Ok(WorkspaceFetchReply {
+            status: reply.status,
+            body,
+        })
+    }
+
     /// Read the billing overview with the keychain bearer. The backend still
     /// owns the payload allowlist; Rust only relays status and UTF-8 text.
     pub async fn billing_overview(&self) -> Result<BillingFetchReply, String> {
@@ -3406,6 +3607,14 @@ pub async fn m1_pass_fetch(
 }
 
 #[tauri::command]
+pub async fn m1_workspace_fetch(
+    state: State<'_, M1AuthState>,
+    request: WorkspaceFetchRequest,
+) -> Result<WorkspaceFetchReply, String> {
+    state.service()?.workspace_fetch(request).await
+}
+
+#[tauri::command]
 pub async fn m1_billing_overview(
     state: State<'_, M1AuthState>,
 ) -> Result<BillingFetchReply, String> {
@@ -3493,6 +3702,9 @@ mod tests {
         Body(u16, Vec<u8>),
         /// A transport failure, the shape `ReqwestAuthHttp` reports as network.
         Transport(String),
+        /// A request that never answers, used to prove the Rust budget settles
+        /// a non-abortable invoke.
+        Pending,
     }
 
     #[derive(Default)]
@@ -3501,6 +3713,7 @@ mod tests {
         posts: StdMutex<Vec<(String, Option<String>)>>,
         bodies: StdMutex<Vec<Value>>,
         gets: StdMutex<Vec<(String, Option<String>)>>,
+        empty_posts: StdMutex<Vec<(String, Option<String>)>>,
         methods: StdMutex<Vec<(&'static str, String)>>,
     }
 
@@ -3552,6 +3765,7 @@ mod tests {
                     },
                     Reply::Body(status, body) => HttpReply { status, body },
                     Reply::Transport(error) => return Err(error),
+                    Reply::Pending => std::future::pending::<HttpReply>().await,
                 })
             }
         }
@@ -3580,6 +3794,39 @@ mod tests {
                     },
                     Reply::Body(status, body) => HttpReply { status, body },
                     Reply::Transport(error) => return Err(error),
+                    Reply::Pending => std::future::pending::<HttpReply>().await,
+                })
+            }
+        }
+
+        fn post_empty<'a>(
+            &'a self,
+            path: &'a str,
+            bearer: &'a str,
+        ) -> impl Future<Output = Result<HttpReply, String>> + Send + 'a {
+            async move {
+                self.methods
+                    .lock()
+                    .unwrap()
+                    .push(("POST", path.to_string()));
+                self.empty_posts
+                    .lock()
+                    .unwrap()
+                    .push((path.to_string(), Some(bearer.to_string())));
+                let reply = self
+                    .replies
+                    .lock()
+                    .unwrap()
+                    .pop_front()
+                    .ok_or_else(|| ERR_INVALID_RESPONSE.to_string())?;
+                Ok(match reply {
+                    Reply::Json(status, value) => HttpReply {
+                        status,
+                        body: serde_json::to_vec(&value).unwrap(),
+                    },
+                    Reply::Body(status, body) => HttpReply { status, body },
+                    Reply::Transport(error) => return Err(error),
+                    Reply::Pending => std::future::pending::<HttpReply>().await,
                 })
             }
         }
@@ -5006,6 +5253,380 @@ mod tests {
             .unwrap();
         assert_eq!(allowed.status, 200);
         assert!(allowed.body.contains("nonceId"));
+    }
+
+    fn workspace_request(method: &str, path: &str, body: Option<Value>) -> WorkspaceFetchRequest {
+        WorkspaceFetchRequest {
+            method: method.to_string(),
+            path: path.to_string(),
+            body: body.map(|value| value.to_string()),
+        }
+    }
+
+    #[tokio::test]
+    async fn workspace_state_gets_with_bearer_and_returns_status_and_body() {
+        let service = signed_in_service(FakeHttp::with(vec![Reply::Json(
+            200,
+            json!({"workspace": {"id": "ws-1", "envelopeScope": "scope-1"}}),
+        )]));
+
+        let reply = service
+            .workspace_fetch(workspace_request("GET", "/api/workspace", None))
+            .await
+            .unwrap();
+        assert_eq!(reply.status, 200);
+        assert_eq!(
+            serde_json::from_str::<Value>(&reply.body).unwrap(),
+            json!({"workspace": {"id": "ws-1", "envelopeScope": "scope-1"}})
+        );
+        assert!(!reply.body.contains(TOKEN));
+        assert_eq!(
+            service.http.gets.lock().unwrap().as_slice(),
+            [("/api/workspace".to_string(), Some(TOKEN.to_string()))]
+        );
+        assert_eq!(
+            service.http.methods.lock().unwrap().as_slice(),
+            [("GET", "/api/workspace".to_string())]
+        );
+        assert!(service.http.posts.lock().unwrap().is_empty());
+        assert!(service.http.empty_posts.lock().unwrap().is_empty());
+        assert_eq!(service.tokens.token.lock().unwrap().as_deref(), Some(TOKEN));
+    }
+
+    #[tokio::test]
+    async fn workspace_claim_and_device_post_parsed_json_with_bearer() {
+        let claim = json!({
+            "ownerAuthPub": "pub-1",
+            "deviceId": "device-1",
+            "label": "MacBook Pro",
+        });
+        let device = json!({
+            "ownerAuthPub": "pub-1",
+            "locator": "locator-1",
+            "deviceId": "device-1",
+            "label": "MacBook Pro",
+        });
+        let service = signed_in_service(FakeHttp::with(vec![
+            Reply::Json(
+                201,
+                json!({"workspaceId": "ws-1", "envelopeScope": "scope-1"}),
+            ),
+            Reply::Json(200, json!({"status": "active", "workspaceId": "ws-1"})),
+        ]));
+
+        let claimed = service
+            .workspace_fetch(workspace_request(
+                "POST",
+                "/api/workspace/claim",
+                Some(claim.clone()),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(claimed.status, 201);
+        assert!(!claimed.body.contains(TOKEN));
+
+        let reported = service
+            .workspace_fetch(workspace_request(
+                "POST",
+                "/api/workspace/device",
+                Some(device.clone()),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(reported.status, 200);
+        assert!(!reported.body.contains(TOKEN));
+
+        assert_eq!(
+            service.http.posts.lock().unwrap().as_slice(),
+            [
+                ("/api/workspace/claim".to_string(), Some(TOKEN.to_string())),
+                ("/api/workspace/device".to_string(), Some(TOKEN.to_string())),
+            ]
+        );
+        assert_eq!(
+            service.http.bodies.lock().unwrap().as_slice(),
+            [claim, device]
+        );
+        assert_eq!(
+            service.http.methods.lock().unwrap().as_slice(),
+            [
+                ("POST", "/api/workspace/claim".to_string()),
+                ("POST", "/api/workspace/device".to_string()),
+            ]
+        );
+        assert!(service.http.gets.lock().unwrap().is_empty());
+        assert!(service.http.empty_posts.lock().unwrap().is_empty());
+        assert_eq!(service.tokens.token.lock().unwrap().as_deref(), Some(TOKEN));
+    }
+
+    #[tokio::test]
+    async fn workspace_reset_posts_empty_with_bearer_and_no_content_type() {
+        let service =
+            signed_in_service(FakeHttp::with(vec![Reply::Json(200, json!({"ok": true}))]));
+
+        let reply = service
+            .workspace_fetch(workspace_request("POST", "/api/workspace/reset", None))
+            .await
+            .unwrap();
+        assert_eq!(reply.status, 200);
+        assert_eq!(
+            service.http.empty_posts.lock().unwrap().as_slice(),
+            [("/api/workspace/reset".to_string(), Some(TOKEN.to_string()))]
+        );
+        assert_eq!(
+            service.http.methods.lock().unwrap().as_slice(),
+            [("POST", "/api/workspace/reset".to_string())]
+        );
+        assert!(service.http.posts.lock().unwrap().is_empty());
+        assert!(service.http.bodies.lock().unwrap().is_empty());
+        assert_eq!(service.tokens.token.lock().unwrap().as_deref(), Some(TOKEN));
+    }
+
+    #[tokio::test]
+    async fn reqwest_post_empty_sends_bearer_content_length_zero_and_no_body() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let capture = std::sync::Arc::new(StdMutex::new(String::new()));
+        let captured = capture.clone();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_millis(500)))
+                .unwrap();
+            let mut buffer = [0_u8; 4096];
+            let read = stream.read(&mut buffer).unwrap();
+            *captured.lock().unwrap() = String::from_utf8_lossy(&buffer[..read]).to_string();
+            let body = r#"{"ok":true}"#;
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            stream.write_all(response.as_bytes()).unwrap();
+        });
+        let origin = reqwest::Url::parse(&format!("http://127.0.0.1:{}", address.port())).unwrap();
+        let http = ReqwestAuthHttp::new(build_http_client().unwrap(), origin);
+        let reply = http
+            .post_empty("/api/workspace/reset", TOKEN)
+            .await
+            .unwrap();
+        assert_eq!(reply.status, 200);
+        server.join().unwrap();
+        let raw = capture.lock().unwrap().to_lowercase();
+        assert!(raw.starts_with("post /api/workspace/reset http/1.1\r\n"));
+        assert!(raw.contains(&format!("authorization: bearer {}", TOKEN.to_lowercase())));
+        assert!(raw.contains("content-length: 0"));
+        assert!(!raw.contains("content-type"));
+        assert!(raw.ends_with("\r\n\r\n"));
+    }
+
+    #[tokio::test]
+    async fn workspace_rejects_invalid_paths_methods_bodies_and_request_fields() {
+        let valid_claim = json!({
+            "ownerAuthPub": "pub-1",
+            "deviceId": "device-1",
+            "label": "MacBook Pro",
+        });
+        let oversized = {
+            let mut value = valid_claim.clone();
+            value["label"] = Value::String("x".repeat(MAX_WORKSPACE_REQUEST_BYTES));
+            value
+        };
+        let bad = vec![
+            workspace_request("GET", "/api/auth/get-session", None),
+            workspace_request("GET", "/api/workspace?x=1", None),
+            workspace_request("GET", "/api/workspace#frag", None),
+            workspace_request("GET", "https://app.cottage.abhigya.ai/api/workspace", None),
+            workspace_request("GET", "//evil.example/api/workspace", None),
+            workspace_request("POST", "/api/workspace", None),
+            workspace_request("GET", "/api/workspace/claim", None),
+            workspace_request("DELETE", "/api/workspace", None),
+            workspace_request("PATCH", "/api/workspace/reset", None),
+            workspace_request("get", "/api/workspace", None),
+            workspace_request("POST", "/api/workspace/claim", None),
+            workspace_request(
+                "POST",
+                "/api/workspace/claim",
+                Some(Value::String("   ".to_string())),
+            ),
+            workspace_request("POST", "/api/workspace/claim", Some(Value::Array(vec![]))),
+            workspace_request("POST", "/api/workspace/claim", Some(Value::Null)),
+            workspace_request(
+                "POST",
+                "/api/workspace/claim",
+                Some(json!({
+                    "ownerAuthPub": "pub-1",
+                    "deviceId": "device-1",
+                    "label": "MacBook Pro",
+                    "extra": "no",
+                })),
+            ),
+            workspace_request(
+                "POST",
+                "/api/workspace/claim",
+                Some(json!({"ownerAuthPub": "pub-1", "deviceId": "device-1"})),
+            ),
+            workspace_request(
+                "POST",
+                "/api/workspace/claim",
+                Some(json!({"ownerAuthPub": "pub-1", "deviceId": 7, "label": "Mac"})),
+            ),
+            workspace_request(
+                "POST",
+                "/api/workspace/claim",
+                Some(json!({"ownerAuthPub": "pub-1", "deviceId": "d", "label": null})),
+            ),
+            workspace_request(
+                "POST",
+                "/api/workspace/claim",
+                Some(json!({
+                    "ownerAuthPub": "pub-1",
+                    "deviceId": "d",
+                    "label": "Mac",
+                    "locator": "not-allowed"
+                })),
+            ),
+            workspace_request("POST", "/api/workspace/device", None),
+            workspace_request(
+                "POST",
+                "/api/workspace/device",
+                Some(json!({
+                    "ownerAuthPub": "pub-1",
+                    "deviceId": "d",
+                    "label": "Mac",
+                    "locator": null
+                })),
+            ),
+            workspace_request(
+                "POST",
+                "/api/workspace/device",
+                Some(json!({
+                    "ownerAuthPub": "pub-1",
+                    "deviceId": "d",
+                    "label": ["Mac"]
+                })),
+            ),
+            workspace_request("POST", "/api/workspace/device", Some(oversized)),
+            workspace_request("GET", "/api/workspace", Some(json!({}))),
+            workspace_request(
+                "POST",
+                "/api/workspace/reset",
+                Some(json!({"anything": true})),
+            ),
+        ];
+
+        for request in bad {
+            let service = signed_in_service(FakeHttp::with(Vec::new()));
+            let error = service
+                .workspace_fetch(request)
+                .await
+                .err()
+                .expect("invalid workspace request");
+            assert!(
+                error == ERR_STATE || error == ERR_INVALID,
+                "unexpected error code {error}"
+            );
+            assert!(service.http.methods.lock().unwrap().is_empty());
+            assert!(service.http.posts.lock().unwrap().is_empty());
+            assert!(service.http.empty_posts.lock().unwrap().is_empty());
+            assert_eq!(service.tokens.token.lock().unwrap().as_deref(), Some(TOKEN));
+        }
+
+        let valid = json!({"method": "GET", "path": "/api/workspace", "body": null});
+        assert!(serde_json::from_value::<WorkspaceFetchRequest>(valid.clone()).is_ok());
+        let mut with_extra = valid;
+        with_extra["extra"] = json!("no");
+        assert!(serde_json::from_value::<WorkspaceFetchRequest>(with_extra).is_err());
+    }
+
+    #[tokio::test]
+    async fn workspace_missing_session_returns_signed_out_without_http() {
+        let service = M1AuthService::new(FakeHttp::with(Vec::new()), FakeStore::default());
+        let error = service
+            .workspace_fetch(workspace_request("GET", "/api/workspace", None))
+            .await
+            .err()
+            .expect("missing session");
+        assert_eq!(error, ERR_SIGNED_OUT);
+        assert!(!error.contains(TOKEN));
+        assert!(service.http.methods.lock().unwrap().is_empty());
+        assert!(service.http.gets.lock().unwrap().is_empty());
+        assert!(service.http.posts.lock().unwrap().is_empty());
+        assert!(service.http.empty_posts.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn workspace_401_discards_the_stored_session_and_returns_signed_out() {
+        let service = signed_in_service(FakeHttp::with(vec![Reply::Json(
+            401,
+            json!({"error": "unauthorized"}),
+        )]));
+        *service.jwt_cache.lock().await = Some(CachedJwt {
+            token: jwt(600),
+            valid_until: Instant::now() + Duration::from_secs(600),
+        });
+
+        let error = service
+            .workspace_fetch(workspace_request("GET", "/api/workspace", None))
+            .await
+            .err()
+            .expect("401 is signed-out");
+        assert_eq!(error, ERR_SIGNED_OUT);
+        assert!(!error.contains(TOKEN));
+        assert_eq!(service.tokens.token.lock().unwrap().as_deref(), None);
+        assert!(service.jwt_cache.lock().await.is_none());
+        assert!(service.tokens.events.lock().unwrap().contains(&"delete"));
+        assert_eq!(service.http.methods.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn workspace_failures_map_to_fixed_codes_and_never_leak_the_token() {
+        let timeout_service = signed_in_service(FakeHttp::with(vec![Reply::Pending]));
+        let started = Instant::now();
+        let error = timeout_service
+            .workspace_fetch_with_budget(
+                workspace_request("GET", "/api/workspace", None),
+                Duration::from_millis(20),
+            )
+            .await
+            .err()
+            .expect("timed out");
+        assert_eq!(error, ERR_UNAVAILABLE);
+        assert!(!error.contains(TOKEN));
+        assert!(started.elapsed() < Duration::from_secs(2));
+
+        let cases = vec![
+            (Reply::Transport(ERR_NETWORK.to_string()), ERR_NETWORK),
+            (
+                Reply::Transport(format!("transport leaked {TOKEN}")),
+                ERR_NETWORK,
+            ),
+            (
+                Reply::Transport(format!("invalid-response {TOKEN}")),
+                ERR_NETWORK,
+            ),
+            (
+                Reply::Body(200, vec![0xff, 0xfe, 0xfd]),
+                ERR_INVALID_RESPONSE,
+            ),
+            (
+                Reply::Body(200, vec![b'x'; MAX_RESPONSE_BYTES + 1]),
+                ERR_INVALID_RESPONSE,
+            ),
+        ];
+        for (reply, expected) in cases {
+            let service = signed_in_service(FakeHttp::with(vec![reply]));
+            let error = service
+                .workspace_fetch(workspace_request("GET", "/api/workspace", None))
+                .await
+                .err()
+                .expect("fixed workspace failure");
+            assert_eq!(error, expected);
+            assert!(!error.contains(TOKEN));
+        }
     }
 
     const STORE_CREDENTIAL: &str = "store-credential-never-logged-jws-or-token";

@@ -472,7 +472,7 @@ function PageStage({
         }
       : {
           label: "Clear local data",
-          hint: "Removes this browser's stored copy for this account, including an unreadable quarantined copy."
+          hint: "Removes this browser's stored copy for this account, including an unreadable copy set aside."
         };
 
   return (
@@ -530,7 +530,11 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {
   name: "Settings",
   render: () => (
-    <PageStage historyMode="synced" storageLabel="Synced" readAloud={STORY_READ_ALOUD} />
+    <PageStage
+      historyMode="synced"
+      storageLabel="Saved to your account"
+      readAloud={STORY_READ_ALOUD}
+    />
   )
 };
 
@@ -545,7 +549,7 @@ export const LargerText: Story = {
   render: () => (
     <PageStage
       historyMode="synced"
-      storageLabel="Synced"
+      storageLabel="Saved to your account"
       textSize="larger"
       readAloud={STORY_READ_ALOUD}
     />
@@ -568,12 +572,14 @@ export const LocalFailure: Story = {
 /** One frame per tab, so no section is reviewed only in code. */
 export const Instructions: Story = {
   name: "Settings — instructions",
-  render: () => <PageStage historyMode="synced" storageLabel="Synced" tab="instructions" />
+  render: () => (
+    <PageStage historyMode="synced" storageLabel="Saved to your account" tab="instructions" />
+  )
 };
 
 export const Data: Story = {
   name: "Settings — data",
-  render: () => <PageStage historyMode="synced" storageLabel="Synced" tab="data" />
+  render: () => <PageStage historyMode="synced" storageLabel="Saved to your account" tab="data" />
 };
 
 export const Devices: Story = {
@@ -581,7 +587,7 @@ export const Devices: Story = {
   render: () => (
     <PageStage
       historyMode="synced"
-      storageLabel="Synced"
+      storageLabel="Saved to your account"
       tab="devices"
       devicesPanel={
         <Sessions
@@ -611,12 +617,12 @@ function WithSyncRegistration({
 }
 
 export const DevicesSyncRegistration: Story = {
-  name: "Settings — devices, sync registration",
+  name: "Settings — devices, save to account",
   render: () => (
     <WithSyncRegistration needsAction>
       <PageStage
         historyMode="synced"
-        storageLabel="Synced"
+        storageLabel="Saved to your account"
         tab="devices"
         devicesPanel={
           <Sessions
@@ -639,7 +645,7 @@ export const Trust: Story = {
   render: () => (
     <PageStage
       historyMode="synced"
-      storageLabel="Synced"
+      storageLabel="Saved to your account"
       tab="trust"
       trustDetails={trustCard(TRUST_VERIFIED)}
     />
@@ -657,7 +663,7 @@ export const AllowedTools: Story = {
   render: () => (
     <PageStage
       historyMode="synced"
-      storageLabel="Synced"
+      storageLabel="Saved to your account"
       tab="permissions"
       deviceGrants={STORY_GRANTS}
     />
@@ -669,7 +675,7 @@ export const Memory: Story = {
   render: () => (
     <PageStage
       historyMode="synced"
-      storageLabel="Synced"
+      storageLabel="Saved to your account"
       tab="memory"
       memoryRepository={storyMemoryRepository(STORY_MEMORIES)}
       memoryStorage={storyMemoryStorage(true)}
@@ -683,7 +689,7 @@ export const MemoryEmpty: Story = {
   render: () => (
     <PageStage
       historyMode="synced"
-      storageLabel="Synced"
+      storageLabel="Saved to your account"
       tab="memory"
       memoryRepository={storyMemoryRepository([])}
       memoryStorage={storyMemoryStorage(true)}
@@ -697,7 +703,7 @@ export const MemoryOff: Story = {
   render: () => (
     <PageStage
       historyMode="synced"
-      storageLabel="Synced"
+      storageLabel="Saved to your account"
       tab="memory"
       memoryRepository={storyMemoryRepository(STORY_MEMORIES)}
       memoryStorage={storyMemoryStorage(false)}
@@ -711,7 +717,7 @@ export const Permissions: Story = {
   render: () => (
     <PageStage
       historyMode="synced"
-      storageLabel="Synced"
+      storageLabel="Saved to your account"
       tab="permissions"
       deviceGrants={STORY_GRANTS}
       onOpenConnectors={() => {}}
@@ -721,5 +727,7 @@ export const Permissions: Story = {
 
 export const Export: Story = {
   name: "Settings — export",
-  render: () => <PageStage historyMode="synced" storageLabel="Synced" tab="data" exportOpen />
+  render: () => (
+    <PageStage historyMode="synced" storageLabel="Saved to your account" tab="data" exportOpen />
+  )
 };

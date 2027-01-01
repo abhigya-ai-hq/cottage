@@ -84,7 +84,7 @@ export type TrustSurface = {
  * it to answer, and the network sees the envelope only.
  */
 export const trustCheckedBody =
-  "Locked before it leaves this device. Only the checked server can open it, to read and answer. The network sees the envelope, not the letter.";
+  "Locked before it leaves this device. Only the checked server can open it, to read and answer. The network sees a sealed message, not what it says.";
 
 export const trustCheckingBody = "Nothing is sent until this finishes.";
 export const trustFailedBody = "The server didn't pass the check. Nothing left this device.";
@@ -251,10 +251,10 @@ export function trustDialogDescription(
 ): string {
   if (status === "verified") {
     if (digestTrust === "changed") {
-      return `${host ?? "The router"} is the contacted host. Its code changed since you accepted it, and prompts are sealed to the code you accept, so sending stays off until you accept the new measurement.`;
+      return `${host ?? "The AI service"} is the contacted host. Its code changed since you accepted it, and prompts are sealed to the code you accept, so sending stays off until you accept the new measurement.`;
     }
     if (digestTrust === "unreadable") {
-      return `${host ?? "The router"} is the contacted host. The saved code measurement can't be read, so a change can't be ruled out. Sending stays off until you accept the measurement just attested.`;
+      return `${host ?? "The AI service"} is the contacted host. The saved code measurement can't be read, so a change can't be ruled out. Sending stays off until you accept the measurement just attested.`;
     }
   }
 
@@ -309,7 +309,7 @@ export const trustFailureBeforeSend = "No prompt was sent.";
 export function trustDigestBlockTitle(trust: TrustState): string {
   return trust.digestTrust === "unreadable"
     ? "The saved code can't be read"
-    : "The router's code changed";
+    : "The AI service's code changed";
 }
 
 /**
@@ -317,11 +317,11 @@ export function trustDigestBlockTitle(trust: TrustState): string {
  * screen and the dialog cannot drift apart.
  */
 export function trustDigestBlockDescription(trust: TrustState, host: string | undefined): string {
-  const contacted = host ?? "This router";
+  const contacted = host ?? "This AI service";
 
   if (trust.digestTrust === "unreadable") {
     return `${contacted} has a saved code measurement that can't be read. Sending stays off until you accept the one just attested.`;
   }
 
-  return `${contacted} attested different code from the one you accepted, either an update or a different enclave. Chat stays off until you accept it.`;
+  return `${contacted} attested different code from the one you accepted, either an update or a different secure environment. Chat stays off until you accept it.`;
 }

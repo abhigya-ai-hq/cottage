@@ -136,17 +136,17 @@ export const M1_OFFLINE_DETAIL =
   "You're offline. Saved conversations are still readable; nothing is sent until the connection returns.";
 export const M1_LOCAL_ONLY_LABEL = "Saved here";
 export const M1_LOCAL_ONLY_DETAIL =
-  "Saved on this device. Not syncing until this device is admitted to your encrypted relay.";
-export const M1_SYNC_PAUSED_LABEL = "Sync paused";
-export const M1_SYNC_UNREACHABLE_LABEL = "Can't reach sync";
+  "Saved on this device. Not saving to your account until this device is approved.";
+export const M1_SYNC_PAUSED_LABEL = "Saving paused";
+export const M1_SYNC_UNREACHABLE_LABEL = "Can't reach your account";
 export const M1_SYNC_UNREACHABLE_DETAIL =
-  "The sync server can't be reached. Saved conversations are still readable; changes sync when it returns.";
-export const M1_SYNC_PARTIAL_LABEL = "Partly synced";
+  "Your account server can't be reached. Saved conversations are still readable; changes save when it returns.";
+export const M1_SYNC_PARTIAL_LABEL = "Partly saved";
 export const M1_SYNC_PARTIAL_DETAIL =
-  "A sync server is unreachable. Saved conversations are still readable; changes sync when it returns.";
+  "An account server is unreachable. Saved conversations are still readable; changes save when it returns.";
 export const M1_STILL_CONNECTED_LABEL = "Still connected";
 export const M1_STILL_CONNECTED_DETAIL =
-  "This device reports no network, but the sync server is connected. Saved conversations stay readable.";
+  "This device reports no network, but the account server is connected. Saved conversations stay readable.";
 
 // One cached state per set of blocked relays: `useSyncExternalStore` compares
 // snapshots by identity, so a fresh object per render would loop forever.
@@ -206,11 +206,11 @@ export function m1AdmissionBlockedReasonText(reason?: AdmissionBlockedReason): s
     case "quota-taken":
       return "your account's storage is already in use";
     case "replace-required":
-      return "this device has a different sync registration; other devices must be linked again or restored with your current recovery key";
+      return "this device is linked to another account; other devices must be linked again or restored with your current recovery key";
     case "pass-refused":
       return "our servers refused this request; try again";
     case "workspace-reset":
-      return "this workspace was reset on another device";
+      return "your account was reset on another device";
     default:
       return "this device hasn't been approved yet";
   }
