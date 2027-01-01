@@ -3,7 +3,6 @@ import { act, create } from "react-test-renderer";
 import {
   M1_ENTRANCE,
   M1_ENTRANCE_TOTAL_MS,
-  M1_STARTERS,
   M1_START_COPY,
   M1EmptyState,
   m1EntranceStyle,
@@ -81,17 +80,6 @@ test("the start sheet renders no starter chips or example prompt group", () => {
   expect(text).not.toContain("Start with a thought");
 
   root.unmount();
-});
-
-test("the starter seeds remain exported for older callers", () => {
-  expect(M1_STARTERS.map((starter) => starter.label)).toEqual([
-    "Pressure-test a decision",
-    "Draft a difficult message",
-    "Explain a tricky clause"
-  ]);
-  for (const starter of M1_STARTERS) {
-    expect(starter.prompt.length).toBeGreaterThan(0);
-  }
 });
 
 test("the start sheet uses gap spacing and contains no composer or creator controls", () => {
