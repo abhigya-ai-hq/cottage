@@ -1124,7 +1124,7 @@ function M1PlanPageView({
     readyOfferOverview === null
       ? null
       : derivePlanUiState(readyOfferOverview, { locale, timeZone, currency });
-  const cycle: BillingCycle = cycleChoice ?? derived?.defaultCycle ?? "yearly";
+  const requestedCycle: BillingCycle = cycleChoice ?? derived?.defaultCycle ?? "yearly";
   const storeOfferCanLoad =
     isStorePlatform &&
     loadState.status === "ready" &&
@@ -1145,7 +1145,6 @@ function M1PlanPageView({
   const [purchaseTone, setPurchaseTone] = useState<"info" | "error">("info");
   const [storeTrialState, setStoreTrialState] = useState<{
     readonly billing: BillingPort | null | undefined;
-    readonly cycle: BillingCycle;
     readonly trial: StoreTrialTerms | null;
   } | null>(null);
   const [consoleWorkspaceId, setConsoleWorkspaceId] = useState<string | null>(null);
@@ -1178,29 +1177,31 @@ function M1PlanPageView({
     void (async () => {
       let offer: BillingStoreOffer | null = null;
       try {
-        offer = await loadStoreOffer("pro", cycle);
+        offer = await loadStoreOffer("pro", "monthly");
       } catch {
         offer = null;
       }
       if (cancelled) return;
       setStoreTrialState({
         billing,
-        cycle,
         trial: storeTrialTermsFromOffer(offer ?? null)
       });
     })();
     return () => {
       cancelled = true;
     };
-  }, [billing, cycle, storeOfferCanLoad]);
+  }, [billing, storeOfferCanLoad]);
 
   const storeTrial =
-    storeOfferCanLoad &&
-    storeTrialState !== null &&
-    storeTrialState.billing === billing &&
-    storeTrialState.cycle === cycle
+    storeOfferCanLoad && storeTrialState !== null && storeTrialState.billing === billing
       ? storeTrialState.trial
       : null;
+  const cycle: BillingCycle = storeTrial !== null ? "monthly" : requestedCycle;
+
+  function handleCycleChange(next: BillingCycle): void {
+    if (storeTrial !== null && next === "yearly") return;
+    setCycleChoice(next);
+  }
 
   function retry(): void {
     setCheckoutError("");
@@ -1916,8 +1917,8 @@ function M1PlanPageView({
                 <BillingToggle
                   cycle={cycle}
                   maxSaving={null}
-                  disabled={nativePending !== null}
-                  onChange={setCycleChoice}
+                  disabled={nativePending !== null || storeTrial !== null}
+                  onChange={handleCycleChange}
                 />
               </div>
 
@@ -1950,7 +1951,7 @@ function M1PlanPageView({
                     pending={nativePending !== null}
                     pendingPlan={nativePending?.plan ?? null}
                     awaitingStore={nativePending?.phase === "store"}
-                    trialOffer={plan.id === "pro" ? storeTrial : null}
+                    trialOffer={plan.id === "pro" && cycle === "monthly" ? storeTrial : null}
                     renewalTerms={nativeBillingNote}
                     onChoose={(planId) => void handlePurchase(planId)}
                   />

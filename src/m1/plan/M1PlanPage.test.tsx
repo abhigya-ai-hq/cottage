@@ -1201,7 +1201,7 @@ function settledStoreOffer(
   );
 }
 
-test("native store trial pill and disclosure use localized store terms and purchase still opens the store", async () => {
+test("native store trial pill and disclosure use localized monthly terms and purchase still opens the store", async () => {
   for (const storePlatform of ["ios", "android"] as const) {
     const storeName = storePlatform === "ios" ? "App Store" : "Google Play";
     const ctaLabel = `Continue in ${storeName}`;
@@ -1212,42 +1212,107 @@ test("native store trial pill and disclosure use localized store terms and purch
     const root = await mount(port, { storePlatform });
     await flush();
 
-    expect(storeOfferRequests).toEqual([{ plan: "pro", cycle: "yearly" }]);
+    expect(storeOfferRequests).toEqual([{ plan: "pro", cycle: "monthly" }]);
+    const summary = root.root.findByProps({ "data-testid": "m1-plan-billing-summary" });
+    const toggle = root.root.findByProps({ "data-testid": "m1-plan-cycle-toggle" });
+    expect(text(summary)).toBe("Monthly billing");
+    expect(text(toggle)).toBe("Switch to yearly");
+    expect(toggle.props.disabled).toBe(true);
     const proCard = root.root.findByProps({ "data-testid": "m1-plan-native-card-pro" });
     const maxCard = root.root.findByProps({ "data-testid": "m1-plan-native-card-max" });
     expect(text(root.root.findByProps({ "data-testid": "m1-plan-pill-pro" })).trim()).toBe(
       "Free trial"
     );
-    expect(text(proCard)).toContain("Free trial, then $299.00 per year.");
+    expect(text(proCard)).toContain("Free trial, then $29.99 per month.");
     const disclosure = root.root.findByProps({ "data-testid": "m1-plan-store-trial-pro" });
     expect(text(disclosure)).toContain(
-      `Billed yearly through ${storeName}. Includes 12 monthly usage allowances, not all at once. Auto-renews each year through ${storeName}.`
+      `Billed monthly through ${storeName}. Auto-renews each month through ${storeName}. ${storeName} shows final price before you confirm.`
     );
-    expect(text(disclosure)).toContain(`${storeName} shows final price before you confirm.`);
     expect(text(maxCard)).not.toContain("Free trial");
     expect(root.root.findAllByProps({ "data-testid": "m1-plan-store-trial-max" })).toHaveLength(0);
+
+    await act(async () => {
+      toggle.props.onClick();
+    });
+    await flush();
+    expect(text(summary)).toBe("Monthly billing");
+    expect(text(toggle)).toBe("Switch to yearly");
+    expect(toggle.props.disabled).toBe(true);
+    expect(storeOfferRequests).toEqual([{ plan: "pro", cycle: "monthly" }]);
+    expect(allText(root)).not.toContain("$299.00");
+    expect(allText(root)).not.toContain("per year");
+    expect(text(proCard)).toContain("Free trial, then $29.99 per month.");
 
     const cta = buttonIn(proCard, ctaLabel);
     expect(cta).toBeDefined();
     await act(async () => cta?.props.onClick());
     await flush();
-    expect(purchaseRequests).toEqual([{ plan: "pro", cycle: "yearly" }]);
+    expect(purchaseRequests).toEqual([{ plan: "pro", cycle: "monthly" }]);
     expect(requests).toEqual([]);
-
-    await act(async () => {
-      root.root.findByProps({ "data-testid": "m1-plan-cycle-toggle" }).props.onClick();
-    });
-    await flush();
-    expect(storeOfferRequests).toEqual([
-      { plan: "pro", cycle: "yearly" },
-      { plan: "pro", cycle: "monthly" }
-    ]);
-    expect(text(proCard)).toContain("Free trial, then $29.99 per month.");
-    expect(text(root.root.findByProps({ "data-testid": "m1-plan-store-trial-pro" }))).toContain(
-      `Billed monthly through ${storeName}. Auto-renews each month through ${storeName}. ${storeName} shows final price before you confirm.`
-    );
     root.unmount();
   }
+});
+
+test("store trial confirmation switches a previously yearly selection to monthly and blocks annual", async () => {
+  let resolveOffer!: (offer: BillingStoreOffer | null) => void;
+  const { port, purchaseRequests, requests, storeOfferRequests } = fakePort({
+    overview: overview({
+      capabilities: {
+        trial: { web: false, desktop: false, phone: true },
+        referralAcquisition: false
+      }
+    }),
+    purchase: async () => ({ kind: "cancelled" }),
+    getStoreOffer: () =>
+      new Promise<BillingStoreOffer | null>((resolve) => {
+        resolveOffer = resolve;
+      })
+  });
+  const root = await mount(port, { storePlatform: "ios" });
+  await flush();
+
+  expect(storeOfferRequests).toEqual([{ plan: "pro", cycle: "monthly" }]);
+  const summary = root.root.findByProps({ "data-testid": "m1-plan-billing-summary" });
+  const toggle = root.root.findByProps({ "data-testid": "m1-plan-cycle-toggle" });
+  expect(text(summary)).toBe("Monthly billing");
+  expect(toggle.props.disabled).toBe(false);
+
+  await act(async () => {
+    toggle.props.onClick();
+  });
+  expect(text(summary)).toBe("Yearly billing");
+  expect(text(toggle)).toBe("Switch to monthly");
+  expect(storeOfferRequests).toEqual([{ plan: "pro", cycle: "monthly" }]);
+
+  await act(async () => {
+    resolveOffer(localStoreOffer());
+  });
+  await flush();
+
+  expect(text(summary)).toBe("Monthly billing");
+  expect(text(toggle)).toBe("Switch to yearly");
+  expect(toggle.props.disabled).toBe(true);
+  expect(storeOfferRequests).toEqual([{ plan: "pro", cycle: "monthly" }]);
+  const proCard = root.root.findByProps({ "data-testid": "m1-plan-native-card-pro" });
+  expect(text(root.root.findByProps({ "data-testid": "m1-plan-pill-pro" })).trim()).toBe(
+    "Free trial"
+  );
+  expect(text(proCard)).toContain("Free trial, then $29.99 per month.");
+  expect(allText(root)).not.toContain("$299.00");
+  expect(allText(root)).not.toContain("per year");
+
+  await act(async () => {
+    toggle.props.onClick();
+  });
+  await flush();
+  expect(text(summary)).toBe("Monthly billing");
+  expect(storeOfferRequests).toEqual([{ plan: "pro", cycle: "monthly" }]);
+
+  await act(async () => buttonIn(proCard, "Continue in App Store")?.props.onClick());
+  await flush();
+  expect(purchaseRequests).toEqual([{ plan: "pro", cycle: "monthly" }]);
+  expect(requests).toEqual([]);
+  root.unmount();
 });
 
 test("store offer without trial eligibility or local price never shows a trial pill or promise", async () => {
