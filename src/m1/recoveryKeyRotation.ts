@@ -122,6 +122,8 @@ export interface PrepareRotationInput {
   readonly record: AccountSecretRecord;
   readonly store: AccountSecretStore;
   readonly envelopeClient: EnvelopeClient;
+  /** Optional scope supplied by the workspace layer; overrides the record's scope. */
+  readonly envelopeScope?: string;
   /** Injected for deterministic tests. Production uses the platform CSPRNG. */
   readonly randomBytes?: RandomBytes;
 }
@@ -395,6 +397,7 @@ export async function prepareRecoveryKeyRotation(
   input: PrepareRotationInput
 ): Promise<PreparedRotation> {
   const { record, store, envelopeClient: client } = input;
+  const envelopeScope = input.envelopeScope ?? record.envelopeScope ?? undefined;
 
   // A previous rotation already moved this record but could not confirm that
   // its own old envelope was removed. Starting another rotation would overwrite
@@ -467,7 +470,7 @@ export async function prepareRecoveryKeyRotation(
   let version: number;
   let verified: readonly EnvelopeCandidate[];
   try {
-    const put = await client.put(locator, envelope, ENVELOPE_VERSION);
+    const put = await client.put(locator, envelope, ENVELOPE_VERSION, envelopeScope);
     version = put.version;
   } catch (cause) {
     recoveryKey.fill(0);
@@ -678,7 +681,7 @@ export async function prepareRecoveryKeyRotation(
       if (busy) throw busyError();
       busy = true;
       try {
-        await client.put(locator, envelope, version);
+        await client.put(locator, envelope, version, envelopeScope);
         // Same rule as prepare: the services that answered the PUT are not the
         // services that proved they store the envelope.
         const candidates = await client.getCandidates(locator);

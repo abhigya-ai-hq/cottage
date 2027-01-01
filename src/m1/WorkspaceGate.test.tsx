@@ -180,3 +180,37 @@ test("resetting retryable calls reset to finish", () => {
   click(root, "Try again");
   expect(tries).toBe(1);
 });
+
+test("reset-create-failed shows the reset-succeeded create copy and retries claim", () => {
+  let tries = 0;
+  const root = gate(
+    { status: "reset-create-failed" },
+    {
+      onTryAgain: () => {
+        tries += 1;
+      }
+    }
+  );
+  expect(text(root)).toContain(
+    "Your old workspace was reset, but the new one couldn't be created. Try again."
+  );
+  expect(buttons(root)).toEqual(["Try again"]);
+  click(root, "Try again");
+  expect(tries).toBe(1);
+});
+
+test("gate errors render inline as an alert without replacing actions", () => {
+  const root = render(
+    <WorkspaceGate
+      view={{ status: "resetting", retryable: true }}
+      error="Reset didn't finish. Try again."
+      onRetryCheck={() => {}}
+      onTryAgain={() => {}}
+      onDelete={() => {}}
+    />
+  );
+  const alerts = root.root.findAllByProps({ role: "alert" });
+  expect(alerts.length).toBe(1);
+  expect(text(root)).toContain("Reset didn't finish. Try again.");
+  expect(buttons(root)).toEqual(["Try again"]);
+});

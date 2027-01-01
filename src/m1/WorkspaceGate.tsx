@@ -14,7 +14,8 @@ export type WorkspaceGateView =
   | { readonly status: "checking" }
   | { readonly status: "check-error"; readonly expired?: boolean }
   | { readonly status: "setup-incomplete"; readonly hasLocalPending: boolean }
-  | { readonly status: "resetting"; readonly retryable: boolean };
+  | { readonly status: "resetting"; readonly retryable: boolean }
+  | { readonly status: "reset-create-failed" };
 
 export interface WorkspaceGateProps {
   readonly view: WorkspaceGateView;
@@ -27,6 +28,8 @@ export interface WorkspaceGateProps {
   readonly onDelete: () => void;
   /** Sign out and return to the sign-in surface; used by the expired session state. */
   readonly onSignOut?: () => void;
+  /** Reset failure copy, announced inline on the gate. */
+  readonly error?: string | null;
 }
 
 const TITLE_CLASS = "text-m1-display font-semibold leading-[2.125rem] tracking-[-0.022em]";
@@ -82,10 +85,13 @@ export function WorkspaceGate({
   onRetryCheck,
   onTryAgain,
   onDelete,
-  onSignOut
+  onSignOut,
+  error
 }: WorkspaceGateProps) {
   if (view.status === "checking") {
-    return <Card testId="checking" checking title="Checking workspace" actions={null} />;
+    return (
+      <Card testId="checking" checking title="Checking workspace" error={error} actions={null} />
+    );
   }
 
   if (view.status === "check-error") {
@@ -96,6 +102,7 @@ export function WorkspaceGate({
       <Card
         testId="check-error"
         checking={false}
+        error={error}
         title={view.expired ? "Your session expired." : "Couldn't open your workspace."}
         body={view.expired ? "Sign in again to continue." : "Check your connection and try again."}
         actions={
@@ -117,6 +124,7 @@ export function WorkspaceGate({
       <Card
         testId="setup-incomplete"
         checking={false}
+        error={error}
         title={
           view.hasLocalPending
             ? "Your setup didn't finish."
@@ -148,11 +156,28 @@ export function WorkspaceGate({
     );
   }
 
+  if (view.status === "reset-create-failed") {
+    return (
+      <Card
+        testId="reset-create-failed"
+        checking={false}
+        title="Your old workspace was reset, but the new one couldn't be created. Try again."
+        error={error}
+        actions={
+          <M1Button type="button" variant="primary" onClick={onTryAgain} disabled={busy}>
+            Try again
+          </M1Button>
+        }
+      />
+    );
+  }
+
   // resetting
   return (
     <Card
       testId="resetting"
       checking
+      error={error}
       title={
         view.retryable
           ? "Your workspace is resetting. This can take a moment."

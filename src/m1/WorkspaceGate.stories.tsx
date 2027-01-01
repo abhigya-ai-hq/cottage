@@ -128,3 +128,16 @@ export const CheckErrorDark: Story = {
       true
     )
 };
+
+export const ResetCreateFailed: Story = {
+  name: "Reset succeeded but create failed",
+  render: () =>
+    surface(
+      <WorkspaceGate
+        view={{ status: "reset-create-failed" }}
+        onRetryCheck={() => {}}
+        onTryAgain={() => {}}
+        onDelete={() => {}}
+      />
+    )
+};

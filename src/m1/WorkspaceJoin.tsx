@@ -27,6 +27,7 @@ export function WorkspaceJoin({
   error,
   onLink,
   onRestored,
+  onReset,
   nowMs,
   initialRecoveryOpen = false
 }: {
@@ -36,6 +37,7 @@ export function WorkspaceJoin({
   readonly error?: string | null;
   readonly onLink: () => void;
   readonly onRestored: (recoveryKey: string) => void;
+  readonly onReset?: () => void;
   readonly nowMs?: number;
   readonly initialRecoveryOpen?: boolean;
 }) {
@@ -162,6 +164,22 @@ export function WorkspaceJoin({
           ) : null}
         </div>
       </div>
+
+      {onReset === undefined ? null : (
+        <div className="mt-8 border-t border-m1-line pt-5">
+          <M1Button
+            type="button"
+            variant="danger"
+            size="lg"
+            className="w-full"
+            data-testid="m1-join-reset-trigger"
+            onClick={onReset}
+            disabled={busy}
+          >
+            Delete threads and reset
+          </M1Button>
+        </div>
+      )}
     </section>
   );
 }
