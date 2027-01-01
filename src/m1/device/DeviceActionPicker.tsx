@@ -50,7 +50,7 @@ const ROW =
 
 /** A quiet text control, in the settings page's shape. */
 const TEXT_ACTION =
-  "relative inline-flex min-h-7 shrink-0 items-center rounded-m1-xs px-1 text-m1-sm font-medium leading-4 text-m1-signal-text transition-colors duration-120 ease-m1-out hover:underline hover:underline-offset-[3px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-m1-signal-text";
+  "relative inline-flex min-h-7 shrink-0 items-center rounded-m1-xs px-1 text-m1-sm font-medium leading-4 text-m1-signal-text transition-colors duration-120 ease-m1-out after:absolute after:-inset-x-1 after:-inset-y-2 after:content-[''] hover:underline hover:underline-offset-[3px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-m1-signal-text";
 
 const SECTION_LABEL = "text-m1-2xs font-medium uppercase leading-5 text-m1-ink-3";
 
