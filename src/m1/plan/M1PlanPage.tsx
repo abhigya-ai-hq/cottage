@@ -358,7 +358,7 @@ interface PlanCardOffer {
   readonly onChoose?: () => void;
   readonly secondaryAction?: {
     readonly label: string;
-    readonly onClick?: () => void;
+    readonly onClick?: (trigger: HTMLElement | null) => void;
     readonly disabled?: boolean;
     readonly note?: string;
   };
@@ -537,9 +537,9 @@ function PlanCard({
             size="lg"
             className="w-full"
             disabled={offer.secondaryAction.disabled || pending}
-            onClick={() => {
+            onClick={(event) => {
               if (offer.secondaryAction?.disabled || pending) return;
-              offer.secondaryAction?.onClick?.();
+              offer.secondaryAction?.onClick?.(event?.currentTarget ?? null);
             }}
           >
             {offer.secondaryAction.label}
@@ -1150,6 +1150,7 @@ function M1PlanPageView({
   const [consoleWorkspaceId, setConsoleWorkspaceId] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const chooserRef = useRef<HTMLDivElement>(null);
+  const cancelTriggerRef = useRef<HTMLElement | null>(null);
   const reportedOverviewRef = useRef<BillingOverview | null>(null);
 
   useEffect(() => {
@@ -1661,7 +1662,14 @@ function M1PlanPageView({
         overview={accessOverview}
         locale={locale}
         timeZone={timeZone}
-        onCancel={canCancel ? () => setCancelSheetOpen(true) : undefined}
+        onCancel={
+          canCancel
+            ? (trigger) => {
+                cancelTriggerRef.current = trigger ?? null;
+                setCancelSheetOpen(true);
+              }
+            : undefined
+        }
         onContinuePro={goToChooser}
         onUpdatePayment={hasPaymentDestination ? handleUpdatePayment : undefined}
         onRefer={handleRefer}
@@ -1756,7 +1764,12 @@ function M1PlanPageView({
             hideCta: true,
             secondaryAction: {
               label: "Cancel auto-renew",
-              onClick: canCancel ? () => setCancelSheetOpen(true) : undefined,
+              onClick: canCancel
+                ? (trigger) => {
+                    cancelTriggerRef.current = trigger ?? null;
+                    setCancelSheetOpen(true);
+                  }
+                : undefined,
               disabled: !canCancel,
               note: canCancel ? undefined : "Auto-renew cancellation isn't available here yet."
             }
@@ -2104,6 +2117,7 @@ function M1PlanPageView({
         supportUrl={loadState.overview.supportUrl}
         locale={locale}
         timeZone={timeZone}
+        returnFocusRef={cancelTriggerRef}
       />
     ) : null;
 

@@ -585,31 +585,42 @@ test("cancel sheet traps focus, closes on Escape, and returns focus to its trigg
   root.current?.unmount();
 });
 
-test("page cancel sheet closes on Escape and leaves no mounted dialog", async () => {
-  const port = fakePort(trialActive(), {
-    cancelSubscription: async () => ({ kind: "ok", status: "pending" })
-  });
-  const root = await mountPage(port);
-  const trigger = button(root, "Cancel auto-renew");
-  expect(trigger).toBeDefined();
-  await act(async () => {
-    trigger?.props.onClick();
-  });
-  await flush();
-  const overlay = root.root.findByProps({ "data-testid": "m1-plan-cancel-sheet-overlay" });
-  expect(overlay).toBeDefined();
-  act(() =>
-    overlay.props.onKeyDown({
-      key: "Escape",
-      preventDefault: () => {},
-      stopPropagation: () => {}
-    })
-  );
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 230));
-  });
-  expect(root.root.findAllByProps({ "data-testid": "m1-plan-cancel-sheet" })).toHaveLength(0);
-  root.unmount();
+test("page cancel sheet closes on Escape and focus returns to its activating trigger", async () => {
+  for (const source of ["access", "card"] as const) {
+    const port = fakePort(trialActive(), {
+      cancelSubscription: async () => ({ kind: "ok", status: "pending" })
+    });
+    const root = await mountPage(port);
+    const triggers = root.root
+      .findAllByType("button")
+      .filter((node) => text(node).trim() === "Cancel auto-renew");
+    expect(triggers).toHaveLength(2);
+    const trigger = source === "access" ? triggers[0] : triggers[1];
+    const focused: string[] = [];
+    const triggerNode = {
+      focus: () => focused.push(source)
+    } as unknown as HTMLElement;
+    await act(async () => {
+      trigger?.props.onClick({ currentTarget: triggerNode });
+    });
+    await flush();
+    const overlay = root.root.findByProps({ "data-testid": "m1-plan-cancel-sheet-overlay" });
+    expect(overlay).toBeDefined();
+    expect(focused).toEqual([]);
+    act(() =>
+      overlay.props.onKeyDown({
+        key: "Escape",
+        preventDefault: () => {},
+        stopPropagation: () => {}
+      })
+    );
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 230));
+    });
+    expect(focused).toEqual([source]);
+    expect(root.root.findAllByProps({ "data-testid": "m1-plan-cancel-sheet" })).toHaveLength(0);
+    root.unmount();
+  }
 });
 
 test("copy confirmation is a polite live region only after the click, without leaking the code", async () => {

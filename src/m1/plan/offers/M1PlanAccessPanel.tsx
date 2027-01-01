@@ -11,7 +11,7 @@ export interface M1PlanAccessPanelProps {
   readonly overview: BillingOverview;
   readonly locale?: string;
   readonly timeZone?: string;
-  readonly onCancel?: () => void;
+  readonly onCancel?: (trigger?: HTMLElement | null) => void;
   readonly onContinuePro?: () => void;
   readonly onUpdatePayment?: () => void;
   readonly onRefer?: () => void;
@@ -103,14 +103,17 @@ function AccessTimeline({ marks }: { readonly marks: readonly TimelineMark[] }) 
 function actionButton(
   kind: "cancel_trial" | "continue_pro" | "update_payment",
   label: string,
-  handler: (() => void) | undefined
+  handler: ((trigger?: HTMLElement | null) => void) | undefined
 ) {
   return (
     <M1Button
       variant={kind === "cancel_trial" ? "secondary" : "primary"}
       size="lg"
       disabled={handler === undefined}
-      onClick={handler}
+      onClick={(event) => {
+        if (handler === undefined) return;
+        handler(event?.currentTarget ?? null);
+      }}
     >
       {label}
     </M1Button>
