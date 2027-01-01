@@ -10,7 +10,7 @@ import {
 } from "@/adapters/better-auth/social";
 import { AuthFailure } from "@/ports/auth";
 import { M1AuthGate, type M1AuthGateProps, type M1NativeSignInGate } from "./M1AuthGate";
-import { pendingReferralCode } from "./referral/attribution";
+import { captureReferralCodeFromUrl, pendingReferralCode } from "./referral/attribution";
 
 const RESET_SENT_COPY =
   "If an account exists for that address, we sent a link to choose a new password. Check your inbox and spam folder.";
@@ -1752,5 +1752,99 @@ test("an invalid code does not block sign in", async () => {
   });
   expect(calls).toBe(1);
   expect(pendingReferralCode.peek()).toBeNull();
+  await act(async () => tree.unmount());
+});
+
+test("a URL referral code reaches Google sign-in and stays in memory only", async () => {
+  const original = Reflect.get(globalThis, "window");
+  const replaced: unknown[][] = [];
+  const originalHref = "http://localhost/?ref=URL_7&utm=x#section";
+  const url = new URL(originalHref);
+  const location = {
+    href: originalHref,
+    pathname: url.pathname,
+    search: url.search,
+    hash: url.hash
+  };
+  Reflect.set(globalThis, "window", {
+    location,
+    history: {
+      state: { from: "test" },
+      replaceState: (...args: unknown[]) => {
+        replaced.push(args);
+        if (typeof args[2] === "string") location.href = new URL(args[2], url.origin).href;
+      }
+    },
+    localStorage: {
+      setItem: () => {
+        throw new Error("no storage");
+      }
+    }
+  });
+  try {
+    const captured = captureReferralCodeFromUrl(location.search, location.pathname, location.hash);
+    expect(captured).toBe("URL_7");
+    expect(replaced).toEqual([[{ from: "test" }, "", "/?utm=x#section"]]);
+    expect(replaced[0]?.[2]).not.toContain("URL_7");
+
+    const seen: unknown[] = [];
+    const tree = await render({
+      ...baseProps,
+      capturedReferralCode: captured,
+      googleSignIn: {
+        begin: async (options) => {
+          seen.push(options);
+        }
+      }
+    });
+    expect(button(tree, "Have a referral code?")?.props["aria-expanded"]).toBe(true);
+    expect(input(tree, "m1-auth-referral-code")?.props.value).toBe("URL_7");
+    await act(async () => {
+      googleButton(tree)?.props.onClick();
+      await flush();
+    });
+    expect(seen).toEqual([{ referralCode: "URL_7" }]);
+    expect(pendingReferralCode.peek()).toBe("URL_7");
+    await act(async () => tree.unmount());
+  } finally {
+    if (original === undefined) Reflect.deleteProperty(globalThis, "window");
+    else Reflect.set(globalThis, "window", original);
+  }
+});
+
+test("a pasted referral code is kept before Google sign-in starts", async () => {
+  const seen: unknown[] = [];
+  const tree = await render({
+    ...baseProps,
+    googleSignIn: {
+      begin: async (options) => {
+        seen.push(options);
+      }
+    }
+  });
+  await act(async () => {
+    button(tree, "Have a referral code?")?.props.onClick();
+  });
+  await act(async () => {
+    input(tree, "m1-auth-referral-code")?.props.onChange({
+      target: { value: " PASTE_9 " }
+    });
+  });
+  await act(async () => {
+    googleButton(tree)?.props.onClick();
+    await flush();
+  });
+  expect(seen).toEqual([{ referralCode: "PASTE_9" }]);
+  expect(pendingReferralCode.peek()).toBe("PASTE_9");
+  await act(async () => tree.unmount());
+});
+
+test("a code captured after the gate mounts prefills an untouched field", async () => {
+  const tree = await render(baseProps);
+  await act(async () => {
+    tree.update(<M1AuthGate {...baseProps} capturedReferralCode="LATE_1" />);
+  });
+  expect(button(tree, "Have a referral code?")?.props["aria-expanded"]).toBe(true);
+  expect(input(tree, "m1-auth-referral-code")?.props.value).toBe("LATE_1");
   await act(async () => tree.unmount());
 });

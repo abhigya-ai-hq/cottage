@@ -69,18 +69,17 @@ export function captureReferralCodeFromUrl(
 
   if (queryHasRef || fragmentHasRef) {
     query.delete(REFERRAL_PARAM);
-    fragment?.delete(REFERRAL_PARAM);
+    let cleanHash = locationHash;
+    if (fragmentHasRef && fragment !== null) {
+      fragment.delete(REFERRAL_PARAM);
+      const rest = fragment.toString();
+      cleanHash = rest === "" ? "" : `#${rest}`;
+    }
     const cleanQuery = queryHasRef ? query.toString() : searchText.replace(/^\?/, "");
-    const cleanFragment = fragment ? fragment.toString() : "";
     const cleanSearch = cleanQuery === "" ? "" : `?${cleanQuery}`;
-    const cleanHash = cleanFragment === "" ? "" : `#${cleanFragment}`;
     if (typeof window !== "undefined" && typeof window.history?.replaceState === "function") {
       try {
-        window.history.replaceState(
-          window.history.state,
-          "",
-          `${path}${cleanSearch}${cleanHash}`
-        );
+        window.history.replaceState(window.history.state, "", `${path}${cleanSearch}${cleanHash}`);
       } catch {
         // A sandboxed frame can refuse the rewrite; the code is already in memory.
       }
@@ -96,14 +95,12 @@ export type ReferralClaimOutcome =
   | { readonly kind: "invalid" }
   | { readonly kind: "applied" }
   | { readonly kind: "not_applied" }
+  | { readonly kind: "unauthenticated" }
   | { readonly kind: "unavailable" };
 
 export type ReferralClaimPort = Pick<BillingPort, "claimReferral"> | null | undefined;
 
-async function claimCode(
-  port: ReferralClaimPort,
-  code: string
-): Promise<ReferralClaimOutcome> {
+async function claimCode(port: ReferralClaimPort, code: string): Promise<ReferralClaimOutcome> {
   if (typeof port?.claimReferral !== "function") return { kind: "unavailable" };
   let result: BillingClaimReferralResult;
   try {
@@ -117,6 +114,7 @@ async function claimCode(
     case "not_applied":
       return { kind: "not_applied" };
     case "unauthenticated":
+      return { kind: "unauthenticated" };
     case "unavailable":
       return { kind: "unavailable" };
     default:

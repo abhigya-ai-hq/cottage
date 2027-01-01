@@ -81,6 +81,14 @@ test("capture reads #ref and cleans the fragment in place", () => {
   expect(replaced).toEqual([[{ from: "test" }, "", "/welcome"]]);
 });
 
+test("capture keeps an unrelated fragment when cleaning ?ref", () => {
+  const replaced: unknown[][] = [];
+  stubWindow("#section", replaced);
+  const captured = captureReferralCodeFromUrl("?ref=KEEP_2&utm=x", "/app");
+  expect(captured).toBe("KEEP_2");
+  expect(replaced).toEqual([[{ from: "test" }, "", "/app?utm=x#section"]]);
+});
+
 test("capture ignores invalid or oversized refs and leaves pending empty", () => {
   const replaced: unknown[][] = [];
   stubWindow("", replaced);
@@ -143,6 +151,13 @@ test("applyPendingReferral treats a thrown transport failure as retryable and ke
   );
   expect(result).toEqual({ kind: "unavailable" });
   expect(pendingReferralCode.peek()).toBe("FRIEND_3");
+});
+
+test("applyPendingReferral reports unauthenticated separately and keeps the code", async () => {
+  pendingReferralCode.store("FRIEND_4");
+  const result = await applyPendingReferral(port(async () => ({ kind: "unauthenticated" })));
+  expect(result).toEqual({ kind: "unauthenticated" });
+  expect(pendingReferralCode.peek()).toBe("FRIEND_4");
 });
 
 test("claimReferralFromInput parses pasted input and never calls the port for bad codes", async () => {

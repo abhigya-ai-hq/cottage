@@ -1,5 +1,6 @@
 import { beforeEach, expect, jest, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { StrictMode } from "react";
 import type { PointerEvent as ReactPointerEvent, ReactElement } from "react";
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from "react-test-renderer";
 import {
@@ -12880,6 +12881,56 @@ test("a URL referral code is captured and cleaned while signed out, kept in memo
     expect(storageWrites).toEqual([]);
     await act(async () => root.unmount());
     expect(pendingReferralCode.peek()).toBe("SAVE_1");
+  } finally {
+    pendingReferralCode.clear();
+    if (original === undefined) Reflect.deleteProperty(globalThis, "window");
+    else Reflect.set(globalThis, "window", original);
+  }
+});
+
+test("StrictMode mount captures a URL referral code once", async () => {
+  const replaced: unknown[][] = [];
+  const original = Reflect.get(globalThis, "window");
+  Reflect.set(globalThis, "window", {
+    location: {
+      href: "http://localhost/?ref=STRICT_1",
+      search: "?ref=STRICT_1",
+      pathname: "/",
+      hash: ""
+    },
+    history: {
+      state: { from: "test" },
+      replaceState: (...args: unknown[]) => replaced.push(args)
+    },
+    localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    matchMedia: (query: string) => ({
+      matches: query.startsWith("(max-width"),
+      addEventListener: () => {},
+      removeEventListener: () => {}
+    }),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    open: () => ({})
+  });
+  try {
+    let root!: ReactTestRenderer;
+    await act(async () => {
+      root = create(
+        <StrictMode>
+          <M1Chat
+            auth={signedInAuth({ getSession: async () => null })}
+            connect={async () => connection}
+            streamChat={fixtureStream}
+            storage={null}
+            conversationStorage={null}
+          />
+        </StrictMode>
+      );
+    });
+    await settle();
+    expect(pendingReferralCode.peek()).toBe("STRICT_1");
+    expect(replaced).toHaveLength(1);
+    await act(async () => root.unmount());
   } finally {
     pendingReferralCode.clear();
     if (original === undefined) Reflect.deleteProperty(globalThis, "window");

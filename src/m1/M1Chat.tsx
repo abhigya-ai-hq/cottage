@@ -6421,16 +6421,8 @@ export function M1Chat({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
-  // Capture once before the auth gate draws, so a link's code pre-fills the
-  // optional field and leaves the address bar.
-  const [initialReferralCapture] = useState<string | null>(() => {
-    if (typeof window === "undefined" || !window.location) return null;
-    return captureReferralCodeFromUrl(
-      typeof window.location.search === "string" ? window.location.search : "",
-      typeof window.location.pathname === "string" ? window.location.pathname : "/",
-      typeof window.location.hash === "string" ? window.location.hash : ""
-    );
-  });
+  const [capturedReferralCode, setCapturedReferralCode] = useState<string | null>(null);
+  const referralCaptureDoneRef = useRef(false);
   const [referralNotice, setReferralNotice] = useState<string | null>(null);
   const [referralRetry, setReferralRetry] = useState(false);
   const referralAttemptedRef = useRef<string | null>(null);
@@ -6443,6 +6435,20 @@ export function M1Chat({
       referralAliveRef.current = false;
     };
   }, []);
+  // Capture after mount, not during render: StrictMode invokes render twice
+  // and must not rewrite history or store twice. The gate receives the code as
+  // a prop so its optional field prefills on the next commit.
+  useEffect(() => {
+    if (referralCaptureDoneRef.current) return;
+    referralCaptureDoneRef.current = true;
+    if (typeof window === "undefined" || !window.location) return;
+    const code = captureReferralCodeFromUrl(
+      typeof window.location.search === "string" ? window.location.search : "",
+      typeof window.location.pathname === "string" ? window.location.pathname : "/",
+      typeof window.location.hash === "string" ? window.location.hash : ""
+    );
+    if (code !== null) setCapturedReferralCode(code);
+  }, []);
   const handleReferralOutcome = useCallback(
     (outcome: ReferralClaimOutcome) => {
       if (!referralAliveRef.current) return;
@@ -6452,6 +6458,9 @@ export function M1Chat({
         void refreshBilling();
       } else if (outcome.kind === "not_applied") {
         setReferralNotice("Code not applied.");
+        setReferralRetry(false);
+      } else if (outcome.kind === "unauthenticated") {
+        setReferralNotice("Sign in again to apply your code.");
         setReferralRetry(false);
       } else if (outcome.kind === "unavailable") {
         setReferralNotice("We couldn't apply that code right now.");
@@ -6470,13 +6479,7 @@ export function M1Chat({
     if (code === null || referralAttemptedRef.current === code) return;
     referralAttemptedRef.current = code;
     void applyPendingReferral(billing).then(handleReferralOutcome);
-  }, [
-    liveSession,
-    billingStatus,
-    billing,
-    handleReferralOutcome,
-    initialReferralCapture
-  ]);
+  }, [liveSession, billingStatus, billing, handleReferralOutcome]);
   function retryPendingReferral(): void {
     if (pendingReferralCode.peek() === null) return;
     setReferralRetry(false);
@@ -9545,6 +9548,7 @@ export function M1Chat({
           onSignOut={handleSignOut}
           onOpenPlans={billing === null ? undefined : () => openPlan()}
           onRetry={auth.retry}
+          capturedReferralCode={capturedReferralCode}
           nativeSignIn={
             auth.authMode === "native"
               ? {

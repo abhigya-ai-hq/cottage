@@ -182,6 +182,37 @@ test("begin asks for a Google authorization URL and navigates to it", async () =
   expect(installed.assigned).toEqual(["https://accounts.google.test/o/oauth2/v2/auth?client_id=x"]);
 });
 
+test("begin carries a referral code on the return leg through the provider round trip", async () => {
+  const installed = installWindow("https://app.test/?utm=x");
+  const { calls, fetch } = stubFetch(() =>
+    json({ url: "https://accounts.google.test/o/oauth2/v2/auth" })
+  );
+
+  await createGoogleSignInClient({ baseUrl: "/api/auth", fetch }).begin({
+    referralCode: "FRIEND_42"
+  });
+
+  const body = JSON.parse(String(calls[0]?.init.body)) as { callbackURL: string };
+  const callback = new URL(body.callbackURL);
+  expect(callback.searchParams.get("ref")).toBe("FRIEND_42");
+  expect(callback.searchParams.get("utm")).toBe("x");
+  expect(installed.assigned).toEqual(["https://accounts.google.test/o/oauth2/v2/auth"]);
+});
+
+test("begin drops an invalid referral code from the return leg", async () => {
+  installWindow("https://app.test/");
+  const { calls, fetch } = stubFetch(() =>
+    json({ url: "https://accounts.google.test/o/oauth2/v2/auth" })
+  );
+
+  await createGoogleSignInClient({ baseUrl: "/api/auth", fetch }).begin({
+    referralCode: "bad code!"
+  });
+
+  const body = JSON.parse(String(calls[0]?.init.body)) as { callbackURL: string };
+  expect(new URL(body.callbackURL).searchParams.has("ref")).toBe(false);
+});
+
 test("each start in one tab mints a new nonce", async () => {
   // One window, so this proves freshness within a tab rather than across tabs:
   // an existing stored nonce must not be reused by a second start.

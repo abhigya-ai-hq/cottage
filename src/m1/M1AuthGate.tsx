@@ -95,6 +95,8 @@ export type M1AuthGateProps = {
   initialNativeReset?: "request" | "sent";
   /** Optional copy for the verify-email holder, e.g. when returning to an invite. */
   verifyEmailDescription?: string;
+  /** A code captured from the URL before this gate mounted, used to prefill. */
+  capturedReferralCode?: string | null;
 };
 
 const MIN_PASSWORD_LENGTH = 12;
@@ -444,7 +446,8 @@ export function M1AuthGate({
   initialGoogleError = null,
   initialTroubleOpen = false,
   initialNativeReset,
-  verifyEmailDescription
+  verifyEmailDescription,
+  capturedReferralCode
 }: M1AuthGateProps) {
   const [step, setStep] = useState<AuthStep>(initialStep ?? "email");
   const [email, setEmail] = useState(initialEmail ?? "");
@@ -459,8 +462,13 @@ export function M1AuthGate({
   // whether the address exists. Choosing it keeps the address already typed.
   const [canCreate, setCanCreate] = useState(false);
   const [troubleOpen, setTroubleOpen] = useState(initialTroubleOpen);
-  const [referralOpen, setReferralOpen] = useState(() => pendingReferralCode.peek() !== null);
-  const [referralCode, setReferralCode] = useState(() => pendingReferralCode.peek() ?? "");
+  const [referralOpen, setReferralOpen] = useState(
+    () => parseReferralCode(capturedReferralCode) !== null || pendingReferralCode.peek() !== null
+  );
+  const [referralCode, setReferralCode] = useState(
+    () => parseReferralCode(capturedReferralCode) ?? pendingReferralCode.peek() ?? ""
+  );
+  const referralEdited = useRef(false);
   // The Google leg is separate from the password form: it has its own pending
   // flag and its own error row, so it never sets the form's error nonce or
   // moves focus into the form.
@@ -592,6 +600,28 @@ export function M1AuthGate({
     setShowPassword((value) => !value);
   }
 
+  // A URL capture can finish after the gate's first render. Prefill only while
+  // the field is untouched, so a typed or cleared code is never overwritten.
+  useEffect(() => {
+    const code = parseReferralCode(capturedReferralCode);
+    if (code === null || referralEdited.current) return;
+    setReferralCode(code);
+    setReferralOpen(true);
+  }, [capturedReferralCode]);
+
+  function updateReferralCode(value: string): void {
+    referralEdited.current = true;
+    setReferralCode(value);
+  }
+
+  /** Writes the optional code in memory before any auth path leaves this page. */
+  function commitReferralCode(): string | null {
+    const code = parseReferralCode(referralCode);
+    if (code !== null) pendingReferralCode.store(code);
+    else pendingReferralCode.clear();
+    return code;
+  }
+
   /**
    * Hands the page to the auth service, which hands it to Google. The button
    * resolves only after the navigation has started, so the only outcome this
@@ -601,11 +631,12 @@ export function M1AuthGate({
     if (pending || googlePending) return;
     const attempt = googleAttempt.current + 1;
     googleAttempt.current = attempt;
+    const code = commitReferralCode();
     setGooglePending(true);
     clearFormError();
     setGoogleError(null);
     try {
-      await googleSignIn.begin();
+      await googleSignIn.begin(code === null ? undefined : { referralCode: code });
     } catch (failure) {
       // A cancelled attempt must not paint over a newer one.
       if (googleAttempt.current !== attempt) return;
@@ -662,11 +693,7 @@ export function M1AuthGate({
       return;
     }
 
-    if (parseReferralCode(referralCode) !== null) {
-      pendingReferralCode.store(referralCode);
-    } else {
-      pendingReferralCode.clear();
-    }
+    commitReferralCode();
 
     setPending(true);
     setError(null);
@@ -794,6 +821,11 @@ export function M1AuthGate({
         initialEmail={email}
         initialTroubleOpen={initialTroubleOpen}
         initialReset={initialNativeReset}
+        referralOpen={referralOpen}
+        referralCode={referralCode}
+        onToggleReferral={() => setReferralOpen((value) => !value)}
+        onReferralCodeChange={updateReferralCode}
+        onCommitReferral={commitReferralCode}
         {...nativeSignIn}
       />
     );
@@ -963,7 +995,7 @@ export function M1AuthGate({
                 spellCheck={false}
                 hint="You can add it after signing in too."
                 value={referralCode}
-                onChange={(event) => setReferralCode(event.target.value)}
+                onChange={(event) => updateReferralCode(event.target.value)}
                 disabled={pending}
               />
             )}
@@ -1481,13 +1513,23 @@ function NativeAuthCard({
   initialStep,
   initialEmail,
   initialTroubleOpen,
-  initialReset
+  initialReset,
+  referralOpen,
+  referralCode,
+  onToggleReferral,
+  onReferralCodeChange,
+  onCommitReferral
 }: M1NativeSignInGate & {
   message: string | null;
   initialStep: AuthStep;
   initialEmail: string;
   initialTroubleOpen: boolean;
   initialReset?: "request" | "sent";
+  referralOpen: boolean;
+  referralCode: string;
+  onToggleReferral(): void;
+  onReferralCodeChange(value: string): void;
+  onCommitReferral(): string | null;
 }) {
   // Lifted out of the password card so starting the device fallback, or coming
   // back from a failure, does not discard the address the user typed.
@@ -1517,6 +1559,11 @@ function NativeAuthCard({
       initialStep={initialStep}
       initialTroubleOpen={initialTroubleOpen}
       initialReset={initialReset}
+      referralOpen={referralOpen}
+      referralCode={referralCode}
+      onToggleReferral={onToggleReferral}
+      onReferralCodeChange={onReferralCodeChange}
+      onCommitReferral={onCommitReferral}
       onBegin={onBegin}
       onSignInWithPassword={onSignInWithPassword}
       onSignUpWithPassword={onSignUpWithPassword}
@@ -1535,6 +1582,11 @@ function NativePasswordCard({
   initialStep,
   initialTroubleOpen,
   initialReset,
+  referralOpen,
+  referralCode,
+  onToggleReferral,
+  onReferralCodeChange,
+  onCommitReferral,
   onBegin,
   onSignInWithPassword,
   onSignUpWithPassword,
@@ -1549,6 +1601,11 @@ function NativePasswordCard({
   initialStep: AuthStep;
   initialTroubleOpen: boolean;
   initialReset?: "request" | "sent";
+  referralOpen: boolean;
+  referralCode: string;
+  onToggleReferral(): void;
+  onReferralCodeChange(value: string): void;
+  onCommitReferral(): string | null;
   onBegin(): Promise<void>;
   onSignInWithPassword(email: string, password: string): Promise<void>;
   onSignUpWithPassword(email: string, password: string, name: string): Promise<void>;
@@ -1683,6 +1740,7 @@ function NativePasswordCard({
    */
   async function startGoogle(): Promise<void> {
     if (pending || googlePending) return;
+    onCommitReferral();
     setGooglePending(true);
     setGoogleError(null);
     setError(null);
@@ -1754,6 +1812,8 @@ function NativePasswordCard({
       fail("Use a password of at least 12 characters.", "password");
       return;
     }
+
+    onCommitReferral();
 
     setPending(true);
     setError(null);
@@ -1939,6 +1999,36 @@ function NativePasswordCard({
               }
             />
           )}
+
+          <div className="grid gap-2">
+            <div className="flex justify-center">
+              <TextButton
+                size="sm"
+                ariaLabel="Have a referral code?"
+                ariaExpanded={referralOpen}
+                ariaControls={referralOpen ? "m1-auth-referral-code" : undefined}
+                onClick={onToggleReferral}
+                disabled={pending}
+              >
+                Have a referral code?
+              </TextButton>
+            </div>
+            {referralOpen && (
+              <M1Field
+                id="m1-auth-referral-code"
+                label="Referral code"
+                variant="rule"
+                type="text"
+                name="referral_code"
+                autoComplete="off"
+                spellCheck={false}
+                hint="You can add it after signing in too."
+                value={referralCode}
+                onChange={(event) => onReferralCodeChange(event.target.value)}
+                disabled={pending}
+              />
+            )}
+          </div>
 
           {error && formError(ERROR_ID, error, errorRef, errorField === "form")}
 
