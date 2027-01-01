@@ -756,10 +756,16 @@ jobs:
           version="$(windows_vc_redist_x64_version)"
           url="$(windows_vc_redist_x64_url_for_version "$version")"
           sha="$(windows_vc_redist_x64_archive_sha256_for_version "$version")"
+          wix_version="$(windows_wix_cli_version)"
+          wix_url="$(windows_wix_cli_url_for_version "$wix_version")"
+          wix_sha="$(windows_wix_cli_archive_sha256_for_version "$wix_version")"
           {
             echo "COTTAGE_WINDOWS_VC_REDIST_VERSION=$version"
             echo "COTTAGE_WINDOWS_VC_REDIST_URL=$url"
             echo "COTTAGE_WINDOWS_VC_REDIST_SHA256=$sha"
+            echo "COTTAGE_WINDOWS_WIX_CLI_VERSION=$wix_version"
+            echo "COTTAGE_WINDOWS_WIX_CLI_URL=$wix_url"
+            echo "COTTAGE_WINDOWS_WIX_CLI_SHA256=$wix_sha"
           } >> "$GITHUB_ENV"
 
       - name: Stage Windows runtime DLLs
