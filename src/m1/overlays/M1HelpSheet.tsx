@@ -170,7 +170,7 @@ function M1HelpSheetSession({
       title={activeDoc === null ? "Help & about" : activeDoc.title}
       description={
         activeDoc === null
-          ? "Shortcuts and the safety model behind this build."
+          ? "Keyboard shortcuts and privacy."
           : `${activeDoc.fileName} · ${APP_NAME} ${APP_VERSION}`
       }
       side={compact ? "bottom" : "center"}
@@ -187,8 +187,7 @@ function M1HelpSheetSession({
               <ShortcutRow label="Command menu" keys={[commandShortcutLabel()]} />
               <ShortcutRow label="Send a message" keys={["Enter"]} />
               <ShortcutRow label="New line" keys={["Shift", "Enter"]} />
-              <ShortcutRow label="Stop a reply" keys={["Esc"]} />
-              <ShortcutRow label="Close a menu or sheet" keys={["Esc"]} />
+              <ShortcutRow label="Stop a reply or close a menu or sheet" keys={["Esc"]} />
             </dl>
           </section>
 

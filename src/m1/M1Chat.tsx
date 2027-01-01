@@ -891,12 +891,12 @@ function quarantineNoticeFor(
   hydration: Extract<ConversationStoreRead, { status: "unreadable" | "unsupported" | "partial" }>
 ): string {
   if (hydration.status === "partial") {
-    return "Stored conversations contained invalid or oversized entries. A copy was quarantined; only valid, most recent data was loaded.";
+    return "Stored conversations contained invalid or oversized entries. A copy was set aside; only valid, most recent data was loaded.";
   }
   if (hydration.status === "unsupported") {
-    return "Stored conversations use an unsupported version. A copy was quarantined; this view starts empty.";
+    return "Stored conversations use an unsupported version. A copy was set aside; this view starts empty.";
   }
-  return "Your saved threads couldn't be opened. A copy was quarantined; this view starts empty.";
+  return "Your saved threads couldn't be opened. A copy was set aside; this view starts empty.";
 }
 
 function hydrationTruncation(hydration: ConversationStoreRead): {
@@ -4596,7 +4596,7 @@ function ChatPanel({
     : !liveSession
       ? "Model selection resumes after sign-in is confirmed."
       : trustStatus === "unreachable"
-        ? "Model selection is available after the router check."
+        ? "Model selection is available after the security check."
         : undefined;
   // A saved prompt with no reply does not lock the field. A send while one is
   // waiting continues the branch the saved prompt hangs from, so the two are
@@ -5734,9 +5734,9 @@ const CLEAR_ALL_COPY = {
   },
   local: {
     label: "Clear local data",
-    hint: "Removes this browser's stored copy for this account, including an unreadable quarantined copy.",
+    hint: "Removes this browser's stored copy for this account, including an unreadable copy set aside.",
     question:
-      "Clear live and quarantined local data? This removes the stored copy on this device. It can't be undone.",
+      "Clear current and set-aside local data? This removes the stored copy on this device. It can't be undone.",
     failure: "The stored copy could not be removed. Storage is unavailable or blocked."
   }
 } as const;
@@ -9645,8 +9645,8 @@ export function M1Chat({
         className="flex flex-wrap items-center justify-between gap-2 text-m1-sm leading-5 text-m1-ink-3"
       >
         <span>
-          Can&apos;t reach the model&apos;s router. Your chats stay readable; sending resumes when
-          it&apos;s reachable.
+          Can&apos;t reach the AI service. Your chats stay readable; sending resumes when it&apos;s
+          reachable.
         </span>
         <M1Button
           type="button"
@@ -9665,7 +9665,7 @@ export function M1Chat({
           data-testid="m1-composer-notice"
           className="flex flex-wrap items-center justify-between gap-2 text-m1-sm leading-5 text-m1-ink-3"
         >
-          <span>Sync paused. This device isn&apos;t syncing this account.</span>
+          <span>Saving paused. This device isn&apos;t saving to your account.</span>
           <M1Button
             type="button"
             variant="secondary"
@@ -9686,7 +9686,7 @@ export function M1Chat({
         data-testid="m1-composer-notice"
         className="flex flex-wrap items-center justify-between gap-2 text-m1-sm leading-5 text-m1-ink-3"
       >
-        <span>Sync paused. This device isn&apos;t syncing this account.</span>
+        <span>Saving paused. This device isn&apos;t saving to your account.</span>
         <M1Button
           type="button"
           variant="secondary"
@@ -9962,10 +9962,10 @@ export function M1Chat({
                 <p className="mb-1.5">
                   {currentRecords.length > 0
                     ? history === null
-                      ? "Your local transcript is preserved in this browser and is not encrypted at rest. Clear it from Settings → Data."
+                      ? "Your local threads are saved in this browser and are not encrypted at rest. Clear them from Settings → Data."
                       : admitted && history.syncStatus?.type === "Synced"
                         ? "Your threads are saved to your account and encrypted. Clear them from Settings → Data to remove them from every device."
-                        : "Your threads are saved on this device and encrypted. They'll sync to your account when you're online. Clear them from Settings → Data to remove them from this device."
+                        : "Your threads are saved on this device and encrypted. They'll save to your account when you're online. Clear them from Settings → Data to remove them from this device."
                     : "Conversation storage is unavailable or blocked. Settings → Data can remove any stored copy."}
                 </p>
               ) : null}
@@ -10309,9 +10309,8 @@ export function M1Chat({
                       </p>
                     ) : (
                       <p className="text-m1-ink-2">
-                        This device is linked. Your chats can&apos;t download until it is admitted
-                        to the encrypted relay. Retry, or export and clear this device from Settings
-                        → Data.
+                        This device is linked. Your chats can&apos;t download until it is approved.
+                        Retry, or export and clear this device from Settings → Data.
                       </p>
                     )}
                     {onRelinkDevice === undefined && onRetrySync === undefined ? null : (

@@ -685,14 +685,14 @@ function OwnerLoading({
 
   return (
     <GateCard
-      title="Opening your workspace"
+      title="Opening your account"
       body="This only takes a moment."
       progress
       email={email}
       slow={
         slow ? (
           <SlowNotice actionLabel="Reload" onAction={reloadPage}>
-            This is taking longer than usual. The workspace has not opened yet.
+            This is taking longer than usual. Your account hasn't opened yet.
           </SlowNotice>
         ) : null
       }
@@ -723,7 +723,7 @@ function HistoryOpening({
       slow={
         slow ? (
           <SlowNotice actionLabel="Reload" onAction={reloadPage}>
-            This is taking longer than usual. The encrypted database has not opened yet.
+            This is taking longer than usual. Your saved threads haven't opened yet.
           </SlowNotice>
         ) : null
       }
@@ -734,7 +734,7 @@ function HistoryOpening({
 function OwnerUnavailable({ message, email }: { message: string; email: string | null }) {
   return (
     <GateCard
-      title="Local owner storage is unavailable"
+      title="Cottage can't save on this device"
       tone="error"
       body={message}
       email={email}
@@ -806,17 +806,17 @@ function LegacyOwnerReset({
       title="This device was set up with an older version of Cottage"
       tone="error"
       email={email}
-      body="This browser holds an old-style recovery phrase. Cottage can't convert it, so continuing would hide the threads you already have."
+      body="This browser still holds an older recovery record. Cottage can't read it, so continuing would hide the threads you already have."
       detail={
         <>
           <p>
-            The one-time pre-release reset deletes only this account's old phrase record in this
-            browser. It also replaces this account's relay registration, and other devices must sign
-            in again to sync. You will create a new encrypted workspace and a new recovery key next.
+            The one-time pre-release reset deletes only this account's old recovery record in this
+            browser. Your other devices are signed out and must sign in again. You'll set up a new
+            account and a new recovery key next.
           </p>
           <p className="mt-2">
-            If the old workspace has history you need, stop here and recover it with the old phrase
-            on a pre-upgrade build before resetting.
+            If you need your old threads, stop here and open them on a device that still uses the
+            older version before resetting.
           </p>
         </>
       }
@@ -1076,9 +1076,9 @@ function SyncRegistrationDialog({
             Use this device for your account?
           </h2>
           <p id={descriptionId} className="text-pretty text-m1-sm leading-5 text-m1-ink-2">
-            This replaces the sync registration with this device&apos;s key. Other devices stop
-            syncing until you link them again or restore with your current recovery key. This
-            can&apos;t be undone.
+            This makes this device the one that saves to your account. Other devices stop updating
+            until you link them again or restore with your current recovery key. This can&apos;t be
+            undone.
           </p>
         </div>
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
@@ -1502,7 +1502,7 @@ export function Onboarding({
 
         <div className="mt-8 border-t border-m1-line pt-5">
           <M1Button type="button" size="lg" className="w-full" onClick={onCreated} disabled={busy}>
-            {mode === "create" ? "Create workspace" : "Create account"}
+            Create account
           </M1Button>
           <p className="mt-2 text-m1-2xs leading-4 text-m1-ink-3">Start fresh on this device.</p>
         </div>
@@ -1718,9 +1718,8 @@ export function RecoveryKeyReveal({
                     Start over?
                   </AlertDialogTitle>
                   <AlertDialogDescription className="text-pretty text-m1-body text-m1-ink-2">
-                    This discards the workspace setup on this device and replaces this
-                    account&apos;s relay registration; other devices must sign in again to sync. It
-                    can&apos;t be undone.
+                    This discards this device's setup and signs out your other devices, so they must
+                    sign in again. It can&apos;t be undone.
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter className="mt-4 flex flex-col-reverse gap-3 sm:flex-row sm:gap-2 sm:justify-end sm:space-x-0">
@@ -1906,33 +1905,33 @@ function envelopeErrorText(error: unknown): string {
   if (error instanceof EnvelopeClientError) {
     switch (error.code) {
       case "not-found":
-        return "No account envelope was found for this recovery key. Check the key and the envelope service. No new workspace was created.";
+        return "Nothing was found for this recovery key. Check the key and try again. No new account was created.";
       case "rate-limited":
-        return "The envelope service is rate limiting requests. Wait a moment and try again.";
+        return "Too many attempts. Wait a moment and try again.";
       case "unavailable":
-        return "The envelope service is unavailable. The recovery key is unchanged; try again when it is reachable.";
+        return "Cottage's service is unavailable. Your recovery key is unchanged; try again when it's reachable.";
       case "misdirected":
         return "Cottage can't reach the server. Try again later.";
       case "stale-version":
-        return "A newer envelope already exists for this locator. Refusing to overwrite it.";
+        return "A newer copy already exists for this account. Nothing was overwritten.";
       case "rollback":
         return "This recovery key is older than the data saved here, so restoring is blocked to keep you safe. Contact support.";
       case "conflict":
-        return "The envelope service reported a version conflict. Refusing to overwrite it.";
+        return "Something changed while saving. Nothing was overwritten.";
       case "payload-too-large":
-        return "The envelope response was larger than the client limit. Refusing to open it.";
+        return "The response was too large to open. Nothing was changed.";
       case "invalid-request":
         return "Cottage couldn't use this recovery key. Check it and try again.";
       case "scope-deleted":
-        return "This workspace's envelope scope was deleted. Set up again.";
+        return "This account was reset. Set up again.";
       default:
-        return "The envelope service returned an invalid response. Restore is blocked.";
+        return "Cottage's service returned an unexpected response. Restore is blocked.";
     }
   }
   if (error instanceof Error && /timed out/i.test(error.message)) {
-    return "The envelope request timed out. Try again.";
+    return "The request timed out. Try again.";
   }
-  return "The envelope service could not be reached. Try again.";
+  return "Cottage's service could not be reached. Try again.";
 }
 
 function restoreErrorText(error: unknown): string {
@@ -1940,25 +1939,25 @@ function restoreErrorText(error: unknown): string {
   if (typeof error === "object" && error !== null && "code" in error) {
     const code = (error as { readonly code?: unknown }).code;
     if (code === "checksum") {
-      return "That recovery key does not pass its checksum. Check it and try again; no key derivation was attempted.";
+      return "That recovery key isn't valid. Check it and try again.";
     }
     if (code === "invalid-recovery-key") {
-      return "That recovery key is not valid. Check it and try again. No new workspace was created.";
+      return "That recovery key isn't valid. Check it and try again. No new account was created.";
     }
     if (code === "wrong-key") {
-      return "The envelope was found, but this recovery key does not unlock it. No new workspace was created.";
+      return "This recovery key doesn't match the saved account. No new account was created.";
     }
     if (code === "tampered-header") {
-      return "The envelope header is invalid or has been tampered with. Restore is blocked; no new workspace was created.";
+      return "The saved account couldn't be opened safely. Restore is blocked; no new account was created.";
     }
     if (code === "unsupported-version" || code === "unsupported-kdf") {
-      return "The envelope uses a format this client does not support. Restore is blocked.";
+      return "The saved account uses a format this version doesn't support. Restore is blocked.";
     }
     if (code === "invalid-envelope") {
-      return "The envelope is malformed. Restore is blocked; no new workspace was created.";
+      return "The saved account couldn't be opened. Restore is blocked; no new account was created.";
     }
   }
-  return "The envelope could not be opened. Restore is blocked; no new workspace was created.";
+  return "The saved account couldn't be opened. Restore is blocked; no new account was created.";
 }
 
 function joinRestoreErrorText(error: unknown): string {
@@ -2333,7 +2332,7 @@ export function M1App({
       const result = await access.reset();
       return result.kind === "ok" ? null : result.error;
     } catch {
-      return new WorkspaceAccessError("unavailable", "The workspace service could not be reached.");
+      return new WorkspaceAccessError("unavailable", "Cottage's service could not be reached.");
     }
   }, [ports.workspaceAccess]);
   const startAutoCreate = useCallback((userId: string) => {
@@ -3648,7 +3647,7 @@ export function M1App({
       await run();
     } catch {
       if (authEpochRef.current === epoch) {
-        setActionError("The local Account Secret could not be saved. No workspace was opened.");
+        setActionError("The local Account Secret could not be saved. No new account was created.");
       }
     } finally {
       if (authEpochRef.current === epoch) setBusy(false);
@@ -3766,7 +3765,7 @@ export function M1App({
         if (input.writeLocal) void envelopeClient.delete(input.locator).catch(() => {});
         return {
           saved: false,
-          error: "Sign-in changed before the workspace was saved. No workspace was opened.",
+          error: "Sign-in changed before your account was saved. No new account was created.",
           warning: null
         };
       }
@@ -3792,8 +3791,7 @@ export function M1App({
           }
           return {
             saved: false,
-            error:
-              "The local Account Secret could not be saved, so the envelope write was rolled back. Retry.",
+            error: "The local Account Secret could not be saved, so nothing was written. Retry.",
             warning: null
           };
         }
@@ -3802,14 +3800,14 @@ export function M1App({
           void envelopeClient.delete(input.locator).catch(() => {});
           return {
             saved: false,
-            error: "Sign-in changed before the workspace was saved. No workspace was opened.",
+            error: "Sign-in changed before your account was saved. No new account was created.",
             warning: null
           };
         }
       }
       const warning =
         put.partial === true
-          ? `The account envelope reached some services but failed at: ${(put.failedBases ?? []).join(", ")}. The workspace can open, but retry replication before relying on another service.`
+          ? `Saving reached some services but failed at: ${(put.failedBases ?? []).join(", ")}. Your account can open, but retry before relying on another service.`
           : null;
       return { saved: true, error: null, warning };
     },
@@ -3921,7 +3919,7 @@ export function M1App({
             setActionError(RESET_SUCCEEDED_CREATE_FAILED_COPY);
             setOwnerView({ status: "workspace-reset-claim", userId });
           } else {
-            setActionError("Couldn't create your workspace. Try again.");
+            setActionError("Couldn't create your account. Try again.");
           }
         }
         return;
@@ -3944,7 +3942,7 @@ export function M1App({
             setActionError(RESET_SUCCEEDED_CREATE_FAILED_COPY);
             setOwnerView({ status: "workspace-reset-claim", userId });
           } else {
-            setActionError("Couldn't create your workspace. Try again.");
+            setActionError("Couldn't create your account. Try again.");
           }
           return;
         }
@@ -3955,7 +3953,7 @@ export function M1App({
             setActionError(RESET_SUCCEEDED_CREATE_FAILED_COPY);
             setOwnerView({ status: "workspace-reset-claim", userId });
           } else {
-            setActionError("Couldn't create your workspace. Try again.");
+            setActionError("Couldn't create your account. Try again.");
           }
         }
         return;
@@ -3990,7 +3988,7 @@ export function M1App({
             setActionError(RESET_SUCCEEDED_CREATE_FAILED_COPY);
             setOwnerView({ status: "workspace-reset-claim", userId });
           } else {
-            setActionError("Couldn't create your workspace. Try again.");
+            setActionError("Couldn't create your account. Try again.");
           }
         }
         return;
@@ -4561,7 +4559,7 @@ export function M1App({
             setActionError(
               joinMode
                 ? "That key didn't work. Check you pasted all of it."
-                : "No account envelope was found for this recovery key. Check the key and the envelope service. No new workspace was created."
+                : "Nothing was found for this recovery key. Check the key and try again. No new account was created."
             );
           }
           return;
@@ -4735,7 +4733,7 @@ export function M1App({
       if (!(await ownerRecordMatches(view, storeState.store))) {
         if (authEpochRef.current === epoch) {
           setActionError(
-            "This workspace changed in another tab. Reload before starting over; nothing was cleared."
+            "This account changed in another tab. Reload before starting over; nothing was cleared."
           );
         }
         return;
@@ -4762,9 +4760,9 @@ export function M1App({
           if (authEpochRef.current === epoch) {
             setActionError(
               deleted === "mismatch"
-                ? "This workspace changed in another tab. Reload before starting over; nothing was deleted."
+                ? "This account changed in another tab. Reload before starting over; nothing was deleted."
                 : deleted === "held"
-                  ? "Another tab has this workspace open. Close it, then retry starting over."
+                  ? "Another tab has this account open. Close it, then retry starting over."
                   : "The local device data could not be deleted."
             );
           }
@@ -4951,7 +4949,7 @@ export function M1App({
         if (deleted === "held") {
           if (authEpochRef.current === epoch) {
             setActionError(
-              "Another tab has this workspace open. Close it, then retry deleting local data."
+              "Another tab has this account open. Close it, then retry deleting local data."
             );
             // Do not keep the held instance mounted; its next error would look
             // like unreadable history instead of a named lock conflict.
@@ -4963,7 +4961,7 @@ export function M1App({
           if (authEpochRef.current === epoch) {
             setActionError(
               deleted === "mismatch"
-                ? "This workspace changed in another tab. Reload before deleting local data; nothing was deleted."
+                ? "This account changed in another tab. Reload before deleting local data; nothing was deleted."
                 : "The local device data could not be deleted."
             );
           }
