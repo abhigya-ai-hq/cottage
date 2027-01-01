@@ -140,7 +140,7 @@ jobs:
   build-macos:
     name: Build signed universal macOS client
     needs: [validate, linux-agent-helpers]
-    runs-on: macos-14
+    runs-on: macos-15
     environment: release
     timeout-minutes: 120
     permissions:
