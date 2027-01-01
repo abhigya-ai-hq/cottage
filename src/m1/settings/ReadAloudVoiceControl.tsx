@@ -56,7 +56,7 @@ type VoiceNotice = "idle" | "saved" | "failed";
 function unavailableReason(code: string | null): string {
   switch (code) {
     case "model-missing":
-      return "the voice model is not in this build";
+      return "the voice model is not in this version";
     case "model-invalid":
       return "the voice model failed its check";
     case "runtime-missing":
@@ -64,9 +64,9 @@ function unavailableReason(code: string | null): string {
     case "no-output-device":
       return "there is no audio output";
     case null:
-      return "the bundled engine is unavailable";
+      return "the on-device voice is unavailable";
     default:
-      return "the bundled engine refused to start";
+      return "the on-device voice refused to start";
   }
 }
 
@@ -120,8 +120,8 @@ export function ReadAloudVoiceControl({ engine, storage }: ReadAloudVoiceControl
   if (presets.length === 0 && !bundled.supported) {
     const sentence = serviceVoice
       ? storedName !== null
-        ? `${bundledVoiceLabel(storedName)} is a desktop voice, so replies use the sealed service.`
-        : "Spoken by the sealed service: the reply text is sent to it."
+        ? `${bundledVoiceLabel(storedName)} is a desktop voice, so replies use the cloud voice.`
+        : "Spoken by the cloud voice: the reply text is sent off this device."
       : storedName !== null
         ? `${bundledVoiceLabel(storedName)} is a desktop voice, so replies use this device's voice.`
         : "Replies use this device's own voice.";
@@ -140,7 +140,7 @@ export function ReadAloudVoiceControl({ engine, storage }: ReadAloudVoiceControl
         }
       >
         <span className="truncate text-m1-sm text-m1-ink-2">
-          {serviceVoice ? "Sealed service" : "Device voice"}
+          {serviceVoice ? "Cloud voice" : "Device voice"}
         </span>
       </SettingRow>
     );
@@ -166,15 +166,15 @@ export function ReadAloudVoiceControl({ engine, storage }: ReadAloudVoiceControl
         ? "Saved."
         : cloud
           ? presets.length === 0
-            ? "Spoken by the sealed service: the reply text is sent to it."
-            : "Spoken by the sealed service: the reply text is sent to it. The bundled voice takes over if it can't be reached."
+            ? "Spoken by the cloud voice: the reply text is sent off this device."
+            : "Spoken by the cloud voice: the reply text is sent off this device. The on-device voice takes over if it can't be reached."
           : platform
             ? "Replies use this device's own voice. Choosing a preset or the cloud voice stores that choice."
             : stale !== null
-              ? `${bundledVoiceLabel(stale)} isn't in this build, so replies use the default voice.`
+              ? `${bundledVoiceLabel(stale)} isn't in this version, so replies use the default voice.`
               : presets.length === 0
-                ? "Replies use the device's own voice. The cloud voice sends the reply text to the sealed service."
-                : "On this device only.";
+                ? "Replies use this device's own voice. The cloud voice sends the reply text off this device."
+                : "";
 
   function save(next: ReturnType<typeof readPreferences>): void {
     setNotice(writePreferences(next, storage) ? "saved" : "failed");
@@ -253,7 +253,7 @@ export function ReadAloudVoiceControl({ engine, storage }: ReadAloudVoiceControl
             select whose only entry is the current one is a door that locks
             behind the reader. */}
         <option value={PLATFORM_VALUE}>Device voice</option>
-        <option value={CLOUD_VALUE}>Cloud voice (sealed service)</option>
+        <option value={CLOUD_VALUE}>Cloud voice</option>
       </select>
     </SettingRow>
   );

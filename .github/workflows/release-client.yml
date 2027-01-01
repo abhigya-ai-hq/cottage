@@ -142,7 +142,7 @@ jobs:
     needs: [validate, linux-agent-helpers]
     runs-on: macos-15
     environment: release
-    timeout-minutes: 120
+    timeout-minutes: 300
     permissions:
       contents: read
     env:
@@ -390,7 +390,7 @@ jobs:
             codesign --verify --strict --verbose=4 "$helper"
           done
 
-      - name: Build signed universal macOS bundles
+      - name: Build signed universal macOS app
         shell: bash
         env:
           COTTAGE_RELEASE_BUILD: "1"
@@ -398,13 +398,37 @@ jobs:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
-          APPLE_API_KEY_PATH: ${{ runner.temp }}/apple-api-key.p8
         run: |
           set -euo pipefail
           security unlock-keychain -p "$(cat "$APPLE_KEYCHAIN_PASSWORD_FILE")" "$APPLE_KEYCHAIN_PATH"
-          bunx tauri build --target universal-apple-darwin
+          # Sign the app only. Explicit notarization below bounds and reports Apple
+          # wait time instead of letting Tauri's implicit notarization hang until
+          # the job timeout.
+          unset APPLE_API_ISSUER APPLE_API_KEY APPLE_API_KEY_PATH || true
+          bunx tauri build --target universal-apple-darwin --bundles app
+
+      - name: Notarize and staple macOS app
+        shell: bash
+        env:
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          NOTARY_TIMEOUT_SECONDS: "5400"
+        run: |
+          set -euo pipefail
+          bundle_root="src-tauri/target/universal-apple-darwin/release/bundle"
+          shopt -s nullglob
+          apps=("$bundle_root"/macos/*.app)
+          if [ "${#apps[@]}" -ne 1 ]; then
+            echo "expected one universal .app, found ${#apps[@]} app(s)" >&2
+            exit 1
+          fi
+          app="${apps[0]}"
+          app_zip="$RUNNER_TEMP/cottage-app-notarize.zip"
+          rm -f "$app_zip"
+          ditto -c -k --sequesterRsrc --keepParent "$app" "$app_zip"
+          bash scripts/release/notarize.sh "$app_zip"
+          xcrun stapler staple "$app"
+          xcrun stapler validate "$app"
 
       - name: Verify signed universal macOS app
         shell: bash
@@ -413,13 +437,11 @@ jobs:
           bundle_root="src-tauri/target/universal-apple-darwin/release/bundle"
           shopt -s nullglob
           apps=("$bundle_root"/macos/*.app)
-          dmgs=("$bundle_root"/dmg/*.dmg)
-          if [ "${#apps[@]}" -ne 1 ] || [ "${#dmgs[@]}" -ne 1 ]; then
-            echo "expected one universal .app and one .dmg, found ${#apps[@]} app(s) and ${#dmgs[@]} DMG(s)" >&2
+          if [ "${#apps[@]}" -ne 1 ]; then
+            echo "expected one universal .app, found ${#apps[@]} app(s)" >&2
             exit 1
           fi
           app="${apps[0]}"
-          dmg="${dmgs[0]}"
           expected_identity="Developer ID Application: Abhigya AI Private Limited (UVLRK3ZDWK)"
           expected_team="UVLRK3ZDWK"
           fail() {
@@ -465,42 +487,33 @@ jobs:
           spctl --assess --type execute --verbose=4 "$app"
           {
             echo "COTTAGE_MACOS_APP_PATH=$app"
-            echo "COTTAGE_MACOS_DMG_SOURCE=$dmg"
           } >> "$GITHUB_ENV"
           echo "ok: signed universal macOS app verified at $app"
 
-      - name: Notarize and staple macOS disk image
+      - name: Create, sign, notarize and staple macOS disk image
         shell: bash
         env:
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          NOTARY_TIMEOUT_SECONDS: "5400"
         run: |
           set -euo pipefail
           expected_identity="Developer ID Application: Abhigya AI Private Limited (UVLRK3ZDWK)"
           final_dmg="release-dist/Cottage_${RELEASE_VERSION}_macos_universal.dmg"
           mkdir -p release-dist
-          cp "$COTTAGE_MACOS_DMG_SOURCE" "$final_dmg"
-          notary_json="$RUNNER_TEMP/dmg-notarytool-result.json"
-          submit_rc=0
-          xcrun notarytool submit "$final_dmg" \
-            --key "$APPLE_API_KEY_PATH" \
-            --key-id "$APPLE_API_KEY" \
-            --issuer "$APPLE_API_ISSUER" \
-            --wait --output-format json > "$notary_json" || submit_rc=$?
-          parse_notary_field() {
-            node -e '
-              const fs = require("node:fs");
-              const payload = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
-              process.stdout.write(String(payload[process.argv[2]] ?? ""));
-            ' "$notary_json" "$1"
+          dmg_stage=$(mktemp -d "${RUNNER_TEMP}/cottage-dmg-stage.XXXXXX")
+          dmg_cleanup() {
+            rm -rf "$dmg_stage"
           }
-          status=$(parse_notary_field status 2>/dev/null || true)
-          submission_id=$(parse_notary_field id 2>/dev/null || true)
-          if [ "$submit_rc" -ne 0 ] || [ "$status" != "Accepted" ]; then
-            echo "DMG notarization failed: submission id ${submission_id:-unknown}, status ${status:-unknown}" >&2
-            exit 1
-          fi
-          echo "DMG notarization accepted: submission ${submission_id}"
+          trap dmg_cleanup EXIT
+          ditto "$COTTAGE_MACOS_APP_PATH" "$dmg_stage/Cottage.app"
+          ln -s /Applications "$dmg_stage/Applications"
+          rm -f "$final_dmg"
+          hdiutil create -volname "Cottage" -srcfolder "$dmg_stage" -ov -format UDZO "$final_dmg" >/dev/null
+          security unlock-keychain -p "$(cat "$APPLE_KEYCHAIN_PASSWORD_FILE")" "$APPLE_KEYCHAIN_PATH"
+          codesign --force --sign "$APPLE_SIGNING_IDENTITY" --keychain "$APPLE_KEYCHAIN_PATH" --timestamp "$final_dmg"
+          bash scripts/release/notarize.sh "$final_dmg"
           xcrun stapler staple "$final_dmg"
           xcrun stapler validate "$final_dmg"
           codesign --verify --verbose=2 "$final_dmg"
@@ -586,6 +599,8 @@ jobs:
             "${APPLE_CERTIFICATE_PATH:-$RUNNER_TEMP/apple-cert.p12}" \
             "${APPLE_API_KEY_PATH:-$RUNNER_TEMP/apple-api-key.p8}" \
             "${APPLE_KEYCHAIN_PASSWORD_FILE:-$RUNNER_TEMP/cottage-keychain-password}" \
+            "$RUNNER_TEMP/app-notarytool-result.json" \
+            "$RUNNER_TEMP/cottage-app-notarize.zip" \
             "$RUNNER_TEMP/dmg-notarytool-result.json"
 
   build-linux-windows:

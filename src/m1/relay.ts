@@ -262,19 +262,21 @@ async function statusResult(response: Response): Promise<
       status: "blocked",
       reason: "public-lookup-unconfigured",
       message:
-        "Relay admission keys are not configured on the server, so this workspace cannot be registered."
+        "Device approval keys are not configured on the server, so this account can't be connected."
     };
   }
   if (response.status === 429) {
-    return retryable("rate-limited", "The relay is rate limiting admission. Try again shortly.");
+    return retryable(
+      "rate-limited",
+      "The service is limiting device approvals. Try again shortly."
+    );
   }
-  if (!response.ok)
-    return { status: "error", message: "The relay owner status could not be read." };
+  if (!response.ok) return { status: "error", message: "Your account status couldn't be read." };
   if (activeOwner(body)) return { status: "active", record: body };
   return {
     status: "blocked",
     reason: "inactive",
-    message: "This workspace is not active on the relay."
+    message: "This account isn't active on the service."
   };
 }
 
@@ -358,8 +360,11 @@ export async function registerRelayOwner(
       timeoutMs
     }).catch((error: unknown) => {
       if (isTimeout(error))
-        return retryable("timeout", "The relay status check timed out. Try again.");
-      return retryable("network", "The relay could not be reached. Check the relay and try again.");
+        return retryable("timeout", "The account status check timed out. Try again.");
+      return retryable(
+        "network",
+        "The service could not be reached. Check your connection and try again."
+      );
     });
     if (!(status instanceof Response)) return status;
 
@@ -383,30 +388,29 @@ export async function registerRelayOwner(
       timeoutMs
     );
   } catch (error) {
-    if (isTimeout(error))
-      return retryable("timeout", "The relay challenge request timed out. Try again.");
-    return retryable("network", "The relay could not be reached for a challenge.");
+    if (isTimeout(error)) return retryable("timeout", "The setup check timed out. Try again.");
+    return retryable("network", "The service could not be reached for setup.");
   }
 
   const challengeBody = await readJson(challengeResponse);
   if (challengeResponse.status === 429) {
-    return retryable("rate-limited", "The relay is rate limiting registration. Try again shortly.");
+    return retryable("rate-limited", "The service is limiting new devices. Try again shortly.");
   }
   if (challengeResponse.status === 503) {
     return {
       status: "configuration-error",
-      message: "Relay pass registration is not configured on the server."
+      message: "Device setup is not configured on the server."
     };
   }
   if (!challengeResponse.ok) {
-    return { status: "error", message: "The relay refused the registration challenge." };
+    return { status: "error", message: "The service refused the setup check." };
   }
 
   let challenge: ChallengeResponse;
   try {
     challenge = parseChallenge(challengeBody);
   } catch {
-    return { status: "error", message: "The relay returned an invalid registration challenge." };
+    return { status: "error", message: "The service returned an invalid setup check." };
   }
 
   let passBytes: Uint8Array;
@@ -414,7 +418,7 @@ export async function registerRelayOwner(
     passBytes = base64UrlDecode(input.pass.pass, undefined, "pass");
     base64UrlDecode(input.pass.passSignature, 64, "pass signature");
   } catch {
-    return { status: "error", message: "The relay pass is malformed." };
+    return { status: "error", message: "The setup code is malformed." };
   }
 
   let ownerProofSignature: Uint8Array;
@@ -429,7 +433,7 @@ export async function registerRelayOwner(
     });
     ownerProofSignature = input.identity.signOwnerProof(transcript);
   } catch {
-    return { status: "error", message: "The relay challenge or owner identity is malformed." };
+    return { status: "error", message: "The setup check or account identity is malformed." };
   }
 
   let registrationResponse: Response;
@@ -455,14 +459,13 @@ export async function registerRelayOwner(
       timeoutMs
     );
   } catch (error) {
-    if (isTimeout(error))
-      return retryable("timeout", "The relay registration request timed out. Try again.");
-    return retryable("network", "The relay could not be reached to register this workspace.");
+    if (isTimeout(error)) return retryable("timeout", "Device setup timed out. Try again.");
+    return retryable("network", "The service could not be reached to set up this account.");
   }
 
   const registrationBody = await readJson(registrationResponse);
   if (registrationResponse.status === 429) {
-    return retryable("rate-limited", "The relay is rate limiting registration. Try again shortly.");
+    return retryable("rate-limited", "The service is limiting new devices. Try again shortly.");
   }
   if (
     registrationResponse.status === 503 &&
@@ -470,12 +473,12 @@ export async function registerRelayOwner(
   ) {
     return {
       status: "configuration-error",
-      message: "Relay pass registration is not configured on the server."
+      message: "Device setup is not configured on the server."
     };
   }
   if (registrationResponse.ok) {
     if (activeOwner(registrationBody)) return { status: "admitted", record: registrationBody };
-    return { status: "error", message: "The relay registered the owner without an active status." };
+    return { status: "error", message: "The service set up this account without activating it." };
   }
 
   const code = errorBody(registrationBody);
@@ -483,7 +486,7 @@ export async function registerRelayOwner(
     return {
       status: "blocked",
       reason: "workspace-reset",
-      message: "This workspace was reset on another device. This device is read-only."
+      message: "This account was reset on another device. This device is read-only."
     };
   }
   if (registrationResponse.status === 409 && code === "already_registered") {
@@ -494,26 +497,23 @@ export async function registerRelayOwner(
       status: "blocked",
       reason: "registration-conflict",
       message:
-        "This owner already has a different relay registration. A refreshed admission pass or operator re-registration is required."
+        "This account is already set up on another device. A new device approval or operator re-registration is required."
     };
   }
   if (registrationResponse.status === 409 && code === "refresh_required") {
-    return retryable(
-      "refresh-required",
-      "The relay requires a refreshed admission pass. Try again."
-    );
+    return retryable("refresh-required", "The service needs a fresh device approval. Try again.");
   }
   if (registrationResponse.status === 409 && code === "quota_taken") {
     return {
       status: "blocked",
       reason: "quota-taken",
-      message: "This relay quota belongs to another workspace."
+      message: "This service quota belongs to another account."
     };
   }
   if (registrationResponse.status === 400) {
-    return { status: "error", message: "The relay rejected the registration request." };
+    return { status: "error", message: "The service rejected the device setup request." };
   }
-  return { status: "error", message: "The relay rejected this workspace registration." };
+  return { status: "error", message: "The service rejected this account setup." };
 }
 
 /**
@@ -539,7 +539,7 @@ export async function checkRelayAdmission(options: {
   const timeoutMs = options.timeoutMs ?? M1_RELAY_REQUEST_TIMEOUT_MS;
   const ownerId = options.appOwner?.id ?? options.ownerId;
   if (ownerId === undefined || ownerId === "") {
-    return { status: "error", message: "The relay owner identity is unavailable." };
+    return { status: "error", message: "This account couldn't be identified." };
   }
   const useDev = options.dev === true && (options.devToken?.trim() ?? "") !== "";
 
@@ -557,20 +557,20 @@ export async function checkRelayAdmission(options: {
         });
       } catch (error) {
         return isTimeout(error)
-          ? retryable("timeout", "The relay registration timed out. Try again.")
-          : retryable("network", "The relay could not be reached. Check the relay and try again.");
+          ? retryable("timeout", "Device setup timed out. Try again.")
+          : retryable(
+              "network",
+              "The service could not be reached. Check your connection and try again."
+            );
       }
       if (registered.status === 429) {
-        return retryable(
-          "rate-limited",
-          "The relay is rate limiting registration. Try again shortly."
-        );
+        return retryable("rate-limited", "The service is limiting new devices. Try again shortly.");
       }
       if (registered.status === 503) {
         return {
           status: "blocked",
           reason: "public-lookup-unconfigured",
-          message: "Relay admission is not configured on the server."
+          message: "Device approval is not configured on the server."
         };
       }
       if (!registered.ok) {
@@ -579,9 +579,9 @@ export async function checkRelayAdmission(options: {
           ? {
               status: "blocked",
               reason: "quota-taken",
-              message: "The relay already holds this owner's quota for another workspace."
+              message: "The service quota already belongs to another account."
             }
-          : { status: "error", message: "The relay rejected this development registration." };
+          : { status: "error", message: "The service rejected this development setup." };
       }
 
       const statusResponse = await getDevOwner({
@@ -595,24 +595,24 @@ export async function checkRelayAdmission(options: {
         return {
           status: "blocked",
           reason: "registration-required",
-          message: "Relay admission is required before threads can be saved."
+          message: "Device approval is required before threads can be saved."
         };
       }
       if (statusResponse.status === 429) {
         return retryable(
           "rate-limited",
-          "The relay is rate limiting admission checks. Try again shortly."
+          "The service is limiting device approval checks. Try again shortly."
         );
       }
       if (!statusResponse.ok) {
-        return { status: "error", message: "The relay owner status could not be read." };
+        return { status: "error", message: "Your account status couldn't be read." };
       }
       const body = await readJson(statusResponse);
       if (activeOwner(body)) return { status: "admitted", mode: "dev" };
       return {
         status: "blocked",
         reason: "inactive",
-        message: "This workspace is not active on the relay."
+        message: "This account isn't active on the service."
       };
     }
 
@@ -623,9 +623,12 @@ export async function checkRelayAdmission(options: {
       timeoutMs
     }).catch((error: unknown) => {
       if (isTimeout(error)) {
-        return retryable("timeout", "The relay status check timed out. Try again.");
+        return retryable("timeout", "The account status check timed out. Try again.");
       }
-      return retryable("network", "The relay could not be reached. Check the relay and try again.");
+      return retryable(
+        "network",
+        "The service could not be reached. Check your connection and try again."
+      );
     });
     if (!(statusResponse instanceof Response)) return statusResponse;
 
@@ -638,7 +641,7 @@ export async function checkRelayAdmission(options: {
         return {
           status: "blocked",
           reason: "registration-required",
-          message: "Relay pass registration requires an owner identity."
+          message: "Device setup requires a signed-in account."
         };
       }
       if (options.passSource === undefined) {
@@ -646,15 +649,14 @@ export async function checkRelayAdmission(options: {
           status: "blocked",
           reason: "pass-issuance-unconfigured",
           message:
-            "Relay pass issuance is not configured. This workspace needs a pass from the control plane before it can sync."
+            "Device setup is not configured. This account needs a device approval from the service before it can save."
         };
       }
       if (options.accountSecret === undefined) {
         return {
           status: "blocked",
           reason: "pass-issuance-unconfigured",
-          message:
-            "The local Account Secret is unavailable, so relay registration cannot be proven."
+          message: "The saved Account Secret is unavailable, so this device can't be approved."
         };
       }
 
@@ -697,7 +699,7 @@ export async function checkRelayAdmission(options: {
         }
         return retryable(
           "pass-source",
-          "Relay pass issuance failed. Try again when the control plane is available."
+          "Device setup failed. Try again when the service is available."
         );
       }
 
@@ -727,9 +729,12 @@ export async function checkRelayAdmission(options: {
           return registration;
       }
     }
-    return { status: "error", message: "The relay owner status could not be read." };
+    return { status: "error", message: "Your account status couldn't be read." };
   } catch {
-    return retryable("network", "The relay could not be reached. Check the relay and try again.");
+    return retryable(
+      "network",
+      "The service could not be reached. Check your connection and try again."
+    );
   }
 }
 
@@ -760,7 +765,7 @@ export async function checkRelayAdmissions(options: {
     // A build without a relay is a configuration error, not a lost connection:
     // retrying cannot fix it, and `admissionUnanswered` must not report it as
     // one.
-    return { status: "error", message: "No relay is configured. Set VITE_RELAY_WS_URLS." };
+    return { status: "error", message: "No service is configured. Set VITE_RELAY_WS_URLS." };
   }
 
   const results = await Promise.all(
@@ -842,7 +847,7 @@ export async function checkRelayAdmissions(options: {
   if (retry !== undefined && retry.result.status === "retryable") return retry.result;
   const error = results.find((entry) => entry.result.status === "error");
   if (error !== undefined && error.result.status === "error") return error.result;
-  return retryable("network", "No relay could be reached.");
+  return retryable("network", "The service could not be reached.");
 }
 
 /** Creates the owner-scoped WebSocket transport used by Evolu. */

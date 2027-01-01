@@ -1348,9 +1348,15 @@ test("continue opens the password question for an existing account", async () =>
   await goToPassword(tree, "  Person@Example.test ");
 
   expect(text(tree)).toContain("Enter your password");
-  expect(nodeText(tree.root.findByProps({ "data-testid": "m1-auth-email-chip" }))).toContain(
-    "Person@Example.test"
-  );
+  const chip = tree.root.findByProps({ "data-testid": "m1-auth-email-chip" });
+  expect(nodeText(chip)).toContain("Person@Example.test");
+  const chipClass = String(chip.props.className ?? "");
+  expect(chipClass).toContain("underline");
+  expect(chipClass).not.toContain("bg-m1-surface-2");
+  expect(chipClass).not.toContain("rounded-m1-sm");
+  expect(chipClass).not.toContain("px-3");
+  expect(chipClass).not.toContain("py-2");
+  expect(chipClass).not.toContain("inline-flex");
   expect(input(tree, "m1-auth-email")).toBeUndefined();
   expect(input(tree, "m1-auth-password")).toBeDefined();
   expect(button(tree, "Forgot password?")).toBeDefined();

@@ -857,6 +857,78 @@ test.describe("phone controls reach a 44px target", () => {
     expect(select?.hit).toBeGreaterThanOrEqual(43.5);
   });
 
+  test("the allowed-tools Advanced halo stays in its row when expanded", async ({ page }) => {
+    for (const [width, height] of [
+      [320, 760],
+      [390, 844],
+      [1280, 900]
+    ] as const) {
+      await openAny(page, "m1-settings--allowed-tools", width, height);
+      await page.evaluate(() => {
+        const items = [
+          ...document.querySelectorAll<HTMLDetailsElement>(
+            '[data-testid="m1-settings-allowed-tools"] details'
+          )
+        ];
+        items.forEach((item, index) => {
+          item.open = index === 1;
+        });
+        items[1]?.parentElement?.parentElement?.scrollIntoView({ block: "center" });
+      });
+      // Let the open state settle before reading the computed halo offset.
+      await page.waitForTimeout(100);
+
+      const { row0, row1 } = await page.evaluate(() => {
+        const root = document.querySelector('[data-testid="m1-settings-allowed-tools"]');
+        if (root === null) throw new Error("missing allowed tools");
+        const rows = [...root.querySelectorAll<HTMLElement>("ul > li")].map((row) => {
+          const summary = row.querySelector<HTMLElement>("summary");
+          if (summary === null) throw new Error("missing Advanced summary");
+          const box = summary.getBoundingClientRect();
+          const after = getComputedStyle(summary, "::after");
+          const haloHeight = Number.parseFloat(after.height);
+          // The open row grows by the revealed label, so the summary's bottom
+          // alone would place a bottom-anchored halo above the row.
+          const haloTop = box.bottom - Number.parseFloat(after.bottom) - haloHeight;
+          const rowBox = row.getBoundingClientRect();
+          return {
+            row: { top: rowBox.top, bottom: rowBox.bottom },
+            box: { left: box.left, bottom: box.bottom, width: box.width },
+            halo: { top: haloTop, bottom: haloTop + haloHeight, height: haloHeight }
+          };
+        });
+        if (rows.length < 2) throw new Error("expected two allowed tools");
+        return { row0: rows[0]!, row1: rows[1]! };
+      });
+
+      expect(row1.halo.height, `${width}px halo height`).toBeGreaterThanOrEqual(44);
+      expect(row1.halo.top, `${width}px halo clears row 0`).toBeGreaterThanOrEqual(
+        row0.row.bottom - 0.5
+      );
+      expect(row1.halo.bottom, `${width}px halo stays inside row 1`).toBeLessThanOrEqual(
+        row1.row.bottom + 0.5
+      );
+      expect(row1.halo.top, `${width}px halo starts within row 1`).toBeGreaterThanOrEqual(
+        row1.row.top - 0.5
+      );
+
+      const x = row0.box.left + row0.box.width / 2;
+      const y = row0.row.bottom - 2;
+      await page.touchscreen.tap(x, y);
+      await expect
+        .poll(() =>
+          page.evaluate(() =>
+            [
+              ...document.querySelectorAll<HTMLDetailsElement>(
+                '[data-testid="m1-settings-allowed-tools"] details'
+              )
+            ].map((details) => details.open)
+          )
+        )
+        .toEqual([true, true]);
+    }
+  });
+
   test("both disclosure lines keep their one-line height", async ({ page }) => {
     await openAny(page, "m1-settings--devices", 390, 844);
     await page.waitForSelector('[data-testid="sessions-removed-devices"]');

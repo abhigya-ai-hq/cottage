@@ -622,7 +622,7 @@ async function clearLocalData(tree: ReactTestRenderer): Promise<void> {
   await act(async () => {
     clear?.props.onClick();
   });
-  expect(text(tree)).toContain("Clear live and quarantined local data?");
+  expect(text(tree)).toContain("Clear current and set-aside local data?");
   await act(async () => {
     tree.root.findByProps({ "data-testid": "m1-clear-all-confirm-button" }).props.onClick();
     await Promise.resolve();
@@ -2804,7 +2804,7 @@ test("quarantines an unsupported stored document instead of deleting it", async 
   });
   await settle();
 
-  expect(text(root)).toContain("quarantined");
+  expect(text(root)).toContain("A copy was set aside");
   expect(storage.getItem(conversationStorageKey(TEST_USER))).toBe(raw);
   expect(JSON.parse(storage.getItem(conversationQuarantineKey(TEST_USER)) ?? "{}").data).toBe(raw);
 
@@ -2870,7 +2870,7 @@ test("reports nested malformed v1 data before the first write", async () => {
 
   const rendered = text(root);
   expect(rendered).toContain("invalid or oversized entries");
-  expect(rendered).toContain("quarantined");
+  expect(rendered).toContain("A copy was set aside");
   expect(storage.getItem(conversationStorageKey(TEST_USER))).toBe(raw);
   expect(JSON.parse(storage.getItem(conversationQuarantineKey(TEST_USER)) ?? "{}").data).toBe(raw);
   root.unmount();
@@ -4339,7 +4339,7 @@ test("clear all is its own row in Settings → Data, not inside the storage noti
   await openSettings(root, "data");
   const data = root.root.findByProps({ "aria-labelledby": "m1-settings-data" });
   expect(visibleText(data)).toContain(
-    "Removes this browser's stored copy for this account, including an unreadable quarantined copy."
+    "Removes this browser's stored copy for this account, including an unreadable copy set aside."
   );
 
   await act(async () => {
@@ -4351,7 +4351,7 @@ test("clear all is its own row in Settings → Data, not inside the storage noti
   expect(confirm.props["aria-modal"]).toBe("true");
   const question = root.root.findByProps({ id: confirm.props["aria-describedby"] });
   expect(visibleText(question)).toBe(
-    "Clear live and quarantined local data? This removes the stored copy on this device. It can't be undone."
+    "Clear current and set-aside local data? This removes the stored copy on this device. It can't be undone."
   );
 
   // Opening the question removes nothing; the second press is the action.
@@ -5994,7 +5994,7 @@ test("a router that cannot be reached leaves the transcript readable and pauses 
   // A lost path is not a rejected attestation: the blocking screen stays off.
   expect(rendered).not.toContain("The server didn't pass the check.");
   expect(rendered).toContain("Security not checked yet");
-  expect(rendered).toContain("Can't reach the model's router");
+  expect(rendered).toContain("Can't reach the AI service");
   expect(rendered).toContain(M1_START_COPY.hero);
   // One owner for the pause: the composer is disabled, not a second screen.
   expect(root.root.findByType("textarea").props.disabled).toBe(true);
@@ -6014,7 +6014,7 @@ test("a local-only admission leaves the composer quiet", async () => {
 
   expect(root.root.findByType("textarea").props.disabled).toBe(false);
   expect(root.root.findAllByProps({ "data-testid": "m1-composer-notice" })).toHaveLength(0);
-  expect(text(root)).not.toContain("Not syncing until this device is admitted");
+  expect(text(root)).not.toContain("Not saving to your account until this device is approved");
   expect(button(root, "Retry")).toBeUndefined();
   root.unmount();
 });
@@ -6032,7 +6032,7 @@ test("a replace-required admission offers a single-line action without retrying"
 
   expect(root.root.findByType("textarea").props.disabled).toBe(false);
   expect(root.root.findAllByProps({ "data-testid": "m1-composer-notice" })).toHaveLength(1);
-  expect(text(root)).toContain("This device isn't syncing this account.");
+  expect(text(root)).toContain("This device isn't saving to your account.");
   expect(button(root, "Retry")).toBeUndefined();
   await act(async () => {
     button(root, "Use this device for your account")?.props.onClick();
@@ -6131,7 +6131,7 @@ test("a rejected attestation stays blocking even when the platform is offline", 
 
   const rendered = text(root);
   expect(rendered).toContain("The server didn't pass the check.");
-  expect(rendered).not.toContain("Can't reach the model's router");
+  expect(rendered).not.toContain("Can't reach the AI service");
   expect(root.root.findByProps({ "aria-label": "Send message" }).props.disabled).toBe(true);
   root.unmount();
 });
@@ -6150,7 +6150,7 @@ test("an offline start does not hide a changed digest", async () => {
   await settle();
 
   expect(text(root)).toContain("This server's program changed.");
-  expect(text(root)).not.toContain("Can't reach the model's router");
+  expect(text(root)).not.toContain("Can't reach the AI service");
   expect(root.root.findByProps({ "aria-label": "Send message" }).props.disabled).toBe(true);
   root.unmount();
 });
@@ -6819,7 +6819,7 @@ test("a stale failure from the session a start replaced neither ends the new run
   // The reason survives, the failure copy never appears, and the run is still
   // live rather than ended.
   expect(text(root)).toContain("The model changed");
-  expect(text(root)).not.toContain("The sealed model service couldn't be reached.");
+  expect(text(root)).not.toContain("Cottage's AI service couldn't be reached.");
   expect(root.root.findAllByProps({ "aria-label": "Stop generating" })).toHaveLength(1);
 
   // And it really does stream: the replacement's reply paints as it arrives.
@@ -6865,7 +6865,7 @@ test("a failure inside the run being watched still reaches the person", async ()
   });
   await settle();
 
-  expect(text(root)).toContain("The agent run stopped unexpectedly.");
+  expect(text(root)).toContain("Cottage stopped unexpectedly.");
   expect(root.root.findAllByProps({ "aria-label": "Stop generating" })).toHaveLength(0);
   expect(hostButton(root, "Try again")).toBeDefined();
   root.unmount();
@@ -7397,7 +7397,7 @@ test("a rejected start shows the fixed note and clears in-flight", async () => {
   await submit(root, "Try the agent");
   await settle();
 
-  expect(text(root)).toContain("The agent couldn't start. Check the connection and try again.");
+  expect(text(root)).toContain("Cottage couldn't start. Check the connection and try again.");
   expect(root.root.findAllByProps({ "aria-label": "Stop generating" })).toHaveLength(0);
   expect(calls.prompt).toHaveLength(0);
   root.unmount();
@@ -7523,7 +7523,7 @@ test("a full device list says the answer was approved once only", async () => {
   expect(text(root)).toContain(
     "This device already allows the most tools it can, so this one is approved once only."
   );
-  expect(text(root)).not.toContain("The answer didn't reach the agent.");
+  expect(text(root)).not.toContain("The answer didn't reach Cottage.");
   root.unmount();
 });
 
@@ -7824,7 +7824,7 @@ test("a failed agent run offers Try again and re-prompts without a second user r
   });
   await settle();
 
-  expect(text(root)).toContain("The agent run stopped unexpectedly.");
+  expect(text(root)).toContain("Cottage stopped unexpectedly.");
   // The saved prompt is the one recovery the reader has besides discarding it.
   expect(hostButton(root, "Try again")).toBeDefined();
   expect(hostButton(root, "Discard")).toBeDefined();
@@ -7839,7 +7839,7 @@ test("a failed agent run offers Try again and re-prompts without a second user r
   expect(calls.prompt).toHaveLength(2);
   expect(calls.prompt[1]).toEqual({ conversationId, text: "Try the run" });
   expect(occurrences(messageLog(root), "Try the run")).toBe(1);
-  expect(text(root)).not.toContain("The agent run stopped unexpectedly.");
+  expect(text(root)).not.toContain("Cottage stopped unexpectedly.");
   expect(root.root.findAllByProps({ "aria-label": "Stop generating" })).toHaveLength(1);
   root.unmount();
 });
@@ -7882,7 +7882,7 @@ test("a settle that arrives with the run's failure keeps the reason", async () =
   });
   await settle();
 
-  expect(text(root)).toContain("The sealed model service couldn't be reached.");
+  expect(text(root)).toContain("Cottage's AI service couldn't be reached.");
   expect(text(root)).not.toContain("Send it again or discard the saved prompt.");
   expect(hostButton(root, "Try again")).toBeDefined();
   root.unmount();
@@ -8233,7 +8233,7 @@ test("a settled run with no stored row drops its live reasoning", async () => {
     expect(root.root.findAllByProps({ "data-testid": "m1-streaming-turn" })).toHaveLength(0);
     expect(root.root.findAllByProps({ "data-testid": "m1-thinking-toggle" })).toHaveLength(0);
     expect(text(root)).not.toContain("Thought for");
-    expect(text(root)).toContain("The agent stopped before it could finish. Try again.");
+    expect(text(root)).toContain("Cottage stopped before it could finish. Try again.");
     root.unmount();
   } finally {
     jest.useRealTimers();
@@ -8418,9 +8418,9 @@ test("a runtime error ends the run and names the real cause", async () => {
   // The code the runtime sent decides the sentence, exactly as a refused
   // command does; the generic "stopped before it could finish" would hide a
   // provider outage behind an unexplained failure.
-  expect(occurrences(text(root), "The sealed model service couldn't be reached.")).toBe(1);
-  expect(text(root)).not.toContain("The agent stopped before it could finish.");
-  expect(text(root)).not.toContain("The agent couldn't start.");
+  expect(occurrences(text(root), "Cottage's AI service couldn't be reached.")).toBe(1);
+  expect(text(root)).not.toContain("Cottage stopped before it could finish.");
+  expect(text(root)).not.toContain("Cottage couldn't start.");
   // The runtime's code and message are not user-facing copy.
   expect(text(root)).not.toContain("provider timed out");
   expect(text(root)).not.toContain("agent-provider-unavailable");
@@ -8463,8 +8463,8 @@ test("an unknown mid-run code reads as a stopped run, not a start that failed", 
 
   // The session had started before it failed, so "couldn't start" would be a
   // false claim about what the person just watched.
-  expect(occurrences(text(root), "The agent stopped before it could finish. Try again.")).toBe(1);
-  expect(text(root)).not.toContain("The agent couldn't start. Check the connection");
+  expect(occurrences(text(root), "Cottage stopped before it could finish. Try again.")).toBe(1);
+  expect(text(root)).not.toContain("Cottage couldn't start. Check the connection");
   expect(text(root)).not.toContain("channel closed");
   root.unmount();
 });
@@ -8496,7 +8496,7 @@ test("a generic run failure keeps its own sentence", async () => {
   });
   await settle();
 
-  expect(occurrences(text(root), "The agent run stopped unexpectedly.")).toBe(1);
+  expect(occurrences(text(root), "Cottage stopped unexpectedly.")).toBe(1);
   expect(text(root)).not.toContain("pi exited");
   expect(text(root)).not.toContain("agent-run-failed");
   root.unmount();
@@ -8877,11 +8877,21 @@ test("the start screen picks a project, and its folder reaches agent_start", asy
     now: () => NOW
   });
 
-  expect(visibleText(projectPickerTrigger(root))).toContain("No project");
+  const slot = root.root.findByProps({ "data-testid": "m1-project-slot" });
+  expect(slot.findAllByProps({ "data-testid": "m1-project-picker-trigger" })).toHaveLength(1);
+  expect(root.root.findAllByProps({ "data-testid": "m1-project-picker-trigger" })).toHaveLength(1);
+  expect(visibleText(projectPickerTrigger(root))).toBe("");
+  expect(projectPickerTrigger(root).props["aria-label"]).toBe(
+    "Project for this thread: No project"
+  );
+  expect(projectPickerTrigger(root).props["title"]).toBe("No project");
   await chooseProjectFromPicker(root, "Pilot renewal");
   await settle();
 
   expect(visibleText(projectPickerTrigger(root))).toContain("Pilot renewal");
+  expect(projectPickerTrigger(root).props["aria-label"]).toBe(
+    "Project for this thread: Pilot renewal"
+  );
 
   await submit(root, "Compare the two redlines");
   await settle();
@@ -8890,6 +8900,54 @@ test("the start screen picks a project, and its folder reaches agent_start", asy
   expect(calls.start[0]?.workspaceRoot).toBe("/Projects/pilot-renewal");
 
   root.unmount();
+});
+
+test("the default start and thread surfaces have no footer tray and keep the compact picker in the toolbar", async () => {
+  const storage = new MemoryStorage();
+  setProjectRoot(storage, "pilot", "/Projects/pilot-renewal");
+  const start = await render({
+    connect: async () => connection,
+    streamChat: fixtureStream,
+    storage,
+    conversationStorage: null,
+    history: projectHistory([], [PROJECT_A, PROJECT_B]),
+    now: () => NOW
+  });
+
+  expect(start.root.findAllByProps({ "data-testid": "m1-start-tray" })).toEqual([]);
+  expect(start.root.findAllByProps({ "data-testid": "m1-project-slot" })).toHaveLength(1);
+  expect(projectPickerTrigger(start).props["aria-label"]).toBe(
+    "Project for this thread: No project"
+  );
+  await chooseProjectFromPicker(start, "Pilot renewal");
+  await settle();
+  expect(start.root.findAllByProps({ "data-testid": "m1-start-tray" })).toEqual([]);
+  expect(visibleText(projectPickerTrigger(start))).toContain("Pilot renewal");
+  start.unmount();
+
+  const thread = await render({
+    connect: async () => connection,
+    streamChat: fixtureStream,
+    storage,
+    conversationStorage: null,
+    history: projectHistory(
+      [projectConversation("thread", "pilot", "Pilot thread")],
+      [PROJECT_A, PROJECT_B]
+    ),
+    now: () => NOW
+  });
+  await settle();
+
+  expect(thread.root.findAllByProps({ "data-testid": "m1-thread-tray" })).toEqual([]);
+  expect(thread.root.findAllByProps({ "data-testid": "m1-thread-console" })).toHaveLength(1);
+  expect(thread.root.findAllByProps({ "data-testid": "m1-project-slot" })).toHaveLength(1);
+  expect(visibleText(projectPickerTrigger(thread))).toContain("Pilot renewal");
+  expect(projectPickerTrigger(thread).props["aria-label"]).toBe(
+    "Project for this thread: Pilot renewal"
+  );
+  await openProjectPicker(thread);
+  expect(thread.root.findAllByProps({ role: "menuitemradio" }).length).toBeGreaterThan(0);
+  thread.unmount();
 });
 
 test("choosing a folder on the start screen creates a project for it", async () => {
@@ -9159,8 +9217,8 @@ test("a saved project folder needing approval keeps its root and retries only af
   // No picker opens on its own, and the saved root is untouched by the refusal.
   expect(picks).toBe(0);
   expect(getProjectRoot(storage, "pilot")).toBe("/Projects/pilot-renewal");
-  expect(text(root)).toContain("Approve this folder again to let the agent use it.");
-  expect(text(root)).not.toContain("The agent couldn't accept that request.");
+  expect(text(root)).toContain("Approve this folder again to let Cottage use it.");
+  expect(text(root)).not.toContain("Cottage couldn't accept that request.");
   expect(hostButton(root, "Re-approve folder")).toBeDefined();
 
   // Cancelling the picker leaves the failure and the saved root as they were.
@@ -9171,7 +9229,7 @@ test("a saved project folder needing approval keeps its root and retries only af
   expect(picks).toBe(1);
   expect(calls.start).toHaveLength(1);
   expect(getProjectRoot(storage, "pilot")).toBe("/Projects/pilot-renewal");
-  expect(text(root)).toContain("Approve this folder again to let the agent use it.");
+  expect(text(root)).toContain("Approve this folder again to let Cottage use it.");
 
   // A canonical choice updates the saved root and retries the same start once.
   nextPick = "/Projects/pilot-canonical";
@@ -9184,7 +9242,7 @@ test("a saved project folder needing approval keeps its root and retries only af
   expect(calls.start).toHaveLength(2);
   expect(calls.start[1]?.workspaceRoot).toBe("/Projects/pilot-canonical");
   expect(calls.prompt).toHaveLength(1);
-  expect(text(root)).not.toContain("Approve this folder again to let the agent use it.");
+  expect(text(root)).not.toContain("Approve this folder again to let Cottage use it.");
 
   root.unmount();
 });
@@ -9350,7 +9408,10 @@ test("a project folder drills in and returns to the project root", async () => {
   await settle();
 
   await act(async () => {
-    page.root.findByProps({ "aria-label": "Open drafts" }).props.onClick();
+    page.root
+      .findAllByType("button")
+      .find((node) => node.findAllByType("span").some((span) => span.props.title === "drafts"))
+      ?.props.onClick();
   });
   await settle();
   expect(listed).toEqual([null, "/Projects/pilot-renewal/drafts"]);
@@ -9886,7 +9947,7 @@ test("a saved-folder open refusal asks for re-approval", async () => {
   await settle();
 
   const notice = root.root.findByProps({ "data-testid": "m1-chat-files-notice" });
-  expect(visibleText(notice).trim()).toBe("Approve this folder again to let the agent use it.");
+  expect(visibleText(notice).trim()).toBe("Approve this folder again to let Cottage use it.");
   root.unmount();
 });
 
@@ -10717,13 +10778,13 @@ test("system Back closes a project and returns to the chat", async () => {
   });
 
   await openProjectPage(root, "Pilot renewal");
-  expect(root.root.findByProps({ "data-testid": "m1-project-slot" })).toBeDefined();
+  expect(root.root.findByProps({ "data-testid": "m1-project-page-slot" })).toBeDefined();
   expect(appBackStack.size()).toBe(1);
 
   expect(closeTopLayer()).toBe(true);
   await settle();
 
-  expect(root.root.findAllByProps({ "data-testid": "m1-project-slot" })).toHaveLength(0);
+  expect(root.root.findAllByProps({ "data-testid": "m1-project-page-slot" })).toHaveLength(0);
   expect(visibleText(root.root.findByProps({ "data-testid": "m1-skip-link" }))).toBe(
     "Skip to thread"
   );
@@ -11324,7 +11385,7 @@ test("a remote permission answer goes to the host, not the local runtime", async
     }
   ]);
   expect(calls.permissionReply).toHaveLength(0);
-  expect(text(root)).not.toContain("The answer didn't reach the agent.");
+  expect(text(root)).not.toContain("The answer didn't reach Cottage.");
   root.unmount();
 });
 
@@ -11371,7 +11432,7 @@ test("a remote permission answer that fails says so once and does not retry", as
 
   expect(remoteCalls.permissionReply).toHaveLength(1);
   expect(calls.permissionReply).toHaveLength(0);
-  expect(text(root)).toContain("The answer didn't reach the agent. Try again.");
+  expect(text(root)).toContain("The answer didn't reach Cottage. Try again.");
   // The card went: the daemon holds the request, and a second click cannot
   // answer it.
   expect(hostButton(root, "Once")).toBeUndefined();
@@ -11462,7 +11523,7 @@ test("a remote card without a live remote target never answers the local runtime
   await settle();
 
   expect(calls.permissionReply).toHaveLength(0);
-  expect(text(root)).toContain("The answer didn't reach the agent.");
+  expect(text(root)).toContain("The answer didn't reach Cottage.");
   root.unmount();
 });
 
@@ -11505,7 +11566,7 @@ test("a local write permission still answers the local runtime", async () => {
   expect(calls.permissionReply).toEqual([
     { conversationId, requestId: "request-4", confirmed: true, remember: false }
   ]);
-  expect(text(root)).not.toContain("The answer didn't reach the agent.");
+  expect(text(root)).not.toContain("The answer didn't reach Cottage.");
   root.unmount();
 });
 
@@ -11554,7 +11615,7 @@ test("a denied remote write that fails to reach the host says so once", async ()
     { conversationId: AGENT_CONVERSATION, requestId: "ap-4", approved: false, remember: false }
   ]);
   expect(calls.permissionReply).toHaveLength(0);
-  expect(text(root)).toContain("The answer didn't reach the agent. Try again.");
+  expect(text(root)).toContain("The answer didn't reach Cottage. Try again.");
   expect(hostButton(root, "Deny")).toBeUndefined();
   expect(hostButton(root, "Once")).toBeUndefined();
   root.unmount();

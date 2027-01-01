@@ -1486,7 +1486,7 @@ test("IndexedDB open failure is visible and starts no runtime", async () => {
     )
   });
 
-  expect(text(root)).toContain("Local owner storage is unavailable");
+  expect(text(root)).toContain("Cottage can't save on this device");
   expect(text(root)).not.toContain("Start using Cottage");
   // A fatal gate has no step to announce.
   expect(root.root.findAllByProps({ "aria-current": "step" })).toHaveLength(0);
@@ -1805,7 +1805,7 @@ test("a failed envelope PUT keeps the recovery key visible and blocks continuati
   await flush(50);
 
   expect(text(root)).toContain("Save your recovery key");
-  expect(text(root)).toContain("envelope service is unavailable");
+  expect(text(root)).toContain("Cottage's service is unavailable");
   expect(recoveryKeyText(root)).toBe(formatRecoveryKey(encodeRecoveryKey(recovery)));
   expect(await createAccountSecretStore(values, "user-a").load()).toBeNull();
 
@@ -1972,9 +1972,10 @@ test("restore warns when a newer envelope was present but invalid", async () => 
   await flush(400);
 
   const status = root.root.findByProps({ "data-testid": "m1-account-status" });
-  expect(status.props["aria-label"]).toContain("newer account envelope (version 2)");
+  expect(status.props["aria-label"]).toContain("A newer saved copy (version 2) failed to open.");
+  expect(status.props["aria-label"]).toContain("flagged as damaged and was not used");
   expect(status.props.title).toContain("restored version 1 instead");
-  expect(screenText(root)).not.toContain("newer account envelope (version 2)");
+  expect(screenText(root)).not.toContain("A newer saved copy (version 2)");
   expect(acquired).toEqual([expectedOwner.id]);
   const stored = (await createAccountSecretStore(values, "user-a").load()) as AccountSecretRecord;
   expect(stored.pinnedEnvelopeVersion).toBe(1);
@@ -2014,7 +2015,7 @@ test("a bad recovery-key checksum is rejected before any envelope request", asyn
   });
   await flush(30);
 
-  expect(text(root)).toContain("does not pass its checksum");
+  expect(text(root)).toContain("That recovery key isn't valid");
   expect(await createAccountSecretStore(values, "user-a").load()).toBeNull();
   expect(envelopes.puts).toBe(0);
   root.unmount();
@@ -2051,7 +2052,7 @@ test("missing envelope and wrong key fail closed with distinct copy", async () =
     buttonContaining(root, "Restore")?.props.onClick();
   });
   await flush(40);
-  expect(text(root)).toContain("No account envelope was found");
+  expect(text(root)).toContain("Nothing was found for this recovery key");
   expect(await createAccountSecretStore(values, "user-a").load()).toBeNull();
 
   // A different recovery key finds the envelope but fails the AEAD.
@@ -2094,7 +2095,7 @@ test("missing envelope and wrong key fail closed with distinct copy", async () =
     buttonContaining(root, "Restore")?.props.onClick();
   });
   await flush(400);
-  expect(text(root)).toContain("does not unlock it");
+  expect(text(root)).toContain("doesn't match the saved account");
   expect(await createAccountSecretStore(values, "user-a").load()).toBeNull();
   root.unmount();
 });
@@ -2449,7 +2450,7 @@ test("a replace-required admission waits for the explicit confirmation to arm re
       buttonContaining(root, "Use this device for your account")?.props.onClick();
     });
     await flush(20);
-    expect(screenText(root)).toContain("Other devices stop syncing until you link them again");
+    expect(screenText(root)).toContain("Other devices stop updating until you link them again");
     await act(async () => {
       buttonContaining(root, "Cancel")?.props.onClick();
     });
@@ -2506,7 +2507,7 @@ test("only the explicit Use this device for your account confirmation arms repla
     });
     await flush(20);
     expect(screenText(root)).toContain(
-      "Other devices stop syncing until you link them again or restore with your current recovery key"
+      "Other devices stop updating until you link them again or restore with your current recovery key"
     );
     expect(purposes).toHaveLength(1);
 
@@ -2551,7 +2552,7 @@ test("an admitted workspace surfaces a blocked relay with safe copy", async () =
     ...runtimePorts({ name: "fake", appOwner: owner } as unknown as M1EvoluRuntime["evolu"], [])
   });
 
-  await pollUntil(() => screenText(root).includes("Partly synced"), "the partial sync status");
+  await pollUntil(() => screenText(root).includes("Partly saved"), "the partial sync status");
   const status = root.root.findByProps({ "data-testid": "m1-account-status" });
   const detail = String(status.props.title);
   expect(detail).toContain("relay-b");
@@ -2642,7 +2643,7 @@ test("a refused pass stays quiet instead of offering a sign-in that cannot chang
     ...runtimePorts({ name: "fake", appOwner: owner } as unknown as M1EvoluRuntime["evolu"], [])
   });
 
-  await pollUntil(() => screenText(root).includes("Sync paused"), "the pass-refused status");
+  await pollUntil(() => screenText(root).includes("Saving paused"), "the pass-refused status");
   expect(screenText(root)).not.toContain("Sign in again");
   expect(screenText(root)).not.toContain("our servers refused this request");
   expect(buttonContaining(root, "Use this device for your account")).toBeUndefined();
@@ -2926,8 +2927,8 @@ test("the pre-release reset clears the old record and arms a replace for the new
     });
     await flush(30);
     expect(text(root)).toContain("Reset this account?");
-    expect(screenText(root)).toContain("replaces this account's relay registration");
-    expect(screenText(root)).toContain("other devices must sign in again");
+    expect(screenText(root)).toContain("Your other devices are signed out and must sign in again");
+    expect(screenText(root)).toContain("You'll set up a new account and a new recovery key next");
     expect(await values.get("mnemonic:user-a")).toBeDefined();
 
     await act(async () => {
@@ -4141,16 +4142,14 @@ test("a stalled owner storage open admits it is taking longer and offers a way o
   });
 
   // The step is announced, not just drawn.
-  expect(text(root)).toContain("Opening your workspace");
+  expect(text(root)).toContain("Opening your account");
   const status = root.root.findByProps({ "data-testid": "m1-gate-status" });
   expect(status.props.role).toBe("status");
   expect(status.props["aria-live"]).toBe("polite");
   expect(text(root)).not.toContain("taking longer than usual");
 
   await pollUntil(() => text(root).includes("taking longer than usual"), "the slow-gate notice");
-  expect(text(root)).toContain(
-    "This is taking longer than usual. The workspace has not opened yet."
-  );
+  expect(text(root)).toContain("This is taking longer than usual. Your account hasn't opened yet.");
   expect(buttonContaining(root, "Reload")).toBeDefined();
   root.unmount();
 });
@@ -5002,7 +5001,7 @@ test("a blocked admission keeps history readable and stays quiet in the composer
   });
 
   expect(text(root)).toContain("m1-composer");
-  expect(screenText(root)).toContain("Sync paused");
+  expect(screenText(root)).toContain("Saving paused");
   expect(root.root.findAllByProps({ "data-testid": "m1-composer-notice" })).toHaveLength(0);
   expect(buttonContaining(root, "Retry")).toBeUndefined();
   root.unmount();
@@ -5035,7 +5034,7 @@ test("a linked device that is not admitted says so instead of showing an empty c
 
   expect(text(root)).toContain("m1-linked-not-admitted");
   expect(text(root)).toContain("This device is linked");
-  expect(text(root)).toContain("can't download until it is admitted");
+  expect(text(root)).toContain("can't download until it is approved");
   root.unmount();
 });
 
@@ -6599,7 +6598,7 @@ test("a held local delete names the other tab and a retry succeeds", async () =>
   await flush(30);
 
   expect(deleteCalls).toBe(1);
-  expect(screenText(root)).toContain("Another tab has this workspace open");
+  expect(screenText(root)).toContain("Another tab has this account open");
   expect(root.root.findAllByProps({ "data-testid": "m1-removed-device" }).length).toBeGreaterThan(
     0
   );
@@ -6676,7 +6675,7 @@ test("a local delete aborts when another tab replaced the account record", async
 
   expect(deleteCalls).toBe(0);
   expect(await values.get("accountSecret:user-a")).toBeDefined();
-  expect(screenText(root)).toContain("This workspace changed in another tab");
+  expect(screenText(root)).toContain("This account changed in another tab");
   expect(root.root.findAllByProps({ "data-testid": "m1-removed-device" }).length).toBeGreaterThan(
     0
   );
@@ -7320,12 +7319,12 @@ describe("one-workspace onboarding gate", () => {
     };
   }
 
-  test("none state shows Create workspace without link or recovery", async () => {
+  test("none state shows Create account without link or recovery", async () => {
     const access = createFakeWorkspaceAccess({ state: { kind: "none" } });
     const { root } = await renderGate(access);
     const t = text(root);
     expect(t).toContain("Start using Cottage");
-    expect(t).toContain("Create workspace");
+    expect(t).toContain("Create account");
     expect(t).not.toContain("Link this device");
     expect(t).not.toContain("Use recovery key");
   });
@@ -7340,7 +7339,7 @@ describe("one-workspace onboarding gate", () => {
     const { root } = await renderGate(access);
     const t = text(root);
     expect(t).toContain("Link this device");
-    expect(t).not.toContain("Create workspace");
+    expect(t).not.toContain("Create account");
     expect(t).not.toContain("Create account");
   });
 
@@ -7353,7 +7352,7 @@ describe("one-workspace onboarding gate", () => {
   test("resetting non-retryable shows check-again copy", async () => {
     const access = createFakeWorkspaceAccess({ state: { kind: "resetting", retryable: false } });
     const { root } = await renderGate(access);
-    expect(text(root)).toContain("Reset is still in progress. Check again soon.");
+    expect(text(root)).toContain("Account reset is still in progress. Check again soon.");
   });
 
   test("check error shows Retry and never offers create", async () => {
@@ -7363,9 +7362,9 @@ describe("one-workspace onboarding gate", () => {
     });
     const { root } = await renderGate(access);
     const t = text(root);
-    expect(t).toContain("Couldn't open your workspace.");
+    expect(t).toContain("Couldn't open your account.");
     expect(t).toContain("Retry");
-    expect(t).not.toContain("Create workspace");
+    expect(t).not.toContain("Create account");
   });
 
   test("a local pending record reloads to the pending setup screen", async () => {
@@ -7399,7 +7398,7 @@ describe("one-workspace onboarding gate", () => {
       createPorts({ access, values, envelopes, secret, recovery, acquired })
     );
     await act(async () => {
-      buttonContaining(root, "Create workspace")?.props.onClick();
+      buttonContaining(root, "Create account")?.props.onClick();
     });
     await flush(50);
 
@@ -7428,14 +7427,14 @@ describe("one-workspace onboarding gate", () => {
       createPorts({ access, values, envelopes, secret, recovery, acquired })
     );
     await act(async () => {
-      buttonContaining(root, "Create workspace")?.props.onClick();
+      buttonContaining(root, "Create account")?.props.onClick();
     });
     await flush(50);
 
     expect(access.claimCalls.length).toBe(1);
     expect(access.reportCalls.length).toBe(1);
     expect(await createAccountSecretStore(values, "user-a").load()).toBeNull();
-    expect(text(root)).toContain("Create workspace");
+    expect(text(root)).toContain("Create account");
   });
 
   test("a PUT failure after claim keeps the pending record without re-claiming", async () => {
@@ -7449,7 +7448,7 @@ describe("one-workspace onboarding gate", () => {
       createPorts({ access, values, envelopes, secret, recovery, acquired })
     );
     await act(async () => {
-      buttonContaining(root, "Create workspace")?.props.onClick();
+      buttonContaining(root, "Create account")?.props.onClick();
     });
     await flush(50);
 
@@ -7471,14 +7470,14 @@ describe("one-workspace onboarding gate", () => {
       createPorts({ access, values, envelopes, secret, recovery, acquired })
     );
     await act(async () => {
-      buttonContaining(root, "Create workspace")?.props.onClick();
+      buttonContaining(root, "Create account")?.props.onClick();
     });
     await flush(50);
 
     expect(access.claimCalls.length).toBe(1);
     expect(access.reportCalls.length).toBe(0);
     expect(await createAccountSecretStore(values, "user-a").load()).toBeNull();
-    expect(text(root)).toContain("Create workspace");
+    expect(text(root)).toContain("Create account");
     expect(text(root)).not.toContain("Couldn't finish setup. Try again.");
   });
 
@@ -7585,7 +7584,7 @@ describe("one-workspace onboarding gate", () => {
     expect(envelopes.puts).toBe(1);
     expect(access.reportCalls.length).toBe(0);
     expect(await createAccountSecretStore(values, "user-a").load()).toBeNull();
-    expect(text(root)).toContain("Create workspace");
+    expect(text(root)).toContain("Create account");
     expect(text(root)).not.toContain("Your setup didn't finish.");
   });
 });
@@ -7608,6 +7607,7 @@ describe("workspace join and read-only reset", () => {
       readonly deleteEvoluDatabase?: M1AppPorts["deleteEvoluDatabase"];
       readonly values?: ReturnType<typeof createMemoryAccountSecretKeyValueStore>;
       readonly secret?: Uint8Array;
+      readonly reportRetryMs?: number;
     } = {}
   ) {
     const secret = options.secret ?? fixedBytes(61);
@@ -7630,6 +7630,7 @@ describe("workspace join and read-only reset", () => {
       ...(options.deleteEvoluDatabase === undefined
         ? {}
         : { deleteEvoluDatabase: options.deleteEvoluDatabase }),
+      ...(options.reportRetryMs === undefined ? {} : { reportRetryMs: options.reportRetryMs }),
       ...runtimePorts(
         { name: "fake", appOwner: createM1Owner(secret) } as unknown as M1EvoluRuntime["evolu"],
         acquired
@@ -7662,7 +7663,7 @@ describe("workspace join and read-only reset", () => {
     expect(t).toContain("Chrome on macOS");
     expect(t).toContain("Safari on iPhone");
     expect(t.indexOf("Chrome on macOS")).toBeLessThan(t.indexOf("Safari on iPhone"));
-    expect(t).not.toContain("Create workspace");
+    expect(t).not.toContain("Create account");
     expect(t).not.toContain("Start using Cottage");
 
     const toggle = root.root
@@ -7709,6 +7710,61 @@ describe("workspace join and read-only reset", () => {
     root.unmount();
   });
 
+  test("a transient report failure retries and saves the returned scope on success", async () => {
+    const access = createFakeWorkspaceAccess({
+      state: { kind: "none" },
+      reportOutcome: "error",
+      reportError: new WorkspaceAccessError("unavailable", "down"),
+      reportEnvelopeScope: "scope-after-retry"
+    });
+    const secret = fixedBytes(63);
+    const { root, values } = await renderReadyWithWorkspace({
+      access,
+      secret,
+      reportRetryMs: 20
+    });
+    await pollUntil(() => access.reportCalls.length === 1, "the first failed report");
+    expect((await createAccountSecretStore(values, "user-a").load())?.envelopeScope).toBeFalsy();
+
+    access.reportOutcome = "active";
+    access.reportError = null;
+    await pollUntil(() => access.reportCalls.length >= 2, "the retried background report");
+    await flush(40);
+    expect(access.reportCalls.length).toBe(2);
+    expect((await createAccountSecretStore(values, "user-a").load())?.envelopeScope).toBe(
+      "scope-after-retry"
+    );
+    root.unmount();
+  });
+
+  test("a reset verdict stops background report retries", async () => {
+    const access = createFakeWorkspaceAccess({
+      state: { kind: "none" },
+      reportOutcome: "workspace_reset"
+    });
+    const { root } = await renderReadyWithWorkspace({ access, reportRetryMs: 5 });
+    await pollUntil(
+      () => root.root.findAllByProps({ "data-testid": "m1-workspace-reset-banner" }).length > 0,
+      "the reset banner"
+    );
+    await flush(60);
+    expect(access.reportCalls.length).toBe(1);
+    root.unmount();
+  });
+
+  test("unmounting clears a pending report retry", async () => {
+    const access = createFakeWorkspaceAccess({
+      state: { kind: "none" },
+      reportOutcome: "error",
+      reportError: new WorkspaceAccessError("unavailable", "down")
+    });
+    const { root } = await renderReadyWithWorkspace({ access, reportRetryMs: 30 });
+    await pollUntil(() => access.reportCalls.length === 1, "the failed report");
+    root.unmount();
+    await flush(80);
+    expect(access.reportCalls.length).toBe(1);
+  });
+
   test("a report reset switches to read-only and preserves the visible draft", async () => {
     let resolveReport!: (result: { kind: "workspace_reset" }) => void;
     const reportPromise = new Promise<{ kind: "workspace_reset" }>((resolve) => {
@@ -7741,7 +7797,7 @@ describe("workspace join and read-only reset", () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
     const t = screenText(root);
-    expect(t).toContain("Your workspace was reset on another device.");
+    expect(t).toContain("Your account was reset on another device.");
     expect(t).toContain("This device is read-only.");
     const banner = root.root.findByProps({ "data-testid": "m1-workspace-reset-banner" });
     expect(banner.props.role).toBe("status");
@@ -7915,7 +7971,7 @@ describe("workspace destructive reset", () => {
     const t = screenText(root);
     expect(t).toContain("Delete threads and reset?");
     expect(t).toContain(
-      "Threads are deleted from Cottage. Other devices stop syncing and can still read the threads saved on them. This can't be undone."
+      "Threads are deleted from Cottage. Other devices stop updating and keep the threads saved on them. This can't be undone."
     );
     expect(t).toContain("Cancel");
     expect(t).toContain("Delete and reset");
@@ -8004,7 +8060,7 @@ describe("workspace destructive reset", () => {
     });
     await flush(20);
     expect(screenText(root)).toContain(
-      "Reset isn't available for this workspace yet. Nothing was deleted. Use your recovery key on this device, or open Cottage on another signed-in device, then try again. If you have neither, reset isn't possible."
+      "Reset isn't available for this account yet. Nothing was deleted. Use your recovery key on this device, or open Cottage on another signed-in device, then try again. If you have neither, reset isn't possible."
     );
     expect(access.resetCalls).toBe(2);
     expect(access.claimCalls.length).toBe(0);
@@ -8044,7 +8100,7 @@ describe("workspace destructive reset", () => {
     expect(access.resetCalls).toBe(1);
     expect(access.claimCalls.length).toBe(1);
     expect(screenText(root)).toContain(
-      "Your old workspace was reset, but the new one couldn't be created. Try again."
+      "Your old account was reset, but the new one couldn't be created. Try again."
     );
     access.claimError = null;
     await act(async () => {
@@ -8076,7 +8132,7 @@ describe("workspace destructive reset", () => {
     expect(access.claimCalls.length).toBe(1);
     expect(screenText(root)).toContain("Couldn't finish setup. Try again.");
     expect(screenText(root)).not.toContain(
-      "Your old workspace was reset, but the new one couldn't be created. Try again."
+      "Your old account was reset, but the new one couldn't be created. Try again."
     );
     const stored = await createAccountSecretStore(values, "user-a").load();
     expect(stored?.setupPending).toBe(true);
@@ -8095,7 +8151,7 @@ describe("workspace destructive reset", () => {
     await flush(40);
     expect(access.resetCalls).toBe(1);
     expect(access.claimCalls.length).toBe(0);
-    expect(screenText(root)).toContain("Reset isn't available for this workspace yet.");
+    expect(screenText(root)).toContain("Reset isn't available for this account yet.");
     expect(screenText(root)).toContain("Setup for this account didn't finish.");
 
     access.resetError = null;
@@ -8123,7 +8179,7 @@ describe("workspace destructive reset", () => {
     await flush(40);
     expect(access.resetCalls).toBe(1);
     expect(screenText(root)).toContain("Reset didn't finish. Try again.");
-    expect(screenText(root)).toContain("Your workspace is resetting. This can take a moment.");
+    expect(screenText(root)).toContain("Your account is resetting. This can take a moment.");
 
     access.resetError = null;
     access.state = { kind: "none" };
@@ -8160,7 +8216,7 @@ describe("workspace destructive reset", () => {
     await flush(40);
     expect(access.resetCalls).toBe(1);
     expect(access.claimCalls.length).toBe(0);
-    expect(screenText(root)).toContain("Reset isn't available for this workspace yet.");
+    expect(screenText(root)).toContain("Reset isn't available for this account yet.");
     expect(await values.get(accountSecretKey("user-a"))).toBeDefined();
 
     access.resetError = null;
@@ -8188,9 +8244,9 @@ describe("workspace destructive reset", () => {
       access.resetError = new WorkspaceAccessError("unavailable", "down");
       const values = createMemoryAccountSecretKeyValueStore();
       const root = await renderM1App(resetPorts({ access, values }));
-      await pollUntil(() => screenText(root).includes("Create workspace"), "onboarding create");
+      await pollUntil(() => screenText(root).includes("Create account"), "onboarding create");
       await act(async () => {
-        exactButton(root, "Create workspace")?.props.onClick();
+        exactButton(root, "Create account")?.props.onClick();
       });
       await flush(40);
       expect(access.resetCalls).toBe(1);
@@ -8200,7 +8256,7 @@ describe("workspace destructive reset", () => {
 
       access.resetError = null;
       await act(async () => {
-        exactButton(root, "Create workspace")?.props.onClick();
+        exactButton(root, "Create account")?.props.onClick();
       });
       await flush(80);
       expect(access.resetCalls).toBe(2);
@@ -8213,12 +8269,17 @@ describe("workspace destructive reset", () => {
     }
   });
 
-  test("removed-device delete resets before clearing local data and auto-creates", async () => {
+  test("removed-device delete clears local data only and lands an existing workspace on join", async () => {
     const secret = fixedBytes(83);
     const values = createMemoryAccountSecretKeyValueStore();
     await createAccountSecretStore(values, "user-a").save(recordFor("user-a", secret));
     const events: string[] = [];
-    const access = createFakeWorkspaceAccess({ state: { kind: "none" } });
+    const access = createFakeWorkspaceAccess({
+      state: {
+        kind: "exists",
+        devices: [{ label: "Safari on iPhone", lastSeenAt: "2026-12-10T12:00:00.000Z" }]
+      }
+    });
     const originalReset = access.reset.bind(access);
     access.reset = async () => {
       events.push("reset");
@@ -8267,13 +8328,16 @@ describe("workspace destructive reset", () => {
       root.root.findByProps({ "data-testid": "m1-removed-confirm-button" }).props.onClick();
     });
     await pollUntil(
-      () => screenText(root).includes("Save your recovery key"),
-      "the auto-created reveal"
+      () => screenText(root).includes("Your account is already set up"),
+      "the existing-workspace join screen"
     );
-    expect(access.resetCalls).toBe(1);
-    expect(access.claimCalls.length).toBe(1);
-    expect(events.slice(0, 1)).toEqual(["reset"]);
-    expect(events.indexOf("reset")).toBeLessThan(events.indexOf("delete"));
+    expect(access.resetCalls).toBe(0);
+    expect(access.claimCalls.length).toBe(0);
+    expect(events).not.toContain("reset");
+    expect(events).toContain("delete");
+    expect(screenText(root)).toContain("Safari on iPhone");
+    expect(screenText(root)).not.toContain("Save your recovery key");
+    expect(screenText(root)).not.toContain("Create workspace");
     root.unmount();
   });
 
@@ -8303,7 +8367,7 @@ describe("workspace destructive reset", () => {
     expect(access.resetCalls).toBe(1);
     expect(access.claimCalls.length).toBe(0);
     expect(await values.get("mnemonic:user-a")).toBeDefined();
-    expect(screenText(root)).toContain("Reset isn't available for this workspace yet.");
+    expect(screenText(root)).toContain("Reset isn't available for this account yet.");
 
     access.resetError = null;
     await act(async () => {

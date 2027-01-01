@@ -219,7 +219,7 @@ test("Permissions on compact keeps only Apps; capability controls stay in the co
   root.unmount();
 });
 
-test("Trust carries the report and one static disclosure, not permission controls", () => {
+test("Trust carries the report without permission controls or a separate mechanism note", () => {
   const root = renderSettings({
     tab: "trust",
     trustDetails: <div data-testid="trust-report">Full report</div>,
@@ -232,16 +232,11 @@ test("Trust carries the report and one static disclosure, not permission control
   expect(root.root.findAllByProps({ "data-testid": "m1-settings-local-bash" })).toHaveLength(0);
   expect(root.root.findAllByProps({ "data-testid": "m1-settings-web-search" })).toHaveLength(0);
   expect(root.root.findAllByProps({ "data-testid": "m1-settings-connectors" })).toHaveLength(0);
-
-  const note = root.root.findByProps({ "data-testid": "m1-settings-trust-controls-note" });
-  const copy = textContent(note);
-  expect(copy).toContain("sandboxed to the folder");
-  expect(copy).toContain("Kagi");
-  expect(copy).toContain("outside the enclave");
-  expect(copy).toContain("composer");
-  expect(note.findAll((node) => node.props.role === "switch")).toHaveLength(0);
-  expect(note.findAllByType("button")).toHaveLength(0);
-  expect(note.findAllByType("input")).toHaveLength(0);
+  expect(
+    root.root.findAllByProps({ "data-testid": "m1-settings-trust-controls-note" })
+  ).toHaveLength(0);
+  expect(root.root.findAll((node) => node.props.role === "switch")).toHaveLength(0);
+  expect(root.root.findAllByType("input")).toHaveLength(0);
 
   root.unmount();
 });
@@ -470,7 +465,7 @@ test("text size is stored per device and scales the document root", () => {
   // as saved before the first write.
   expect(
     textContent(root.root.findByProps({ "data-testid": "m1-settings-text-size-status" }))
-  ).toBe("On this device only.");
+  ).toBe("");
 
   act(() => button(root, "Larger")?.props.onClick());
 
@@ -623,13 +618,17 @@ test("a refused save still applies the size and says it will not survive a resta
 });
 
 test("describes what is stored in the mode the history actually uses", () => {
-  const synced = renderSettings({ tab: "data", historyMode: "synced", storageLabel: "Synced" });
+  const synced = renderSettings({
+    tab: "data",
+    historyMode: "synced",
+    storageLabel: "Saved to your account"
+  });
   expect(
     synced.root.findByProps({ children: "What this account keeps on our servers." })
   ).toBeDefined();
   // The state itself has one name and the row below carries it: the section
-  // description says where the data is, so "Synced" appears exactly once.
-  expect(textContent(synced.root).match(/Synced/g) ?? []).toHaveLength(1);
+  // description says where the data is, so "Saved to your account" appears exactly once.
+  expect(textContent(synced.root).match(/Saved to your account/g) ?? []).toHaveLength(1);
   synced.unmount();
 
   // Local mode says "Saved on this device" a few lines below, so the section
@@ -687,6 +686,52 @@ test("the permissions tab lists the tools allowed on this device and revokes one
   // The row goes when the command answers.
   expect(root.root.findAllByProps({ children: "Send a message" })).toHaveLength(0);
   expect(root.root.findAllByProps({ children: "Make a payment" }).length).toBeGreaterThan(0);
+
+  root.unmount();
+});
+
+test("each allowed-tools Advanced summary carries a row-aligned hit halo and keeps its native marker", async () => {
+  // The halo stays inside its own row when the disclosure is open, where the
+  // summary moves up by the first line of the revealed label.
+
+  const root = renderSettings({
+    tab: "permissions",
+    deviceGrants: {
+      grants: async () => ["payment_upi", "message_compose"],
+      grantRemove: async () => {},
+      grantsClear: async () => {}
+    }
+  });
+  await act(async () => {});
+
+  const summaries = root.root.findAllByType("summary");
+  expect(summaries.length).toBeGreaterThan(0);
+  for (const summary of summaries) {
+    const className: string = summary.props.className;
+    expect(className).toContain("relative");
+    expect(className).toContain("after:h-11");
+    expect(className).toContain("after:-bottom-1");
+    expect(className).toContain("md:after:h-9");
+    expect(className).toContain("md:after:bottom-0");
+    expect(className).toContain("[@media(hover:none)]:after:h-11");
+    expect(className).toContain("[@media(hover:none)]:after:-bottom-1");
+    expect(className).toContain("[@media(hover:none)]:group-open:after:-bottom-2");
+    expect(className).toContain("[@media(max-width:767px)]:group-open:after:-bottom-2");
+    expect(className).not.toContain("md:group-open:after:-bottom-2");
+    expect(className).toContain("after:w-full");
+    expect(className).toContain("after:content-['']");
+    expect(className).not.toContain("after:top-1/2");
+    expect(className).not.toContain("list-none");
+    expect(className).not.toContain("details-marker");
+    expect(className).toContain("cursor-pointer");
+
+    const details = summary.parent;
+    expect(details?.type).toBe("details");
+    expect(details?.props.className).toContain("group");
+
+    const row = details?.parent?.parent;
+    expect(row?.props.className).toContain("[@media(hover:none)]:min-h-11");
+  }
 
   root.unmount();
 });
@@ -824,19 +869,18 @@ test("a failed clear keeps the rows and says the update failed", async () => {
   root.unmount();
 });
 
-test("Trust disclosure is static and points to the composer for both controls", () => {
+test("Trust leaves mechanism facts to the report rather than a separate note", () => {
   const root = renderSettings({
     tab: "trust",
     deviceGrants: grantsPort(),
     trustDetails: <div data-testid="trust-report">Full report</div>
   });
 
-  const note = root.root.findByProps({ "data-testid": "m1-settings-trust-controls-note" });
-  expect(note.type).toBe("p");
-  expect(note.props.role).toBeUndefined();
-  expect(note.props.onClick).toBeUndefined();
-  expect(textContent(note)).toContain("Shell commands");
-  expect(textContent(note)).toContain("web search");
+  expect(root.root.findByProps({ "data-testid": "trust-report" })).toBeDefined();
+  expect(
+    root.root.findAllByProps({ "data-testid": "m1-settings-trust-controls-note" })
+  ).toHaveLength(0);
+  expect(textContent(root.root)).not.toContain("Kagi");
 
   root.unmount();
 });
@@ -873,7 +917,7 @@ test("offers Link a device and SSH setup only from Devices, not from Settings", 
   root.unmount();
 });
 
-test("offers Sync registration only while the composition root can open it and names when it is needed", () => {
+test("offers Save to your account only while the composition root can open it and names when it is needed", () => {
   const withoutRoot = renderSettings({ tab: "devices" });
   expect(
     withoutRoot.root.findAllByProps({ "data-testid": "m1-sync-registration-row" })
@@ -885,8 +929,8 @@ test("offers Sync registration only while the composition root can open it and n
   const root = renderSettings({ tab: "devices" });
 
   expect(root.root.findAllByProps({ "data-testid": "m1-sync-registration-row" })).toHaveLength(1);
-  expect(textContent(root.root)).toContain("Sync registration");
-  expect(textContent(root.root)).toContain("This device isn't syncing this account");
+  expect(textContent(root.root)).toContain("Save to your account");
+  expect(textContent(root.root)).toContain("This device isn't saving to your account");
 
   const row = root.root.findByProps({ "data-testid": "m1-sync-registration-row" });
   expect(row.props["aria-haspopup"]).toBe("dialog");
@@ -899,12 +943,12 @@ test("offers Sync registration only while the composition root can open it and n
   root.unmount();
 });
 
-test("Sync registration row reads as healthy when this device is already registered", () => {
+test("Save to your account row reads as healthy when this device is already registered", () => {
   const unregister = registerSyncRegistrationOpener(() => {}, false);
   const root = renderSettings({ tab: "devices" });
-  expect(textContent(root.root)).toContain("Sync registration");
-  expect(textContent(root.root)).toContain("This device syncs threads with your account");
-  expect(textContent(root.root)).not.toContain("isn't syncing this account");
+  expect(textContent(root.root)).toContain("Save to your account");
+  expect(textContent(root.root)).toContain("This device saves threads to your account");
+  expect(textContent(root.root)).not.toContain("isn't saving to your account");
   unregister();
   root.unmount();
 });

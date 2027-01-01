@@ -106,7 +106,7 @@ test("linking again names the new identity and does not reuse the old device", a
   const root = await render({ onRelink: () => (relinked += 1) });
 
   await click(root, "m1-removed-relink");
-  expect(text(root)).toContain("Linking again creates a new device identity");
+  expect(text(root)).toContain("Linking again sets this device up as new");
   expect(relinked).toBe(0);
 
   await click(root, "m1-removed-confirm-button");

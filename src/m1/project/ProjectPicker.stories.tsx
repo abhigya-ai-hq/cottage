@@ -133,3 +133,102 @@ export const Notice: Story = {
       />
     )
 };
+
+function compactFrame(children: ReactElement): ReactElement {
+  return (
+    <div className="flex min-h-[28rem] w-full items-end justify-center bg-m1-canvas p-8">
+      <div className="flex w-full max-w-[768px] flex-col gap-3">
+        <div className="m1-start-console" data-testid="m1-start-console">
+          <div className="flex items-center justify-between gap-2 px-4 pb-3 pt-2">
+            <div className="flex min-w-0 flex-1 items-center gap-1 pl-1 md:gap-2">
+              <span className="text-m1-sm font-medium text-m1-ink-3">GPT-OSS 120B</span>
+              {children}
+            </div>
+            <span className="shrink-0 text-m1-sm font-medium text-m1-ink-3">Send</span>
+          </div>
+        </div>
+        <div className="rounded-m1-lg border border-m1-line bg-m1-surface p-4 text-m1-sm text-m1-ink-3">
+          Do anything
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export const CompactNoProject: Story = {
+  name: "Compact · no project",
+  render: () =>
+    compactFrame(
+      <ProjectPicker
+        projects={[ATLAS, PILOT]}
+        currentProjectId={null}
+        draftTarget={LOCAL}
+        projectRoots={{ atlas: "/Projects/atlas" }}
+        canChooseFolder
+        canCreateProject
+        variant="compact"
+        onSelectProject={() => {}}
+        onChooseFolder={() => {}}
+        onCreateProject={async () => null}
+      />
+    )
+};
+
+export const CompactSelected: Story = {
+  name: "Compact · selected project",
+  render: () =>
+    compactFrame(
+      <ProjectPicker
+        projects={[ATLAS, PILOT]}
+        currentProjectId="pilot-renewal"
+        draftTarget={LOCAL}
+        projectRoots={{ atlas: "/Projects/atlas" }}
+        canChooseFolder
+        canCreateProject
+        variant="compact"
+        onSelectProject={() => {}}
+        onChooseFolder={() => {}}
+        onCreateProject={async () => null}
+      />
+    )
+};
+
+export const CompactNeedsProject: Story = {
+  name: "Compact · needs project",
+  render: () =>
+    compactFrame(
+      <ProjectPicker
+        projects={[ATLAS, PILOT]}
+        currentProjectId={null}
+        draftTarget={HOST}
+        projectTargets={{ "pilot-renewal": STUDIO }}
+        canChooseFolder
+        canCreateProject
+        variant="compact"
+        needsProject
+        onSelectProject={() => {}}
+        onChooseFolder={() => {}}
+        onCreateProject={async () => null}
+      />
+    )
+};
+
+export const CompactMenu: Story = {
+  name: "Compact · menu open",
+  render: () =>
+    compactFrame(
+      <ProjectPicker
+        projects={[ATLAS, PILOT]}
+        currentProjectId="pilot-renewal"
+        draftTarget={LOCAL}
+        projectRoots={{ atlas: "/Projects/atlas" }}
+        canChooseFolder
+        canCreateProject
+        variant="compact"
+        initialOpen
+        onSelectProject={() => {}}
+        onChooseFolder={() => {}}
+        onCreateProject={async () => null}
+      />
+    )
+};

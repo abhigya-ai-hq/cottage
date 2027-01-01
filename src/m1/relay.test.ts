@@ -193,7 +193,7 @@ test("a public 503 admission_not_configured is a blocked caveat, not owner refus
   expect(result.status).toBe("blocked");
   if (result.status === "blocked") {
     expect(result.reason).toBe("public-lookup-unconfigured");
-    expect(result.message).toContain("admission keys are not configured");
+    expect(result.message).toContain("approval keys are not configured");
   }
 });
 
@@ -440,7 +440,7 @@ test("503 admission_not_configured is a configuration error, not an owner refusa
   });
   expect(result).toEqual({
     status: "configuration-error",
-    message: "Relay pass registration is not configured on the server."
+    message: "Device setup is not configured on the server."
   });
 });
 
@@ -549,7 +549,7 @@ test("replace-required is a blocked reset verdict, not a retry loop", async () =
       async mint() {
         throw new PassSourceError(
           "replace-required",
-          "This account already has a workspace on the relay. Replace its relay registration to continue."
+          "This account is already set up. Use this device for your account to continue."
         );
       }
     }
@@ -557,8 +557,7 @@ test("replace-required is a blocked reset verdict, not a retry loop", async () =
   expect(result).toEqual({
     status: "blocked",
     reason: "replace-required",
-    message:
-      "This account already has a workspace on the relay. Replace its relay registration to continue."
+    message: "This account is already set up. Use this device for your account to continue."
   });
 });
 
@@ -573,7 +572,7 @@ test("a refused pass with no readable reason is blocked, not retryable", async (
       async mint() {
         throw new PassSourceError(
           "refused",
-          "The relay pass service refused this request without a reason. Sign in again, then retry."
+          "The service refused this request without a reason. Sign in again, then retry."
         );
       }
     }
@@ -581,15 +580,14 @@ test("a refused pass with no readable reason is blocked, not retryable", async (
   expect(result).toEqual({
     status: "blocked",
     reason: "pass-refused",
-    message:
-      "The relay pass service refused this request without a reason. Sign in again, then retry."
+    message: "The service refused this request without a reason. Sign in again, then retry."
   });
 });
 
 test("a sign-in or entitlement refusal is pass-refused, not an unconfigured build", async () => {
   const cases: Array<() => PassSourceError> = [
-    () => new PassSourceError("unauthorized", "Sign in again before requesting a relay pass."),
-    () => new PassSourceError("forbidden", "This account is not entitled to request a relay pass.")
+    () => new PassSourceError("unauthorized", "Sign in again before connecting this device."),
+    () => new PassSourceError("forbidden", "This account isn't allowed to connect this device.")
   ];
   for (const makeError of cases) {
     const { fetchImpl } = recordingFetch([() => jsonResponse(404, { error: "not_found" })]);
@@ -621,7 +619,7 @@ test("a refused replace is pass-refused and never re-offers replace", async () =
       async mint() {
         throw new PassSourceError(
           "refused",
-          "The relay refused to replace this account's registration. Sign in again with the current Account Secret, then retry."
+          "Our servers refused to switch this account to this device. Sign in again with the current Account Secret, then retry."
         );
       }
     }
@@ -712,12 +710,12 @@ test("a blocked relay is reported but does not pause sync through an admitted re
       {
         label: "relay-b",
         reason: "inactive",
-        message: "This workspace is not active on the relay."
+        message: "This account isn't active on the service."
       }
     ]);
     // The result carries the raw relay message for diagnostics only; the UI
     // composes its own safe reason text.
-    expect(result.blockedRelays?.[0]?.message).toBe("This workspace is not active on the relay.");
+    expect(result.blockedRelays?.[0]?.message).toBe("This account isn't active on the service.");
   }
 });
 
@@ -758,7 +756,7 @@ test("every relay blocked is a block, not a partial admission", async () => {
   expect(result).toEqual({
     status: "blocked",
     reason: "inactive",
-    message: "This workspace is not active on the relay."
+    message: "This account isn't active on the service."
   });
 });
 
@@ -779,7 +777,7 @@ test("with nothing admitted a blocked verdict outranks a retryable one", async (
   expect(result).toEqual({
     status: "blocked",
     reason: "inactive",
-    message: "This workspace is not active on the relay."
+    message: "This account isn't active on the service."
   });
 });
 
@@ -801,7 +799,7 @@ test("a failed request means the relay was never heard from, not that it refused
   expect(result).toEqual({
     status: "retryable",
     reason: "network",
-    message: "The relay could not be reached. Check the relay and try again."
+    message: "The service could not be reached. Check your connection and try again."
   });
   expect(admissionUnanswered(result)).toBe(true);
 });
@@ -821,7 +819,7 @@ test("a slow relay is unanswered, and is not called unreachable", async () => {
   expect(admissionUnanswered(result)).toBe(true);
   if (result.status === "retryable") {
     expect(result.reason).toBe("timeout");
-    expect(result.message).toBe("The relay status check timed out. Try again.");
+    expect(result.message).toBe("The account status check timed out. Try again.");
   }
 });
 
@@ -834,7 +832,7 @@ test("a server refusal, a rate limit and a success leave the relay answered", as
   expect(blocked).toEqual({
     status: "blocked",
     reason: "registration-required",
-    message: "Relay pass registration requires an owner identity."
+    message: "Device setup requires a signed-in account."
   });
   expect(admissionUnanswered(blocked)).toBe(false);
 
@@ -862,7 +860,7 @@ test("a build with no relay is a configuration error, not an offline device", as
   });
   expect(result).toEqual({
     status: "error",
-    message: "No relay is configured. Set VITE_RELAY_WS_URLS."
+    message: "No service is configured. Set VITE_RELAY_WS_URLS."
   });
   expect(admissionUnanswered(result)).toBe(false);
 });

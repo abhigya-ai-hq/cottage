@@ -716,7 +716,7 @@ test("the account footer prints the email and status line and opens the account 
   expect(trigger?.props["aria-expanded"]).toBe(true);
   const menu = healthy.root.findByProps({ role: "menu" });
   expect(menu.props["aria-label"]).toBe("Account menu");
-  expect(healthy.root.findAllByProps({ role: "menuitem" }).length).toBeGreaterThanOrEqual(5);
+  expect(healthy.root.findAllByProps({ role: "menuitem" }).length).toBeGreaterThanOrEqual(4);
   // No identity row duplicates the trigger: menu content is items only.
   expect(healthy.root.findAllByProps({ "data-testid": "m1-account-menu-account" })).toHaveLength(0);
   expect(healthy.root.findAllByProps({ "data-testid": "m1-account-menu-status" })).toHaveLength(0);
@@ -744,7 +744,7 @@ test("the account menu is keyboard-driven and returns focus to its trigger", asy
     button(root, "Account and settings")?.props.onClick();
   });
   // Opening focuses the first destination, not the trigger it came from.
-  expect(focused.at(-1)).toBe("m1-account-menu-instructions");
+  expect(focused.at(-1)).toBe("m1-account-menu-settings");
 
   const menu = root.root.findByProps({ role: "menu" });
   const items = [{ focus: () => focused.push("item-0") }, { focus: () => focused.push("item-1") }];

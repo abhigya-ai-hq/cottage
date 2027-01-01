@@ -266,12 +266,12 @@ export function teamSwitchErrorMessage(kind: string): string {
   switch (kind) {
     case "invalid":
     case "not-found":
-      return "That workspace is no longer available.";
+      return "That account is no longer available.";
     case "unauthenticated":
       return "Your session expired. Sign in again.";
     case "network":
       return "Couldn't reach the server. Check your connection and try again.";
     default:
-      return "Couldn't switch workspaces. Try again.";
+      return "Couldn't switch accounts. Try again.";
   }
 }

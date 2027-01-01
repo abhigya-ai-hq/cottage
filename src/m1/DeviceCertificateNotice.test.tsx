@@ -81,7 +81,7 @@ test("a notice can be dismissed without reporting an action", () => {
     );
   });
   const close = root.root.findByProps({ "data-testid": "m1-cert-notice-dismiss" });
-  expect(close.props["aria-label"]).toBe("Dismiss sync notice");
+  expect(close.props["aria-label"]).toBe("Dismiss notice");
   act(() => {
     close.props.onClick();
   });

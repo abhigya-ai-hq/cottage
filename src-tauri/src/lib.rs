@@ -457,6 +457,7 @@ pub fn run() {
             m1_auth::m1_control_token,
             m1_auth::m1_sign_out,
             m1_auth::m1_pass_fetch,
+            m1_auth::m1_workspace_fetch,
             m1_auth::m1_billing_overview,
             m1_auth::m1_billing_checkout,
             m1_auth::m1_billing_store_link,
@@ -712,6 +713,7 @@ pub fn run() {
             m1_auth::m1_control_token,
             m1_auth::m1_sign_out,
             m1_auth::m1_pass_fetch,
+            m1_auth::m1_workspace_fetch,
             m1_auth::m1_billing_overview,
             m1_auth::m1_billing_checkout,
             m1_auth::m1_billing_store_link,
@@ -837,6 +839,7 @@ pub fn run() {
             m1_auth::m1_control_token,
             m1_auth::m1_sign_out,
             m1_auth::m1_pass_fetch,
+            m1_auth::m1_workspace_fetch,
             m1_auth::m1_billing_overview,
             m1_auth::m1_billing_checkout,
             m1_auth::m1_billing_store_link,
@@ -1222,6 +1225,18 @@ mod agent_registration_tests {
             assert!(
                 handler.contains("m1_auth::m1_control_token"),
                 "handler {index} omits m1_auth::m1_control_token"
+            );
+        }
+    }
+
+    #[test]
+    fn every_shell_registers_the_workspace_fetch_command() {
+        let handlers = handler_lists();
+        assert_eq!(handlers.len(), 3, "desktop, Android and iOS handlers");
+        for (index, handler) in handlers.iter().enumerate() {
+            assert!(
+                handler.contains("m1_auth::m1_workspace_fetch"),
+                "handler {index} omits m1_auth::m1_workspace_fetch"
             );
         }
     }

@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowUp, AudioLines, Globe, Mic, MicOff, Paperclip, Square, X } from "lucide-react";
 import { cn } from "@/utils/utils";
 import { TrustNote } from "./TrustNote";
@@ -279,6 +279,7 @@ export function M1Composer({
   thinking = "default",
   onSelectThinking,
   defaultThinkingPickerOpen = false,
+  projectControl,
   webSearchEnabled = false,
   onToggleWebSearch,
   verifyingReason,
@@ -378,6 +379,8 @@ export function M1Composer({
   onSelectThinking?: (choice: M1ThinkingChoice) => void;
   /** Fixture seam: open the thinking list on first render. */
   defaultThinkingPickerOpen?: boolean;
+  /** Optional project control for the toolbar's choices row. */
+  projectControl?: ReactNode;
   /** Whether web search is on for this device. */
   webSearchEnabled?: boolean;
   /** Persists the web search switch. Absent hides the globe toggle. */
@@ -1884,6 +1887,11 @@ export function M1Composer({
           defaultOpen={defaultThinkingPickerOpen}
         />
       </div>
+      {projectControl === undefined || projectControl === null ? null : (
+        <div data-testid="m1-project-slot" className="flex min-w-0 shrink items-center">
+          {projectControl}
+        </div>
+      )}
     </>
   );
 

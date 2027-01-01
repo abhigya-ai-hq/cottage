@@ -344,7 +344,7 @@ test("a full store refuses before writing and says why", async () => {
         node.children.some(
           (child) =>
             typeof child === "string" &&
-            child === "You have 50 threads, the most this build keeps. Delete one to branch."
+            child === "You have 50 threads, the most this version keeps. Delete one to branch."
         )
     ).length
   ).toBeGreaterThan(0);

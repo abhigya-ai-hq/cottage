@@ -428,7 +428,7 @@ const BUSY_ACTION_NOTICE =
  * second error system here; these only name what happened.
  */
 const AGENT_STOPPED = "The reply is saved as far as it got.";
-const AGENT_PERMISSION_FAILED = "The answer didn't reach the agent. Try again.";
+const AGENT_PERMISSION_FAILED = "The answer didn't reach Cottage. Try again.";
 /**
  * The device list refused one more name. The answer still reached the agent,
  * so the card closes and the note says what the device did instead.
@@ -436,7 +436,7 @@ const AGENT_PERMISSION_FAILED = "The answer didn't reach the agent. Try again.";
 const AGENT_PERMISSION_GRANTS_FULL = "agent-grants-full";
 const AGENT_PERMISSION_ONCE_ONLY = "Approved once";
 /** A run that reported a code this build does not know had already started. */
-const AGENT_RUN_STOPPED = "The agent stopped before it could finish. Try again.";
+const AGENT_RUN_STOPPED = "Cottage stopped before it could finish. Try again.";
 /**
  * The remote helper lost the session it was running. One reconnect with the
  * same history gets the turn back; a second loss is a failure like any other.
@@ -480,7 +480,7 @@ const AGENT_MODEL_CHANGED =
 const NO_TRACE_ROWS: readonly ToolCallRow[] = [];
 const NO_TRACE_STEPS: readonly AgentTraceStep[] = [];
 /** Refusals before a branch is written; nothing is written and nothing moves. */
-const BRANCH_CHAT_CAP_NOTICE = `You have ${M1_MAX_STORED_CONVERSATIONS} threads, the most this build keeps. Delete one to branch.`;
+const BRANCH_CHAT_CAP_NOTICE = `You have ${M1_MAX_STORED_CONVERSATIONS} threads, the most this version keeps. Delete one to branch.`;
 const BRANCH_MESSAGE_CAP_NOTICE = `This thread is too long to branch. The limit is ${M1_MAX_STORED_MESSAGES} messages.`;
 const BRANCH_STORE_FAILURE = "The branch couldn't be created.";
 const BRANCH_ANNOUNCEMENT = "Branched to a new thread";
@@ -891,12 +891,12 @@ function quarantineNoticeFor(
   hydration: Extract<ConversationStoreRead, { status: "unreadable" | "unsupported" | "partial" }>
 ): string {
   if (hydration.status === "partial") {
-    return "Stored conversations contained invalid or oversized entries. A copy was quarantined; only valid, most recent data was loaded.";
+    return "Stored conversations contained invalid or oversized entries. A copy was set aside; only valid, most recent data was loaded.";
   }
   if (hydration.status === "unsupported") {
-    return "Stored conversations use an unsupported version. A copy was quarantined; this view starts empty.";
+    return "Stored conversations use an unsupported version. A copy was set aside; this view starts empty.";
   }
-  return "Your saved threads couldn't be opened. A copy was quarantined; this view starts empty.";
+  return "Your saved threads couldn't be opened. A copy was set aside; this view starts empty.";
 }
 
 function hydrationTruncation(hydration: ConversationStoreRead): {
@@ -4596,7 +4596,7 @@ function ChatPanel({
     : !liveSession
       ? "Model selection resumes after sign-in is confirmed."
       : trustStatus === "unreachable"
-        ? "Model selection is available after the router check."
+        ? "Model selection is available after the security check."
         : undefined;
   // A saved prompt with no reply does not lock the field. A send while one is
   // waiting continues the branch the saved prompt hangs from, so the two are
@@ -4876,6 +4876,28 @@ function ChatPanel({
       quote={quote}
       onClearQuote={() => setQuote(null)}
       variant={ordered.length === 0 ? "start" : "thread"}
+      projectControl={
+        <ProjectPicker
+          variant="compact"
+          projects={projects}
+          currentProjectId={
+            conversation === null ? (newChatProject?.id ?? null) : (conversation.projectId ?? null)
+          }
+          projectTargets={projectTargets}
+          draftTarget={draftTarget}
+          projectRoots={projectRoots}
+          canChooseFolder={canChooseFolder}
+          canCreateProject={canCreateProject}
+          onSelectProject={(projectId) => {
+            if (conversation === null) onSelectNewChatProject(projectId);
+            else onAssignConversationProject(conversation.id, projectId);
+          }}
+          onChooseFolder={onChooseProjectFolder}
+          onPickFolder={onPickProjectFolder}
+          onCreateProject={onCreateNewChatProject}
+          notice={null}
+        />
+      }
       model={activeModel}
       models={models}
       modelsState={modelsState}
@@ -4893,7 +4915,7 @@ function ChatPanel({
         supported: modelFor(models, activeModel).supportsImages === true,
         modelName: modelFor(models, activeModel).name,
         ...(agentMode && (remoteTarget !== null || controlRemoteActive)
-          ? { reason: "Photos aren't available in a remote agent session." }
+          ? { reason: "Photos aren't available when Cottage runs on another device." }
           : {})
       }}
       {...(processPhoto === undefined ? {} : { processPhoto })}
@@ -4925,10 +4947,12 @@ function ChatPanel({
     />
   );
 
+  const trayHasControls = executionDevice !== null || trayPermissionPicker !== null;
+  const trayHasContent = trayHasControls || pickerNotice !== null;
   // The start screen's attached tray continues under the composer once the
-  // first prompt lands, so the run target and project stay in the same place.
+  // first prompt lands. It exists only when it still carries a control or notice.
   const threadTray =
-    ordered.length > 0 ? (
+    ordered.length > 0 && trayHasContent ? (
       <div className="m1-start-tray" data-testid="m1-thread-tray">
         {pickerNotice ? (
           <div className="m1-start-tray-notices">
@@ -4941,41 +4965,23 @@ function ChatPanel({
             </p>
           </div>
         ) : null}
-        <div className="m1-start-tray-row">
-          {executionDevice === null ? null : (
-            <ExecutionDeviceControl
-              {...executionDevice}
-              variant="tray"
-              inlineNotice={false}
-              className="min-w-0 flex-1"
-            />
-          )}
-          <ProjectPicker
-            variant="tray"
-            projects={projects}
-            currentProjectId={conversation?.projectId ?? null}
-            projectTargets={projectTargets}
-            draftTarget={draftTarget}
-            projectRoots={projectRoots}
-            canChooseFolder={canChooseFolder}
-            canCreateProject={canCreateProject}
-            onSelectProject={(projectId) => {
-              if (conversation === null) onSelectNewChatProject(projectId);
-              else onAssignConversationProject(conversation.id, projectId);
-            }}
-            onChooseFolder={onChooseProjectFolder}
-            onPickFolder={onPickProjectFolder}
-            onCreateProject={onCreateNewChatProject}
-            notice={null}
-          />
-          {trayPermissionPicker}
-        </div>
+        {trayHasControls ? (
+          <div className="m1-start-tray-row">
+            {executionDevice === null ? null : (
+              <ExecutionDeviceControl
+                {...executionDevice}
+                variant="tray"
+                inlineNotice={false}
+                className="min-w-0 flex-1"
+              />
+            )}
+            {trayPermissionPicker}
+          </div>
+        ) : null}
       </div>
     ) : null;
   const composerSurface =
-    threadTray === null ? (
-      composer
-    ) : (
+    ordered.length > 0 ? (
       <div
         className="m1-thread-console"
         data-testid="m1-thread-console"
@@ -4984,6 +4990,8 @@ function ChatPanel({
         {composer}
         {threadTray}
       </div>
+    ) : (
+      composer
     );
 
   // Two disclosures live where the user writes: a discarded draft, and a
@@ -5529,7 +5537,7 @@ function ChatPanel({
                         {voiceOrb}
                         {composerSlot}
                       </div>
-                      {conversation === null ? (
+                      {conversation === null && trayHasContent ? (
                         <div className="m1-start-tray" data-testid="m1-start-tray">
                           {pickerNotice ? (
                             <div className="m1-start-tray-notices">
@@ -5542,32 +5550,19 @@ function ChatPanel({
                               </p>
                             </div>
                           ) : null}
-                          <div className="m1-start-tray-row">
-                            {executionDevice === null ? null : (
-                              <ExecutionDeviceControl
-                                {...executionDevice}
-                                variant="tray"
-                                inlineNotice={false}
-                                className="min-w-0 flex-1"
-                              />
-                            )}
-                            <ProjectPicker
-                              variant="tray"
-                              projects={projects}
-                              currentProjectId={newChatProject?.id ?? null}
-                              projectTargets={projectTargets}
-                              draftTarget={draftTarget}
-                              projectRoots={projectRoots}
-                              canChooseFolder={canChooseFolder}
-                              canCreateProject={canCreateProject}
-                              onSelectProject={onSelectNewChatProject}
-                              onChooseFolder={onChooseProjectFolder}
-                              onPickFolder={onPickProjectFolder}
-                              onCreateProject={onCreateNewChatProject}
-                              notice={null}
-                            />
-                            {trayPermissionPicker}
-                          </div>
+                          {trayHasControls ? (
+                            <div className="m1-start-tray-row">
+                              {executionDevice === null ? null : (
+                                <ExecutionDeviceControl
+                                  {...executionDevice}
+                                  variant="tray"
+                                  inlineNotice={false}
+                                  className="min-w-0 flex-1"
+                                />
+                              )}
+                              {trayPermissionPicker}
+                            </div>
+                          ) : null}
                         </div>
                       ) : null}
                     </div>
@@ -5596,12 +5591,13 @@ function ChatPanel({
             >
               {/* `overflow-clip` is a guard, not an active constraint: the
                 newest reply's rail is in flow, so the padding below it is real
-                clearance and a control's 44px hit halo stays inside it. 56px
-                below the last row keeps it clear of the composer sheet at 390,
-                where the sheet's gradient starts; 64px from `md` up matches the
-                wider gutter. The clip only keeps the scroll range equal to the
-                padding box if a future control grows past it. */}
-              <div className="mx-auto flex min-h-full w-full max-w-[896px] flex-col overflow-clip px-4 pt-6 pb-14 md:px-6 md:pb-16">
+                clearance and a control's 44px hit halo stays inside it. The
+                column fills the log and bottom-anchors its content, so a short
+                transcript sits 32px above the composer top edge (the visible
+                sheet/console border) and a long one scrolls with that same 32px
+                at the live edge. The clip only keeps the scroll range equal to
+                the padding box if a future control grows past it. */}
+              <div className="mx-auto flex min-h-full w-full max-w-[896px] flex-col justify-end overflow-clip px-4 pt-6 pb-8 md:px-6">
                 <div>
                   {remoteHostActivity}
                   <div className="mx-auto w-full max-w-[644px]">
@@ -5734,9 +5730,9 @@ const CLEAR_ALL_COPY = {
   },
   local: {
     label: "Clear local data",
-    hint: "Removes this browser's stored copy for this account, including an unreadable quarantined copy.",
+    hint: "Removes this browser's stored copy for this account, including an unreadable copy set aside.",
     question:
-      "Clear live and quarantined local data? This removes the stored copy on this device. It can't be undone.",
+      "Clear current and set-aside local data? This removes the stored copy on this device. It can't be undone.",
     failure: "The stored copy could not be removed. Storage is unavailable or blocked."
   }
 } as const;
@@ -9645,8 +9641,8 @@ export function M1Chat({
         className="flex flex-wrap items-center justify-between gap-2 text-m1-sm leading-5 text-m1-ink-3"
       >
         <span>
-          Can&apos;t reach the model&apos;s router. Your chats stay readable; sending resumes when
-          it&apos;s reachable.
+          Can&apos;t reach the AI service. Your chats stay readable; sending resumes when it&apos;s
+          reachable.
         </span>
         <M1Button
           type="button"
@@ -9665,7 +9661,7 @@ export function M1Chat({
           data-testid="m1-composer-notice"
           className="flex flex-wrap items-center justify-between gap-2 text-m1-sm leading-5 text-m1-ink-3"
         >
-          <span>Sync paused. This device isn&apos;t syncing this account.</span>
+          <span>Saving paused. This device isn&apos;t saving to your account.</span>
           <M1Button
             type="button"
             variant="secondary"
@@ -9686,7 +9682,7 @@ export function M1Chat({
         data-testid="m1-composer-notice"
         className="flex flex-wrap items-center justify-between gap-2 text-m1-sm leading-5 text-m1-ink-3"
       >
-        <span>Sync paused. This device isn&apos;t syncing this account.</span>
+        <span>Saving paused. This device isn&apos;t saving to your account.</span>
         <M1Button
           type="button"
           variant="secondary"
@@ -9757,7 +9753,7 @@ export function M1Chat({
                   : history.status !== "ready"
                     ? "Loading history"
                     : syncedViaRelay
-                      ? "Up to date"
+                      ? "Saved to your account"
                       : "Saving to your account";
   // The footer prints the short label; the full diagnostic stays in the
   // accessible name and tooltip so the notice slot remains its only visible home.
@@ -9962,10 +9958,10 @@ export function M1Chat({
                 <p className="mb-1.5">
                   {currentRecords.length > 0
                     ? history === null
-                      ? "Your local transcript is preserved in this browser and is not encrypted at rest. Clear it from Settings → Data."
+                      ? "Your local threads are saved in this browser and are not encrypted at rest. Clear them from Settings → Data."
                       : admitted && history.syncStatus?.type === "Synced"
                         ? "Your threads are saved to your account and encrypted. Clear them from Settings → Data to remove them from every device."
-                        : "Your threads are saved on this device and encrypted. They'll sync to your account when you're online. Clear them from Settings → Data to remove them from this device."
+                        : "Your threads are saved on this device and encrypted. They'll save to your account when you're online. Clear them from Settings → Data to remove them from this device."
                     : "Conversation storage is unavailable or blocked. Settings → Data can remove any stored copy."}
                 </p>
               ) : null}
@@ -10309,9 +10305,8 @@ export function M1Chat({
                       </p>
                     ) : (
                       <p className="text-m1-ink-2">
-                        This device is linked. Your chats can&apos;t download until it is admitted
-                        to the encrypted relay. Retry, or export and clear this device from Settings
-                        → Data.
+                        This device is linked. Your chats can&apos;t download until it is approved.
+                        Retry, or export and clear this device from Settings → Data.
                       </p>
                     )}
                     {onRelinkDevice === undefined && onRetrySync === undefined ? null : (
@@ -10474,7 +10469,7 @@ export function M1Chat({
                 reaches the screen edges and owns both bars itself. */}
             {openProject === null ? null : (
               <div
-                data-testid="m1-project-slot"
+                data-testid="m1-project-page-slot"
                 className="absolute inset-0 z-10 flex flex-col bg-m1-canvas pb-[var(--m1-safe-b)] pt-[var(--m1-safe-t)]"
               >
                 <ProjectHome

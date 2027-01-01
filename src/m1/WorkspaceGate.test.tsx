@@ -59,7 +59,7 @@ function gate(
 
 test("checking state shows the quiet status and no action", () => {
   const root = gate({ status: "checking" });
-  expect(text(root)).toContain("Checking workspace");
+  expect(text(root)).toContain("Checking your account");
   expect(root.root.findByProps({ "data-testid": "m1-gate-announcement" }).props.role).toBe(
     "status"
   );
@@ -122,7 +122,7 @@ test("check error shows retry and only requests a re-check", () => {
       }
     }
   );
-  expect(text(root)).toContain("Couldn't open your workspace.");
+  expect(text(root)).toContain("Couldn't open your account.");
   expect(text(root)).toContain("Check your connection and try again.");
   expect(buttons(root)).toEqual(["Retry"]);
   click(root, "Retry");
@@ -161,7 +161,7 @@ test("setup incomplete with a local pending record offers try again + delete", (
 
 test("resetting non-retryable is poll-only", () => {
   const root = gate({ status: "resetting", retryable: false });
-  expect(text(root)).toContain("Reset is still in progress. Check again soon.");
+  expect(text(root)).toContain("Account reset is still in progress. Check again soon.");
   expect(buttons(root)).toEqual(["Check again"]);
 });
 
@@ -175,7 +175,7 @@ test("resetting retryable calls reset to finish", () => {
       }
     }
   );
-  expect(text(root)).toContain("Your workspace is resetting. This can take a moment.");
+  expect(text(root)).toContain("Your account is resetting. This can take a moment.");
   expect(buttons(root)).toEqual(["Try again"]);
   click(root, "Try again");
   expect(tries).toBe(1);
@@ -192,7 +192,7 @@ test("reset-create-failed shows the reset-succeeded create copy and retries clai
     }
   );
   expect(text(root)).toContain(
-    "Your old workspace was reset, but the new one couldn't be created. Try again."
+    "Your old account was reset, but the new one couldn't be created. Try again."
   );
   expect(buttons(root)).toEqual(["Try again"]);
   click(root, "Try again");
