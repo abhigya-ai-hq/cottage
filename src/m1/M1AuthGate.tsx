@@ -39,6 +39,7 @@ import { NativeOAuthFailure } from "@/adapters/native/m1OAuthSignIn";
 import { isTauri } from "@/utils/platform";
 import { openExternalUrl } from "@/utils/openUrl";
 import { currentPasswordResetToken, stripPasswordResetToken } from "./passwordReset";
+import { parseReferralCode, pendingReferralCode } from "./referral/attribution";
 import type { M1AuthStatus, M1NativeSignInState } from "./useM1Auth";
 import { M1Button } from "./ui/M1Button";
 import { M1Field } from "./ui/M1Field";
@@ -458,6 +459,8 @@ export function M1AuthGate({
   // whether the address exists. Choosing it keeps the address already typed.
   const [canCreate, setCanCreate] = useState(false);
   const [troubleOpen, setTroubleOpen] = useState(initialTroubleOpen);
+  const [referralOpen, setReferralOpen] = useState(() => pendingReferralCode.peek() !== null);
+  const [referralCode, setReferralCode] = useState(() => pendingReferralCode.peek() ?? "");
   // The Google leg is separate from the password form: it has its own pending
   // flag and its own error row, so it never sets the form's error nonce or
   // moves focus into the form.
@@ -657,6 +660,12 @@ export function M1AuthGate({
     if (step === "create" && password.length < MIN_PASSWORD_LENGTH) {
       fail("Use a password of at least 12 characters.", "password");
       return;
+    }
+
+    if (parseReferralCode(referralCode) !== null) {
+      pendingReferralCode.store(referralCode);
+    } else {
+      pendingReferralCode.clear();
     }
 
     setPending(true);
@@ -929,6 +938,36 @@ export function M1AuthGate({
               }
             />
           )}
+
+          <div className="grid gap-2">
+            <div className="flex justify-center">
+              <TextButton
+                size="sm"
+                ariaLabel="Have a referral code?"
+                ariaExpanded={referralOpen}
+                ariaControls={referralOpen ? "m1-auth-referral-code" : undefined}
+                onClick={() => setReferralOpen((value) => !value)}
+                disabled={pending}
+              >
+                Have a referral code?
+              </TextButton>
+            </div>
+            {referralOpen && (
+              <M1Field
+                id="m1-auth-referral-code"
+                label="Referral code"
+                variant="rule"
+                type="text"
+                name="referral_code"
+                autoComplete="off"
+                spellCheck={false}
+                hint="You can add it after signing in too."
+                value={referralCode}
+                onChange={(event) => setReferralCode(event.target.value)}
+                disabled={pending}
+              />
+            )}
+          </div>
 
           {error && formError(ERROR_ID, error, errorRef, errorField === "form")}
 

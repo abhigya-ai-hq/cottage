@@ -39,6 +39,12 @@ import {
   type DeviceCertificateNoticeConfig
 } from "./DeviceCertificateNotice";
 import { useM1Auth } from "./useM1Auth";
+import {
+  applyPendingReferral,
+  captureReferralCodeFromUrl,
+  pendingReferralCode,
+  type ReferralClaimOutcome
+} from "./referral/attribution";
 import { ConnectorsPage } from "./connectors/ConnectorsPage";
 import { HostsPage } from "./hosts/HostsPage";
 import { markSshHostReady, sshHostReadinessKey } from "./hosts/sshReadiness";
@@ -6415,6 +6421,67 @@ export function M1Chat({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
+  // Capture once before the auth gate draws, so a link's code pre-fills the
+  // optional field and leaves the address bar.
+  const [initialReferralCapture] = useState<string | null>(() => {
+    if (typeof window === "undefined" || !window.location) return null;
+    return captureReferralCodeFromUrl(
+      typeof window.location.search === "string" ? window.location.search : "",
+      typeof window.location.pathname === "string" ? window.location.pathname : "/",
+      typeof window.location.hash === "string" ? window.location.hash : ""
+    );
+  });
+  const [referralNotice, setReferralNotice] = useState<string | null>(null);
+  const [referralRetry, setReferralRetry] = useState(false);
+  const referralAttemptedRef = useRef<string | null>(null);
+  const referralAliveRef = useRef(true);
+  const refreshBilling = billingOverview.refresh;
+  const billingStatus = billingOverview.state.status;
+  useEffect(() => {
+    referralAliveRef.current = true;
+    return () => {
+      referralAliveRef.current = false;
+    };
+  }, []);
+  const handleReferralOutcome = useCallback(
+    (outcome: ReferralClaimOutcome) => {
+      if (!referralAliveRef.current) return;
+      if (outcome.kind === "applied") {
+        setReferralNotice(null);
+        setReferralRetry(false);
+        void refreshBilling();
+      } else if (outcome.kind === "not_applied") {
+        setReferralNotice("Code not applied.");
+        setReferralRetry(false);
+      } else if (outcome.kind === "unavailable") {
+        setReferralNotice("We couldn't apply that code right now.");
+        setReferralRetry(true);
+      }
+    },
+    [refreshBilling]
+  );
+  useEffect(() => {
+    if (!liveSession) {
+      referralAttemptedRef.current = null;
+      return;
+    }
+    if (billingStatus !== "ready") return;
+    const code = pendingReferralCode.peek();
+    if (code === null || referralAttemptedRef.current === code) return;
+    referralAttemptedRef.current = code;
+    void applyPendingReferral(billing).then(handleReferralOutcome);
+  }, [
+    liveSession,
+    billingStatus,
+    billing,
+    handleReferralOutcome,
+    initialReferralCapture
+  ]);
+  function retryPendingReferral(): void {
+    if (pendingReferralCode.peek() === null) return;
+    setReferralRetry(false);
+    void applyPendingReferral(billing).then(handleReferralOutcome);
+  }
   const [deviceFileNotice, setDeviceFileNotice] = useState<string | null>(null);
   const [dismissedCertificateKey, setDismissedCertificateKey] = useState<string | null>(null);
   const certificateNoticeKey =
@@ -10267,6 +10334,27 @@ export function M1Chat({
               {readOnly ? <WorkspaceResetBanner onSignOutAndClear={onSignOutAndClear} /> : null}
 
               {readOnly ? null : deviceNotice}
+
+              {referralNotice ? (
+                <div
+                  role="status"
+                  data-testid="m1-referral-notice"
+                  className="flex shrink-0 items-center justify-between gap-3 border-b border-m1-line bg-m1-surface px-4 py-2 text-m1-sm text-m1-ink-2"
+                >
+                  <p>{referralNotice}</p>
+                  {referralRetry ? (
+                    <M1Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      data-testid="m1-referral-retry"
+                      onClick={retryPendingReferral}
+                    >
+                      Try again
+                    </M1Button>
+                  ) : null}
+                </div>
+              ) : null}
 
               {actionNotice ? (
                 <p

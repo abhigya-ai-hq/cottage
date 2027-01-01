@@ -74,6 +74,7 @@ import {
 } from "@/adapters/native/workspaceOpen";
 import type { DeviceCertificateNoticeCopy } from "./deviceCertificateCopy";
 import { appBackStack } from "./backStack";
+import { pendingReferralCode } from "./referral/attribution";
 
 const CODE_DIGEST = "ab".repeat(32);
 const TEST_USER = "user-1";
@@ -385,6 +386,7 @@ function accountAuth(initial: string | null): AuthPort {
 
 beforeEach(() => {
   clearToken();
+  pendingReferralCode.clear();
 });
 
 class MemoryStorage implements ConversationStorage {
@@ -12726,4 +12728,161 @@ test("a send release failure keeps releaseError and release_error through trust 
   const rendered = text(root);
   expect(rendered).toContain("release-conflict");
   root.unmount();
+});
+
+test("a pending referral code is claimed once after sign-in and refreshes the overview", async () => {
+  pendingReferralCode.store("FRIEND_1");
+  const claims: string[] = [];
+  let overviews = 0;
+  const base = planBilling();
+  const billing: BillingPort = {
+    ...base,
+    async getOverview() {
+      overviews += 1;
+      return base.getOverview();
+    },
+    async claimReferral(code) {
+      claims.push(code);
+      return { kind: "applied" };
+    }
+  };
+  const root = await render({
+    connect: async () => connection,
+    streamChat: fixtureStream,
+    storage: null,
+    conversationStorage: null,
+    billing
+  });
+  await settle();
+  await settle();
+  await settle();
+  expect(claims).toEqual(["FRIEND_1"]);
+  expect(pendingReferralCode.peek()).toBeNull();
+  expect(overviews).toBeGreaterThanOrEqual(2);
+  await act(async () => root.unmount());
+});
+
+test("not_applied clears the pending code and shows the neutral note once", async () => {
+  pendingReferralCode.store("FRIEND_2");
+  let claims = 0;
+  const billing: BillingPort = {
+    ...planBilling(),
+    async claimReferral() {
+      claims += 1;
+      return { kind: "not_applied" };
+    }
+  };
+  const root = await render({
+    connect: async () => connection,
+    streamChat: fixtureStream,
+    storage: null,
+    conversationStorage: null,
+    billing
+  });
+  await settle();
+  await settle();
+  await settle();
+  expect(claims).toBe(1);
+  expect(pendingReferralCode.peek()).toBeNull();
+  expect(text(root)).toContain("Code not applied.");
+  expect(root.root.findAllByProps({ "data-testid": "m1-referral-notice" })).toHaveLength(1);
+  await settle();
+  expect(claims).toBe(1);
+  await act(async () => root.unmount());
+});
+
+test("a network failure keeps the code for one manual retry only", async () => {
+  pendingReferralCode.store("FRIEND_3");
+  let claims = 0;
+  const billing: BillingPort = {
+    ...planBilling(),
+    async claimReferral() {
+      claims += 1;
+      return claims === 1 ? { kind: "unavailable" } : { kind: "applied" };
+    }
+  };
+  const root = await render({
+    connect: async () => connection,
+    streamChat: fixtureStream,
+    storage: null,
+    conversationStorage: null,
+    billing
+  });
+  await settle();
+  await settle();
+  await settle();
+  expect(claims).toBe(1);
+  expect(pendingReferralCode.peek()).toBe("FRIEND_3");
+  await settle();
+  await settle();
+  expect(claims).toBe(1);
+  await act(async () => {
+    root.root.findByProps({ "data-testid": "m1-referral-retry" }).props.onClick();
+  });
+  await settle();
+  await settle();
+  await settle();
+  expect(claims).toBe(2);
+  expect(pendingReferralCode.peek()).toBeNull();
+  expect(root.root.findAllByProps({ "data-testid": "m1-referral-notice" })).toHaveLength(0);
+  await act(async () => root.unmount());
+});
+
+test("a URL referral code is captured and cleaned while signed out, kept in memory only", async () => {
+  const replaced: unknown[][] = [];
+  const storageWrites: string[] = [];
+  const original = Reflect.get(globalThis, "window");
+  Reflect.set(globalThis, "window", {
+    location: {
+      href: "http://localhost/?ref=SAVE_1&utm=x",
+      search: "?ref=SAVE_1&utm=x",
+      pathname: "/",
+      hash: ""
+    },
+    history: {
+      state: { from: "test" },
+      replaceState: (...args: unknown[]) => replaced.push(args)
+    },
+    localStorage: {
+      getItem: () => null,
+      setItem: (key: string) => storageWrites.push(key),
+      removeItem: () => {}
+    },
+    matchMedia: (query: string) => ({
+      matches: query.startsWith("(max-width"),
+      addEventListener: () => {},
+      removeEventListener: () => {}
+    }),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    open: () => ({})
+  });
+  let claims = 0;
+  try {
+    const root = await render({
+      auth: signedInAuth({ getSession: async () => null }),
+      connect: async () => connection,
+      streamChat: fixtureStream,
+      storage: null,
+      conversationStorage: null,
+      billing: {
+        ...planBilling(),
+        async claimReferral() {
+          claims += 1;
+          return { kind: "applied" };
+        }
+      }
+    });
+    await settle();
+    expect(pendingReferralCode.peek()).toBe("SAVE_1");
+    expect(replaced).toEqual([[{ from: "test" }, "", "/?utm=x"]]);
+    expect(claims).toBe(0);
+    expect(storageWrites).toEqual([]);
+    await act(async () => root.unmount());
+    expect(pendingReferralCode.peek()).toBe("SAVE_1");
+  } finally {
+    pendingReferralCode.clear();
+    if (original === undefined) Reflect.deleteProperty(globalThis, "window");
+    else Reflect.set(globalThis, "window", original);
+  }
 });
