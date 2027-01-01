@@ -135,6 +135,11 @@ whisper-rs = "0.16"
 version = "=2.0.3"
 optional = true
 
+[target.'cfg(unix)'.dependencies]
+# Durable release-floor writes use O_NOFOLLOW on Unix; keep it in the normal
+# dependency graph so non-test library builds resolve it.
+libc = "0.2"
+
 [dev-dependencies]
 # The measurement harness reads peak RSS and CPU through `getrusage`, and builds
 # ORT tensors with the same ndarray the desktop OCR path already resolves.
