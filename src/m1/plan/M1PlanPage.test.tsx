@@ -6,11 +6,14 @@ import type {
   BillingCheckoutRequest,
   BillingCheckoutResult,
   BillingClaimReferralResult,
+  BillingCycle,
   BillingOverview,
   BillingOverviewResult,
+  BillingPaidPlanId,
   BillingPort,
   BillingPurchaseRequest,
   BillingPurchaseResult,
+  BillingStoreOffer,
   BillingRazorpayOpenOptions,
   BillingRotateReferralResult,
   BillingSubscription
@@ -99,6 +102,16 @@ function subscription(overrides: Partial<BillingSubscription> = {}): BillingSubs
   };
 }
 
+function localStoreOffer(overrides: Partial<BillingStoreOffer> = {}): BillingStoreOffer {
+  return {
+    productId: "ai.cottage.app.pro.monthly",
+    eligibleForTrial: true,
+    localizedPrice: "$29.99",
+    localizedPeriod: "month",
+    ...overrides
+  };
+}
+
 function fakePort(
   options: {
     readonly overview?: BillingOverview | BillingOverviewResult;
@@ -106,6 +119,10 @@ function fakePort(
     readonly checkout?: (request: BillingCheckoutRequest) => Promise<BillingCheckoutResult>;
     readonly openRazorpayCheckout?: (options: BillingRazorpayOpenOptions) => Promise<boolean>;
     readonly purchase?: (request: BillingPurchaseRequest) => Promise<BillingPurchaseResult>;
+    readonly getStoreOffer?: (
+      plan: BillingPaidPlanId,
+      cycle: BillingCycle
+    ) => Promise<BillingStoreOffer | null>;
     readonly externalCheckout?: boolean;
     readonly cancelSubscription?: () => Promise<BillingCancelResult>;
     readonly claimReferral?: (code: string) => Promise<BillingClaimReferralResult>;
@@ -118,6 +135,8 @@ function fakePort(
   const claimCodes: string[] = [];
   const requests: BillingCheckoutRequest[] = [];
   const purchaseRequests: BillingPurchaseRequest[] = [];
+  const storeOfferRequests: { readonly plan: BillingPaidPlanId; readonly cycle: BillingCycle }[] =
+    [];
   const queue = options.overviews ? [...options.overviews] : null;
   const port: BillingPort = {
     async getOverview(): Promise<BillingOverviewResult> {
@@ -142,6 +161,17 @@ function fakePort(
           async purchase(request: BillingPurchaseRequest): Promise<BillingPurchaseResult> {
             purchaseRequests.push(request);
             return options.purchase!(request);
+          }
+        }
+      : {}),
+    ...(options.getStoreOffer
+      ? {
+          async getStoreOffer(
+            plan: BillingPaidPlanId,
+            cycle: BillingCycle
+          ): Promise<BillingStoreOffer | null> {
+            storeOfferRequests.push({ plan, cycle });
+            return options.getStoreOffer!(plan, cycle);
           }
         }
       : {}),
@@ -175,6 +205,7 @@ function fakePort(
     port,
     requests,
     purchaseRequests,
+    storeOfferRequests,
     claimCodes,
     overviewCalls: () => overviewCalls,
     cancelCalls: () => cancelCalls,
@@ -1150,6 +1181,234 @@ test("native Android chooser uses Google Play copy and no web prices or currency
   expect(allText(root)).toContain(
     "Billed monthly through Google Play. Auto-renews each month through Google Play."
   );
+});
+
+function settledStoreOffer(
+  plan: BillingPaidPlanId,
+  cycle: BillingCycle
+): Promise<BillingStoreOffer> {
+  return Promise.resolve(
+    localStoreOffer({
+      productId:
+        plan === "pro"
+          ? "ai.cottage.app.pro.monthly"
+          : plan === "max"
+            ? "ai.cottage.app.max.monthly"
+            : "ai.cottage.app.ultra.monthly",
+      localizedPrice: cycle === "yearly" ? "$299.00" : "$29.99",
+      localizedPeriod: cycle === "yearly" ? "year" : "month"
+    })
+  );
+}
+
+test("native store trial pill and disclosure use localized store terms and purchase still opens the store", async () => {
+  for (const storePlatform of ["ios", "android"] as const) {
+    const storeName = storePlatform === "ios" ? "App Store" : "Google Play";
+    const ctaLabel = `Continue in ${storeName}`;
+    const { port, purchaseRequests, requests, storeOfferRequests } = fakePort({
+      purchase: async () => ({ kind: "cancelled" }),
+      getStoreOffer: settledStoreOffer
+    });
+    const root = await mount(port, { storePlatform });
+    await flush();
+
+    expect(storeOfferRequests).toEqual([{ plan: "pro", cycle: "yearly" }]);
+    const proCard = root.root.findByProps({ "data-testid": "m1-plan-native-card-pro" });
+    const maxCard = root.root.findByProps({ "data-testid": "m1-plan-native-card-max" });
+    expect(text(root.root.findByProps({ "data-testid": "m1-plan-pill-pro" })).trim()).toBe(
+      "Free trial"
+    );
+    expect(text(proCard)).toContain("Free trial, then $299.00 per year.");
+    const disclosure = root.root.findByProps({ "data-testid": "m1-plan-store-trial-pro" });
+    expect(text(disclosure)).toContain(
+      `Billed yearly through ${storeName}. Includes 12 monthly usage allowances, not all at once. Auto-renews each year through ${storeName}.`
+    );
+    expect(text(disclosure)).toContain(`${storeName} shows final price before you confirm.`);
+    expect(text(maxCard)).not.toContain("Free trial");
+    expect(root.root.findAllByProps({ "data-testid": "m1-plan-store-trial-max" })).toHaveLength(0);
+
+    const cta = buttonIn(proCard, ctaLabel);
+    expect(cta).toBeDefined();
+    await act(async () => cta?.props.onClick());
+    await flush();
+    expect(purchaseRequests).toEqual([{ plan: "pro", cycle: "yearly" }]);
+    expect(requests).toEqual([]);
+
+    await act(async () => {
+      root.root.findByProps({ "data-testid": "m1-plan-cycle-toggle" }).props.onClick();
+    });
+    await flush();
+    expect(storeOfferRequests).toEqual([
+      { plan: "pro", cycle: "yearly" },
+      { plan: "pro", cycle: "monthly" }
+    ]);
+    expect(text(proCard)).toContain("Free trial, then $29.99 per month.");
+    expect(text(root.root.findByProps({ "data-testid": "m1-plan-store-trial-pro" }))).toContain(
+      `Billed monthly through ${storeName}. Auto-renews each month through ${storeName}. ${storeName} shows final price before you confirm.`
+    );
+    root.unmount();
+  }
+});
+
+test("store offer without trial eligibility or local price never shows a trial pill or promise", async () => {
+  const cases: readonly {
+    readonly label: string;
+    readonly storePlatform: "ios" | "android";
+    readonly offer?: () => Promise<BillingStoreOffer | null>;
+  }[] = [
+    {
+      label: "ineligible",
+      storePlatform: "ios",
+      offer: async () =>
+        localStoreOffer({
+          eligibleForTrial: false,
+          localizedPrice: "STORE-PRICE-49",
+          localizedPeriod: "month"
+        })
+    },
+    {
+      label: "missing price",
+      storePlatform: "android",
+      offer: async () => localStoreOffer({ localizedPrice: "   ", localizedPeriod: "STORE-PERIOD" })
+    },
+    {
+      label: "missing period",
+      storePlatform: "ios",
+      offer: async () => localStoreOffer({ localizedPrice: "STORE-PRICE-59", localizedPeriod: "" })
+    },
+    {
+      label: "error",
+      storePlatform: "android",
+      offer: async () => {
+        throw new Error("local store unavailable");
+      }
+    },
+    {
+      label: "null",
+      storePlatform: "ios",
+      offer: async () => null
+    }
+  ];
+
+  for (const testCase of cases) {
+    const { port } = fakePort({
+      purchase: async () => ({ kind: "cancelled" }),
+      ...(testCase.offer ? { getStoreOffer: testCase.offer } : {})
+    });
+    const root = await mount(port, { storePlatform: testCase.storePlatform });
+    await flush();
+    const copy = allText(root);
+    expect(copy, testCase.label).not.toContain("Free trial");
+    expect(copy, testCase.label).not.toContain("STORE-PRICE");
+    expect(copy, testCase.label).not.toContain("STORE-PERIOD");
+    expect(
+      root.root.findAllByProps({ "data-testid": "m1-plan-store-trial-pro" }),
+      testCase.label
+    ).toHaveLength(0);
+    const proPill = root.root.findAllByProps({ "data-testid": "m1-plan-pill-pro" });
+    for (const pill of proPill) {
+      expect(text(pill), testCase.label).not.toContain("Free trial");
+    }
+    root.unmount();
+  }
+});
+
+test("phone ignores backend trial eligibility for every availability state", async () => {
+  for (const status of ["available", "ineligible", "review"] as const) {
+    for (const storePlatform of ["ios", "android"] as const) {
+      const storeName = storePlatform === "ios" ? "App Store" : "Google Play";
+      const backendTrial = trialOverview({
+        capabilities: {
+          trial: { web: true, desktop: true, phone: true },
+          referralAcquisition: false
+        },
+        trial: trialSummary({ status, eligible: true })
+      });
+      const { port, storeOfferRequests } = fakePort({
+        overview: backendTrial,
+        purchase: async () => ({ kind: "cancelled" }),
+        getStoreOffer: async () => localStoreOffer({ eligibleForTrial: false })
+      });
+      const root = await mount(port, { storePlatform });
+      await flush();
+      const copy = allText(root);
+
+      expect(copy).toContain(`Continue in ${storeName}`);
+      expect(copy).not.toMatch(/trial/i);
+      expect(copy).not.toContain("7 days free");
+      expect(storeOfferRequests).toEqual([{ plan: "pro", cycle: "monthly" }]);
+      expect(root.root.findAllByProps({ "data-testid": "m1-plan-access-panel" })).toHaveLength(1);
+      expect(text(root.root.findByProps({ "data-testid": "m1-plan-access-name" })).trim()).toBe(
+        "Free"
+      );
+      expect(root.root.findAllByProps({ "data-testid": "m1-plan-card-pro" })).toHaveLength(0);
+      expect(root.root.findAllByProps({ "data-testid": "m1-plan-chooser" })).toHaveLength(0);
+      root.unmount();
+    }
+  }
+});
+
+test("phone legacy trial-only overview remains neutral without store offer metadata", async () => {
+  const { port, requests } = fakePort({
+    overview: trialOverview(),
+    purchase: async () => ({ kind: "cancelled" })
+  });
+  const root = await mount(port, { storePlatform: "ios" });
+  await flush();
+  const copy = allText(root);
+  expect(copy).not.toMatch(/trial/i);
+  expect(copy).not.toContain("$");
+  expect(copy).toContain("Continue in App Store");
+  expect(root.root.findAllByProps({ "data-testid": "m1-plan-chooser" })).toHaveLength(0);
+  expect(requests).toEqual([]);
+  root.unmount();
+});
+
+test("phone hides referral acquisition, code, and web subscription links when capability is false", async () => {
+  const phoneOverview = referralOverview(
+    {
+      capabilities: {
+        trial: { web: true, desktop: true, phone: true },
+        referralAcquisition: false
+      }
+    },
+    { canClaim: true }
+  );
+  for (const storePlatform of ["ios", "android"] as const) {
+    const navigate: string[] = [];
+    const { port, requests } = fakePort({
+      overview: phoneOverview,
+      purchase: async () => ({ kind: "cancelled" })
+    });
+    const root = await mount(port, { storePlatform, navigate: (url) => navigate.push(url) });
+    await flush();
+    const copy = allText(root);
+
+    expect(root.root.findAllByProps({ "data-testid": "m1-plan-referral" })).toHaveLength(0);
+    expect(button(root, "Refer a friend")).toBeUndefined();
+    expect(copy).not.toContain(REFERRAL_CODE);
+    expect(copy).not.toContain(REFERRAL_SHARE_PATH);
+    expect(copy).not.toContain("checkout.example.test");
+    expect(copy).not.toContain("Open checkout");
+    expect(copy).not.toContain("Choose Pro");
+    expect(copy).not.toContain("Start 7-day Pro trial");
+    expect(requests).toEqual([]);
+    expect(navigate).toEqual([]);
+    root.unmount();
+  }
+});
+
+test("web trial flow never consults local store offer metadata", async () => {
+  const { port, storeOfferRequests } = fakePort({
+    overview: trialOverview(),
+    getStoreOffer: async () => localStoreOffer()
+  });
+  const root = await mount(port, { locale: "en-US", timeZone: "UTC" });
+  await flush();
+  expect(storeOfferRequests).toEqual([]);
+  expect(allText(root)).toContain("Your 7-day Pro trial is available.");
+  expect(allText(root)).not.toContain("Free trial");
+  root.unmount();
 });
 
 test("native purchase disables controls while awaiting Google Play and shows pending approval copy", async () => {

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import type { BillingOverview, BillingPort } from "@/ports/billing";
+import type { BillingOverview, BillingPort, BillingStoreOffer } from "@/ports/billing";
 import { M1PlanPage } from "./M1PlanPage";
 
 function priceSet(monthly: number, yearly: number) {
@@ -339,7 +339,35 @@ const REFERRAL_PHONE_HIDDEN: BillingOverview = {
   }
 };
 
-function storyPort(overview: BillingOverview, native = false): BillingPort {
+const PHONE_TRIAL_IGNORED: BillingOverview = {
+  ...TRIAL_AVAILABLE,
+  capabilities: {
+    trial: { web: true, desktop: true, phone: true },
+    referralAcquisition: false
+  },
+  referral: {
+    enabled: true,
+    canClaim: true,
+    code: "COTTAGE-FRIEND-8K2M",
+    sharePath: "/refer/COTTAGE-FRIEND-8K2M",
+    rewards: [],
+    rewardDays: { pro: 15, max: 30, ultra: 60 }
+  }
+};
+
+const PHONE_STORE_TRIAL: BillingOverview = {
+  ...FREE_TRIAL_PLAN,
+  capabilities: {
+    trial: { web: false, desktop: false, phone: true },
+    referralAcquisition: false
+  }
+};
+
+function storyPort(
+  overview: BillingOverview,
+  native = false,
+  storeOffer?: BillingStoreOffer | null
+): BillingPort {
   return {
     async getOverview() {
       return { kind: "ok", overview };
@@ -360,7 +388,14 @@ function storyPort(overview: BillingOverview, native = false): BillingPort {
       ? {
           async purchase() {
             return { kind: "cancelled" as const };
-          }
+          },
+          ...(storeOffer !== undefined
+            ? {
+                async getStoreOffer(): Promise<BillingStoreOffer | null> {
+                  return storeOffer;
+                }
+              }
+            : {})
         }
       : {})
   };
@@ -531,5 +566,55 @@ export const NativeIos: Story = {
   args: {
     storePlatform: "ios",
     billing: storyPort(FREE, true)
+  }
+};
+
+export const NativeIosTrialIgnored: Story = {
+  args: {
+    storePlatform: "ios",
+    billing: storyPort(PHONE_TRIAL_IGNORED, true, null)
+  },
+  play: async () => {
+    await settle();
+  }
+};
+
+export const NativeIosStoreTrial: Story = {
+  args: {
+    storePlatform: "ios",
+    billing: storyPort(PHONE_STORE_TRIAL, true, {
+      productId: "ai.cottage.app.pro.monthly",
+      eligibleForTrial: true,
+      localizedPrice: "$29.99",
+      localizedPeriod: "month",
+      title: "Cottage Pro"
+    })
+  },
+  play: async ({ canvasElement }) => {
+    await settle();
+    canvasElement
+      .querySelector('[data-testid="m1-plan-store-trial-pro"]')
+      ?.scrollIntoView({ block: "center" });
+    await settle();
+  }
+};
+
+export const NativeAndroidStoreTrial: Story = {
+  args: {
+    storePlatform: "android",
+    billing: storyPort(PHONE_STORE_TRIAL, true, {
+      productId: "cottage_pro_monthly",
+      eligibleForTrial: true,
+      localizedPrice: "₹2,499.00",
+      localizedPeriod: "month",
+      title: "Cottage Pro"
+    })
+  },
+  play: async ({ canvasElement }) => {
+    await settle();
+    canvasElement
+      .querySelector('[data-testid="m1-plan-store-trial-pro"]')
+      ?.scrollIntoView({ block: "center" });
+    await settle();
   }
 };
