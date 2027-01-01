@@ -9586,6 +9586,7 @@ export function M1Chat({
           storePlatform={storePlatform}
           controller={billingOverview}
           onBack={closePlan}
+          onOpenSettings={() => openSettings()}
         />
       </div>
     </div>
@@ -10672,6 +10673,7 @@ export function M1Chat({
                   storePlatform={storePlatform}
                   controller={billingOverview}
                   onBack={closePlan}
+                  onOpenSettings={() => openSettings()}
                 />
               </div>
             ) : null}

@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from "react-test-renderer";
 import type {
+  BillingCancelResult,
   BillingChannel,
   BillingCheckoutRequest,
   BillingCheckoutResult,
@@ -104,9 +105,11 @@ function fakePort(
     readonly openRazorpayCheckout?: (options: BillingRazorpayOpenOptions) => Promise<boolean>;
     readonly purchase?: (request: BillingPurchaseRequest) => Promise<BillingPurchaseResult>;
     readonly externalCheckout?: boolean;
+    readonly cancelSubscription?: () => Promise<BillingCancelResult>;
   } = {}
 ) {
   let overviewCalls = 0;
+  let cancelCalls = 0;
   const requests: BillingCheckoutRequest[] = [];
   const purchaseRequests: BillingPurchaseRequest[] = [];
   const queue = options.overviews ? [...options.overviews] : null;
@@ -136,9 +139,23 @@ function fakePort(
           }
         }
       : {}),
+    ...(options.cancelSubscription
+      ? {
+          async cancelSubscription(): Promise<BillingCancelResult> {
+            cancelCalls += 1;
+            return options.cancelSubscription!();
+          }
+        }
+      : {}),
     ...(options.externalCheckout ? { externalCheckout: true } : {})
   };
-  return { port, requests, purchaseRequests, overviewCalls: () => overviewCalls };
+  return {
+    port,
+    requests,
+    purchaseRequests,
+    overviewCalls: () => overviewCalls,
+    cancelCalls: () => cancelCalls
+  };
 }
 
 function text(node: ReactTestInstance): string {
@@ -1394,4 +1411,458 @@ test("paid subscribers see the current plan, the next plan recommended, and new 
   expect(allText(root)).toContain("Equivalent to ₹2,950/month, billed yearly.");
   expect(allText(root)).toContain("Save 16%");
   expect(allText(root)).toContain("80× more usage");
+});
+
+const TRIAL_ENDS = "2027-01-08T10:30:00.000Z";
+const TRIAL_CHARGE = "2027-01-15T10:30:00.000Z";
+const TRIAL_END_TEXT = "Jan 8, 2027 at 10:30 AM UTC";
+const TRIAL_CHARGE_TEXT = "Jan 15, 2027 at 10:30 AM UTC";
+
+function trialSummary(
+  overrides: Partial<NonNullable<BillingOverview["trial"]>> = {}
+): NonNullable<BillingOverview["trial"]> {
+  return {
+    status: "available",
+    eligible: true,
+    days: 7,
+    plan: "pro",
+    consentVersion: "trial-v1",
+    endsAt: TRIAL_ENDS,
+    firstChargeAt: TRIAL_CHARGE,
+    ...overrides
+  };
+}
+
+function trialOverview(overrides: Partial<BillingOverview> = {}): BillingOverview {
+  return overview({ trial: trialSummary(), ...overrides });
+}
+
+const TRIAL_ACTIVE_OVERVIEW = trialOverview({
+  plan: "pro",
+  entitlementSource: "trial",
+  trial: trialSummary({ status: "active", endsAt: TRIAL_ENDS, firstChargeAt: TRIAL_CHARGE }),
+  subscription: subscription({
+    status: "trialing",
+    currency: "USD",
+    amountMinor: 2900,
+    baseMinor: 2900,
+    taxMinor: 0,
+    taxIncluded: false,
+    currentPeriodEnd: TRIAL_ENDS,
+    trialEndsAt: TRIAL_ENDS
+  })
+});
+
+const FREE_REWARD_OVERVIEW: BillingOverview = overview({
+  plan: "free",
+  entitlementSource: "reward",
+  referral: {
+    enabled: true,
+    canClaim: false,
+    rewards: [
+      {
+        id: "reward_active",
+        days: 15,
+        originalDays: 15,
+        status: "active",
+        endsAt: "2027-01-16T09:30:00.000Z"
+      }
+    ],
+    rewardDays: { pro: 15, max: 30, ultra: 60 }
+  }
+});
+
+test("eligible trial defaults to monthly and gates checkout behind inline, unchecked consent", async () => {
+  const navigate: string[] = [];
+  const { port, requests } = fakePort({ overview: trialOverview() });
+  const root = await mount(port, {
+    locale: "en-US",
+    timeZone: "UTC",
+    navigate: (url) => navigate.push(url)
+  });
+
+  expect(root.root.findByProps({ "data-testid": "m1-plan-pill-pro" }).props.children).toBe(
+    "7 days free"
+  );
+  expect(root.root.findByProps({ "data-testid": "m1-plan-price-pro" }).props.children).toBe("$29");
+  expect(allText(root)).toContain("7 days free, then $29/month.");
+  expect(allText(root)).not.toContain("Yearly billing");
+  expect(allText(root)).toContain("Monthly billing");
+
+  const proCard = root.root.findByProps({ "data-testid": "m1-plan-card-pro" });
+  const start = buttonIn(proCard, "Start 7-day Pro trial");
+  expect(start).toBeDefined();
+  expect(start?.props.disabled).toBe(false);
+  await act(async () => start?.props.onClick());
+  const disclosure = root.root.findByProps({ "data-testid": "m1-plan-trial-disclosure" });
+  expect(text(disclosure)).toContain(`On ${TRIAL_CHARGE_TEXT}, Pro begins at $29/month`);
+  expect(text(disclosure)).toContain("Cancel any time before this charge.");
+  expect(text(root.root.findByProps({ "data-testid": "m1-plan-trial-price" }))).toContain(
+    "$29/month · Plus applicable tax"
+  );
+  const checkbox = root.root.findByType("input");
+  expect(checkbox.props.type).toBe("checkbox");
+  expect(checkbox.props.checked).toBe(false);
+  expect(allText(root)).toContain(
+    "I understand Pro continues at $29/month after the 7-day trial unless I cancel."
+  );
+
+  const confirmBefore = buttonIn(proCard, "Start 7-day Pro trial");
+  expect(confirmBefore?.props.disabled).toBe(true);
+  await act(async () => confirmBefore?.props.onClick());
+  expect(requests).toHaveLength(0);
+
+  await act(async () => checkbox.props.onChange({ target: { checked: true } }));
+  const confirm = buttonIn(proCard, "Start 7-day Pro trial");
+  expect(confirm?.props.disabled).toBe(false);
+  await act(async () => confirm?.props.onClick());
+  await flush();
+  expect(requests).toEqual([
+    {
+      plan: "pro",
+      cycle: "monthly",
+      currency: "USD",
+      offerId: "pro_monthly_trial",
+      trialConsentVersion: "trial-v1"
+    }
+  ]);
+  expect(navigate).toEqual(["https://checkout.example.test/session/1"]);
+  root.unmount();
+});
+
+test("missing trial consent version disables trial CTA and asks for a reload without checkout", async () => {
+  const { port, requests } = fakePort({
+    overview: trialOverview({ trial: trialSummary({ consentVersion: "" }) })
+  });
+  const root = await mount(port, { locale: "en-US", timeZone: "UTC" });
+  const proCard = root.root.findByProps({ "data-testid": "m1-plan-card-pro" });
+  const start = buttonIn(proCard, "Start 7-day Pro trial");
+  expect(start?.props.disabled).toBe(true);
+  expect(text(proCard)).toContain("Reload the page to start your trial.");
+  await act(async () => start?.props.onClick());
+  expect(requests).toHaveLength(0);
+  root.unmount();
+});
+
+test("active trial keeps Pro card usable with current status and cancel sheet flow", async () => {
+  const { port, cancelCalls } = fakePort({
+    overview: TRIAL_ACTIVE_OVERVIEW,
+    cancelSubscription: async () => ({ kind: "ok", status: "pending" })
+  });
+  const root = await mount(port, { locale: "en-US", timeZone: "UTC" });
+  const proCard = root.root.findByProps({ "data-testid": "m1-plan-card-pro" });
+  expect(text(proCard)).toContain("Current plan");
+  expect(text(proCard)).not.toContain("7 days free");
+  const cardCancel = buttonIn(proCard, "Cancel auto-renew");
+  expect(cardCancel?.props.disabled).toBe(false);
+  expect(allText(root)).toContain("Your trial ends Jan 8, 2027 at 10:30 AM UTC.");
+
+  await act(async () => cardCancel?.props.onClick());
+  const dialog = root.root.findByProps({ "data-testid": "m1-plan-cancel-sheet" });
+  expect(text(dialog)).toContain("Cancel Pro trial?");
+  expect(text(dialog)).toContain(`You keep Pro until ${TRIAL_END_TEXT}.`);
+  expect(text(dialog)).toContain(`You will not be charged on ${TRIAL_CHARGE_TEXT}.`);
+  await act(async () => buttonIn(dialog, "Cancel auto-renew")?.props.onClick());
+  await flush();
+  expect(cancelCalls()).toBe(1);
+  expect(allText(root)).toContain("Cancellation requested. Waiting for billing to confirm");
+  expect(allText(root)).not.toContain("Auto-renew is off");
+  root.unmount();
+});
+
+test("cancel sheet closes only once overview reports canceled and then shows keep-access state", async () => {
+  const canceledOverview = trialOverview({
+    plan: "pro",
+    entitlementSource: "trial",
+    trial: trialSummary({ status: "canceled", endsAt: TRIAL_ENDS, accessEndsAt: TRIAL_ENDS }),
+    subscription: subscription({
+      status: "trialing",
+      currency: "USD",
+      amountMinor: 2900,
+      baseMinor: 2900,
+      taxMinor: 0,
+      taxIncluded: false,
+      currentPeriodEnd: TRIAL_ENDS,
+      trialEndsAt: TRIAL_ENDS,
+      cancelAtPeriodEnd: true
+    })
+  });
+  const { port } = fakePort({
+    overviews: [
+      { kind: "ok", overview: TRIAL_ACTIVE_OVERVIEW },
+      { kind: "ok", overview: canceledOverview }
+    ],
+    cancelSubscription: async () => ({ kind: "ok", status: "pending" })
+  });
+  const root = await mount(port, { locale: "en-US", timeZone: "UTC" });
+  await act(async () => buttonIn(root.root, "Cancel auto-renew")?.props.onClick());
+  const dialog = root.root.findByProps({ "data-testid": "m1-plan-cancel-sheet" });
+  await act(async () => buttonIn(dialog, "Cancel auto-renew")?.props.onClick());
+  await flush();
+  await flush();
+  expect(root.root.findAllByProps({ "data-testid": "m1-plan-cancel-sheet" })).toHaveLength(0);
+  expect(allText(root)).toContain(
+    "Pro trial ends Jan 8, 2027 at 10:30 AM UTC. You will not be charged. You keep Pro until then."
+  );
+  const proCard = root.root.findByProps({ "data-testid": "m1-plan-card-pro" });
+  expect(buttonIn(proCard, "Current plan")?.props.disabled).toBe(true);
+  expect(buttonIn(root.root, "Cancel auto-renew")).toBeUndefined();
+  root.unmount();
+});
+
+test("cancel errors keep sheet open with retry and support", async () => {
+  let attempt = 0;
+  const settings: number[] = [];
+  const { port, cancelCalls } = fakePort({
+    overview: TRIAL_ACTIVE_OVERVIEW,
+    cancelSubscription: async () => {
+      attempt += 1;
+      return attempt === 1 ? { kind: "network" } : { kind: "ok", status: "pending" };
+    }
+  });
+  const root = await mount(port, {
+    locale: "en-US",
+    timeZone: "UTC",
+    onOpenSettings: () => settings.push(1)
+  });
+  await act(async () => buttonIn(root.root, "Cancel auto-renew")?.props.onClick());
+  const dialog = root.root.findByProps({ "data-testid": "m1-plan-cancel-sheet" });
+  await act(async () => buttonIn(dialog, "Cancel auto-renew")?.props.onClick());
+  await flush();
+  expect(root.root.findByProps({ "data-testid": "m1-plan-cancel-sheet" })).toBeDefined();
+  expect(allText(root)).toContain(
+    "Couldn't cancel auto-renew. Check your connection and try again."
+  );
+  expect(buttonIn(dialog, "Try again")).toBeDefined();
+  await act(async () => buttonIn(dialog, "Contact support")?.props.onClick());
+  expect(settings).toEqual([1]);
+  await act(async () => buttonIn(dialog, "Try again")?.props.onClick());
+  await flush();
+  expect(cancelCalls()).toBe(2);
+  expect(allText(root)).toContain("Cancellation requested. Waiting for billing to confirm");
+  root.unmount();
+});
+
+test("active trial without cancelSubscription surfaces unavailable instead of silent no-op", async () => {
+  const { port, cancelCalls } = fakePort({ overview: TRIAL_ACTIVE_OVERVIEW });
+  const root = await mount(port, { locale: "en-US", timeZone: "UTC" });
+  const proCard = root.root.findByProps({ "data-testid": "m1-plan-card-pro" });
+  const cancel = buttonIn(proCard, "Cancel auto-renew");
+  expect(cancel?.props.disabled).toBe(true);
+  expect(text(proCard)).toContain("Auto-renew cancellation isn't available here yet.");
+  const cancellations = buttons(root).filter((node) => text(node).trim() === "Cancel auto-renew");
+  for (const node of cancellations) {
+    expect(node.props.disabled).toBe(true);
+    await act(async () => node.props.onClick?.());
+  }
+  expect(cancelCalls()).toBe(0);
+  expect(root.root.findAllByProps({ "data-testid": "m1-plan-cancel-sheet" })).toHaveLength(0);
+  root.unmount();
+});
+
+test("trial exhausted shows Continue with Pro and allows normal paid checkout without trial offer", async () => {
+  const navigate: string[] = [];
+  const exhausted = trialOverview({
+    plan: "pro",
+    entitlementSource: "trial",
+    trial: trialSummary({ status: "active" }),
+    subscription: subscription({
+      status: "trialing",
+      currency: "USD",
+      amountMinor: 2900,
+      baseMinor: 2900,
+      taxMinor: 0,
+      taxIncluded: false,
+      currentPeriodEnd: TRIAL_ENDS,
+      trialEndsAt: TRIAL_ENDS
+    }),
+    usage: { state: "exhausted", resetsAt: null }
+  });
+  const { port, requests } = fakePort({ overview: exhausted });
+  const root = await mount(port, {
+    locale: "en-US",
+    timeZone: "UTC",
+    navigate: (url) => navigate.push(url)
+  });
+  expect(allText(root)).toContain("You've used your trial allowance.");
+  expect(button(root, "Continue with Pro")).toBeDefined();
+  const proCard = root.root.findByProps({ "data-testid": "m1-plan-card-pro" });
+  const continuePro = buttonIn(proCard, "Continue with Pro");
+  expect(continuePro?.props.disabled).toBe(false);
+  await act(async () => continuePro?.props.onClick());
+  await flush();
+  expect(requests).toEqual([{ plan: "pro", cycle: "monthly", currency: "USD" }]);
+  expect(requests[0].offerId).toBeUndefined();
+  expect(requests[0].trialConsentVersion).toBeUndefined();
+  expect(navigate).toEqual(["https://checkout.example.test/session/1"]);
+  root.unmount();
+});
+
+test("past_due recovery prefers manage URL, then support URL, then Settings with visible fallback", async () => {
+  const pastDue = (overrides: Partial<BillingOverview>): BillingOverview =>
+    overview({
+      plan: "pro",
+      entitlementSource: "paid",
+      subscription: subscription({
+        status: "past_due",
+        currency: "USD",
+        amountMinor: 2900,
+        baseMinor: 2900,
+        taxMinor: 0,
+        taxIncluded: false
+      }),
+      notices: [{ id: "notice-1", kind: "payment_failed", dueAt: "2027-01-09T08:00:00.000Z" }],
+      ...overrides
+    });
+
+  for (const scenario of [
+    {
+      manageUrl: "https://manage.example.test",
+      supportUrl: "https://support.example.test",
+      expected: "https://manage.example.test"
+    },
+    {
+      manageUrl: "   ",
+      supportUrl: "https://support.example.test",
+      expected: "https://support.example.test"
+    }
+  ]) {
+    const navigate: string[] = [];
+    const { port, requests } = fakePort({ overview: pastDue(scenario) });
+    const root = await mount(port, {
+      locale: "en-US",
+      timeZone: "UTC",
+      navigate: (url) => navigate.push(url)
+    });
+    const copy = allText(root);
+    expect(copy).toContain("We couldn't renew Pro");
+    expect(copy).toContain("Jan 9, 2027 at 8:00 AM UTC");
+    expect(copy).not.toContain("Start 7-day Pro trial");
+    expect(button(root, "Update payment method")).toBeDefined();
+    await act(async () => button(root, "Update payment method")?.props.onClick());
+    expect(navigate).toEqual([scenario.expected]);
+    expect(requests).toHaveLength(0);
+    root.unmount();
+  }
+
+  const navigate: string[] = [];
+  const settings: number[] = [];
+  const { port } = fakePort({ overview: pastDue({ manageUrl: " ", supportUrl: null }) });
+  const root = await mount(port, {
+    locale: "en-US",
+    timeZone: "UTC",
+    navigate: (url) => navigate.push(url),
+    onOpenSettings: () => settings.push(1)
+  });
+  expect(allText(root)).toContain("Contact support from Settings.");
+  await act(async () => button(root, "Update payment method")?.props.onClick());
+  expect(settings).toEqual([1]);
+  expect(navigate).toEqual([]);
+  root.unmount();
+});
+
+test("reward-active Free keeps Pro purchasable with optional note", async () => {
+  const { port, requests } = fakePort({ overview: FREE_REWARD_OVERVIEW });
+  const root = await mount(port, { locale: "en-US", timeZone: "UTC" });
+  const proCard = root.root.findByProps({ "data-testid": "m1-plan-card-pro" });
+  expect(text(proCard)).toContain(
+    "You have Pro from a referral. Subscribe to keep Pro after it ends."
+  );
+  const choose = buttonIn(proCard, "Choose Pro");
+  expect(choose?.props.disabled).toBe(false);
+  await act(async () => choose?.props.onClick());
+  await flush();
+  expect(requests).toHaveLength(1);
+  expect(requests[0].plan).toBe("pro");
+  expect(requests[0].offerId).toBeUndefined();
+  root.unmount();
+});
+
+test("banked reward on Max leaves Pro upgrade enabled", async () => {
+  const maxBanked = overview({
+    plan: "max",
+    entitlementSource: "paid",
+    subscription: subscription({
+      plan: "max",
+      status: "active",
+      currency: "USD",
+      amountMinor: 9900,
+      baseMinor: 9900,
+      taxMinor: 0,
+      taxIncluded: false
+    }),
+    referral: {
+      enabled: true,
+      canClaim: false,
+      rewards: [{ id: "reward_banked", days: 15, originalDays: 15, status: "banked" }],
+      rewardDays: { pro: 15, max: 30, ultra: 60 }
+    }
+  });
+  const { port } = fakePort({ overview: maxBanked });
+  const root = await mount(port, { locale: "en-US", timeZone: "UTC" });
+  const proCard = root.root.findByProps({ "data-testid": "m1-plan-card-pro" });
+  const switchButton = buttonIn(proCard, "Switch to Pro");
+  expect(switchButton?.props.disabled).toBe(false);
+  expect(allText(root)).toContain("15 Pro days saved");
+  root.unmount();
+});
+
+test("pending checkout opens provider URL without duplicate checkout and retries only when expired", async () => {
+  const pendingBase = trialOverview({
+    trial: trialSummary({ status: "pending" }),
+    pendingCheckout: {
+      status: "pending",
+      url: "https://checkout.example.test/pending",
+      expiresAt: "2030-01-01T00:00:00.000Z"
+    }
+  });
+  const navigate: string[] = [];
+  const { port, requests } = fakePort({ overview: pendingBase });
+  const root = await mount(port, {
+    locale: "en-US",
+    timeZone: "UTC",
+    navigate: (url) => navigate.push(url)
+  });
+  const copy = allText(root);
+  expect(copy).toContain("Confirming your trial");
+  expect(copy).toContain(
+    "Finish the secure checkout window. If you closed it, try again. You have not been charged."
+  );
+  expect(button(root, "Open checkout")).toBeDefined();
+  expect(button(root, "Try again")).toBeUndefined();
+  const proCard = root.root.findByProps({ "data-testid": "m1-plan-card-pro" });
+  expect(buttonIn(proCard, "Confirming your trial")?.props.disabled).toBe(true);
+  await act(async () => button(root, "Open checkout")?.props.onClick());
+  expect(navigate).toEqual(["https://checkout.example.test/pending"]);
+  expect(requests).toHaveLength(0);
+  root.unmount();
+
+  const expired = trialOverview({
+    trial: trialSummary({ status: "pending" }),
+    pendingCheckout: {
+      status: "pending",
+      url: "https://checkout.example.test/pending",
+      expiresAt: "2020-01-01T00:00:00.000Z"
+    }
+  });
+  const expiredPort = fakePort({ overview: expired });
+  const expiredRoot = await mount(expiredPort.port, {
+    locale: "en-US",
+    timeZone: "UTC",
+    navigate: () => {}
+  });
+  const retry = button(expiredRoot, "Try again");
+  expect(retry).toBeDefined();
+  await act(async () => retry?.props.onClick());
+  await flush();
+  expect(expiredPort.requests).toEqual([
+    {
+      plan: "pro",
+      cycle: "monthly",
+      currency: "USD",
+      offerId: "pro_monthly_trial",
+      trialConsentVersion: "trial-v1"
+    }
+  ]);
+  expiredRoot.unmount();
 });

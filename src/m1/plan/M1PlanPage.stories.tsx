@@ -112,7 +112,9 @@ const TRIAL_AVAILABLE: BillingOverview = {
     eligible: true,
     days: 7,
     plan: "pro",
-    consentVersion: "trial-2026-01"
+    consentVersion: "trial-2026-01",
+    endsAt: "2027-01-08T10:30:00.000Z",
+    firstChargeAt: "2027-01-08T10:30:00.000Z"
   },
   capabilities: {
     trial: { web: true, desktop: true, phone: false },
@@ -183,6 +185,43 @@ const TRIAL_ACTIVE: BillingOverview = {
   }
 };
 
+const TRIAL_EXHAUSTED: BillingOverview = {
+  ...TRIAL_ACTIVE,
+  usage: { state: "exhausted", resetsAt: "2027-01-08T10:30:00.000Z" },
+  components: [
+    {
+      source: "trial",
+      plan: "pro",
+      state: "exhausted",
+      resetsAt: "2027-01-08T10:30:00.000Z"
+    }
+  ]
+};
+
+const FAILED_CONVERSION: BillingOverview = {
+  ...FREE,
+  plan: "pro",
+  entitlementSource: "paid",
+  subscription: {
+    ...ACTIVE.subscription!,
+    status: "past_due",
+    amountMinor: 2900,
+    baseMinor: 2900,
+    taxMinor: 0,
+    taxIncluded: false,
+    currentPeriodEnd: "2027-01-09T08:00:00.000Z"
+  },
+  notices: [
+    {
+      id: "payment_failed_1",
+      kind: "payment_failed",
+      dueAt: "2027-01-09T08:00:00.000Z"
+    }
+  ],
+  manageUrl: null,
+  supportUrl: null
+};
+
 const MAX_BANKED_REWARD: BillingOverview = {
   ...FREE,
   plan: "max",
@@ -226,6 +265,9 @@ function storyPort(overview: BillingOverview, native = false): BillingPort {
     async checkout() {
       return { kind: "ok", checkoutUrl: "https://checkout.example.test/session/1" };
     },
+    async cancelSubscription() {
+      return { kind: "ok" as const, status: "pending" as const };
+    },
     ...(native
       ? {
           async purchase() {
@@ -234,6 +276,17 @@ function storyPort(overview: BillingOverview, native = false): BillingPort {
         }
       : {})
   };
+}
+
+async function settle(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 120));
+}
+
+function clickButton(canvasElement: HTMLElement, label: string): void {
+  const target = Array.from(canvasElement.querySelectorAll("button")).find(
+    (button) => button.textContent?.trim() === label
+  );
+  target?.click();
 }
 
 const meta = {
@@ -283,6 +336,23 @@ export const TrialAvailable: Story = {
   }
 };
 
+export const TrialTermsChecked: Story = {
+  args: {
+    billing: storyPort(TRIAL_AVAILABLE)
+  },
+  play: async ({ canvasElement }) => {
+    await settle();
+    clickButton(canvasElement, "Start 7-day Pro trial");
+    await settle();
+    canvasElement.querySelector<HTMLInputElement>('input[type="checkbox"]')?.click();
+    await settle();
+    canvasElement
+      .querySelector('[data-testid="m1-plan-trial-terms"]')
+      ?.scrollIntoView({ block: "center" });
+    await settle();
+  }
+};
+
 export const FreeReward: Story = {
   args: {
     billing: storyPort(FREE_REWARD)
@@ -292,6 +362,29 @@ export const FreeReward: Story = {
 export const TrialActive: Story = {
   args: {
     billing: storyPort(TRIAL_ACTIVE)
+  }
+};
+
+export const TrialCancelSheet: Story = {
+  args: {
+    billing: storyPort(TRIAL_ACTIVE)
+  },
+  play: async ({ canvasElement }) => {
+    await settle();
+    clickButton(canvasElement, "Cancel auto-renew");
+    await settle();
+  }
+};
+
+export const TrialExhausted: Story = {
+  args: {
+    billing: storyPort(TRIAL_EXHAUSTED)
+  }
+};
+
+export const FailedConversion: Story = {
+  args: {
+    billing: storyPort(FAILED_CONVERSION)
   }
 };
 

@@ -1,6 +1,9 @@
 import type {
+  BillingCurrency,
+  BillingCycle,
   BillingOverview,
   BillingPaidPlanId,
+  BillingPlanId,
   BillingRewardSummary,
   BillingTrialSummary
 } from "@/ports/billing";
@@ -34,6 +37,8 @@ export const REFERRAL_COPY = {
 export interface OfferCopyOptions {
   readonly locale?: string;
   readonly timeZone?: string;
+  /** Overrides the locale-derived display currency when the page has a server currency. */
+  readonly currency?: BillingCurrency;
 }
 
 export function formatOfferMoment(iso: string, locale: string, timeZone?: string): string {
@@ -71,8 +76,10 @@ function proMonthlyPrice(overview: BillingOverview, options: OfferCopyOptions): 
   const perPlan = overview.plans.find((plan) => plan.id === "pro");
   const prices = perPlan?.prices;
   if (prices === undefined || prices === null) return null;
-  const currency = defaultBillingCurrency(options.locale, options.timeZone);
-  return formatBillingMoney(prices[currency].monthlyMinor, currency);
+  const currency = options.currency ?? defaultBillingCurrency(options.locale, options.timeZone);
+  const price = prices[currency];
+  if (price === undefined) return null;
+  return formatBillingMoney(price.monthlyMinor, currency);
 }
 
 export function trialConsentCopy(price: string): string {
@@ -304,6 +311,18 @@ function freeCopy(detail = "You're on the Free plan."): OfferAccessCopy {
   return { state: "free", name: "Free", title: "Free", detail };
 }
 
+function trialExhaustedCopy(overview: BillingOverview): OfferAccessCopy {
+  const endsAt = proTrialEndsAt(overview);
+  return {
+    state: "trial_exhausted",
+    name: "Pro trial",
+    title: "Pro trial",
+    detail: TRIAL_COPY.exhaustedTitle,
+    action: { kind: "continue_pro", label: TRIAL_COPY.continuePro },
+    ...(endsAt === undefined ? {} : { endsAt })
+  };
+}
+
 export function copyForAccess(
   overview: BillingOverview,
   options: OfferCopyOptions = {}
@@ -385,7 +404,11 @@ export function copyForAccess(
     };
   }
 
-  if (overview.trial?.status === "available" && overview.plan === "free") {
+  if (
+    overview.trial?.status === "available" &&
+    overview.trial.eligible &&
+    overview.plan === "free"
+  ) {
     return {
       state: "trial_available",
       name: "Free",
@@ -400,6 +423,7 @@ export function copyForAccess(
       case "ineligible":
         return freeCopy("The Pro trial isn't available for this account.");
       case "expired":
+        if (overview.usage.state === "exhausted") return trialExhaustedCopy(overview);
         return freeCopy("Your Pro trial has ended.");
       case "review":
         return freeCopy("Your Pro trial is pending review.");
@@ -424,4 +448,244 @@ export function copyForAccess(
   }
 
   return freeCopy();
+}
+
+export type PlanPaymentTarget = "manage" | "support" | "settings";
+
+export interface PlanProCardState {
+  readonly kind:
+    | "trial_available"
+    | "trial_pending"
+    | "trial_active"
+    | "trial_exhausted"
+    | "trial_canceled"
+    | "reward_active"
+    | "past_due"
+    | "current"
+    | "purchase";
+  readonly current: boolean;
+  readonly purchasable: boolean;
+  readonly ctaLabel: string;
+  readonly ctaKind: "trial" | "checkout" | "none";
+  readonly pill?: string;
+  readonly note?: string;
+  readonly optional?: boolean;
+}
+
+export interface PlanPendingCheckoutState {
+  readonly active: boolean;
+  readonly title: string;
+  readonly detail: string;
+  readonly url?: string;
+  readonly expiresAt?: string;
+  readonly expired: boolean;
+  readonly canRetry: boolean;
+}
+
+export interface PlanPaymentRecoveryState {
+  readonly target: PlanPaymentTarget;
+  readonly title: string;
+  readonly detail: string;
+  readonly actionLabel: string;
+  readonly note?: string;
+}
+
+export interface PlanUiState {
+  /** What the server says the account is entitled to right now. */
+  readonly entitledPlan: BillingPlanId;
+  /** Server-priced paid plans that can be bought, independent of trial/reward entitlement. */
+  readonly purchasablePlans: readonly BillingPaidPlanId[];
+  readonly trialOffered: boolean;
+  readonly defaultCycle: BillingCycle;
+  readonly access: OfferAccessCopy;
+  readonly pro: PlanProCardState;
+  readonly pendingCheckout: PlanPendingCheckoutState | null;
+  readonly paymentRecovery: PlanPaymentRecoveryState | null;
+}
+
+export interface DerivePlanUiOptions extends OfferCopyOptions {
+  /** Overridable clock used to decide whether a pending checkout attempt expired. */
+  readonly now?: number;
+}
+
+function nonEmpty(value: string | null | undefined): string | undefined {
+  const trimmed = value?.trim();
+  return trimmed === undefined || trimmed === "" ? undefined : trimmed;
+}
+
+function purchaseCtaLabel(entitledPlan: BillingPlanId): string {
+  return entitledPlan === "free" ? "Choose Pro" : "Switch to Pro";
+}
+
+function pendingCheckoutFor(
+  overview: BillingOverview,
+  options: DerivePlanUiOptions
+): PlanPendingCheckoutState | null {
+  const pending =
+    overview.pendingCheckout?.status === "pending" ? overview.pendingCheckout : undefined;
+  const trialPending = overview.trial?.status === "pending";
+  if (pending === undefined && !trialPending) return null;
+  const expiresAt = pending?.expiresAt;
+  const expiresMs = expiresAt === undefined ? Number.NaN : Date.parse(expiresAt);
+  const expired = Number.isFinite(expiresMs) && expiresMs <= (options.now ?? Date.now());
+  return {
+    active: true,
+    title: TRIAL_COPY.pendingTitle,
+    detail: TRIAL_COPY.pendingDetail,
+    ...(nonEmpty(pending?.url) === undefined ? {} : { url: nonEmpty(pending?.url) }),
+    ...(expiresAt === undefined ? {} : { expiresAt }),
+    expired,
+    canRetry: expired && pending !== undefined
+  };
+}
+
+function paymentRecoveryFor(
+  overview: BillingOverview,
+  access: OfferAccessCopy
+): PlanPaymentRecoveryState | null {
+  if (access.state !== "past_due") return null;
+  const manage = nonEmpty(overview.manageUrl);
+  const support = nonEmpty(overview.supportUrl);
+  const target: PlanPaymentTarget =
+    manage !== undefined ? "manage" : support !== undefined ? "support" : "settings";
+  return {
+    target,
+    title: TRIAL_COPY.failedTitle,
+    detail: access.detail,
+    actionLabel: access.action?.label ?? TRIAL_COPY.updatePayment,
+    ...(target === "settings" ? { note: "Contact support from Settings." } : {})
+  };
+}
+
+function proCardFor(
+  overview: BillingOverview,
+  access: OfferAccessCopy,
+  pending: PlanPendingCheckoutState | null,
+  trialOffered: boolean
+): PlanProCardState {
+  if (access.state === "past_due") {
+    return {
+      kind: "past_due",
+      current: overview.plan === "pro",
+      purchasable: false,
+      ctaLabel: overview.plan === "pro" ? "Current plan" : "Choose Pro",
+      ctaKind: "none"
+    };
+  }
+  if (pending !== null || access.state === "trial_pending") {
+    return {
+      kind: "trial_pending",
+      current: false,
+      purchasable: false,
+      ctaLabel: TRIAL_COPY.pendingTitle,
+      ctaKind: "none",
+      note: TRIAL_COPY.pendingTitle
+    };
+  }
+  if (access.state === "trial_active") {
+    return {
+      kind: "trial_active",
+      current: true,
+      purchasable: false,
+      ctaLabel: "Current plan",
+      ctaKind: "none",
+      pill: "Current plan"
+    };
+  }
+  if (access.state === "trial_exhausted") {
+    return {
+      kind: "trial_exhausted",
+      current: false,
+      purchasable: true,
+      ctaLabel: TRIAL_COPY.continuePro,
+      ctaKind: "checkout"
+    };
+  }
+  if (access.state === "trial_canceled") {
+    return {
+      kind: "trial_canceled",
+      current: true,
+      purchasable: false,
+      ctaLabel: "Current plan",
+      ctaKind: "none",
+      pill: "Current plan"
+    };
+  }
+  if (trialOffered || access.state === "trial_available") {
+    return {
+      kind: "trial_available",
+      current: false,
+      purchasable: true,
+      ctaLabel: TRIAL_COPY.cta,
+      ctaKind: "trial",
+      pill: "7 days free"
+    };
+  }
+  if (access.state === "reward_active") {
+    const current = overview.plan === "pro";
+    return {
+      kind: "reward_active",
+      current,
+      purchasable: !current,
+      ctaLabel: current ? "Current plan" : purchaseCtaLabel(overview.plan),
+      ctaKind: current ? "none" : "checkout",
+      note: "You have Pro from a referral. Subscribe to keep Pro after it ends.",
+      ...(overview.plan === "free" ? { optional: true } : {})
+    };
+  }
+  if (access.state === "team" || overview.plan === "pro") {
+    const current = access.state !== "team" && overview.plan === "pro";
+    return {
+      kind: current ? "current" : "purchase",
+      current,
+      purchasable: !current,
+      ctaLabel: current ? "Current plan" : purchaseCtaLabel(overview.plan),
+      ctaKind: current ? "none" : "checkout"
+    };
+  }
+  return {
+    kind: "purchase",
+    current: false,
+    purchasable: true,
+    ctaLabel: purchaseCtaLabel(overview.plan),
+    ctaKind: "checkout"
+  };
+}
+
+/**
+ * Pure view model for the plan chooser's offer, trial, pending, and recovery states.
+ * Entitlement (`entitledPlan`) and purchase eligibility stay separate so a reward or
+ * trial never disables the server's purchasable plans by accident.
+ */
+export function derivePlanUiState(
+  overview: BillingOverview,
+  options: DerivePlanUiOptions = {}
+): PlanUiState {
+  const access = copyForAccess(overview, options);
+  const trialOffered =
+    overview.trial?.status === "available" &&
+    overview.trial.eligible &&
+    overview.plan === "free" &&
+    access.state === "trial_available";
+  const pending = pendingCheckoutFor(overview, options);
+  const pro = proCardFor(overview, access, pending, trialOffered);
+  return {
+    entitledPlan: overview.plan,
+    purchasablePlans: overview.plans
+      .map((plan) => plan.id)
+      .filter((id): id is BillingPaidPlanId => id !== "free"),
+    trialOffered,
+    defaultCycle: "monthly",
+    access,
+    pro,
+    pendingCheckout: pending,
+    paymentRecovery: paymentRecoveryFor(overview, access)
+  };
+}
+
+export function isPlanPurchasable(state: PlanUiState, planId: BillingPlanId): boolean {
+  if (planId === "free") return false;
+  if (!state.purchasablePlans.includes(planId)) return false;
+  if (planId === "pro") return state.pro.purchasable;
+  return true;
 }

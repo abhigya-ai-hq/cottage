@@ -1,6 +1,11 @@
 import type { BillingOverview } from "@/ports/billing";
 import { M1Button } from "@/m1/ui/M1Button";
-import { copyForAccess, formatOfferMoment, type OfferAccessCopy } from "./offerCopy";
+import {
+  copyForAccess,
+  derivePlanUiState,
+  formatOfferMoment,
+  type OfferAccessCopy
+} from "./offerCopy";
 
 export interface M1PlanAccessPanelProps {
   readonly overview: BillingOverview;
@@ -10,6 +15,8 @@ export interface M1PlanAccessPanelProps {
   readonly onContinuePro?: () => void;
   readonly onUpdatePayment?: () => void;
   readonly onRefer?: () => void;
+  readonly onOpenPendingCheckout?: (url: string) => void;
+  readonly onRetryPendingCheckout?: () => void;
 }
 
 const PANEL_CLASS = "rounded-m1-lg border border-m1-line bg-m1-surface p-5";
@@ -107,10 +114,22 @@ export function M1PlanAccessPanel({
   onCancel,
   onContinuePro,
   onUpdatePayment,
-  onRefer
+  onRefer,
+  onOpenPendingCheckout,
+  onRetryPendingCheckout
 }: M1PlanAccessPanelProps) {
   const options = { locale, timeZone };
   const copy = copyForAccess(overview, options);
+  const derived = derivePlanUiState(overview, options);
+  const pending = derived.pendingCheckout;
+  const pastDueNeedsSettingsFallback =
+    copy.state === "past_due" &&
+    (overview.manageUrl === null ||
+      overview.manageUrl === undefined ||
+      overview.manageUrl.trim() === "") &&
+    (overview.supportUrl === null ||
+      overview.supportUrl === undefined ||
+      overview.supportUrl.trim() === "");
   const marks = timelineMarks(copy, options);
   const rewardActive = copy.state === "reward_active";
   const activeReward = rewardActive
@@ -123,6 +142,7 @@ export function M1PlanAccessPanel({
     overview.referral?.enabled === true &&
     overview.capabilities?.referralAcquisition !== false;
   const action = copy.action;
+  const cancelUnavailable = action?.kind === "cancel_trial" && onCancel === undefined;
   const actionControl =
     action === undefined || action.kind === "start_trial"
       ? null
@@ -135,7 +155,12 @@ export function M1PlanAccessPanel({
               ? onContinuePro
               : onUpdatePayment
         );
-  const detail = rewardActive ? "When this ends, you return to Free." : copy.detail;
+  const detail =
+    pending !== null
+      ? undefined
+      : rewardActive
+        ? "When this ends, you return to Free."
+        : copy.detail;
   const rewardEnd = rewardActive ? copy.endsAt : undefined;
 
   return (
@@ -156,7 +181,9 @@ export function M1PlanAccessPanel({
         {copy.title !== copy.name ? (
           <p className="text-m1-body font-semibold leading-6 text-m1-ink">{copy.title}</p>
         ) : null}
-        <p className="break-words text-m1-body leading-6 text-m1-ink-2">{detail}</p>
+        {detail === undefined ? null : (
+          <p className="break-words text-m1-body leading-6 text-m1-ink-2">{detail}</p>
+        )}
         {rewardActive && rewardEnd !== undefined ? (
           <p data-testid="m1-plan-access-end" className="text-m1-sm leading-5 text-m1-ink-3">
             Ends {moment(rewardEnd, options)}
@@ -168,6 +195,45 @@ export function M1PlanAccessPanel({
       </div>
 
       <AccessTimeline marks={marks} />
+
+      {pending === null ? null : (
+        <div
+          data-testid="m1-plan-pending-checkout"
+          className="flex flex-col gap-3 rounded-m1-md border border-m1-line bg-m1-surface-2 p-4"
+        >
+          <p className="text-m1-sm leading-5 text-m1-ink-2">{pending.detail}</p>
+          {pending.url === undefined && !pending.canRetry ? null : (
+            <div className="flex flex-wrap items-center gap-3">
+              {pending.url === undefined ? null : (
+                <M1Button
+                  variant="primary"
+                  size="lg"
+                  onClick={() => {
+                    if (pending.url === undefined) return;
+                    if (onOpenPendingCheckout !== undefined) {
+                      onOpenPendingCheckout(pending.url);
+                    } else if (typeof window !== "undefined") {
+                      window.open(pending.url, "_blank", "noopener,noreferrer");
+                    }
+                  }}
+                >
+                  Open checkout
+                </M1Button>
+              )}
+              {pending.canRetry ? (
+                <M1Button
+                  variant={pending.url === undefined ? "primary" : "secondary"}
+                  size="lg"
+                  disabled={onRetryPendingCheckout === undefined}
+                  onClick={onRetryPendingCheckout}
+                >
+                  Try again
+                </M1Button>
+              ) : null}
+            </div>
+          )}
+        </div>
+      )}
 
       {bankedRewards.length === 0 ? null : (
         <div className="flex flex-col gap-2 border-t border-m1-line pt-4">
@@ -198,6 +264,21 @@ export function M1PlanAccessPanel({
           ) : null}
         </div>
       )}
+
+      {cancelUnavailable ? (
+        <p
+          data-testid="m1-plan-cancel-unavailable-note"
+          className="text-m1-sm leading-5 text-m1-ink-3"
+        >
+          Auto-renew cancellation isn't available here yet.
+        </p>
+      ) : null}
+
+      {pastDueNeedsSettingsFallback ? (
+        <p data-testid="m1-plan-support-fallback" className="text-m1-sm leading-5 text-m1-ink-3">
+          Contact support from Settings.
+        </p>
+      ) : null}
     </section>
   );
 }
