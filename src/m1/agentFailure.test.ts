@@ -4,36 +4,38 @@ import { agentFailureCode, agentFailureMessage } from "./agentFailure";
 describe("agentFailureMessage", () => {
   test("names the proxy when the build has none", () => {
     expect(agentFailureMessage("agent-not-configured")).toBe(
-      "This build has no agent proxy configured."
+      "This version has no Cottage AI service configured."
     );
   });
 
   test("names the build having no agent model", () => {
-    expect(agentFailureMessage("agent-model-unavailable")).toBe("This build has no agent model.");
+    expect(agentFailureMessage("agent-model-unavailable")).toBe(
+      "This version has no Cottage AI model."
+    );
   });
 
   test("reads a code out of an Error as well as a bare rejection", () => {
     expect(agentFailureMessage(new Error("agent-not-started"))).toBe(
-      "The agent session ended. Try again."
+      "The Cottage session ended. Try again."
     );
-    expect(agentFailureMessage("agent-signed-out")).toBe("Sign in to use the agent.");
+    expect(agentFailureMessage("agent-signed-out")).toBe("Sign in to use Cottage.");
   });
 
   test("keeps the general sentence for a code it does not know", () => {
     expect(agentFailureMessage("boom")).toBe(
-      "The agent couldn't start. Check the connection and try again."
+      "Cottage couldn't start. Check the connection and try again."
     );
     expect(agentFailureMessage(new Error("invalid reply shape"))).toBe(
-      "The agent couldn't start. Check the connection and try again."
+      "Cottage couldn't start. Check the connection and try again."
     );
     expect(agentFailureMessage(undefined)).toBe(
-      "The agent couldn't start. Check the connection and try again."
+      "Cottage couldn't start. Check the connection and try again."
     );
   });
 
   test("a busy model service reads as busy, not as an unreachable one", () => {
     expect(agentFailureMessage("agent-rate-limited")).toBe(
-      "The model service is busy. Try again in a moment."
+      "Cottage's AI service is busy. Try again in a moment."
     );
   });
 
@@ -42,11 +44,9 @@ describe("agentFailureMessage", () => {
     expect(agentFailureMessage("boom", stopped)).toBe(stopped);
     expect(agentFailureMessage(undefined, stopped)).toBe(stopped);
     // The fallback never overrides a code this build knows.
-    expect(agentFailureMessage("agent-run-failed", stopped)).toBe(
-      "The agent run stopped unexpectedly."
-    );
+    expect(agentFailureMessage("agent-run-failed", stopped)).toBe("Cottage stopped unexpectedly.");
     expect(agentFailureMessage("agent-provider-unavailable", stopped)).toBe(
-      "The sealed model service couldn't be reached."
+      "Cottage's AI service couldn't be reached."
     );
   });
 
@@ -66,38 +66,32 @@ describe("agentFailureMessage", () => {
       "agent-workspace-approval-required"
     );
     expect(agentFailureMessage("agent-workspace-approval-required")).toBe(
-      "Approve this folder again to let the agent use it."
+      "Approve this folder again to let Cottage use it."
     );
     expect(agentFailureMessage("agent-workspace-approval-required")).not.toBe(
       agentFailureMessage("agent-invalid-input")
     );
     expect(agentFailureMessage(new Error("agent-workspace-approval-required"))).toBe(
-      "Approve this folder again to let the agent use it."
+      "Approve this folder again to let Cottage use it."
     );
   });
 
   test("does not read the code out of a message that merely contains it", () => {
     expect(agentFailureMessage(new Error("agent-not-started: extra"))).toBe(
-      "The agent couldn't start. Check the connection and try again."
+      "Cottage couldn't start. Check the connection and try again."
     );
   });
 
   test("each release failure keeps its shared code and fixed copy", () => {
     const stopped = "The agent stopped before it could finish. Try again.";
     for (const [code, copy] of [
-      ["release-missing", "The release policy for the sealed model service is unavailable."],
-      [
-        "release-untrusted",
-        "The release policy for the sealed model service couldn't be verified."
-      ],
-      ["release-mismatch", "The sealed model service didn't match its verified release policy."],
-      [
-        "release-downgrade",
-        "The sealed model service is older than the version this device accepts."
-      ],
+      ["release-missing", "The release policy for Cottage's AI service is unavailable."],
+      ["release-untrusted", "The release policy for Cottage's AI service couldn't be verified."],
+      ["release-mismatch", "Cottage's AI service didn't match its verified release policy."],
+      ["release-downgrade", "Cottage's AI service is older than the version this device accepts."],
       [
         "release-conflict",
-        "The sealed model service release conflicts with the policy this device accepted."
+        "Cottage's AI service release conflicts with the policy this device accepted."
       ],
       [
         "release-migration-required",
@@ -125,7 +119,7 @@ describe("agentFailureMessage", () => {
       "The remote helper couldn't be installed on that host."
     );
     expect(agentFailureMessage("agent-remote-prompt")).toBe(
-      "The remote agent couldn't accept that message."
+      "Cottage on the remote host couldn't accept that message."
     );
   });
 });
