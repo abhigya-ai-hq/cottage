@@ -90,7 +90,7 @@ export function WorkspaceGate({
 }: WorkspaceGateProps) {
   if (view.status === "checking") {
     return (
-      <Card testId="checking" checking title="Checking workspace" error={error} actions={null} />
+      <Card testId="checking" checking title="Checking your account" error={error} actions={null} />
     );
   }
 
@@ -103,7 +103,7 @@ export function WorkspaceGate({
         testId="check-error"
         checking={false}
         error={error}
-        title={view.expired ? "Your session expired." : "Couldn't open your workspace."}
+        title={view.expired ? "Your session expired." : "Couldn't open your account."}
         body={view.expired ? "Sign in again to continue." : "Check your connection and try again."}
         actions={
           <M1Button
@@ -161,7 +161,7 @@ export function WorkspaceGate({
       <Card
         testId="reset-create-failed"
         checking={false}
-        title="Your old workspace was reset, but the new one couldn't be created. Try again."
+        title="Your old account was reset, but the new one couldn't be created. Try again."
         error={error}
         actions={
           <M1Button type="button" variant="primary" onClick={onTryAgain} disabled={busy}>
@@ -180,8 +180,8 @@ export function WorkspaceGate({
       error={error}
       title={
         view.retryable
-          ? "Your workspace is resetting. This can take a moment."
-          : "Reset is still in progress. Check again soon."
+          ? "Your account is resetting. This can take a moment."
+          : "Account reset is still in progress. Check again soon."
       }
       actions={
         view.retryable ? (

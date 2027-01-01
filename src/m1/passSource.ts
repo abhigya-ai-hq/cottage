@@ -158,7 +158,7 @@ export function createDevPassSource(options: DevPassSourceOptions = {}): PassSou
       if (!dev) {
         throw new PassSourceError(
           "unconfigured",
-          "The development pass source is disabled in production builds."
+          "The development pass source is disabled in production versions."
         );
       }
       if (rawJson.trim() === "") {
@@ -219,7 +219,7 @@ function passErrorForStatus(
   if (status === 409 && errorCode === "workspace_reset") {
     return new PassSourceError(
       "workspace_reset",
-      "This workspace was reset on another device. This device is read-only."
+      "This account was reset on another device. This device is read-only."
     );
   }
   if (status === 409 && errorCode === "replace_required") {
@@ -228,45 +228,42 @@ function passErrorForStatus(
       // offers another replace. It is a sign-in/current-secret problem.
       return new PassSourceError(
         "refused",
-        "The relay refused to replace this account's registration. Sign in again with the current Account Secret, then retry."
+        "Our servers refused to switch this account to this device. Sign in again with the current Account Secret, then retry."
       );
     }
     return new PassSourceError(
       "replace-required",
-      "This account already has a workspace on the relay. Replace its relay registration to continue."
+      "This account is already set up. Use this device for your account to continue."
     );
   }
   if (status === 401) {
-    return new PassSourceError("unauthorized", "Sign in again before requesting a relay pass.");
+    return new PassSourceError("unauthorized", "Sign in again before connecting this device.");
   }
   if (status === 403) {
     if (errorCode === null) {
       return new PassSourceError(
         "refused",
-        "The relay pass service refused this request without a reason. Sign in again, then retry."
+        "The service refused this request without a reason. Sign in again, then retry."
       );
     }
-    return new PassSourceError(
-      "forbidden",
-      "This account is not entitled to request a relay pass."
-    );
+    return new PassSourceError("forbidden", "This account isn't allowed to connect this device.");
   }
   if (status === 429) {
-    return new PassSourceError("rate-limited", "Pass issuance is rate limited. Try again shortly.");
+    return new PassSourceError("rate-limited", "Too many attempts. Try again shortly.");
   }
   if (status === 503) {
-    return new PassSourceError("unavailable", "The relay pass service is unavailable.");
+    return new PassSourceError("unavailable", "The service is unavailable.");
   }
   if (status === 400) {
-    return new PassSourceError("invalid", "The relay pass request was rejected.");
+    return new PassSourceError("invalid", "The service rejected this setup request.");
   }
   if (status === 409) {
     return new PassSourceError(
       "refused",
-      "The relay pass service refused this request without a reason. Sign in again, then retry."
+      "The service refused this request without a reason. Sign in again, then retry."
     );
   }
-  return new PassSourceError("unavailable", "The relay pass service refused the request.");
+  return new PassSourceError("unavailable", "The service refused the request.");
 }
 
 /**
@@ -295,34 +292,34 @@ async function readJsonResponse(response: Response): Promise<unknown> {
   try {
     return await response.json();
   } catch {
-    throw new PassSourceError("invalid", "The relay pass service returned invalid JSON.");
+    throw new PassSourceError("invalid", "The service returned an unexpected response.");
   }
 }
 
 function parseChallenge(body: unknown): RelayPassChallenge {
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
-    throw new PassSourceError("invalid", "The relay pass challenge has an invalid shape.");
+    throw new PassSourceError("invalid", "The setup response has an invalid shape.");
   }
   const record = body as { nonceId?: unknown; nonce?: unknown; expiresAt?: unknown };
   if (typeof record.nonceId !== "string" || record.nonceId.length === 0) {
-    throw new PassSourceError("invalid", "The relay pass challenge is missing nonceId.");
+    throw new PassSourceError("invalid", "The setup response is missing nonceId.");
   }
   if (typeof record.nonce !== "string") {
-    throw new PassSourceError("invalid", "The relay pass challenge is missing nonce.");
+    throw new PassSourceError("invalid", "The setup response is missing nonce.");
   }
   if (record.expiresAt !== undefined && typeof record.expiresAt !== "string") {
-    throw new PassSourceError("invalid", "The relay pass challenge has an invalid expiry.");
+    throw new PassSourceError("invalid", "The setup response has an invalid expiry.");
   }
   try {
     return { nonceId: record.nonceId, nonce: base64UrlDecode(record.nonce, 32, "nonce") };
   } catch {
-    throw new PassSourceError("invalid", "The relay pass challenge nonce is malformed.");
+    throw new PassSourceError("invalid", "The setup response nonce is malformed.");
   }
 }
 
 function parseMintedPass(body: unknown): RelayPass {
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
-    throw new PassSourceError("invalid", "The relay pass response has an invalid shape.");
+    throw new PassSourceError("invalid", "The setup response has an invalid shape.");
   }
   const record = body as {
     readonly pass?: unknown;
@@ -333,7 +330,7 @@ function parseMintedPass(body: unknown): RelayPass {
     readonly notAfter?: unknown;
   };
   if (typeof record.pass !== "string" || typeof record.passSignature !== "string") {
-    throw new PassSourceError("invalid", "The relay pass response is missing pass material.");
+    throw new PassSourceError("invalid", "The setup response is missing its setup pass.");
   }
   try {
     const passBytes = base64UrlDecode(record.pass, undefined, "pass");
@@ -354,7 +351,7 @@ function parseMintedPass(body: unknown): RelayPass {
       throw new Error("metadata");
     }
   } catch {
-    throw new PassSourceError("invalid", "The relay pass response is malformed.");
+    throw new PassSourceError("invalid", "The setup response is malformed.");
   }
   return {
     pass: record.pass,
@@ -392,7 +389,7 @@ export function createHttpPassSource(options: HttpPassSourceOptions = {}): PassS
         signal: controller.signal
       });
     } catch {
-      throw new PassSourceError("unavailable", "The relay pass service could not be reached.");
+      throw new PassSourceError("unavailable", "The service could not be reached.");
     } finally {
       clearTimeout(timer);
     }
@@ -403,7 +400,7 @@ export function createHttpPassSource(options: HttpPassSourceOptions = {}): PassS
       if (url === "") {
         throw new PassSourceError(
           "unconfigured",
-          "Relay pass issuance is not configured. Set VITE_RELAY_PASS_URL."
+          "Saving to your account isn't set up in this version. Set VITE_RELAY_PASS_URL."
         );
       }
       const purpose: PassPurpose = requestInput.purpose ?? "register";
@@ -427,7 +424,7 @@ export function createHttpPassSource(options: HttpPassSourceOptions = {}): PassS
         signature = requestInput.sign(relayPassMessage(challenge.nonce, ownerAuthPub));
         if (signature.length !== 64) throw new Error("signature length");
       } catch {
-        throw new PassSourceError("invalid", "The relay pass challenge could not be signed.");
+        throw new PassSourceError("invalid", "The setup challenge could not be signed.");
       }
 
       const mintResponse = await request("", {
