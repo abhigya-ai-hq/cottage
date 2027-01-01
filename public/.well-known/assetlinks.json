@@ -1,1 +1,14 @@
-[]
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "ai.cottage.app",
+      "sha256_cert_fingerprints": [
+        "27:CA:67:33:3B:70:A5:B0:99:A1:E8:5B:65:DB:CB:60:17:86:6C:30:27:11:B9:EC:7E:D6:25:B1:CA:DA:14:64"
+      ]
+    }
+  }
+]
