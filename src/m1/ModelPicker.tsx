@@ -423,7 +423,7 @@ export function M1ModelPicker({
                     onClick={() => void choose(entry.id)}
                     onFocus={() => setActiveIndex(index)}
                     className={cn(
-                      "flex w-full items-center gap-2 rounded-m1-xs px-2 py-1.5 text-left transition-colors duration-120 ease-m1-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-m1-signal-text",
+                      "flex min-h-11 w-full items-center gap-2 rounded-m1-xs px-2 py-1.5 text-left transition-colors duration-120 ease-m1-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-m1-signal-text [@media(hover:hover)]:min-h-8",
                       selected ? "bg-m1-surface-2" : "hover:bg-m1-surface-2",
                       pending !== null && "cursor-default"
                     )}
@@ -499,7 +499,7 @@ export function M1ModelPicker({
                         data-testid="m1-model-thinking-option"
                         onClick={() => chooseThinking(option.value)}
                         className={cn(
-                          "flex w-full items-center gap-2 rounded-m1-xs px-2 py-1.5 text-left transition-colors duration-120 ease-m1-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-m1-signal-text",
+                          "flex min-h-11 w-full items-center gap-2 rounded-m1-xs px-2 py-1.5 text-left transition-colors duration-120 ease-m1-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-m1-signal-text [@media(hover:hover)]:min-h-8",
                           selected ? "bg-m1-surface-2" : "hover:bg-m1-surface-2"
                         )}
                       >

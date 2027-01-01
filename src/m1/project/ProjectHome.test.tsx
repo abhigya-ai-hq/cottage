@@ -386,6 +386,30 @@ test("file rows carry a size; the name opens or drills, and one icon reveals", (
   root.unmount();
 });
 
+test("a file row button fills the 44px phone row and stays 36px on desktop", () => {
+  const opened: string[] = [];
+  const root = render({
+    files: [FILE],
+    filesState: "ready",
+    onOpenFile: (file) => {
+      opened.push(file.path);
+    }
+  });
+
+  const row = root.root.findByProps({ "data-testid": "m1-project-file" });
+  const rowButton = row.findAllByType("button")[0]!;
+
+  expect(row.props.className).toContain("min-h-11");
+  expect(row.props.className).toContain("md:min-h-9");
+  expect(rowButton.props.className).toContain("min-h-11");
+  expect(rowButton.props.className).toContain("md:min-h-9");
+
+  act(() => rowButton.props.onClick());
+  expect(opened).toEqual([FILE.path]);
+
+  root.unmount();
+});
+
 test("a project folder drills in, its breadcrumb returns, and the card is square", () => {
   const back: number[] = [];
   const crumbs: number[] = [];

@@ -320,6 +320,24 @@ test("the thinking level folds into the list below 400px", () => {
   expect(textOf(renderer.root)).toContain("Thinking");
 });
 
+test("model and folded thinking rows keep a 44px touch target and 32px desktop rows", () => {
+  const renderer = render({
+    reasoning: REASONING,
+    thinking: "medium",
+    onSelectThinking: () => {},
+    defaultOpen: true
+  });
+
+  const rows = [
+    ...options(renderer),
+    ...renderer.root.findAllByProps({ "data-testid": "m1-model-thinking-option" })
+  ];
+  for (const row of rows) {
+    expect(row.props.className).toContain("min-h-11");
+    expect(row.props.className).toContain("[@media(hover:hover)]:min-h-8");
+  }
+});
+
 test("choosing a folded thinking level saves it and closes the list", async () => {
   const selected: string[] = [];
   const renderer = render({

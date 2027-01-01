@@ -608,7 +608,7 @@ async function deleteConversation(tree: ReactTestRenderer, title: string): Promi
   await act(async () => {
     button(tree, `Delete ${title}`)?.props.onClick();
   });
-  expect(text(tree)).toContain("disappears from every device you're signed in on");
+  expect(text(tree)).toContain("Delete this thread? An encrypted copy stays on our servers.");
   await act(async () => {
     button(tree, "Confirm delete thread")?.props.onClick();
   });
