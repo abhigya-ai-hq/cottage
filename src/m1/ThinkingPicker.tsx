@@ -278,7 +278,7 @@ export function M1ThinkingPicker({
                     onClick={() => choose(option.value)}
                     onFocus={() => setActiveIndex(index)}
                     className={cn(
-                      "flex w-full items-center gap-2 rounded-m1-xs px-2 py-1.5 text-left transition-colors duration-120 ease-m1-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-m1-signal-text",
+                      "flex min-h-11 w-full items-center gap-2 rounded-m1-xs px-2 py-1.5 text-left transition-colors duration-120 ease-m1-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-m1-signal-text [@media(hover:hover)]:min-h-8",
                       selected ? "bg-m1-surface-2" : "hover:bg-m1-surface-2"
                     )}
                   >
