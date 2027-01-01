@@ -267,9 +267,9 @@ function EmailChip({ email }: { email: string }) {
     <p
       id={EMAIL_CHIP_ID}
       data-testid="m1-auth-email-chip"
-      className="inline-flex max-w-full items-center rounded-m1-sm bg-m1-surface-2 px-3 py-2 text-m1-sm text-m1-ink-2"
+      className="max-w-full text-m1-sm font-medium leading-5 text-m1-ink-2 underline decoration-m1-line decoration-1 underline-offset-4"
     >
-      <span className="truncate">{email}</span>
+      <span className="block truncate">{email}</span>
     </p>
   );
 }
