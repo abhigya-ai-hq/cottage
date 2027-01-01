@@ -92,6 +92,21 @@ const EXHAUSTED: BillingOverview = {
   usage: { state: "exhausted", resetsAt: "2027-01-01T00:00:00.000Z" }
 };
 
+const TRIAL_AVAILABLE: BillingOverview = {
+  ...FREE,
+  trial: {
+    status: "available",
+    eligible: true,
+    days: 7,
+    plan: "pro",
+    consentVersion: "trial-2026-01"
+  },
+  capabilities: {
+    trial: { web: true, desktop: true, phone: false },
+    referralAcquisition: true
+  }
+};
+
 function storyPort(overview: BillingOverview, native = false): BillingPort {
   return {
     async getOverview() {
@@ -148,6 +163,12 @@ export const LowUsage: Story = {
 export const Exhausted: Story = {
   args: {
     billing: storyPort(EXHAUSTED)
+  }
+};
+
+export const TrialAvailable: Story = {
+  args: {
+    billing: storyPort(TRIAL_AVAILABLE)
   }
 };
 

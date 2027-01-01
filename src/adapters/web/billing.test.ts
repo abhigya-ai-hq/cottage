@@ -1490,3 +1490,573 @@ test("never logs Team request payloads, tokens, or backend errors", async () => 
     for (const spy of spies) spy.mockRestore();
   }
 });
+
+const OFFER_END = "2027-01-08T10:30:00.000Z";
+const OFFER_CHARGE = "2027-01-15T10:30:00.000Z";
+
+function fullReferralBody() {
+  return {
+    enabled: true,
+    canClaim: true,
+    code: "COTTAGE1234",
+    sharePath: "/refer/COTTAGE1234",
+    rewards: [
+      {
+        id: "reward_1",
+        days: 15,
+        originalDays: 15,
+        status: "banked",
+        startsAt: "2027-02-01T00:00:00.000Z",
+        endsAt: "2027-02-16T00:00:00.000Z",
+        expiresAt: "2027-12-01T00:00:00.000Z"
+      }
+    ],
+    rewardDays: { pro: 15, max: 30, ultra: 60 }
+  };
+}
+
+function fullOverviewBody() {
+  return {
+    ...overviewBody(),
+    plan: "pro",
+    usage: { state: "normal", resetsAt: OFFER_END },
+    billedPlan: "pro",
+    entitlementSource: "trial",
+    components: [
+      { source: "trial", plan: "pro", state: "normal", resetsAt: OFFER_END },
+      { source: "free", plan: "free", state: "normal", resetsAt: OFFER_END }
+    ],
+    trial: {
+      status: "active",
+      eligible: true,
+      days: 7,
+      plan: "pro",
+      consentVersion: "trial-2026-01",
+      endsAt: OFFER_END,
+      firstChargeAt: OFFER_CHARGE,
+      accessEndsAt: OFFER_END
+    },
+    referral: fullReferralBody(),
+    notices: [
+      { id: "notice_1", kind: "trial_charge_soon", dueAt: OFFER_CHARGE },
+      { id: "notice_2", kind: "reward_activated" }
+    ],
+    capabilities: {
+      trial: { web: true, desktop: true, phone: false },
+      referralAcquisition: true
+    },
+    pendingCheckout: {
+      status: "pending",
+      url: "https://checkout.example.test/session/pending",
+      expiresAt: OFFER_END
+    },
+    supportUrl: "https://support.example.test/billing"
+  };
+}
+
+test("parses the full new offer overview and drops internal and unknown fields", async () => {
+  const body = {
+    ...fullOverviewBody(),
+    fraudReason: "internal fraud reason",
+    riskScore: 99,
+    providerSecret: "must-not-leak",
+    internalBudgetMicros: 123,
+    components: fullOverviewBody().components.map((component) => ({
+      ...component,
+      internalBalanceMicros: 10,
+      providerRaw: { secret: true }
+    })),
+    trial: {
+      ...fullOverviewBody().trial,
+      fraudReason: "internal fraud reason",
+      paymentTokenHash: "must-not-leak",
+      unknown: "dropped"
+    },
+    referral: {
+      ...fullReferralBody(),
+      inviteeEmail: "invitee@example.com",
+      rewards: [
+        {
+          ...fullReferralBody().rewards[0],
+          fraudReason: "internal fraud reason",
+          paymentHash: "must-not-leak"
+        }
+      ]
+    },
+    notices: fullOverviewBody().notices.map((notice) => ({
+      ...notice,
+      reason: "internal fraud reason"
+    })),
+    capabilities: { ...fullOverviewBody().capabilities, internalFlag: true },
+    pendingCheckout: {
+      ...fullOverviewBody().pendingCheckout,
+      providerSecret: "must-not-leak"
+    }
+  };
+  const { port, calls } = stub(() => json(body));
+  const result = await port.getOverview();
+  expect(result).toEqual({ kind: "ok", overview: fullOverviewBody() } as never);
+  const serialized = JSON.stringify(result);
+  for (const hidden of [
+    "fraudReason",
+    "riskScore",
+    "providerSecret",
+    "internalBudgetMicros",
+    "internalBalanceMicros",
+    "paymentTokenHash",
+    "inviteeEmail",
+    "paymentHash",
+    "must-not-leak",
+    "internal fraud reason",
+    "unknown"
+  ]) {
+    expect(serialized).not.toContain(hidden);
+  }
+  expect(calls).toHaveLength(1);
+  expectSafety(calls[0]!.init);
+});
+
+test("keeps the known old overview shape unchanged", async () => {
+  const { port } = stub(() => json(overviewBody()));
+  expect(await port.getOverview()).toEqual({ kind: "ok", overview: overviewBody() } as never);
+});
+
+test("malformed optional offer blocks hide only that block and keep the overview", async () => {
+  const base = fullOverviewBody();
+  const cases: Array<{ override: Record<string, unknown>; hidden: keyof typeof base }> = [
+    { override: { billedPlan: "team" }, hidden: "billedPlan" },
+    { override: { entitlementSource: "fraud" }, hidden: "entitlementSource" },
+    { override: { supportUrl: "javascript:alert(1)" }, hidden: "supportUrl" },
+    { override: { supportUrl: 42 }, hidden: "supportUrl" },
+    { override: { components: null }, hidden: "components" },
+    { override: { components: "none" }, hidden: "components" },
+    {
+      override: {
+        components: [{ source: "bad", plan: "pro", state: "normal", resetsAt: OFFER_END }]
+      },
+      hidden: "components"
+    },
+    {
+      override: {
+        components: [{ source: "trial", plan: "pro", state: "normal", resetsAt: "bad-date" }]
+      },
+      hidden: "components"
+    },
+    {
+      override: {
+        components: [{ source: "trial", plan: "plan", state: "normal", resetsAt: OFFER_END }]
+      },
+      hidden: "components"
+    },
+    {
+      override: {
+        components: [{ source: "trial", plan: "pro", state: "bad", resetsAt: OFFER_END }]
+      },
+      hidden: "components"
+    },
+    {
+      override: { components: [{ source: "trial", plan: "pro", state: "normal" }] },
+      hidden: "components"
+    },
+    { override: { trial: null }, hidden: "trial" },
+    { override: { trial: "active" }, hidden: "trial" },
+    { override: { trial: { ...base.trial, status: "fraud" } }, hidden: "trial" },
+    { override: { trial: { ...base.trial, eligible: "yes" } }, hidden: "trial" },
+    { override: { trial: { ...base.trial, days: -1 } }, hidden: "trial" },
+    { override: { trial: { ...base.trial, plan: "max" } }, hidden: "trial" },
+    { override: { trial: { ...base.trial, consentVersion: "" } }, hidden: "trial" },
+    { override: { trial: { ...base.trial, endsAt: "bad-date" } }, hidden: "trial" },
+    { override: { trial: { ...base.trial, firstChargeAt: "bad-date" } }, hidden: "trial" },
+    { override: { trial: { ...base.trial, accessEndsAt: "bad-date" } }, hidden: "trial" },
+    { override: { referral: null }, hidden: "referral" },
+    { override: { referral: [] }, hidden: "referral" },
+    { override: { referral: { ...base.referral, enabled: "yes" } }, hidden: "referral" },
+    { override: { referral: { ...base.referral, canClaim: "yes" } }, hidden: "referral" },
+    { override: { referral: { ...base.referral, code: "bad code!" } }, hidden: "referral" },
+    {
+      override: { referral: { ...base.referral, sharePath: "javascript:alert(1)" } },
+      hidden: "referral"
+    },
+    { override: { referral: { ...base.referral, rewards: null } }, hidden: "referral" },
+    {
+      override: {
+        referral: { ...base.referral, rewards: [{ ...base.referral.rewards[0], id: "" }] }
+      },
+      hidden: "referral"
+    },
+    {
+      override: {
+        referral: { ...base.referral, rewards: [{ ...base.referral.rewards[0], status: "bad" }] }
+      },
+      hidden: "referral"
+    },
+    {
+      override: {
+        referral: { ...base.referral, rewards: [{ ...base.referral.rewards[0], endsAt: "bad" }] }
+      },
+      hidden: "referral"
+    },
+    {
+      override: { referral: { ...base.referral, rewardDays: { pro: 15, max: 30 } } },
+      hidden: "referral"
+    },
+    {
+      override: { referral: { ...base.referral, rewardDays: { pro: 15, max: 30, ultra: -1 } } },
+      hidden: "referral"
+    },
+    { override: { capabilities: null }, hidden: "capabilities" },
+    {
+      override: {
+        capabilities: { trial: { web: true, desktop: true }, referralAcquisition: true }
+      },
+      hidden: "capabilities"
+    },
+    {
+      override: {
+        capabilities: {
+          trial: { web: "yes", desktop: true, phone: false },
+          referralAcquisition: true
+        }
+      },
+      hidden: "capabilities"
+    },
+    {
+      override: { capabilities: { trial: { web: true, desktop: true, phone: false } } },
+      hidden: "capabilities"
+    },
+    { override: { notices: null }, hidden: "notices" },
+    { override: { notices: [{ id: "notice_1", kind: "bad" }] }, hidden: "notices" },
+    {
+      override: { notices: [{ id: "notice_1", kind: "payment_failed", dueAt: "bad" }] },
+      hidden: "notices"
+    },
+    { override: { pendingCheckout: null }, hidden: "pendingCheckout" },
+    { override: { pendingCheckout: { status: "started" } }, hidden: "pendingCheckout" },
+    {
+      override: { pendingCheckout: { status: "pending", url: "javascript:alert(1)" } },
+      hidden: "pendingCheckout"
+    },
+    {
+      override: { pendingCheckout: { status: "pending", expiresAt: "bad" } },
+      hidden: "pendingCheckout"
+    }
+  ];
+  for (const entry of cases) {
+    const { port } = stub(() => json({ ...base, ...entry.override }));
+    const result = await port.getOverview();
+    expect(result.kind).toBe("ok");
+    if (result.kind !== "ok") continue;
+    const parsed = result.overview as unknown as Record<string, unknown>;
+    expect(parsed[entry.hidden]).toBeUndefined();
+    expect(result.overview.plan).toBe("pro");
+    expect(result.overview.plans).toHaveLength(4);
+  }
+
+  const { port } = stub(() => json({ ...base, trial: { ...base.trial, plan: "max" } }));
+  const missingTrial = await port.getOverview();
+  expect(missingTrial.kind).toBe("ok");
+  if (missingTrial.kind !== "ok") return;
+  expect(missingTrial.overview.trial).toBeUndefined();
+  expect(missingTrial.overview.referral).toEqual(fullReferralBody() as never);
+  expect(missingTrial.overview.capabilities).toEqual(base.capabilities);
+});
+
+test("accepts null supportUrl and empty optional arrays", async () => {
+  const { port } = stub(() =>
+    json({
+      ...overviewBody(),
+      supportUrl: null,
+      components: [],
+      notices: [],
+      referral: { ...fullReferralBody(), rewards: [] }
+    })
+  );
+  const result = await port.getOverview();
+  expect(result.kind).toBe("ok");
+  if (result.kind !== "ok") return;
+  expect(result.overview.supportUrl).toBeNull();
+  expect(result.overview.components).toEqual([]);
+  expect(result.overview.notices).toEqual([]);
+  expect(result.overview.supportUrl).not.toBeUndefined();
+});
+
+test("sends trial offer and consent version on trial checkout only", async () => {
+  const { port, calls } = stub(() =>
+    json({ checkoutUrl: "https://checkout.example.test/session/trial" })
+  );
+  const result = await port.checkout({
+    plan: "pro",
+    cycle: "monthly",
+    currency: "USD",
+    offerId: "pro_monthly_trial",
+    trialConsentVersion: "trial-2026-01"
+  });
+  expect(result).toEqual({
+    kind: "ok",
+    checkoutUrl: "https://checkout.example.test/session/trial"
+  });
+  expect(JSON.parse(String(calls[0]?.init.body))).toEqual({
+    plan: "pro",
+    cycle: "monthly",
+    currency: "USD",
+    offerId: "pro_monthly_trial",
+    trialConsentVersion: "trial-2026-01"
+  });
+  expectSafety(calls[0]!.init);
+
+  const { port: standard, calls: standardCalls } = stub(() =>
+    json({ checkoutUrl: "https://checkout.example.test/session/paid" })
+  );
+  await standard.checkout({ plan: "max", cycle: "yearly", currency: "USD" });
+  expect(JSON.parse(String(standardCalls[0]?.init.body))).toEqual({
+    plan: "max",
+    cycle: "yearly",
+    currency: "USD"
+  });
+});
+
+test("rejects invalid trial checkout combinations before fetching", async () => {
+  const invalidRequests = [
+    { plan: "pro", cycle: "monthly", currency: "USD", offerId: "pro_monthly_trial" },
+    {
+      plan: "pro",
+      cycle: "monthly",
+      currency: "USD",
+      offerId: "pro_monthly_trial",
+      trialConsentVersion: ""
+    },
+    {
+      plan: "pro",
+      cycle: "yearly",
+      currency: "USD",
+      offerId: "pro_monthly_trial",
+      trialConsentVersion: "trial-2026-01"
+    },
+    {
+      plan: "max",
+      cycle: "monthly",
+      currency: "USD",
+      offerId: "pro_monthly_trial",
+      trialConsentVersion: "trial-2026-01"
+    },
+    {
+      plan: "pro",
+      cycle: "monthly",
+      currency: "USD",
+      offerId: "other_offer",
+      trialConsentVersion: "trial-2026-01"
+    },
+    {
+      plan: "pro",
+      cycle: "monthly",
+      currency: "USD",
+      trialConsentVersion: "trial-2026-01"
+    }
+  ];
+  for (const request of invalidRequests) {
+    const { port, calls } = stub(() => json({ checkoutUrl: "https://checkout.example.test" }));
+    expect(await port.checkout(request as never)).toEqual({ kind: "invalid" });
+    expect(calls).toHaveLength(0);
+  }
+});
+
+test("cancelSubscription posts to cancel and maps every result without server text", async () => {
+  const pending = stub(() =>
+    json({ status: "pending", message: "private provider text", providerId: "secret" })
+  );
+  expect(await pending.port.cancelSubscription!()).toEqual({ kind: "ok", status: "pending" });
+  expect(pending.calls[0]?.url).toBe("/api/billing/cancel");
+  expect(pending.calls[0]?.init.method).toBe("POST");
+  expectSafety(pending.calls[0]!.init);
+  expect(new Headers(pending.calls[0]?.init.headers).get("content-type")).toBe("application/json");
+  expect(JSON.parse(String(pending.calls[0]?.init.body))).toEqual({});
+  expect(JSON.stringify(await pending.port.cancelSubscription!())).not.toContain(
+    "private provider"
+  );
+
+  const canceled = stub(() => json({ status: "canceled" }));
+  expect(await canceled.port.cancelSubscription!()).toEqual({ kind: "ok", status: "canceled" });
+
+  const storeError = stub(() => json({ error: "use_store_management", message: "secret" }, 409));
+  expect(await storeError.port.cancelSubscription!()).toEqual({
+    kind: "use-store-management"
+  });
+  const storeOk = stub(() => json({ status: "use_store_management" }));
+  expect(await storeOk.port.cancelSubscription!()).toEqual({ kind: "use-store-management" });
+
+  const cases: Array<{ status: number; body: unknown; expected: unknown }> = [
+    { status: 401, body: { error: "unauthorized" }, expected: { kind: "unauthenticated" } },
+    { status: 400, body: { error: "invalid_request" }, expected: { kind: "invalid" } },
+    { status: 503, body: { error: "billing_unavailable" }, expected: { kind: "unavailable" } },
+    { status: 429, body: { error: "rate_limited" }, expected: { kind: "unavailable" } },
+    {
+      status: 500,
+      body: { error: "boom", message: "private backend text" },
+      expected: { kind: "unknown" }
+    },
+    {
+      status: 200,
+      body: { status: "other", message: "private backend text" },
+      expected: { kind: "unknown" }
+    }
+  ];
+  for (const entry of cases) {
+    const { port } = stub(() => json(entry.body, entry.status));
+    const result = await port.cancelSubscription!();
+    expect(result).toEqual(entry.expected as never);
+    expect(JSON.stringify(result)).not.toContain("private");
+  }
+  const offline = stub(() => {
+    throw new Error("offline");
+  });
+  expect(await offline.port.cancelSubscription!()).toEqual({ kind: "network" });
+});
+
+test("claimReferral sends the code, maps only four kinds, and never logs the code", async () => {
+  const spies = [
+    spyOn(console, "log").mockImplementation(() => {}),
+    spyOn(console, "warn").mockImplementation(() => {}),
+    spyOn(console, "error").mockImplementation(() => {})
+  ];
+  try {
+    const applied = stub(() => json({ status: "applied", message: "private backend text" }));
+    const result = await applied.port.claimReferral!("  COTTAGE1234  ");
+    expect(result).toEqual({ kind: "applied" });
+    expect(applied.calls[0]?.url).toBe("/api/billing/referrals/claim");
+    expect(applied.calls[0]?.init.method).toBe("POST");
+    expectSafety(applied.calls[0]!.init);
+    expect(new Headers(applied.calls[0]?.init.headers).get("content-type")).toBe(
+      "application/json"
+    );
+    expect(JSON.parse(String(applied.calls[0]?.init.body))).toEqual({ code: "COTTAGE1234" });
+    expect(JSON.stringify(result)).not.toContain("private backend");
+
+    const notApplied = stub(() => json({ status: "not_applied" }));
+    expect(await notApplied.port.claimReferral!("COTTAGE1234")).toEqual({ kind: "not_applied" });
+
+    for (const entry of [
+      { status: 401, body: { error: "unauthorized" }, expected: { kind: "unauthenticated" } },
+      { status: 429, body: { error: "rate_limited" }, expected: { kind: "unavailable" } },
+      { status: 503, body: { error: "billing_unavailable" }, expected: { kind: "unavailable" } },
+      { status: 400, body: { error: "invalid_request" }, expected: { kind: "not_applied" } },
+      { status: 200, body: { status: "other" }, expected: { kind: "unavailable" } },
+      {
+        status: 500,
+        body: { error: "boom", message: "private backend text" },
+        expected: { kind: "unavailable" }
+      }
+    ]) {
+      const { port } = stub(() => json(entry.body, entry.status));
+      const mapped = await port.claimReferral!("COTTAGE1234");
+      expect(mapped).toEqual(entry.expected as never);
+      expect(JSON.stringify(mapped)).not.toContain("private");
+    }
+
+    const offline = stub(() => {
+      throw new Error("offline");
+    });
+    expect(await offline.port.claimReferral!("COTTAGE1234")).toEqual({ kind: "unavailable" });
+
+    for (const invalid of ["", "   ", "bad code!", "x".repeat(65), null as never]) {
+      const { port, calls } = stub(() => json({ status: "applied" }));
+      expect(await port.claimReferral!(invalid)).toEqual({ kind: "not_applied" });
+      expect(calls).toHaveLength(0);
+    }
+    expect(spies.reduce((total, spy) => total + spy.mock.calls.length, 0)).toBe(0);
+  } finally {
+    for (const spy of spies) spy.mockRestore();
+  }
+});
+
+test("getReferral reads the referral summary and drops internal fields", async () => {
+  const wrapped = stub(() =>
+    json({
+      referral: { ...fullReferralBody(), inviteeEmail: "invitee@example.com", secret: "leak" },
+      providerSecret: "leak"
+    })
+  );
+  const result = await wrapped.port.getReferral!();
+  expect(result).toEqual({ kind: "ok", referral: fullReferralBody() } as never);
+  expect(wrapped.calls[0]?.url).toBe("/api/billing/referrals");
+  expect(wrapped.calls[0]?.init.method).toBe("GET");
+  expectSafety(wrapped.calls[0]!.init);
+  const serialized = JSON.stringify(result);
+  expect(serialized).not.toContain("invitee@example.com");
+  expect(serialized).not.toContain("leak");
+
+  const direct = stub(() => json(fullReferralBody()));
+  expect(await direct.port.getReferral!()).toEqual({
+    kind: "ok",
+    referral: fullReferralBody()
+  } as never);
+
+  for (const entry of [
+    { status: 401, body: { error: "unauthorized" }, expected: { kind: "unauthenticated" } },
+    { status: 503, body: { error: "billing_unavailable" }, expected: { kind: "unavailable" } },
+    { status: 429, body: { error: "rate_limited" }, expected: { kind: "unavailable" } },
+    { status: 200, body: { referral: { enabled: true } }, expected: { kind: "unknown" } },
+    {
+      status: 500,
+      body: { error: "boom", message: "private backend text" },
+      expected: { kind: "unknown" }
+    }
+  ]) {
+    const { port } = stub(() => json(entry.body, entry.status));
+    const mapped = await port.getReferral!();
+    expect(mapped).toEqual(entry.expected as never);
+    expect(JSON.stringify(mapped)).not.toContain("private");
+  }
+  const offline = stub(() => {
+    throw new Error("offline");
+  });
+  expect(await offline.port.getReferral!()).toEqual({ kind: "network" });
+});
+
+test("rotateReferralCode posts and accepts either full or minimal rotated replies", async () => {
+  const updated = { ...fullReferralBody(), code: "NEWCODE99", sharePath: "/refer/NEWCODE99" };
+  const full = stub(() => json({ referral: updated, secret: "leak" }));
+  expect(await full.port.rotateReferralCode!()).toEqual({
+    kind: "ok",
+    code: "NEWCODE99",
+    sharePath: "/refer/NEWCODE99",
+    referral: updated
+  } as never);
+  expect(full.calls[0]?.url).toBe("/api/billing/referrals/code");
+  expect(full.calls[0]?.init.method).toBe("POST");
+  expectSafety(full.calls[0]!.init);
+  expect(new Headers(full.calls[0]?.init.headers).get("content-type")).toBe("application/json");
+  expect(JSON.parse(String(full.calls[0]?.init.body))).toEqual({});
+
+  const minimal = stub(() => json({ code: "NEWCODE99", sharePath: "/refer/NEWCODE99" }));
+  expect(await minimal.port.rotateReferralCode!()).toEqual({
+    kind: "ok",
+    code: "NEWCODE99",
+    sharePath: "/refer/NEWCODE99"
+  });
+
+  for (const entry of [
+    { status: 401, body: { error: "unauthorized" }, expected: { kind: "unauthenticated" } },
+    { status: 503, body: { error: "billing_unavailable" }, expected: { kind: "unavailable" } },
+    { status: 429, body: { error: "rate_limited" }, expected: { kind: "unavailable" } },
+    { status: 200, body: { code: "bad code!" }, expected: { kind: "unknown" } },
+    {
+      status: 200,
+      body: { code: "", message: "private backend text" },
+      expected: { kind: "unknown" }
+    },
+    {
+      status: 500,
+      body: { error: "boom", message: "private backend text" },
+      expected: { kind: "unknown" }
+    }
+  ]) {
+    const { port } = stub(() => json(entry.body, entry.status));
+    const mapped = await port.rotateReferralCode!();
+    expect(mapped).toEqual(entry.expected as never);
+    expect(JSON.stringify(mapped)).not.toContain("private");
+  }
+  const offline = stub(() => {
+    throw new Error("offline");
+  });
+  expect(await offline.port.rotateReferralCode!()).toEqual({ kind: "network" });
+});
