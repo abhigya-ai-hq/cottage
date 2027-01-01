@@ -351,7 +351,7 @@ describe("TeamCreateSection", () => {
     root.unmount();
   });
 
-  test("falls back to website copy and per-seat raw totals when catalog metadata is absent", async () => {
+  test("falls back to legacy copy and per-seat raw totals when catalog metadata is absent", async () => {
     const { billing } = fakeBilling();
     const legacy: BillingTeamCatalog = {
       enabled: true,
@@ -375,9 +375,12 @@ describe("TeamCreateSection", () => {
     );
     const copy = allText(root);
     expect(copy).toContain("Teams");
-    expect(copy).toContain("For teams, priced per user");
-    expect(copy).toContain("2× Pro usage per member");
-    expect(copy).toContain("Credits pooled across the team");
+    expect(copy).toContain("Share one Teams plan with your teammates.");
+    expect(copy).not.toContain("For teams, priced per user");
+    expect(copy).not.toContain("2× Pro usage per member");
+    expect(copy).not.toContain("Credits pooled across the team");
+    expect(copy).not.toContain("One bill for the whole team");
+    expect(copy).toContain("Includes 20× the Free plan's usage allowance.");
     expect(text(root.root.findByProps({ "data-testid": "m1-team-price-per-seat" }))).toBe(
       formatBillingMoney(118000, "INR")
     );

@@ -280,7 +280,10 @@ describe("M1PlanPage Team integration", () => {
       expect(copy).toContain("1 of 3 seats in use");
       expect(copy).toContain("Workspace");
       expect(copy).toContain("Open Teams console");
-      expect(copy).not.toMatch(/No subscription|Create a Teams plan|Manage in/);
+      expect(copy).not.toMatch(
+        /No subscription|Create a Teams plan|Manage in|Choose a plan|Every plan includes/
+      );
+      expect(root.root.findAllByProps({ "data-testid": "m1-plan-card-free" })).toHaveLength(0);
       if (role === "member") expect(copy).toContain("Teams · Member · 3 seats");
       root.unmount();
     }

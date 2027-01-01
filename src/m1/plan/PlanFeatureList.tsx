@@ -32,7 +32,7 @@ export function PlanFeatureList({ features, testId }: PlanFeatureListProps) {
             <X aria-hidden="true" strokeWidth={2} className="h-3.5 w-3.5 shrink-0 text-m1-ink-3" />
           )}
           <span className="min-w-0 break-words">
-            {feature.included ? null : <span className="sr-only">Not included: </span>}
+            <span className="sr-only">{feature.included ? "Included: " : "Not included: "}</span>
             {feature.label}
           </span>
         </li>

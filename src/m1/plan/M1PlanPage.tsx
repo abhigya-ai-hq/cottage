@@ -86,13 +86,6 @@ const REGION_STORAGE_KEY = "cottage-region";
 /** Website-identical copy used when an older server omits pricing metadata. */
 const DEFAULT_PRICING_LEAD = "Every plan includes end-to-end encryption";
 const DEFAULT_ANNUAL_BADGE = "Save up to 17%";
-const DEFAULT_ENTERPRISE: BillingPricingPage["enterprise"] = {
-  name: "Enterprises",
-  note: "Contact our sales team to discuss enterprise pricing",
-  ctaLabel: "Contact Sales",
-  email: "sales@abhigya.ai",
-  subject: "cottage Enterprise"
-};
 
 const NEXT_PLAN: Readonly<Record<BillingPlanId, BillingPaidPlanId | null>> = {
   free: "pro",
@@ -1731,7 +1724,7 @@ function M1PlanPageView({
     const pricingPage = overview.pricingPage;
     const pricingLead = pricingPage?.lead ?? DEFAULT_PRICING_LEAD;
     const annualBadge = pricingPage?.annualBadge ?? DEFAULT_ANNUAL_BADGE;
-    const enterprise = pricingPage?.enterprise ?? DEFAULT_ENTERPRISE;
+    const enterprise = pricingPage?.enterprise ?? null;
     const nativeBillingNote =
       cycle === "yearly"
         ? `Billed annually through ${storeName}. Includes 12 monthly usage allowances, not all at once. Auto-renews annually through ${storeName}.`
@@ -1943,7 +1936,7 @@ function M1PlanPageView({
                 />
               ) : null}
 
-              <EnterpriseRow enterprise={enterprise} />
+              {enterprise === null ? null : <EnterpriseRow enterprise={enterprise} />}
 
               <div className="flex flex-col gap-1.5 border-t border-m1-line pt-4">
                 <p

@@ -3,7 +3,6 @@ import type {
   BillingCurrency,
   BillingCycle,
   BillingOverview,
-  BillingPlanFeature,
   BillingPort,
   BillingTeamCatalog
 } from "@/ports/billing";
@@ -26,15 +25,9 @@ import { cn } from "@/utils/utils";
 
 const TEAM_POLL_ATTEMPTS = 20;
 
-/** Website-identical copy used when an older server omits Teams metadata. */
+/** Legacy copy used only when an older server omits Teams metadata. */
 const TEAMS_FALLBACK_NAME = "Teams";
-const TEAMS_FALLBACK_TAGLINE = "For teams, priced per user";
-const TEAMS_FALLBACK_USAGE_HEADLINE = "2× Pro usage per member";
-const TEAMS_FALLBACK_FEATURES: readonly BillingPlanFeature[] = [
-  { label: "Everything in Pro", included: true },
-  { label: "Credits pooled across the team", included: true },
-  { label: "One bill for the whole team", included: true }
-];
+const TEAMS_FALLBACK_TAGLINE = "Share one Teams plan with your teammates.";
 
 export interface TeamCreateSectionProps {
   readonly billing: BillingPort;
@@ -227,8 +220,8 @@ export function TeamCreateSection({
   const price = teamPriceView(catalog, currency, cycle, seatsValue);
   const teamsName = catalog.name ?? TEAMS_FALLBACK_NAME;
   const teamsTagline = catalog.tagline ?? TEAMS_FALLBACK_TAGLINE;
-  const teamsUsageHeadline = catalog.usageHeadline ?? TEAMS_FALLBACK_USAGE_HEADLINE;
-  const teamsFeatures = catalog.features ?? TEAMS_FALLBACK_FEATURES;
+  const teamsUsageHeadline = catalog.usageHeadline ?? null;
+  const teamsFeatures = catalog.features ?? null;
   const perSeatPrice = price.display?.price ?? formatBillingMoney(preview.perSeatMinor, currency);
   const perSeatPeriod =
     price.display?.period ?? (cycle === "yearly" ? "/ year / user" : "/ month / user");
@@ -386,12 +379,21 @@ export function TeamCreateSection({
         ) : null}
       </div>
 
-      <div className="flex flex-col gap-2">
-        <p data-testid="m1-team-usage" className="text-m1-sm font-semibold leading-5 text-m1-ink">
-          {teamsUsageHeadline}
-        </p>
-        <PlanFeatureList features={teamsFeatures} testId="m1-team-features" />
-      </div>
+      {teamsUsageHeadline === null && teamsFeatures === null ? null : (
+        <div className="flex flex-col gap-2">
+          {teamsUsageHeadline === null ? null : (
+            <p
+              data-testid="m1-team-usage"
+              className="text-m1-sm font-semibold leading-5 text-m1-ink"
+            >
+              {teamsUsageHeadline}
+            </p>
+          )}
+          {teamsFeatures === null ? null : (
+            <PlanFeatureList features={teamsFeatures} testId="m1-team-features" />
+          )}
+        </div>
+      )}
 
       <form
         className="flex flex-col gap-5"

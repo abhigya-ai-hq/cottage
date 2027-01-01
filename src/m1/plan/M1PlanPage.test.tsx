@@ -281,6 +281,9 @@ test("free plan renders website parity pricing copy, order, and monthly defaults
   expect(text(freeCard)).toContain("Chat, connected tools, image & doc upload, web search");
   expect(text(freeCard)).toContain("GPT-OSS");
   expect(text(freeCard)).toContain("No card required");
+  expect(text(freeCard)).toContain(
+    "Included: Chat, connected tools, image & doc upload, web search"
+  );
   expect(text(freeCard)).toContain("Not included: Voice");
   expect(text(freeCard)).toContain("Not included: Remote Control");
   expect(text(freeCard)).toContain("Not included: Remote Machine");
@@ -1747,6 +1750,8 @@ test("older servers without optional metadata keep a working legacy fallback", a
   expect(copy).toContain("GPT-OSS");
   expect(root.root.findAllByProps({ "data-testid": "m1-plan-compare" })).toHaveLength(0);
   expect(root.root.findAllByProps({ "data-testid": "m1-plan-referrals" })).toHaveLength(0);
+  expect(root.root.findAllByProps({ "data-testid": "m1-plan-enterprise" })).toHaveLength(0);
+  expect(copy).not.toContain("Contact Sales");
   const teams = text(root.root.findByProps({ "data-testid": "m1-team-create" }));
   expect(teams).toContain("Teams");
   expect(teams).toContain("For teams, priced per user");
