@@ -692,6 +692,9 @@ test("the permissions tab lists the tools allowed on this device and revokes one
 });
 
 test("each allowed-tools Advanced summary carries a row-aligned hit halo and keeps its native marker", async () => {
+  // The halo stays inside its own row when the disclosure is open, where the
+  // summary moves up by the first line of the revealed label.
+
   const root = renderSettings({
     tab: "permissions",
     deviceGrants: {
@@ -713,6 +716,9 @@ test("each allowed-tools Advanced summary carries a row-aligned hit halo and kee
     expect(className).toContain("md:after:bottom-0");
     expect(className).toContain("[@media(hover:none)]:after:h-11");
     expect(className).toContain("[@media(hover:none)]:after:-bottom-1");
+    expect(className).toContain("[@media(hover:none)]:group-open:after:-bottom-2");
+    expect(className).toContain("[@media(max-width:767px)]:group-open:after:-bottom-2");
+    expect(className).not.toContain("md:group-open:after:-bottom-2");
     expect(className).toContain("after:w-full");
     expect(className).toContain("after:content-['']");
     expect(className).not.toContain("after:top-1/2");
@@ -720,7 +726,11 @@ test("each allowed-tools Advanced summary carries a row-aligned hit halo and kee
     expect(className).not.toContain("details-marker");
     expect(className).toContain("cursor-pointer");
 
-    const row = summary.parent?.parent?.parent;
+    const details = summary.parent;
+    expect(details?.type).toBe("details");
+    expect(details?.props.className).toContain("group");
+
+    const row = details?.parent?.parent;
     expect(row?.props.className).toContain("[@media(hover:none)]:min-h-11");
   }
 

@@ -1061,8 +1061,8 @@ function AllowedToolsSection({ port }: { readonly port: DeviceGrantsPort }) {
             >
               <span className="min-w-0 flex-1 text-m1-sm text-m1-ink-2">
                 <span className="block truncate">{toolDisplayName(name)}</span>
-                <details>
-                  <summary className="relative cursor-pointer text-m1-2xs leading-4 text-m1-ink-3 after:absolute after:left-0 after:-bottom-1 after:h-11 after:w-full after:content-[''] md:after:bottom-0 md:after:h-9 [@media(hover:none)]:after:-bottom-1 [@media(hover:none)]:after:h-11">
+                <details className="group">
+                  <summary className="relative cursor-pointer text-m1-2xs leading-4 text-m1-ink-3 after:absolute after:left-0 after:-bottom-1 after:h-11 after:w-full after:content-[''] md:after:bottom-0 md:after:h-9 [@media(hover:none)]:after:-bottom-1 [@media(hover:none)]:after:h-11 [@media(hover:none)]:group-open:after:-bottom-2 [@media(max-width:767px)]:group-open:after:-bottom-2">
                     Advanced
                   </summary>
                   <code className="m1-mono break-all text-m1-2xs leading-4 text-m1-ink-3">
