@@ -201,10 +201,13 @@ async function measureDayDivider(page: Page, storyId: string): Promise<Record<st
 }
 
 /**
- * The bottom stack, measured where the contract ends: the composer sheet's top
- * edge. The form is not used, because it can wrap the sheet with a notice or a
- * toolbar and would move the boundary silently. The inset below the composer is
- * a shell constant owned by the shell, not part of this contract.
+ * The bottom stack, measured where the contract ends: the composer top edge
+ * (the visible sheet/console border). In a thread the sheet sits inside the
+ * 2px-bordered thread console, which draws the visible top edge and removes the
+ * sheet's own border; the console is therefore the boundary when present. The
+ * form is not used, because it can wrap the sheet with a notice or a toolbar
+ * and would move the boundary silently. The inset below the composer is a shell
+ * constant owned by the shell, not part of this contract.
  *
  * The reply's turn is the unit, not its Markdown. The newest reply keeps its
  * action rail in flow inside `[data-m1-turn="assistant"]`, so the turn's bottom
@@ -217,10 +220,11 @@ async function measureBottomStack(page: Page, storyId: string): Promise<Record<s
     const turns = log === null ? [] : [...log.querySelectorAll<HTMLElement>("[data-m1-turn]")];
     const lastTurn = turns[turns.length - 1] ?? null;
     const sheet = document.querySelector<HTMLElement>('[data-testid="m1-composer-sheet"]');
+    const shell = sheet?.closest<HTMLElement>('[data-testid="m1-thread-console"]') ?? sheet;
     const round = (value: number): number => Math.round(value * 10) / 10;
 
     const turnBox = lastTurn?.getBoundingClientRect() ?? null;
-    const sheetBox = sheet?.getBoundingClientRect() ?? null;
+    const sheetBox = shell?.getBoundingClientRect() ?? null;
 
     return {
       hasTurn: lastTurn !== null,
@@ -372,6 +376,12 @@ async function measureSidebar(
         const box = range.getBoundingClientRect();
         if (box.width === 0 && box.height === 0) continue;
         return box.left;
+      }
+      // An image-only role="img" mark (the wordmark) has an accessible label
+      // but no text node; its own box left is the rail it occupies.
+      if (label.getAttribute("role") === "img" && label.getAttribute("aria-label") !== null) {
+        const box = label.getBoundingClientRect();
+        if (box.width > 0 || box.height > 0) return box.left;
       }
       return null;
     };
@@ -546,6 +556,9 @@ async function runViewport(browser: Browser, viewport: Viewport): Promise<Check[
         "user bubble padding right": 12,
         "user bubble padding bottom": 8,
         "user bubble padding left": 12
+      });
+      add(await measureBottomStack(page, CHAT_EXCHANGES), {
+        "last reply to composer top": 32
       });
     } finally {
       await close();
