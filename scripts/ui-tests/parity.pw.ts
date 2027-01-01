@@ -505,6 +505,17 @@ test("the overflowing start screen keeps the composer centred", async ({ page })
       }
       if (composer === null || port === null) return null;
 
+      // The start screen no longer carries a footer tray, so at 320×320 it can
+      // fit without scrolling. Add content inside the stage wrapper to
+      // exercise the overflow path.
+      const stage = port.firstElementChild;
+      if (stage instanceof HTMLElement) {
+        const extra = document.createElement("div");
+        extra.style.height = "80px";
+        extra.style.flex = "none";
+        stage.append(extra);
+      }
+
       const box = composer.getBoundingClientRect();
       const rect = port.getBoundingClientRect();
       return {
@@ -670,7 +681,9 @@ test.describe("a phone in either orientation", () => {
         const measured = await page.evaluate(() => {
           const sheet = document.querySelector<HTMLElement>('[data-testid="m1-start-sheet"]');
           const header = document.querySelector<HTMLElement>("header");
-          const consoleBox = document.querySelector<HTMLElement>('[data-testid="m1-start-console"]');
+          const consoleBox = document.querySelector<HTMLElement>(
+            '[data-testid="m1-start-console"]'
+          );
           if (sheet === null || header === null || consoleBox === null) return null;
           const sheetBox = sheet.getBoundingClientRect();
           const headerBox = header.getBoundingClientRect();

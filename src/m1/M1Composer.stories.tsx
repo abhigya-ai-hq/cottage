@@ -1136,6 +1136,54 @@ const OFFLINE_HOST: ExecutionDeviceEntry = {
   disabledReason: DEVICE_OFFLINE_REASON
 };
 
+const PROJECT_CONTROL_PROJECTS = [
+  {
+    id: "pilot-renewal",
+    name: "Pilot renewal",
+    createdAt: "2026-12-01T09:00:00.000Z",
+    instructions: null
+  }
+] as const;
+
+/** The project choice sits compactly in the toolbar, not in a footer tray. */
+export const ProjectInToolbar: Story = {
+  name: "Project control in toolbar",
+  args: {
+    ...MODEL_ARGS,
+    variant: "start",
+    value: "Turn on flash"
+  },
+  render: (args) => (
+    <Thread streaming={false}>
+      <M1Composer
+        {...args}
+        projectControl={
+          <ProjectPicker
+            variant="compact"
+            projects={PROJECT_CONTROL_PROJECTS}
+            currentProjectId="pilot-renewal"
+            projectTargets={{}}
+            draftTarget={{
+              kind: "local",
+              key: "local",
+              alias: null,
+              path: null,
+              label: "This device"
+            }}
+            projectRoots={{ "pilot-renewal": "/Projects/pilot-renewal" }}
+            canChooseFolder
+            canCreateProject
+            onSelectProject={() => {}}
+            onChooseFolder={() => {}}
+            onPickFolder={async () => null}
+            onCreateProject={async () => null}
+          />
+        }
+      />
+    </Thread>
+  )
+};
+
 /**
  * A start screen whose chosen host is offline: the console greys out and the
  * tray pill carries the state. No prose notice sits above the tray; the picker
@@ -1158,20 +1206,11 @@ export const BlockedOfflineTarget: Story = {
           <div className="m1-start-stage w-full m1-wide:pr-2.5">
             <M1EmptyState reduceMotion />
             <div className="m1-start-console" data-testid="m1-start-console" data-state="blocked">
-              <M1Composer {...args} />
-              <div className="m1-start-tray" data-testid="m1-start-tray">
-                <div className="m1-start-tray-row">
-                  <DevicePicker
-                    entries={[OFFLINE_HOST]}
-                    currentTarget={{ kind: "host", deviceId: "motorola-edge" }}
-                    onSelect={() => {}}
-                    variant="tray"
-                    inlineNotice={false}
-                    notice={DEVICE_OFFLINE_REASON}
-                    className="min-w-0 flex-1"
-                  />
+              <M1Composer
+                {...args}
+                projectControl={
                   <ProjectPicker
-                    variant="tray"
+                    variant="compact"
                     projects={[]}
                     currentProjectId={null}
                     projectTargets={{}}
@@ -1191,6 +1230,19 @@ export const BlockedOfflineTarget: Story = {
                     onCreateProject={async () => null}
                     notice={null}
                     needsProject
+                  />
+                }
+              />
+              <div className="m1-start-tray" data-testid="m1-start-tray">
+                <div className="m1-start-tray-row">
+                  <DevicePicker
+                    entries={[OFFLINE_HOST]}
+                    currentTarget={{ kind: "host", deviceId: "motorola-edge" }}
+                    onSelect={() => {}}
+                    variant="tray"
+                    inlineNotice={false}
+                    notice={DEVICE_OFFLINE_REASON}
+                    className="min-w-0 flex-1"
                   />
                 </div>
               </div>

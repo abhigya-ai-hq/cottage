@@ -320,7 +320,9 @@ async function dragRail(page: Page, by: number): Promise<void> {
   if (box === null) throw new Error("the resize handle is not laid out");
 
   const x = box.x + box.width / 2;
-  const y = box.y + box.height / 2;
+  // Grab near the bottom of the full-height handle: the message actions' hit
+  // slop reaches into the seam at the middle of the transcript.
+  const y = box.y + box.height - 24;
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x + by, y, { steps: 8 });

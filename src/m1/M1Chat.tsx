@@ -4876,6 +4876,28 @@ function ChatPanel({
       quote={quote}
       onClearQuote={() => setQuote(null)}
       variant={ordered.length === 0 ? "start" : "thread"}
+      projectControl={
+        <ProjectPicker
+          variant="compact"
+          projects={projects}
+          currentProjectId={
+            conversation === null ? (newChatProject?.id ?? null) : (conversation.projectId ?? null)
+          }
+          projectTargets={projectTargets}
+          draftTarget={draftTarget}
+          projectRoots={projectRoots}
+          canChooseFolder={canChooseFolder}
+          canCreateProject={canCreateProject}
+          onSelectProject={(projectId) => {
+            if (conversation === null) onSelectNewChatProject(projectId);
+            else onAssignConversationProject(conversation.id, projectId);
+          }}
+          onChooseFolder={onChooseProjectFolder}
+          onPickFolder={onPickProjectFolder}
+          onCreateProject={onCreateNewChatProject}
+          notice={null}
+        />
+      }
       model={activeModel}
       models={models}
       modelsState={modelsState}
@@ -4925,10 +4947,12 @@ function ChatPanel({
     />
   );
 
+  const trayHasControls = executionDevice !== null || trayPermissionPicker !== null;
+  const trayHasContent = trayHasControls || pickerNotice !== null;
   // The start screen's attached tray continues under the composer once the
-  // first prompt lands, so the run target and project stay in the same place.
+  // first prompt lands. It exists only when it still carries a control or notice.
   const threadTray =
-    ordered.length > 0 ? (
+    ordered.length > 0 && trayHasContent ? (
       <div className="m1-start-tray" data-testid="m1-thread-tray">
         {pickerNotice ? (
           <div className="m1-start-tray-notices">
@@ -4941,41 +4965,23 @@ function ChatPanel({
             </p>
           </div>
         ) : null}
-        <div className="m1-start-tray-row">
-          {executionDevice === null ? null : (
-            <ExecutionDeviceControl
-              {...executionDevice}
-              variant="tray"
-              inlineNotice={false}
-              className="min-w-0 flex-1"
-            />
-          )}
-          <ProjectPicker
-            variant="tray"
-            projects={projects}
-            currentProjectId={conversation?.projectId ?? null}
-            projectTargets={projectTargets}
-            draftTarget={draftTarget}
-            projectRoots={projectRoots}
-            canChooseFolder={canChooseFolder}
-            canCreateProject={canCreateProject}
-            onSelectProject={(projectId) => {
-              if (conversation === null) onSelectNewChatProject(projectId);
-              else onAssignConversationProject(conversation.id, projectId);
-            }}
-            onChooseFolder={onChooseProjectFolder}
-            onPickFolder={onPickProjectFolder}
-            onCreateProject={onCreateNewChatProject}
-            notice={null}
-          />
-          {trayPermissionPicker}
-        </div>
+        {trayHasControls ? (
+          <div className="m1-start-tray-row">
+            {executionDevice === null ? null : (
+              <ExecutionDeviceControl
+                {...executionDevice}
+                variant="tray"
+                inlineNotice={false}
+                className="min-w-0 flex-1"
+              />
+            )}
+            {trayPermissionPicker}
+          </div>
+        ) : null}
       </div>
     ) : null;
   const composerSurface =
-    threadTray === null ? (
-      composer
-    ) : (
+    ordered.length > 0 ? (
       <div
         className="m1-thread-console"
         data-testid="m1-thread-console"
@@ -4984,6 +4990,8 @@ function ChatPanel({
         {composer}
         {threadTray}
       </div>
+    ) : (
+      composer
     );
 
   // Two disclosures live where the user writes: a discarded draft, and a
@@ -5529,7 +5537,7 @@ function ChatPanel({
                         {voiceOrb}
                         {composerSlot}
                       </div>
-                      {conversation === null ? (
+                      {conversation === null && trayHasContent ? (
                         <div className="m1-start-tray" data-testid="m1-start-tray">
                           {pickerNotice ? (
                             <div className="m1-start-tray-notices">
@@ -5542,32 +5550,19 @@ function ChatPanel({
                               </p>
                             </div>
                           ) : null}
-                          <div className="m1-start-tray-row">
-                            {executionDevice === null ? null : (
-                              <ExecutionDeviceControl
-                                {...executionDevice}
-                                variant="tray"
-                                inlineNotice={false}
-                                className="min-w-0 flex-1"
-                              />
-                            )}
-                            <ProjectPicker
-                              variant="tray"
-                              projects={projects}
-                              currentProjectId={newChatProject?.id ?? null}
-                              projectTargets={projectTargets}
-                              draftTarget={draftTarget}
-                              projectRoots={projectRoots}
-                              canChooseFolder={canChooseFolder}
-                              canCreateProject={canCreateProject}
-                              onSelectProject={onSelectNewChatProject}
-                              onChooseFolder={onChooseProjectFolder}
-                              onPickFolder={onPickProjectFolder}
-                              onCreateProject={onCreateNewChatProject}
-                              notice={null}
-                            />
-                            {trayPermissionPicker}
-                          </div>
+                          {trayHasControls ? (
+                            <div className="m1-start-tray-row">
+                              {executionDevice === null ? null : (
+                                <ExecutionDeviceControl
+                                  {...executionDevice}
+                                  variant="tray"
+                                  inlineNotice={false}
+                                  className="min-w-0 flex-1"
+                                />
+                              )}
+                              {trayPermissionPicker}
+                            </div>
+                          ) : null}
                         </div>
                       ) : null}
                     </div>
@@ -10474,7 +10469,7 @@ export function M1Chat({
                 reaches the screen edges and owns both bars itself. */}
             {openProject === null ? null : (
               <div
-                data-testid="m1-project-slot"
+                data-testid="m1-project-page-slot"
                 className="absolute inset-0 z-10 flex flex-col bg-m1-canvas pb-[var(--m1-safe-b)] pt-[var(--m1-safe-t)]"
               >
                 <ProjectHome
