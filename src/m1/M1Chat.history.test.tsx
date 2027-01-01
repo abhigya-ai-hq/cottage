@@ -233,7 +233,9 @@ function activeRowTitle(tree: ReactTestRenderer): string {
 
 function pickerLabel(tree: ReactTestRenderer): string {
   const trigger = tree.root.findByProps({ "data-testid": "m1-project-picker-trigger" });
-  return visibleText(trigger).replace(/\s+/g, " ").trim();
+  return (
+    visibleText(trigger).replace(/\s+/g, " ").trim() || String(trigger.props["aria-label"] ?? "")
+  );
 }
 
 async function chooseThisComputer(tree: ReactTestRenderer): Promise<void> {

@@ -124,6 +124,34 @@ test("the start variant is a compact 16px sheet and the thread variant the talle
   );
 });
 
+test("the toolbar renders an optional project control after thinking, only when supplied", () => {
+  const bare = renderComposer();
+  expect(bare.root.findAllByProps({ "data-testid": "m1-project-slot" })).toHaveLength(0);
+
+  for (const variant of ["start", "thread"] as const) {
+    const renderer = renderComposer({
+      variant,
+      projectControl: <button data-testid="fake-project-control">Pilot renewal</button>
+    });
+    const toolbar = renderer.root.findByProps({ "data-testid": "m1-composer-toolbar" });
+    const left = toolbar.children[0] as ReactTestInstance;
+    const slot = left.findByProps({ "data-testid": "m1-project-slot" });
+    expect(slot.props.className).toBe("flex min-w-0 shrink items-center");
+    expect(slot.props.className).not.toContain("flex-1");
+    expect(slot.findByProps({ "data-testid": "fake-project-control" })).toBeDefined();
+    const slots = left
+      .findAll(
+        (node) =>
+          ["m1-model-picker", "m1-thinking-slot", "m1-project-slot"].includes(
+            node.props["data-testid"]
+          ),
+        { deep: false }
+      )
+      .map((node) => node.props["data-testid"]);
+    expect(slots).toEqual(["m1-model-picker", "m1-thinking-slot", "m1-project-slot"]);
+  }
+});
+
 test("the thread sheet keeps one field grid", () => {
   const renderer = renderComposer();
 

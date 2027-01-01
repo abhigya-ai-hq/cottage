@@ -8877,11 +8877,21 @@ test("the start screen picks a project, and its folder reaches agent_start", asy
     now: () => NOW
   });
 
-  expect(visibleText(projectPickerTrigger(root))).toContain("No project");
+  const slot = root.root.findByProps({ "data-testid": "m1-project-slot" });
+  expect(slot.findAllByProps({ "data-testid": "m1-project-picker-trigger" })).toHaveLength(1);
+  expect(root.root.findAllByProps({ "data-testid": "m1-project-picker-trigger" })).toHaveLength(1);
+  expect(visibleText(projectPickerTrigger(root))).toBe("");
+  expect(projectPickerTrigger(root).props["aria-label"]).toBe(
+    "Project for this thread: No project"
+  );
+  expect(projectPickerTrigger(root).props["title"]).toBe("No project");
   await chooseProjectFromPicker(root, "Pilot renewal");
   await settle();
 
   expect(visibleText(projectPickerTrigger(root))).toContain("Pilot renewal");
+  expect(projectPickerTrigger(root).props["aria-label"]).toBe(
+    "Project for this thread: Pilot renewal"
+  );
 
   await submit(root, "Compare the two redlines");
   await settle();
@@ -8890,6 +8900,54 @@ test("the start screen picks a project, and its folder reaches agent_start", asy
   expect(calls.start[0]?.workspaceRoot).toBe("/Projects/pilot-renewal");
 
   root.unmount();
+});
+
+test("the default start and thread surfaces have no footer tray and keep the compact picker in the toolbar", async () => {
+  const storage = new MemoryStorage();
+  setProjectRoot(storage, "pilot", "/Projects/pilot-renewal");
+  const start = await render({
+    connect: async () => connection,
+    streamChat: fixtureStream,
+    storage,
+    conversationStorage: null,
+    history: projectHistory([], [PROJECT_A, PROJECT_B]),
+    now: () => NOW
+  });
+
+  expect(start.root.findAllByProps({ "data-testid": "m1-start-tray" })).toEqual([]);
+  expect(start.root.findAllByProps({ "data-testid": "m1-project-slot" })).toHaveLength(1);
+  expect(projectPickerTrigger(start).props["aria-label"]).toBe(
+    "Project for this thread: No project"
+  );
+  await chooseProjectFromPicker(start, "Pilot renewal");
+  await settle();
+  expect(start.root.findAllByProps({ "data-testid": "m1-start-tray" })).toEqual([]);
+  expect(visibleText(projectPickerTrigger(start))).toContain("Pilot renewal");
+  start.unmount();
+
+  const thread = await render({
+    connect: async () => connection,
+    streamChat: fixtureStream,
+    storage,
+    conversationStorage: null,
+    history: projectHistory(
+      [projectConversation("thread", "pilot", "Pilot thread")],
+      [PROJECT_A, PROJECT_B]
+    ),
+    now: () => NOW
+  });
+  await settle();
+
+  expect(thread.root.findAllByProps({ "data-testid": "m1-thread-tray" })).toEqual([]);
+  expect(thread.root.findAllByProps({ "data-testid": "m1-thread-console" })).toHaveLength(1);
+  expect(thread.root.findAllByProps({ "data-testid": "m1-project-slot" })).toHaveLength(1);
+  expect(visibleText(projectPickerTrigger(thread))).toContain("Pilot renewal");
+  expect(projectPickerTrigger(thread).props["aria-label"]).toBe(
+    "Project for this thread: Pilot renewal"
+  );
+  await openProjectPicker(thread);
+  expect(thread.root.findAllByProps({ role: "menuitemradio" }).length).toBeGreaterThan(0);
+  thread.unmount();
 });
 
 test("choosing a folder on the start screen creates a project for it", async () => {
@@ -10717,13 +10775,13 @@ test("system Back closes a project and returns to the chat", async () => {
   });
 
   await openProjectPage(root, "Pilot renewal");
-  expect(root.root.findByProps({ "data-testid": "m1-project-slot" })).toBeDefined();
+  expect(root.root.findByProps({ "data-testid": "m1-project-page-slot" })).toBeDefined();
   expect(appBackStack.size()).toBe(1);
 
   expect(closeTopLayer()).toBe(true);
   await settle();
 
-  expect(root.root.findAllByProps({ "data-testid": "m1-project-slot" })).toHaveLength(0);
+  expect(root.root.findAllByProps({ "data-testid": "m1-project-page-slot" })).toHaveLength(0);
   expect(visibleText(root.root.findByProps({ "data-testid": "m1-skip-link" }))).toBe(
     "Skip to thread"
   );

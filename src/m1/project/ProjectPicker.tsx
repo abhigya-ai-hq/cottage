@@ -73,8 +73,12 @@ export interface ProjectPickerProps {
   triggerRef?: MutableRefObject<HTMLButtonElement | null>;
   /** Story and test seam: the project menu is open on the first paint. */
   initialOpen?: boolean;
-  /** Tray sits below the composer; its menu opens upward from the console. */
-  variant?: "default" | "tray";
+  /**
+   * Where the picker lives: the default field, the tray under the composer, or
+   * the compact project control in the composer toolbar. Both tray and compact
+   * menus open upward from the console.
+   */
+  variant?: "default" | "tray" | "compact";
 }
 
 const MENU_ITEM_CLASS =
@@ -85,6 +89,12 @@ const SELECTED_ITEM_CLASS =
 
 const PILL_CLASS =
   "m1-press relative inline-flex h-8 max-w-full items-center gap-1.5 rounded-full border border-m1-line bg-m1-surface px-3 text-m1-sm font-medium text-m1-ink-2 after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-[''] hover:bg-m1-surface-2 hover:text-m1-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-m1-signal-text";
+
+// Follows the toolbar row's scale: a 44px touch target on coarse pointers and
+// narrow widths, shrinking to the 28px visual row on a fine pointer with the
+// same vertical hit slop as the model picker.
+const COMPACT_TRIGGER_CLASS =
+  "m1-press relative inline-flex h-11 min-w-11 max-w-full shrink items-center justify-center gap-1 rounded-m1-sm bg-transparent px-1 text-m1-sm font-medium text-m1-ink-3 transition-[background-color,color,transform] duration-120 ease-m1-out hover:bg-m1-surface-2 hover:text-m1-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-m1-signal-text focus-visible:ring-offset-2 focus-visible:ring-offset-m1-surface active:scale-[0.98] [@media(pointer:fine)]:h-7 [@media(pointer:fine)]:min-w-7 [@media(pointer:fine)]:after:absolute [@media(pointer:fine)]:after:inset-x-0 [@media(pointer:fine)]:after:-inset-y-2 [@media(pointer:fine)]:after:content-['']";
 
 const MENU_CLASS =
   "m1-popover m1-scroll absolute bottom-[calc(100%+0.5rem)] left-0 z-30 max-h-[min(24rem,70vh)] min-w-[15rem] max-w-[min(22rem,calc(100vw-2rem))] origin-bottom-left overflow-y-auto rounded-m1-lg border border-m1-line bg-m1-surface p-1";
@@ -132,6 +142,7 @@ export function ProjectPicker({
   variant = "default"
 }: ProjectPickerProps) {
   const tray = variant === "tray";
+  const compact = variant === "compact";
   const [menu, setMenu] = useState<"project" | null>(initialOpen ? "project" : null);
   const {
     mounted: menuMounted,
@@ -191,7 +202,7 @@ export function ProjectPicker({
   }, [menuExiting]);
 
   useLayoutEffect(() => {
-    if (!tray || menu === null || typeof window === "undefined") return;
+    if ((!tray && !compact) || menu === null || typeof window === "undefined") return;
     function placeMenu(): void {
       const anchor = rootRef.current?.closest<HTMLElement>(
         '[data-testid="m1-start-console"], [data-testid="m1-thread-console"]'
@@ -202,14 +213,16 @@ export function ProjectPicker({
       const anchorRect = anchor.getBoundingClientRect();
       const triggerRect = triggerEl.getBoundingClientRect();
       const menuWidth = menuEl.getBoundingClientRect().width;
-      const maxLeft = window.innerWidth - menuWidth - 8 - anchorRect.left;
+      const maxLeft = compact
+        ? Math.max(0, anchorRect.width - menuWidth)
+        : window.innerWidth - menuWidth - 8 - anchorRect.left;
       const next = Math.max(0, Math.min(triggerRect.left - anchorRect.left, maxLeft));
       setTrayLeft(Math.round(next));
     }
     placeMenu();
     window.addEventListener("resize", placeMenu);
     return () => window.removeEventListener("resize", placeMenu);
-  }, [menu, tray]);
+  }, [menu, tray, compact]);
 
   function close(restoreFocus = true): void {
     setMenu(null);
@@ -276,7 +289,13 @@ export function ProjectPicker({
       ref={rootRef}
       data-testid="m1-project-picker"
       data-variant={variant}
-      className={tray ? "flex min-w-0 flex-1 items-center" : "flex flex-col gap-2"}
+      className={
+        tray
+          ? "flex min-w-0 flex-1 items-center"
+          : compact
+            ? "flex min-w-0 max-w-full flex-col gap-1"
+            : "flex flex-col gap-2"
+      }
     >
       {notice === null ? null : (
         <p
@@ -290,7 +309,11 @@ export function ProjectPicker({
 
       <div
         className={
-          tray ? "flex min-w-0 flex-1 items-center" : "relative flex flex-wrap items-center gap-2"
+          tray
+            ? "flex min-w-0 flex-1 items-center"
+            : compact
+              ? "flex min-w-0 max-w-full items-center"
+              : "relative flex flex-wrap items-center gap-2"
         }
       >
         <button
@@ -310,7 +333,7 @@ export function ProjectPicker({
           onClick={() => (menu === "project" ? close() : setMenu("project"))}
           onKeyDown={onTriggerKeyDown}
           className={cn(
-            tray ? TRAY_TRIGGER_CLASS : PILL_CLASS,
+            tray ? TRAY_TRIGGER_CLASS : compact ? COMPACT_TRIGGER_CLASS : PILL_CLASS,
             needsProjectActive && "text-m1-warning hover:text-m1-warning"
           )}
         >
@@ -319,28 +342,36 @@ export function ProjectPicker({
             aria-hidden="true"
             strokeWidth={tray ? 1.5 : 1.75}
           />
-          {tray ? null : (
+          {tray || compact ? null : (
             <span className="shrink-0 text-m1-2xs font-semibold uppercase tracking-wide text-m1-ink-3">
               Project
             </span>
           )}
-          <span
-            className={
-              tray ? "min-w-0 flex-1 truncate text-left" : "min-w-0 max-w-[12rem] truncate"
-            }
-          >
-            {projectLabel}
-          </span>
-          <ChevronDown
-            className={cn(
-              "shrink-0 transition-transform duration-120 ease-m1-out",
-              tray ? "h-3 w-3" : "h-3.5 w-3.5",
-              needsProjectActive && "text-m1-ink-3",
-              menu === "project" && "rotate-180"
-            )}
-            aria-hidden="true"
-            strokeWidth={tray ? 2 : 1.75}
-          />
+          {compact && !needsProjectActive && current === null ? null : (
+            <span
+              className={
+                tray
+                  ? "min-w-0 flex-1 truncate text-left"
+                  : compact
+                    ? "min-w-0 max-w-[7rem] truncate"
+                    : "min-w-0 max-w-[12rem] truncate"
+              }
+            >
+              {projectLabel}
+            </span>
+          )}
+          {compact && !needsProjectActive && current === null ? null : (
+            <ChevronDown
+              className={cn(
+                "shrink-0 transition-transform duration-120 ease-m1-out",
+                tray ? "h-3 w-3" : "h-3.5 w-3.5",
+                needsProjectActive && "text-m1-ink-3",
+                menu === "project" && "rotate-180"
+              )}
+              aria-hidden="true"
+              strokeWidth={tray ? 2 : 1.75}
+            />
+          )}
         </button>
 
         {menuMounted ? (
@@ -354,7 +385,7 @@ export function ProjectPicker({
             aria-hidden={menuExiting || undefined}
             {...(menuExiting ? { inert: "" } : {})}
             onKeyDown={onMenuKeyDown}
-            style={tray ? { left: trayLeft } : undefined}
+            style={tray || compact ? { left: trayLeft } : undefined}
             className={cn(tray ? TRAY_MENU_CLASS : MENU_CLASS, menuMotion)}
           >
             {tray ? (

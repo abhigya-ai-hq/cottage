@@ -726,7 +726,7 @@ test("a native chat with the control picker keeps the local agent path unchanged
   tree.unmount();
 });
 
-test("an active thread keeps the project picker in the tray below its composer", async () => {
+test("an active thread keeps the project picker in its composer toolbar", async () => {
   const fake = fakeControlPort();
   const state = fakeEvolu();
   const localProject = {
@@ -750,12 +750,15 @@ test("an active thread keeps the project picker in the tray below its composer",
     history
   });
 
-  const tray = tree.root.findByProps({ "data-testid": "m1-thread-tray" });
-  expect(visibleText(tray.findByProps({ "data-testid": "m1-project-picker-trigger" }))).toContain(
+  const slot = tree.root.findByProps({ "data-testid": "m1-project-slot" });
+  expect(visibleText(slot.findByProps({ "data-testid": "m1-project-picker-trigger" }))).toContain(
     "Pilot renewal"
   );
+  for (const tray of tree.root.findAllByProps({ "data-testid": "m1-thread-tray" })) {
+    expect(tray.findAllByProps({ "data-testid": "m1-project-picker-trigger" })).toHaveLength(0);
+  }
   await act(async () => {
-    tray.findByProps({ "data-testid": "m1-project-picker-trigger" }).props.onClick();
+    slot.findByProps({ "data-testid": "m1-project-picker-trigger" }).props.onClick();
   });
   await settle(5);
   const row = tree.root
@@ -1454,9 +1457,11 @@ test("clearing a canonical project default returns a draft to this device", asyn
     deviceId: `ssh:${LOCAL}:studio`,
     path: "/home/reader/pilot"
   });
-  expect(
-    visibleText(projectPicker().findByProps({ "data-testid": "m1-project-picker-trigger" }))
-  ).toContain("No project");
+  const clearedTrigger = projectPicker().findByProps({
+    "data-testid": "m1-project-picker-trigger"
+  });
+  expect(visibleText(clearedTrigger)).toBe("");
+  expect(clearedTrigger.props["aria-label"]).toBe("Project for this thread: No project");
   expect(visibleText(tree.root.findByProps({ "data-testid": "m1-project-picker-notice" }))).toBe(
     "Pilot renewal isn't on this device. Choose a project."
   );
@@ -1832,7 +1837,9 @@ test("a new chat on an online host with no project is not blocked and sends with
   ).toBeUndefined();
   expect(tree.root.findByType("textarea").props.disabled).toBe(false);
   const projectTrigger = tree.root.findByProps({ "data-testid": "m1-project-picker-trigger" });
-  expect(visibleText(projectTrigger)).toContain("No project");
+  expect(visibleText(projectTrigger)).toBe("");
+  expect(projectTrigger.props["aria-label"]).toBe("Project for this thread: No project");
+  expect(projectTrigger.props["title"]).toBe("No project");
   expect(projectTrigger.props["data-needs-project"]).toBeUndefined();
   expect(tree.root.findAllByProps({ "data-testid": "m1-composer-blocked-reason" })).toEqual([]);
 
