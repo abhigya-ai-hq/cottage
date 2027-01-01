@@ -1064,7 +1064,7 @@ test("a reply starting over the delete confirmation disables its confirm", () =>
   root.unmount();
 });
 
-test("the delete confirmation tells the truth about syncing and erasure", () => {
+test("the delete confirmation tells the truth about erasure", () => {
   const root = renderSidebar();
 
   act(() => {
@@ -1080,8 +1080,7 @@ test("the delete confirmation tells the truth about syncing and erasure", () => 
     .replace(/\s+/g, " ")
     .trim();
 
-  expect(copy).toContain("every device you're signed in on");
-  expect(copy).toContain("An encrypted copy stays on our servers");
+  expect(copy).toBe("Delete this thread? An encrypted copy stays on our servers.");
   expect(copy).not.toContain("cannot be undone");
   expect(copy).not.toContain("local chat");
 
