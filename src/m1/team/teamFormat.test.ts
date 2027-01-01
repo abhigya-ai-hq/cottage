@@ -66,5 +66,5 @@ test("fixed Team error copy uses the Teams product name where it is product-leve
   expect(teamDetailErrorMessage("network")).toBe(
     "Couldn't load this team. Check your connection and try again."
   );
-  expect(teamSwitchErrorMessage("invalid")).toBe("That workspace is no longer available.");
+  expect(teamSwitchErrorMessage("invalid")).toBe("That account is no longer available.");
 });
