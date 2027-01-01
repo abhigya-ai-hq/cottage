@@ -6819,7 +6819,7 @@ test("a stale failure from the session a start replaced neither ends the new run
   // The reason survives, the failure copy never appears, and the run is still
   // live rather than ended.
   expect(text(root)).toContain("The model changed");
-  expect(text(root)).not.toContain("The sealed model service couldn't be reached.");
+  expect(text(root)).not.toContain("Cottage's AI service couldn't be reached.");
   expect(root.root.findAllByProps({ "aria-label": "Stop generating" })).toHaveLength(1);
 
   // And it really does stream: the replacement's reply paints as it arrives.
@@ -6865,7 +6865,7 @@ test("a failure inside the run being watched still reaches the person", async ()
   });
   await settle();
 
-  expect(text(root)).toContain("The agent run stopped unexpectedly.");
+  expect(text(root)).toContain("Cottage stopped unexpectedly.");
   expect(root.root.findAllByProps({ "aria-label": "Stop generating" })).toHaveLength(0);
   expect(hostButton(root, "Try again")).toBeDefined();
   root.unmount();
@@ -7397,7 +7397,7 @@ test("a rejected start shows the fixed note and clears in-flight", async () => {
   await submit(root, "Try the agent");
   await settle();
 
-  expect(text(root)).toContain("The agent couldn't start. Check the connection and try again.");
+  expect(text(root)).toContain("Cottage couldn't start. Check the connection and try again.");
   expect(root.root.findAllByProps({ "aria-label": "Stop generating" })).toHaveLength(0);
   expect(calls.prompt).toHaveLength(0);
   root.unmount();
@@ -7824,7 +7824,7 @@ test("a failed agent run offers Try again and re-prompts without a second user r
   });
   await settle();
 
-  expect(text(root)).toContain("The agent run stopped unexpectedly.");
+  expect(text(root)).toContain("Cottage stopped unexpectedly.");
   // The saved prompt is the one recovery the reader has besides discarding it.
   expect(hostButton(root, "Try again")).toBeDefined();
   expect(hostButton(root, "Discard")).toBeDefined();
@@ -7839,7 +7839,7 @@ test("a failed agent run offers Try again and re-prompts without a second user r
   expect(calls.prompt).toHaveLength(2);
   expect(calls.prompt[1]).toEqual({ conversationId, text: "Try the run" });
   expect(occurrences(messageLog(root), "Try the run")).toBe(1);
-  expect(text(root)).not.toContain("The agent run stopped unexpectedly.");
+  expect(text(root)).not.toContain("Cottage stopped unexpectedly.");
   expect(root.root.findAllByProps({ "aria-label": "Stop generating" })).toHaveLength(1);
   root.unmount();
 });
@@ -7882,7 +7882,7 @@ test("a settle that arrives with the run's failure keeps the reason", async () =
   });
   await settle();
 
-  expect(text(root)).toContain("The sealed model service couldn't be reached.");
+  expect(text(root)).toContain("Cottage's AI service couldn't be reached.");
   expect(text(root)).not.toContain("Send it again or discard the saved prompt.");
   expect(hostButton(root, "Try again")).toBeDefined();
   root.unmount();
@@ -8418,9 +8418,9 @@ test("a runtime error ends the run and names the real cause", async () => {
   // The code the runtime sent decides the sentence, exactly as a refused
   // command does; the generic "stopped before it could finish" would hide a
   // provider outage behind an unexplained failure.
-  expect(occurrences(text(root), "The sealed model service couldn't be reached.")).toBe(1);
+  expect(occurrences(text(root), "Cottage's AI service couldn't be reached.")).toBe(1);
   expect(text(root)).not.toContain("The agent stopped before it could finish.");
-  expect(text(root)).not.toContain("The agent couldn't start.");
+  expect(text(root)).not.toContain("Cottage couldn't start.");
   // The runtime's code and message are not user-facing copy.
   expect(text(root)).not.toContain("provider timed out");
   expect(text(root)).not.toContain("agent-provider-unavailable");
@@ -8464,7 +8464,7 @@ test("an unknown mid-run code reads as a stopped run, not a start that failed", 
   // The session had started before it failed, so "couldn't start" would be a
   // false claim about what the person just watched.
   expect(occurrences(text(root), "The agent stopped before it could finish. Try again.")).toBe(1);
-  expect(text(root)).not.toContain("The agent couldn't start. Check the connection");
+  expect(text(root)).not.toContain("Cottage couldn't start. Check the connection");
   expect(text(root)).not.toContain("channel closed");
   root.unmount();
 });
@@ -8496,7 +8496,7 @@ test("a generic run failure keeps its own sentence", async () => {
   });
   await settle();
 
-  expect(occurrences(text(root), "The agent run stopped unexpectedly.")).toBe(1);
+  expect(occurrences(text(root), "Cottage stopped unexpectedly.")).toBe(1);
   expect(text(root)).not.toContain("pi exited");
   expect(text(root)).not.toContain("agent-run-failed");
   root.unmount();
@@ -9159,8 +9159,8 @@ test("a saved project folder needing approval keeps its root and retries only af
   // No picker opens on its own, and the saved root is untouched by the refusal.
   expect(picks).toBe(0);
   expect(getProjectRoot(storage, "pilot")).toBe("/Projects/pilot-renewal");
-  expect(text(root)).toContain("Approve this folder again to let the agent use it.");
-  expect(text(root)).not.toContain("The agent couldn't accept that request.");
+  expect(text(root)).toContain("Approve this folder again to let Cottage use it.");
+  expect(text(root)).not.toContain("Cottage couldn't accept that request.");
   expect(hostButton(root, "Re-approve folder")).toBeDefined();
 
   // Cancelling the picker leaves the failure and the saved root as they were.
@@ -9171,7 +9171,7 @@ test("a saved project folder needing approval keeps its root and retries only af
   expect(picks).toBe(1);
   expect(calls.start).toHaveLength(1);
   expect(getProjectRoot(storage, "pilot")).toBe("/Projects/pilot-renewal");
-  expect(text(root)).toContain("Approve this folder again to let the agent use it.");
+  expect(text(root)).toContain("Approve this folder again to let Cottage use it.");
 
   // A canonical choice updates the saved root and retries the same start once.
   nextPick = "/Projects/pilot-canonical";
@@ -9184,7 +9184,7 @@ test("a saved project folder needing approval keeps its root and retries only af
   expect(calls.start).toHaveLength(2);
   expect(calls.start[1]?.workspaceRoot).toBe("/Projects/pilot-canonical");
   expect(calls.prompt).toHaveLength(1);
-  expect(text(root)).not.toContain("Approve this folder again to let the agent use it.");
+  expect(text(root)).not.toContain("Approve this folder again to let Cottage use it.");
 
   root.unmount();
 });
@@ -9350,7 +9350,10 @@ test("a project folder drills in and returns to the project root", async () => {
   await settle();
 
   await act(async () => {
-    page.root.findByProps({ "aria-label": "Open drafts" }).props.onClick();
+    page.root
+      .findAllByType("button")
+      .find((node) => node.findAllByType("span").some((span) => span.props.title === "drafts"))
+      ?.props.onClick();
   });
   await settle();
   expect(listed).toEqual([null, "/Projects/pilot-renewal/drafts"]);
@@ -9886,7 +9889,7 @@ test("a saved-folder open refusal asks for re-approval", async () => {
   await settle();
 
   const notice = root.root.findByProps({ "data-testid": "m1-chat-files-notice" });
-  expect(visibleText(notice).trim()).toBe("Approve this folder again to let the agent use it.");
+  expect(visibleText(notice).trim()).toBe("Approve this folder again to let Cottage use it.");
   root.unmount();
 });
 

@@ -93,14 +93,14 @@ function copyOf(bytes: Uint8Array): Uint8Array {
 
 export function assertAccountSecret(accountSecret: Uint8Array): Uint8Array {
   if (accountSecret.length !== ACCOUNT_SECRET_BYTES) {
-    throw new AccountSecretError("invalid-account-secret", "Invalid account secret length.");
+    throw new AccountSecretError("invalid-account-secret", "The account key has the wrong length.");
   }
   return accountSecret;
 }
 
 export function assertRecoveryKey(recoveryKey: Uint8Array): Uint8Array {
   if (recoveryKey.length !== RECOVERY_KEY_BYTES) {
-    throw new AccountSecretError("invalid-recovery-key", "Invalid recovery key length.");
+    throw new AccountSecretError("invalid-recovery-key", "The recovery key has the wrong length.");
   }
   return recoveryKey;
 }
@@ -205,7 +205,7 @@ export function decodeRecoveryKey(text: string): Uint8Array {
   if (difference !== 0) {
     throw new AccountSecretError(
       "checksum",
-      "That recovery key does not pass its checksum. Check it and try again."
+      "That recovery key isn't valid. Check it and try again."
     );
   }
   return key;
@@ -276,16 +276,25 @@ export interface ParsedEnvelope {
 
 export function serializeEnvelopeHeader(header: EnvelopeHeader): Uint8Array {
   if (header.version !== ENVELOPE_VERSION) {
-    throw new AccountSecretError("unsupported-version", "Unsupported envelope version.");
+    throw new AccountSecretError(
+      "unsupported-version",
+      "Unsupported encrypted account data version."
+    );
   }
   if (header.kdfId !== ENVELOPE_KDF_ARGON2ID) {
-    throw new AccountSecretError("unsupported-kdf", "Unsupported envelope KDF.");
+    throw new AccountSecretError(
+      "unsupported-kdf",
+      "Unsupported encrypted account data encryption method."
+    );
   }
   if (header.salt.length !== ARGON2_SALT_BYTES) {
-    throw new AccountSecretError("tampered-header", "Invalid envelope salt length.");
+    throw new AccountSecretError("tampered-header", "Invalid encrypted account data salt length.");
   }
   if (header.locator.length !== ENVELOPE_LOCATOR_BYTES) {
-    throw new AccountSecretError("tampered-header", "Invalid envelope locator length.");
+    throw new AccountSecretError(
+      "tampered-header",
+      "Invalid encrypted account data identifier length."
+    );
   }
   if (!Number.isInteger(header.m) || header.m <= 0 || header.m > 0xffff_ffff) {
     throw new AccountSecretError("tampered-header", "Invalid Argon2 memory cost.");
@@ -311,16 +320,22 @@ export function serializeEnvelopeHeader(header: EnvelopeHeader): Uint8Array {
 
 export function parseEnvelopeHeader(bytes: Uint8Array): EnvelopeHeader {
   if (bytes.length < ENVELOPE_HEADER_BYTES) {
-    throw new AccountSecretError("invalid-envelope", "The envelope is too short.");
+    throw new AccountSecretError("invalid-envelope", "The encrypted account data is too short.");
   }
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const version = bytes[0]!;
   if (version !== ENVELOPE_VERSION) {
-    throw new AccountSecretError("unsupported-version", "Unsupported envelope version.");
+    throw new AccountSecretError(
+      "unsupported-version",
+      "Unsupported encrypted account data version."
+    );
   }
   const kdfId = bytes[1]!;
   if (kdfId !== ENVELOPE_KDF_ARGON2ID) {
-    throw new AccountSecretError("unsupported-kdf", "Unsupported envelope KDF.");
+    throw new AccountSecretError(
+      "unsupported-kdf",
+      "Unsupported encrypted account data encryption method."
+    );
   }
   const header: EnvelopeHeader = {
     version,
@@ -341,7 +356,7 @@ export function parseEnvelope(envelope: Uint8Array): ParsedEnvelope {
   if (envelope.length !== ENVELOPE_BYTES) {
     throw new AccountSecretError(
       "invalid-envelope",
-      `Envelope v1 must be exactly ${ENVELOPE_BYTES} bytes.`
+      `Encrypted account data v1 must be exactly ${ENVELOPE_BYTES} bytes.`
     );
   }
   const header = parseEnvelopeHeader(envelope);
@@ -365,10 +380,13 @@ export interface KdfParams {
 export function deriveKek(recoveryKey: Uint8Array, params: KdfParams): Uint8Array {
   assertRecoveryKey(recoveryKey);
   if ((params.kdfId ?? ENVELOPE_KDF_ARGON2ID) !== ENVELOPE_KDF_ARGON2ID) {
-    throw new AccountSecretError("unsupported-kdf", "Unsupported envelope KDF.");
+    throw new AccountSecretError(
+      "unsupported-kdf",
+      "Unsupported encrypted account data encryption method."
+    );
   }
   if (params.salt.length !== ARGON2_SALT_BYTES) {
-    throw new AccountSecretError("tampered-header", "Invalid envelope salt length.");
+    throw new AccountSecretError("tampered-header", "Invalid encrypted account data salt length.");
   }
   return argon2id(recoveryKey, params.salt, {
     m: params.m,
@@ -397,10 +415,13 @@ export function sealEnvelope(
   const salt = input.salt === undefined ? randomBytes(ARGON2_SALT_BYTES) : copyOf(input.salt);
   const nonce = input.nonce === undefined ? randomBytes(ENVELOPE_NONCE_BYTES) : copyOf(input.nonce);
   if (salt.length !== ARGON2_SALT_BYTES) {
-    throw new AccountSecretError("tampered-header", "Invalid envelope salt length.");
+    throw new AccountSecretError("tampered-header", "Invalid encrypted account data salt length.");
   }
   if (nonce.length !== ENVELOPE_NONCE_BYTES) {
-    throw new AccountSecretError("invalid-envelope", "Invalid envelope nonce length.");
+    throw new AccountSecretError(
+      "invalid-envelope",
+      "Invalid encrypted account data nonce length."
+    );
   }
 
   const header = serializeEnvelopeHeader({
@@ -436,19 +457,22 @@ export function openEnvelope(envelope: Uint8Array, recoveryKey: Uint8Array): Uin
   try {
     accountSecret = xchacha20poly1305(kek, parsed.nonce, parsed.aad).decrypt(parsed.ciphertext);
   } catch {
-    throw new AccountSecretError("wrong-key", "That recovery key does not unlock this envelope.");
+    throw new AccountSecretError(
+      "wrong-key",
+      "That recovery key does not unlock the saved account data."
+    );
   }
   if (accountSecret.length !== ACCOUNT_SECRET_BYTES) {
     throw new AccountSecretError(
       "invalid-envelope",
-      "The envelope did not contain an account secret."
+      "The encrypted account data did not contain an Account Secret."
     );
   }
   const expectedLocator = deriveLocatorBytes(recoveryKey);
   if (!bytesEqual(expectedLocator, parsed.header.locator)) {
     throw new AccountSecretError(
       "tampered-header",
-      "The envelope header does not match its locator."
+      "The encrypted account data header doesn't match its identifier."
     );
   }
   return accountSecret;

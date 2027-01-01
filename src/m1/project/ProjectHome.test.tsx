@@ -109,6 +109,10 @@ function button(root: ReactTestRenderer, label: string) {
   return root.root.findAllByType("button").find((node) => visibleText(node).trim() === label);
 }
 
+function occurrences(root: ReactTestRenderer, text: string): number {
+  return visibleText(root.root).split(text).length - 1;
+}
+
 test("an empty project says what it has none of and offers the first actions", () => {
   const root = render();
 
@@ -217,19 +221,74 @@ test("filled instructions show their text with one Edit action", () => {
   );
   expect(button(root, "Edit")).toBeDefined();
   expect(button(root, "Add instructions")).toBeUndefined();
+  expect(
+    root.root.findAllByProps({ "data-testid": "m1-project-instructions-disclosure" })
+  ).toHaveLength(0);
 
   root.unmount();
 });
 
-test("the folder shows its path in mono and applies only to new chats", () => {
+test("empty instructions collapse to a Not set disclosure that still adds", () => {
+  const root = render();
+
+  const disclosure = root.root.findByProps({
+    "data-testid": "m1-project-instructions-disclosure"
+  });
+  expect(disclosure).toBeDefined();
+  // A native disclosure starts closed, so the body is hidden until toggled.
+  expect(disclosure.props.open).toBeUndefined();
+  expect(root.root.findAllByType("summary").length).toBeGreaterThan(0);
+  expect(visibleText(disclosure)).toContain("Instructions");
+  expect(visibleText(disclosure)).toContain("Not set");
+  expect(visibleText(disclosure)).toContain("No project instructions yet.");
+  expect(button(root, "Add instructions")).toBeDefined();
+
+  root.unmount();
+});
+
+test("an unchosen folder collapses to a Not set disclosure that still chooses", () => {
+  const root = render();
+
+  const disclosure = root.root.findByProps({ "data-testid": "m1-project-folder-disclosure" });
+  expect(disclosure).toBeDefined();
+  expect(disclosure.props.open).toBeUndefined();
+  expect(visibleText(disclosure)).toContain("Project folder");
+  expect(visibleText(disclosure)).toContain("Not set");
+  expect(visibleText(disclosure)).toContain("Cottage uses its own folder until you choose one.");
+  expect(button(root, "Choose folder…")).toBeDefined();
+
+  root.unmount();
+});
+
+test("the folder shows its path and a distinct new-threads hint only when chats exist", () => {
   const root = render({ folder: FOLDER, conversations: CHATS });
 
   const path = root.root.findByProps({ "data-testid": "m1-project-folder-path" });
   expect(path.props.className).toContain("m1-mono");
   expect(visibleText(path)).toBe("/Projects/pilot-renewal");
-  expect(visibleText(root.root)).toContain("Applies to new threads.");
+  expect(root.root.findAllByProps({ "data-testid": "m1-project-folder-disclosure" })).toHaveLength(
+    0
+  );
   expect(button(root, "Change")).toBeDefined();
   expect(button(root, "Open folder")).toBeDefined();
+  // The chosen folder governs only new threads, so it says so in its own words;
+  // the Instructions hint is a separate fact and stays once.
+  expect(visibleText(root.root)).toContain(
+    "New threads use this folder. Existing threads keep their current folder."
+  );
+  expect(occurrences(root, "Applies to new threads.")).toBe(1);
+
+  root.unmount();
+});
+
+test("a fresh project folder stays silent about new threads until chats exist", () => {
+  const root = render({ folder: { ...FOLDER, appliesToNewChats: false }, conversations: [] });
+
+  expect(visibleText(root.root)).not.toContain(
+    "New threads use this folder. Existing threads keep their current folder."
+  );
+  // The Instructions hint still appears, alone.
+  expect(occurrences(root, "Applies to new threads.")).toBe(1);
 
   root.unmount();
 });
@@ -285,7 +344,7 @@ test("a chat row opens that conversation", () => {
   root.unmount();
 });
 
-test("file rows carry a size and open, drill, or reveal the path they name", () => {
+test("file rows carry a size; the name opens or drills, and one icon reveals", () => {
   const opened: string[] = [];
   const folders: string[] = [];
   const revealed: string[] = [];
@@ -306,18 +365,18 @@ test("file rows carry a size and open, drill, or reveal the path they name", () 
   expect(root.root.findAllByProps({ "data-testid": "m1-project-file" })).toHaveLength(2);
   expect(visibleText(root.root)).toContain("5 KB");
 
-  const open = root.root
-    .findAllByType("button")
-    .find((node) => node.props["aria-label"] === "Open renewal-notes.md");
-  const folder = root.root
-    .findAllByType("button")
-    .find((node) => node.props["aria-label"] === "Open drafts");
+  const nameButton = (name: string) =>
+    root.root
+      .findAllByType("button")
+      .find((node) => node.findAllByType("span").some((span) => span.props.title === name));
+
   const reveal = root.root
     .findAllByType("button")
     .find((node) => node.props["aria-label"] === "Show renewal-notes.md in folder");
+  expect(reveal?.props.title).toBe("Show in folder");
 
-  act(() => open!.props.onClick());
-  act(() => folder!.props.onClick());
+  act(() => nameButton("renewal-notes.md")!.props.onClick());
+  act(() => nameButton("drafts")!.props.onClick());
   act(() => reveal!.props.onClick());
 
   expect(opened).toEqual([FILE.path]);

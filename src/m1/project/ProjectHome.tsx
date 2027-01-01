@@ -21,7 +21,7 @@ import {
   type KeyboardEvent,
   type ReactNode
 } from "react";
-import { ArrowLeft, ChevronRight, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { ArrowLeft, ChevronRight, FolderOpen, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { cn } from "@/utils/utils";
 import type { WorkspaceEntry } from "@/ports/workspace";
 import type { ConversationRecord, ProjectRecord } from "../conversationStore";
@@ -49,6 +49,14 @@ const ROW_CLASS =
 
 const MENU_ITEM_CLASS =
   "flex min-h-11 w-full items-center gap-2 rounded-m1-xs px-2 text-left text-m1-sm font-medium text-m1-ink-2 transition-colors duration-120 ease-m1-out hover:bg-m1-surface-2 hover:text-m1-ink disabled:pointer-events-none disabled:text-m1-disabled-ink md:min-h-8";
+
+/**
+ * The line that opens a collapsed empty section: its heading, the `Not set`
+ * state, and a chevron. The row is 44px on touch and 32px on desktop, so the
+ * touch target floor holds without padding out the desktop rhythm.
+ */
+const DISCLOSURE_SUMMARY_CLASS =
+  "flex min-h-11 w-full cursor-pointer select-none list-none items-center gap-2 rounded-m1-xs text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-m1-signal-text [&::-webkit-details-marker]:hidden md:min-h-8";
 
 /** One file or folder the agent produced, as the workspace listing reports it. */
 export type ProjectFile = WorkspaceEntry;
@@ -410,6 +418,115 @@ export function ProjectHome({
   // every width from `md` up. So below `md` the bar is hidden and no gutter is
   // reserved, and from `md` up the reserve is symmetric: `stable both-edges`
   // keeps the column's centre on the page's centre and still draws the bar.
+  const instructionsCard = (
+    <div className={cn(CARD_CLASS, "flex flex-col gap-2")}>
+      {editing ? (
+        <form className="flex flex-col gap-2" onSubmit={saveInstructions}>
+          <M1Textarea
+            label={<span className="sr-only">Project instructions</span>}
+            labelTrailing={
+              <span id={countId} className="m1-tabular shrink-0 text-m1-xs leading-5 text-m1-ink-3">
+                {count} / {PROJECT_INSTRUCTIONS_MAX_LENGTH}
+              </span>
+            }
+            aria-describedby={countId}
+            value={draft}
+            rows={4}
+            autoFocus
+            onChange={(event) => {
+              setDraft(event.target.value);
+              setInstructionNotice(null);
+            }}
+            error={instructionNotice ?? undefined}
+          />
+          <div className="flex items-center justify-end gap-3">
+            <M1Button variant="secondary" size="md" onClick={cancelEdit}>
+              Cancel
+            </M1Button>
+            <M1Button type="submit" variant="primary" size="md" disabled={saving}>
+              Save
+            </M1Button>
+          </div>
+        </form>
+      ) : instructions === null ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-2">
+          <p className="min-w-0 text-m1-sm leading-5 text-m1-ink-2">No project instructions yet.</p>
+          <M1Button
+            ref={editButtonRef}
+            data-testid="m1-project-instructions-edit"
+            variant="secondary"
+            size="sm"
+            onClick={beginEdit}
+          >
+            Add instructions
+          </M1Button>
+        </div>
+      ) : (
+        <>
+          <p
+            data-testid="m1-project-instructions"
+            className="line-clamp-3 whitespace-pre-wrap px-2 text-m1-body text-m1-ink"
+          >
+            {instructions}
+          </p>
+          <div className="flex justify-end px-2">
+            <M1Button
+              ref={editButtonRef}
+              data-testid="m1-project-instructions-edit"
+              variant="ghost"
+              size="sm"
+              onClick={beginEdit}
+            >
+              Edit
+            </M1Button>
+          </div>
+        </>
+      )}
+      <p className="px-2 text-m1-xs leading-5 text-m1-ink-3">Applies to new threads.</p>
+    </div>
+  );
+
+  const folderCard =
+    folder === null ? null : (
+      <div className={cn(CARD_CLASS, "flex flex-col gap-2")}>
+        <div className="flex flex-col gap-1 px-2">
+          {folder.root === null ? (
+            <p className="text-m1-sm leading-5 text-m1-ink-2">
+              Cottage uses its own folder until you choose one.
+            </p>
+          ) : (
+            <>
+              <p
+                data-testid="m1-project-folder-path"
+                className="m1-mono break-all text-m1-sm leading-5 text-m1-ink-2"
+              >
+                {folder.root}
+              </p>
+              {folder.appliesToNewChats ? (
+                <p className="text-m1-xs leading-5 text-m1-ink-3">
+                  New threads use this folder. Existing threads keep their current folder.
+                </p>
+              ) : null}
+            </>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-4 px-2">
+          <M1Button
+            variant="secondary"
+            size="sm"
+            onClick={folder.root === null ? folder.onChoose : folder.onChange}
+          >
+            {folder.root === null ? "Choose folder…" : "Change"}
+          </M1Button>
+          {folder.root === null ? null : (
+            <M1Button variant="ghost" size="sm" onClick={folder.onOpen}>
+              Open folder
+            </M1Button>
+          )}
+        </div>
+      </div>
+    );
+
   return (
     <div
       ref={rootRef}
@@ -465,116 +582,55 @@ export function ProjectHome({
           ) : null}
         </header>
 
-        <Section id={instructionsId} label="Instructions">
-          <div className={cn(CARD_CLASS, "flex flex-col gap-2")}>
-            {editing ? (
-              <form className="flex flex-col gap-2" onSubmit={saveInstructions}>
-                <M1Textarea
-                  label={<span className="sr-only">Project instructions</span>}
-                  labelTrailing={
-                    <span
-                      id={countId}
-                      className="m1-tabular shrink-0 text-m1-xs leading-5 text-m1-ink-3"
-                    >
-                      {count} / {PROJECT_INSTRUCTIONS_MAX_LENGTH}
-                    </span>
-                  }
-                  aria-describedby={countId}
-                  value={draft}
-                  rows={4}
-                  autoFocus
-                  onChange={(event) => {
-                    setDraft(event.target.value);
-                    setInstructionNotice(null);
-                  }}
-                  error={instructionNotice ?? undefined}
+        {instructions === null && !editing ? (
+          <section aria-labelledby={instructionsId} className="flex flex-col gap-2">
+            <details
+              data-testid="m1-project-instructions-disclosure"
+              className="group flex flex-col gap-2"
+            >
+              <summary className={DISCLOSURE_SUMMARY_CLASS}>
+                <ChevronRight
+                  className="h-3 w-3 shrink-0 text-m1-ink-3 transition-transform duration-120 ease-m1-out group-open:rotate-90"
+                  aria-hidden="true"
+                  strokeWidth={1.75}
                 />
-                <div className="flex items-center justify-end gap-3">
-                  <M1Button variant="secondary" size="md" onClick={cancelEdit}>
-                    Cancel
-                  </M1Button>
-                  <M1Button type="submit" variant="primary" size="md" disabled={saving}>
-                    Save
-                  </M1Button>
-                </div>
-              </form>
-            ) : instructions === null ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 px-2">
-                <p className="min-w-0 text-m1-sm leading-5 text-m1-ink-2">
-                  No project instructions yet.
-                </p>
-                <M1Button
-                  ref={editButtonRef}
-                  data-testid="m1-project-instructions-edit"
-                  variant="secondary"
-                  size="sm"
-                  onClick={beginEdit}
-                >
-                  Add instructions
-                </M1Button>
-              </div>
-            ) : (
-              <>
-                <p
-                  data-testid="m1-project-instructions"
-                  className="line-clamp-3 whitespace-pre-wrap px-2 text-m1-body text-m1-ink"
-                >
-                  {instructions}
-                </p>
-                <div className="flex justify-end px-2">
-                  <M1Button
-                    ref={editButtonRef}
-                    data-testid="m1-project-instructions-edit"
-                    variant="ghost"
-                    size="sm"
-                    onClick={beginEdit}
-                  >
-                    Edit
-                  </M1Button>
-                </div>
-              </>
-            )}
-            <p className="px-2 text-m1-xs leading-5 text-m1-ink-3">Applies to new threads.</p>
-          </div>
-        </Section>
+                <h2 id={instructionsId} className={SECTION_LABEL_CLASS}>
+                  Instructions
+                </h2>
+                <span className="text-m1-2xs leading-4 text-m1-ink-3">Not set</span>
+              </summary>
+              {instructionsCard}
+            </details>
+          </section>
+        ) : (
+          <Section id={instructionsId} label="Instructions">
+            {instructionsCard}
+          </Section>
+        )}
 
-        {folder === null ? null : (
+        {folder === null ? null : folder.root === null ? (
+          <section aria-labelledby={folderId} className="flex flex-col gap-2">
+            <details
+              data-testid="m1-project-folder-disclosure"
+              className="group flex flex-col gap-2"
+            >
+              <summary className={DISCLOSURE_SUMMARY_CLASS}>
+                <ChevronRight
+                  className="h-3 w-3 shrink-0 text-m1-ink-3 transition-transform duration-120 ease-m1-out group-open:rotate-90"
+                  aria-hidden="true"
+                  strokeWidth={1.75}
+                />
+                <h2 id={folderId} className={SECTION_LABEL_CLASS}>
+                  Project folder
+                </h2>
+                <span className="text-m1-2xs leading-4 text-m1-ink-3">Not set</span>
+              </summary>
+              {folderCard}
+            </details>
+          </section>
+        ) : (
           <Section id={folderId} label="Project folder">
-            <div className={cn(CARD_CLASS, "flex flex-col gap-2")}>
-              <div className="flex flex-col gap-1 px-2">
-                {folder.root === null ? (
-                  <p className="text-m1-sm leading-5 text-m1-ink-2">
-                    Cottage uses its own folder until you choose one.
-                  </p>
-                ) : (
-                  <>
-                    <p
-                      data-testid="m1-project-folder-path"
-                      className="m1-mono break-all text-m1-sm leading-5 text-m1-ink-2"
-                    >
-                      {folder.root}
-                    </p>
-                    {folder.appliesToNewChats ? (
-                      <p className="text-m1-xs leading-5 text-m1-ink-3">Applies to new threads.</p>
-                    ) : null}
-                  </>
-                )}
-              </div>
-              <div className="flex flex-wrap items-center gap-4 px-2">
-                <M1Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={folder.root === null ? folder.onChoose : folder.onChange}
-                >
-                  {folder.root === null ? "Choose folder…" : "Change"}
-                </M1Button>
-                {folder.root === null ? null : (
-                  <M1Button variant="ghost" size="sm" onClick={folder.onOpen}>
-                    Open folder
-                  </M1Button>
-                )}
-              </div>
-            </div>
+            {folderCard}
           </Section>
         )}
 
@@ -678,23 +734,14 @@ export function ProjectHome({
                           {file.isDir ? "" : formatFileSize(file.size)}
                         </span>
                       </button>
-                      <span className="hidden shrink-0 items-center gap-4 md:flex">
-                        <M1Button
-                          variant="ghost"
-                          size="sm"
-                          aria-label={`Open ${file.name}`}
-                          onClick={() => (file.isDir ? onOpenFolder(file) : onPreviewFile(file))}
-                        >
-                          Open
-                        </M1Button>
-                        <M1Button
-                          variant="ghost"
-                          size="sm"
+                      <span className="hidden shrink-0 items-center md:flex">
+                        <M1IconButton
                           aria-label={`Show ${file.name} in folder`}
+                          title="Show in folder"
                           onClick={() => onRevealFile(file)}
                         >
-                          Show in folder
-                        </M1Button>
+                          <FolderOpen />
+                        </M1IconButton>
                       </span>
                     </li>
                   ))}

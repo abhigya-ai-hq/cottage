@@ -68,22 +68,18 @@ test("the menu opens on the first destination and routes each destination", () =
   expect(
     result.root.root.findAllByProps({ "data-testid": "m1-account-menu-account" })
   ).toHaveLength(0);
-  expect(result.focused.at(-1)).toBe("m1-account-menu-instructions");
+  expect(result.focused.at(-1)).toBe("m1-account-menu-settings");
 
-  act(() => byTestId(result.root, "m1-account-menu-instructions").props.onClick());
-  expect(result.calls).toEqual(["instructions"]);
-
-  openMenu(result);
   act(() => byTestId(result.root, "m1-account-menu-settings").props.onClick());
-  expect(result.calls).toEqual(["instructions", "default"]);
+  expect(result.calls).toEqual(["default"]);
 
   openMenu(result);
   act(() => byTestId(result.root, "m1-account-menu-security").props.onClick());
-  expect(result.calls).toEqual(["instructions", "default", "security"]);
+  expect(result.calls).toEqual(["default", "security"]);
 
   openMenu(result);
   act(() => byTestId(result.root, "m1-account-menu-help").props.onClick());
-  expect(result.calls).toEqual(["instructions", "default", "security", "help"]);
+  expect(result.calls).toEqual(["default", "security", "help"]);
 
   result.root.unmount();
 });
@@ -96,7 +92,7 @@ test("sign out confirms with the Settings copy and backs out on Escape", () => {
   const dialog = result.root.root.findByProps({ role: "alertdialog" });
   const confirmText = JSON.stringify(result.root.toJSON());
   expect(confirmText).toContain("Sign out of person@example.test?");
-  expect(confirmText).toContain("Your encrypted history stays in your workspace.");
+  expect(confirmText).toContain("Your chats stay encrypted in your account.");
   expect(
     result.root.root.findByProps({ "data-testid": "m1-account-signout-cancel" })
   ).toBeDefined();
@@ -126,7 +122,7 @@ test("a local transcript names its consequence and only the confirm signs out", 
   act(() => byTestId(result.root, "m1-account-menu-signout").props.onClick());
   const localText = JSON.stringify(result.root.toJSON());
   expect(localText).toContain("Sign out of person@example.test?");
-  expect(localText).toContain("The transcript on this device will be removed.");
+  expect(localText).toContain("Chats saved on this device will be removed.");
 
   // Cancel returns to the list without signing out.
   act(() => byTestId(result.root, "m1-account-signout-cancel").props.onClick());
@@ -201,9 +197,7 @@ test("account trigger and menu rows carry press feedback", () => {
     .find((node) => node.props["aria-label"] === "Account and settings");
   expect(trigger?.props.className).toContain("m1-press");
   openMenu(result);
-  expect(byTestId(result.root, "m1-account-menu-instructions").props.className).toContain(
-    "m1-press"
-  );
+  expect(byTestId(result.root, "m1-account-menu-settings").props.className).toContain("m1-press");
   result.root.unmount();
 });
 
