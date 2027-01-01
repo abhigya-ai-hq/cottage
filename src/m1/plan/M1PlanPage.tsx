@@ -1842,7 +1842,7 @@ function M1PlanPageView({
           {offerOverview ? (
             <>
               {accessPanel}
-              <M1PlanAllowance overview={accessOverview} />
+              <M1PlanAllowance overview={accessOverview} locale={locale} timeZone={timeZone} />
               <TeamPlanSummary
                 key={activeTeam.id}
                 workspace={activeTeam}
@@ -1863,7 +1863,7 @@ function M1PlanPageView({
           {offerOverview ? (
             <>
               {accessPanel}
-              <M1PlanAllowance overview={accessOverview} />
+              <M1PlanAllowance overview={accessOverview} locale={locale} timeZone={timeZone} />
             </>
           ) : (
             <CurrentPlanPanel

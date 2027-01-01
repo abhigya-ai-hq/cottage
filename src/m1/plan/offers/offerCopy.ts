@@ -45,13 +45,15 @@ export function formatOfferMoment(iso: string, locale: string, timeZone?: string
   const time = Date.parse(iso);
   if (Number.isNaN(time)) return iso;
   const date = new Date(time);
+  // Full month and time-zone names keep expiry and charge dates readable to
+  // screen readers ("January 8, 2027 at 10:30 AM India Standard Time").
   const options: Intl.DateTimeFormatOptions = {
     year: "numeric",
-    month: "short",
+    month: "long",
     day: "numeric",
     hour: "numeric",
     minute: "2-digit",
-    timeZoneName: "short"
+    timeZoneName: "long"
   };
   const zone = timeZone?.trim();
   try {

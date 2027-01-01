@@ -1,5 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import type { BillingOverview, BillingPort, BillingStoreOffer } from "@/ports/billing";
+import type {
+  BillingOverview,
+  BillingPort,
+  BillingStoreOffer,
+  BillingTeamDetail,
+  BillingTeamPort
+} from "@/ports/billing";
 import { M1PlanPage } from "./M1PlanPage";
 
 function priceSet(monthly: number, yearly: number) {
@@ -363,10 +369,247 @@ const PHONE_STORE_TRIAL: BillingOverview = {
   }
 };
 
+const FREE_INELIGIBLE: BillingOverview = {
+  ...FREE_TRIAL_PLAN,
+  trial: {
+    ...TRIAL_AVAILABLE.trial!,
+    status: "ineligible",
+    eligible: false
+  },
+  capabilities: {
+    trial: { web: true, desktop: true, phone: false },
+    referralAcquisition: true
+  }
+};
+
+const TRIAL_PENDING: BillingOverview = {
+  ...TRIAL_AVAILABLE,
+  trial: {
+    ...TRIAL_AVAILABLE.trial!,
+    status: "pending"
+  }
+};
+
+const TRIAL_CANCELED: BillingOverview = {
+  ...TRIAL_ACTIVE,
+  trial: {
+    ...TRIAL_ACTIVE.trial!,
+    status: "canceled"
+  }
+};
+
+const TRIAL_CONVERTED: BillingOverview = {
+  ...ACTIVE,
+  billedPlan: "pro",
+  entitlementSource: "paid",
+  trial: {
+    ...TRIAL_AVAILABLE.trial!,
+    status: "converted",
+    endsAt: "2027-01-08T10:30:00.000Z",
+    firstChargeAt: "2027-01-08T10:30:00.000Z"
+  },
+  components: [
+    {
+      source: "paid",
+      plan: "pro",
+      state: "normal",
+      resetsAt: ACTIVE.subscription!.currentPeriodEnd
+    }
+  ],
+  capabilities: {
+    trial: { web: true, desktop: true, phone: false },
+    referralAcquisition: true
+  }
+};
+
+const TRIAL_NEVER_SIMULTANEOUS: BillingOverview = {
+  ...FREE_REWARD,
+  trial: { ...TRIAL_AVAILABLE.trial! },
+  capabilities: {
+    trial: { web: true, desktop: true, phone: false },
+    referralAcquisition: true
+  }
+};
+
+const PRO_BANKED_REWARD: BillingOverview = {
+  ...ACTIVE,
+  billedPlan: "pro",
+  entitlementSource: "paid",
+  components: [
+    {
+      source: "paid",
+      plan: "pro",
+      state: "normal",
+      resetsAt: ACTIVE.subscription!.currentPeriodEnd
+    }
+  ],
+  capabilities: {
+    trial: { web: true, desktop: true, phone: false },
+    referralAcquisition: true
+  },
+  referral: {
+    enabled: true,
+    canClaim: false,
+    code: "COTTAGE-FRIEND-8K2M",
+    sharePath: "/refer/COTTAGE-FRIEND-8K2M",
+    rewards: [{ id: "reward_banked_pro", days: 15, originalDays: 15, status: "banked" }],
+    rewardDays: { pro: 15, max: 30, ultra: 60 }
+  }
+};
+
+const REWARD_REVERSED: BillingOverview = {
+  ...REFERRAL_REVERSED,
+  referral: {
+    ...REFERRAL_REVERSED.referral!,
+    rewards: [{ id: "reward_reversed", days: 15, originalDays: 15, status: "reversed" }]
+  }
+};
+
+const REWARD_REVIEW: BillingOverview = {
+  ...REFERRAL_NO_CODE,
+  referral: {
+    ...REFERRAL_NO_CODE.referral!,
+    rewards: [{ id: "reward_review", days: 30, originalDays: 30, status: "review" }]
+  }
+};
+
+const REFERRAL_DISABLED: BillingOverview = {
+  ...REFERRAL_NO_CODE,
+  referral: {
+    ...REFERRAL_NO_CODE.referral!,
+    enabled: false,
+    rewards: []
+  }
+};
+
+const TEAM_WORKSPACE_ID = "ws-fixture-team-1";
+
+const TEAM_MEMBER_DETAIL: BillingTeamDetail = {
+  workspace: {
+    id: TEAM_WORKSPACE_ID,
+    name: "Acme Team",
+    role: "member",
+    createdAt: "2026-12-01T00:00:00.000Z"
+  },
+  subscription: {
+    plan: "team",
+    status: "active",
+    seatCount: 3,
+    billingCycle: "monthly",
+    currency: "USD",
+    perSeatMinor: 1000,
+    amountMinor: 3000,
+    baseMinor: 3000,
+    taxMinor: 0,
+    taxIncluded: false,
+    currentPeriodEnd: "2027-01-21T00:00:00.000Z",
+    cancelAtPeriodEnd: false,
+    trialEndsAt: null
+  },
+  members: [
+    {
+      userId: "user-fixture-owner",
+      email: "owner@example.test",
+      name: "Owner One",
+      role: "owner",
+      joinedAt: "2026-12-01T00:00:00.000Z"
+    }
+  ],
+  invites: [],
+  seats: { purchased: 3, occupied: 1, pendingInvites: 0, available: 2 }
+};
+
+const TEAM_MEMBER: BillingOverview = {
+  ...FREE,
+  activeWorkspaceId: TEAM_WORKSPACE_ID,
+  workspaces: [
+    {
+      id: "personal",
+      kind: "personal",
+      name: "Personal",
+      role: null,
+      seatCount: null,
+      active: false
+    },
+    {
+      id: TEAM_WORKSPACE_ID,
+      kind: "team",
+      name: "Acme Team",
+      role: "member",
+      seatCount: 3,
+      active: true
+    }
+  ],
+  team: {
+    enabled: true,
+    minSeats: 2,
+    usageMultiplier: 20,
+    prices: priceSet(1000, 10000)
+  },
+  entitlementSource: "team",
+  components: [
+    {
+      source: "team",
+      plan: "pro",
+      state: "normal",
+      resetsAt: "2027-01-21T00:00:00.000Z"
+    }
+  ],
+  capabilities: {
+    trial: { web: true, desktop: true, phone: false },
+    referralAcquisition: true
+  }
+};
+
+function storyTeamPort(detail: BillingTeamDetail): BillingTeamPort {
+  return {
+    async getTeam(workspaceId) {
+      return workspaceId === detail.workspace.id ? { kind: "ok", detail } : { kind: "not-found" };
+    },
+    async switchWorkspace(id) {
+      return { kind: "ok", activeWorkspaceId: id };
+    },
+    async createCheckout() {
+      return { kind: "team-unavailable" };
+    },
+    async inviteMember() {
+      return { kind: "not-found" };
+    },
+    async revokeInvite() {
+      return { kind: "not-found" };
+    },
+    async previewInvite() {
+      return { kind: "not-found" };
+    },
+    async acceptInvite() {
+      return { kind: "not-found" };
+    },
+    async updateMemberRole() {
+      return { kind: "not-found" };
+    },
+    async removeMember() {
+      return { kind: "not-found" };
+    },
+    async leaveTeam() {
+      return { kind: "not-found" };
+    },
+    async transferOwnership() {
+      return { kind: "not-found" };
+    },
+    async updateSeats() {
+      return { kind: "not-found" };
+    },
+    async cancelTeam() {
+      return { kind: "not-found" };
+    }
+  };
+}
+
 function storyPort(
   overview: BillingOverview,
   native = false,
-  storeOffer?: BillingStoreOffer | null
+  storeOffer?: BillingStoreOffer | null,
+  team?: BillingTeamPort
 ): BillingPort {
   return {
     async getOverview() {
@@ -384,6 +627,7 @@ function storyPort(
     async rotateReferralCode() {
       return { kind: "unavailable" as const };
     },
+    ...(team === undefined ? {} : { team }),
     ...(native
       ? {
           async purchase() {
@@ -474,6 +718,30 @@ export const TrialAvailable: Story = {
   }
 };
 
+export const FreeIneligible: Story = {
+  args: {
+    billing: storyPort(FREE_INELIGIBLE)
+  }
+};
+
+export const TrialPending: Story = {
+  args: {
+    billing: storyPort(TRIAL_PENDING)
+  }
+};
+
+export const TrialCanceled: Story = {
+  args: {
+    billing: storyPort(TRIAL_CANCELED)
+  }
+};
+
+export const TrialConverted: Story = {
+  args: {
+    billing: storyPort(TRIAL_CONVERTED)
+  }
+};
+
 export const TrialTermsChecked: Story = {
   args: {
     billing: storyPort(TRIAL_AVAILABLE)
@@ -494,6 +762,13 @@ export const TrialTermsChecked: Story = {
 export const FreeReward: Story = {
   args: {
     billing: storyPort(FREE_REWARD)
+  },
+  play: referralPlay()
+};
+
+export const TrialNeverSimultaneous: Story = {
+  args: {
+    billing: storyPort(TRIAL_NEVER_SIMULTANEOUS)
   },
   play: referralPlay()
 };
@@ -532,6 +807,46 @@ export const MaxBankedReward: Story = {
     billing: storyPort(MAX_BANKED_REWARD)
   },
   play: referralPlay()
+};
+
+export const ProBankedReward: Story = {
+  args: {
+    billing: storyPort(PRO_BANKED_REWARD)
+  },
+  play: referralPlay()
+};
+
+export const RewardReversed: Story = {
+  args: {
+    billing: storyPort(REWARD_REVERSED)
+  },
+  play: referralPlay()
+};
+
+export const RewardReview: Story = {
+  args: {
+    billing: storyPort(REWARD_REVIEW)
+  },
+  play: referralPlay()
+};
+
+export const ReferralDisabled: Story = {
+  args: {
+    billing: storyPort(REFERRAL_DISABLED)
+  }
+};
+
+export const TeamMember: Story = {
+  args: {
+    billing: storyPort(TEAM_MEMBER, false, undefined, storyTeamPort(TEAM_MEMBER_DETAIL))
+  },
+  play: async ({ canvasElement }) => {
+    await settle();
+    canvasElement
+      .querySelector('[data-testid="m1-team-plan-summary"]')
+      ?.scrollIntoView({ block: "start" });
+    await settle();
+  }
 };
 
 export const ReferralNoCode: Story = {
@@ -573,6 +888,16 @@ export const NativeIosTrialIgnored: Story = {
   args: {
     storePlatform: "ios",
     billing: storyPort(PHONE_TRIAL_IGNORED, true, null)
+  },
+  play: async () => {
+    await settle();
+  }
+};
+
+export const NativeIosOfferUnavailable: Story = {
+  args: {
+    storePlatform: "ios",
+    billing: storyPort(PHONE_STORE_TRIAL, true, null)
   },
   play: async () => {
     await settle();

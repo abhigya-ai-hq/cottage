@@ -1763,8 +1763,8 @@ test("paid subscribers see the current plan, the next plan recommended, and new 
 
 const TRIAL_ENDS = "2027-01-08T10:30:00.000Z";
 const TRIAL_CHARGE = "2027-01-15T10:30:00.000Z";
-const TRIAL_END_TEXT = "Jan 8, 2027 at 10:30 AM UTC";
-const TRIAL_CHARGE_TEXT = "Jan 15, 2027 at 10:30 AM UTC";
+const TRIAL_END_TEXT = "January 8, 2027 at 10:30 AM Coordinated Universal Time";
+const TRIAL_CHARGE_TEXT = "January 15, 2027 at 10:30 AM Coordinated Universal Time";
 
 function trialSummary(
   overrides: Partial<NonNullable<BillingOverview["trial"]>> = {}
@@ -1903,7 +1903,9 @@ test("active trial keeps Pro card usable with current status and cancel sheet fl
   expect(text(proCard)).not.toContain("7 days free");
   const cardCancel = buttonIn(proCard, "Cancel auto-renew");
   expect(cardCancel?.props.disabled).toBe(false);
-  expect(allText(root)).toContain("Your trial ends Jan 8, 2027 at 10:30 AM UTC.");
+  expect(allText(root)).toContain(
+    "Your trial ends January 8, 2027 at 10:30 AM Coordinated Universal Time."
+  );
 
   await act(async () => cardCancel?.props.onClick());
   const dialog = root.root.findByProps({ "data-testid": "m1-plan-cancel-sheet" });
@@ -1950,7 +1952,7 @@ test("cancel sheet closes only once overview reports canceled and then shows kee
   await flush();
   expect(root.root.findAllByProps({ "data-testid": "m1-plan-cancel-sheet" })).toHaveLength(0);
   expect(allText(root)).toContain(
-    "Pro trial ends Jan 8, 2027 at 10:30 AM UTC. You will not be charged. You keep Pro until then."
+    "Pro trial ends January 8, 2027 at 10:30 AM Coordinated Universal Time. You will not be charged. You keep Pro until then."
   );
   const proCard = root.root.findByProps({ "data-testid": "m1-plan-card-pro" });
   expect(buttonIn(proCard, "Current plan")?.props.disabled).toBe(true);
@@ -2084,7 +2086,7 @@ test("past_due recovery prefers manage URL, then support URL, then Settings with
     });
     const copy = allText(root);
     expect(copy).toContain("We couldn't renew Pro");
-    expect(copy).toContain("Jan 9, 2027 at 8:00 AM UTC");
+    expect(copy).toContain("January 9, 2027 at 8:00 AM Coordinated Universal Time");
     expect(copy).not.toContain("Start 7-day Pro trial");
     expect(button(root, "Update payment method")).toBeDefined();
     await act(async () => button(root, "Update payment method")?.props.onClick());

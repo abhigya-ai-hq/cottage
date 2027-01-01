@@ -49,10 +49,10 @@ test("renders the M1Sheet with exact keep-access and no-charge dates and neutral
   expect(root.root.findByProps({ "data-testid": "m1-plan-cancel-sheet" })).toBeDefined();
   expect(root.root.findAllByType("h2").map(text)).toContain("Cancel Pro trial?");
   expect(text(root.root.findByProps({ "data-testid": "m1-plan-cancel-keep" }))).toBe(
-    "You keep Pro until Jan 8, 2027 at 10:30 AM UTC."
+    "You keep Pro until January 8, 2027 at 10:30 AM Coordinated Universal Time."
   );
   expect(text(root.root.findByProps({ "data-testid": "m1-plan-cancel-charge" }))).toBe(
-    "You will not be charged on Jan 15, 2027 at 10:30 AM UTC."
+    "You will not be charged on January 15, 2027 at 10:30 AM Coordinated Universal Time."
   );
   expect(button(root, "Cancel auto-renew")).toBeDefined();
   expect(button(root, "Keep trial")).toBeDefined();
@@ -71,7 +71,9 @@ test("success shows pending confirmation and never claims auto-renew already sto
   expect(calls).toBe(1);
   const status = root.root.findByProps({ "data-testid": "m1-plan-cancel-status" });
   expect(text(status)).toContain("Waiting for billing to confirm");
-  expect(text(status)).toContain("You keep Pro until Jan 8, 2027 at 10:30 AM UTC.");
+  expect(text(status)).toContain(
+    "You keep Pro until January 8, 2027 at 10:30 AM Coordinated Universal Time."
+  );
   expect(text(status)).not.toMatch(/auto-renew (is|has been) (off|canceled)/i);
   expect(root.root.findAllByType("button").some((node) => text(node) === "Cancel auto-renew")).toBe(
     false

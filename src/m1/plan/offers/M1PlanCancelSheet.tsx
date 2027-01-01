@@ -1,4 +1,5 @@
 import * as React from "react";
+import type { RefObject } from "react";
 import { M1Button } from "@/m1/ui/M1Button";
 import { M1Sheet } from "@/m1/ui/M1Sheet";
 import type { BillingCancelResult } from "@/ports/billing";
@@ -19,6 +20,8 @@ export interface M1PlanCancelSheetProps {
   readonly supportUrl?: string | null;
   readonly locale?: string;
   readonly timeZone?: string;
+  /** Optional control that receives focus when the sheet closes. */
+  readonly returnFocusRef?: RefObject<HTMLElement | null>;
 }
 
 type CancelStage = "idle" | "submitting" | "confirming" | "error";
@@ -50,7 +53,8 @@ export function M1PlanCancelSheet({
   onOpenSupport,
   supportUrl,
   locale = "en-US",
-  timeZone
+  timeZone,
+  returnFocusRef
 }: M1PlanCancelSheetProps) {
   const [stage, setStage] = React.useState<CancelStage>("idle");
   const [error, setError] = React.useState<string | null>(null);
@@ -162,6 +166,7 @@ export function M1PlanCancelSheet({
       testId="m1-plan-cancel-sheet"
       footer={footer}
       side="bottom"
+      returnFocusRef={returnFocusRef}
     >
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-1.5">

@@ -201,7 +201,7 @@ export function M1PlanAccessPanel({
         )}
         {rewardActive && rewardEnd !== undefined ? (
           <p data-testid="m1-plan-access-end" className="text-m1-sm leading-5 text-m1-ink-3">
-            Ends {moment(rewardEnd, options)}
+            Ends {moment(rewardEnd, options)}.
           </p>
         ) : null}
         {rewardActive && activeReward !== undefined ? (

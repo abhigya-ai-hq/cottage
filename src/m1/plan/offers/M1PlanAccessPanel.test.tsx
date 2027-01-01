@@ -13,8 +13,8 @@ import { M1PlanAccessPanel } from "./M1PlanAccessPanel";
 const OPTIONS = { locale: "en-US", timeZone: "UTC" } as const;
 const END = "2027-01-08T10:30:00.000Z";
 const RENEW = "2027-02-08T10:30:00.000Z";
-const END_TEXT = "Jan 8, 2027 at 10:30 AM UTC";
-const RENEW_TEXT = "Feb 8, 2027 at 10:30 AM UTC";
+const END_TEXT = "January 8, 2027 at 10:30 AM Coordinated Universal Time";
+const RENEW_TEXT = "February 8, 2027 at 10:30 AM Coordinated Universal Time";
 
 const PRO_PLAN: BillingPlan = {
   id: "pro",

@@ -7,9 +7,9 @@ const OPTIONS = { locale: "en-US", timeZone: "UTC" } as const;
 const RESET_PAID = "2027-01-21T10:30:00.000Z";
 const RESET_TRIAL = "2027-01-08T10:30:00.000Z";
 const RESET_REWARD = "2027-01-15T10:30:00.000Z";
-const PAID_TEXT = "Jan 21, 2027 at 10:30 AM UTC";
-const TRIAL_TEXT = "Jan 8, 2027 at 10:30 AM UTC";
-const REWARD_TEXT = "Jan 15, 2027 at 10:30 AM UTC";
+const PAID_TEXT = "January 21, 2027 at 10:30 AM Coordinated Universal Time";
+const TRIAL_TEXT = "January 8, 2027 at 10:30 AM Coordinated Universal Time";
+const REWARD_TEXT = "January 15, 2027 at 10:30 AM Coordinated Universal Time";
 
 function component(overrides: Partial<BillingUsageComponent> = {}): BillingUsageComponent {
   return {

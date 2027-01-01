@@ -12733,7 +12733,7 @@ test("an active trial shows Pro trial, its allowance notice, and an Upgrade acti
 
   const notice = tree.root.findByProps({ "data-testid": "m1-usage-notice" });
   expect(visibleText(notice)).toContain("Trial allowance running low");
-  expect(visibleText(notice)).toContain("Ends Jan 8, 2027");
+  expect(visibleText(notice)).toContain("Ends January 8, 2027");
   expect(visibleText(notice)).not.toContain("Resets");
   expect(visibleText(notice)).toContain("Upgrade");
   await act(async () => {
@@ -12776,7 +12776,7 @@ test("a canceled trial low allowance uses Ends, not Resets", async () => {
   await settle();
   const notice = tree.root.findByProps({ "data-testid": "m1-usage-notice" });
   expect(visibleText(notice)).toContain("Trial allowance running low");
-  expect(visibleText(notice)).toContain("Ends Jan 8, 2027");
+  expect(visibleText(notice)).toContain("Ends January 8, 2027");
   expect(visibleText(notice)).not.toContain("Resets");
   tree.unmount();
 });

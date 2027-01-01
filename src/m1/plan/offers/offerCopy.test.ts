@@ -89,11 +89,15 @@ function referral(overrides: Partial<BillingReferralSummary> = {}): BillingRefer
 
 describe("formatOfferMoment", () => {
   test("formats an absolute date, time, and timezone label", () => {
-    expect(formatOfferMoment(END, "en-US", "UTC")).toBe("Jan 8, 2027 at 10:30 AM UTC");
-    expect(formatOfferMoment(END, "en-US", "America/Los_Angeles")).toBe(
-      "Jan 8, 2027 at 2:30 AM PST"
+    expect(formatOfferMoment(END, "en-US", "UTC")).toBe(
+      "January 8, 2027 at 10:30 AM Coordinated Universal Time"
     );
-    expect(formatOfferMoment(END, "en-US", "Asia/Kolkata")).toBe("Jan 8, 2027 at 4:00 PM GMT+5:30");
+    expect(formatOfferMoment(END, "en-US", "America/Los_Angeles")).toBe(
+      "January 8, 2027 at 2:30 AM Pacific Standard Time"
+    );
+    expect(formatOfferMoment(END, "en-US", "Asia/Kolkata")).toBe(
+      "January 8, 2027 at 4:00 PM India Standard Time"
+    );
   });
 
   test("keeps invalid input readable and never throws on an unknown timezone", () => {
@@ -109,7 +113,7 @@ describe("copy bank helpers", () => {
       "I understand Pro continues at $29/month after the trial unless I cancel."
     );
     expect(trialDisclosureCopy({ endsAt: END, firstChargeAt: CHARGE, price: "$29" }, OPTIONS)).toBe(
-      "Your trial ends Jan 8, 2027 at 10:30 AM UTC. On Jan 15, 2027 at 10:30 AM UTC, Pro begins at $29/month, including tax where shown. Cancel any time before this charge."
+      "Your trial ends January 8, 2027 at 10:30 AM Coordinated Universal Time. On January 15, 2027 at 10:30 AM Coordinated Universal Time, Pro begins at $29/month, including tax where shown. Cancel any time before this charge."
     );
     expect(TRIAL_COPY.pendingTitle).toBe("Confirming your trial");
     expect(TRIAL_COPY.pendingDetail).toBe(
@@ -165,7 +169,7 @@ describe("copyForAccess", () => {
       OPTIONS
     );
     expect(paid).toMatchObject({ name: "Pro", state: "paid" });
-    expect(paid.detail).toContain("Feb 8, 2027 at 10:30 AM UTC");
+    expect(paid.detail).toContain("February 8, 2027 at 10:30 AM Coordinated Universal Time");
     expect(
       copyForAccess(overview({ plan: "max", entitlementSource: "paid" }), OPTIONS)
     ).toMatchObject({ name: "Max" });
@@ -187,7 +191,7 @@ describe("copyForAccess", () => {
       OPTIONS
     );
     expect(copy).toMatchObject({ name: "Pro from referral", state: "reward_active" });
-    expect(copy.detail).toContain("Jan 8, 2027 at 10:30 AM UTC");
+    expect(copy.detail).toContain("January 8, 2027 at 10:30 AM Coordinated Universal Time");
     expect(copy.name).not.toBe("Free");
     expect(copy.detail).not.toMatch(/\bin \d+ days?\b/i);
   });
@@ -215,7 +219,7 @@ describe("copyForAccess", () => {
       OPTIONS
     );
     expect(active).toMatchObject({ name: "Pro trial", state: "trial_active" });
-    expect(active.detail).toContain("Jan 8, 2027 at 10:30 AM UTC");
+    expect(active.detail).toContain("January 8, 2027 at 10:30 AM Coordinated Universal Time");
     expect(active.detail).toContain("$29/month");
 
     const canceled = copyForAccess(
@@ -241,7 +245,7 @@ describe("copyForAccess", () => {
     );
     expect(canceled).toMatchObject({ name: "Pro trial", state: "trial_canceled" });
     expect(canceled.detail).toBe(
-      "Pro trial ends Jan 8, 2027 at 10:30 AM UTC. You will not be charged. You keep Pro until then."
+      "Pro trial ends January 8, 2027 at 10:30 AM Coordinated Universal Time. You will not be charged. You keep Pro until then."
     );
 
     expect(copyForAccess(overview({ trial: trial({ status: "pending" }) }), OPTIONS)).toMatchObject(
@@ -341,7 +345,7 @@ describe("copyForAccess", () => {
       action: { kind: "update_payment", label: "Update payment method" }
     });
     expect(copy.detail).toBe(
-      "Your payment on Jan 8, 2027 at 10:30 AM UTC didn't go through. Update your payment method to keep Pro."
+      "Your payment on January 8, 2027 at 10:30 AM Coordinated Universal Time didn't go through. Update your payment method to keep Pro."
     );
   });
 
@@ -383,7 +387,8 @@ describe("copyForReward", () => {
     });
     expect(copyForReward(reward({ status: "active", days: 15, endsAt: END }), OPTIONS)).toEqual({
       title: "15 Pro days active",
-      detail: "Ends Jan 8, 2027 at 10:30 AM UTC. After that you return to Free."
+      detail:
+        "Ends January 8, 2027 at 10:30 AM Coordinated Universal Time. After that you return to Free."
     });
     expect(copyForReward(reward({ status: "reversed" }), OPTIONS)).toEqual({
       title: "Reward reversed",
@@ -633,7 +638,9 @@ describe("derivePlanUiState", () => {
       title: "We couldn't renew Pro",
       actionLabel: "Update payment method"
     });
-    expect(manage.paymentRecovery?.detail).toContain("Jan 9, 2027 at 8:00 AM UTC");
+    expect(manage.paymentRecovery?.detail).toContain(
+      "January 9, 2027 at 8:00 AM Coordinated Universal Time"
+    );
     expect(manage.paymentRecovery?.note).toBeUndefined();
 
     const support = derivePlanUiState(

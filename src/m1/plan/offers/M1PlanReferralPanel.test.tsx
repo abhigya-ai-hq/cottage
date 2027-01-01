@@ -277,7 +277,9 @@ test("reward rows show words plus dates for banked, active, reversed, and review
 
   const copy = allText(root);
   expect(copy).toContain("30 Pro days saved — starts after your Max plan ends.");
-  expect(copy).toContain("15 Pro days active — ends Jan 16, 2027 at 9:30 AM UTC");
+  expect(copy).toContain(
+    "15 Pro days active — ends January 16, 2027 at 9:30 AM Coordinated Universal Time"
+  );
   expect(copy).toContain("Reward reversed");
   expect(copy).toContain("Reward pending review — we'll email you when it's checked.");
   expect(copy).not.toMatch(/fraud|abuse/i);

@@ -317,7 +317,7 @@ describe("usageNoticeState", () => {
     expect(full?.message).toContain("Trial allowance running low");
     expect(full?.message).toContain("Ends");
     expect(full?.message).not.toContain("Resets");
-    expect(full?.message).toContain("Jan 8, 2027");
+    expect(full?.message).toContain("January 8, 2027");
     expect(full?.actionLabel).toBe("Upgrade");
 
     const top = usageNoticeState(
@@ -352,7 +352,7 @@ describe("usageNoticeState", () => {
     expect(notice?.message).toContain("Trial allowance running low");
     expect(notice?.message).toContain("Ends");
     expect(notice?.message).not.toContain("Resets");
-    expect(notice?.message).toContain("Jan 8, 2027");
+    expect(notice?.message).toContain("January 8, 2027");
   });
 
   test("labels the maximum plan allowance reached and sees Ultra as an upgrade when published", () => {
