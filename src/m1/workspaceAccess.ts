@@ -139,27 +139,27 @@ function retryAtField(body: unknown): string | null {
 function errorMessage(code: string): string {
   switch (code) {
     case "workspace_exists":
-      return "This account already has a workspace.";
+      return "This account already has a saved setup.";
     case "setup_incomplete":
-      return "This account's workspace setup did not finish.";
+      return "This account's setup did not finish.";
     case "workspace_reset":
-      return "This workspace was reset.";
+      return "This account was reset.";
     case "scope_deleted":
-      return "This workspace's envelope scope was deleted.";
+      return "Your account's setup was deleted.";
     case "quota_reset_limited":
-      return "Workspace resets are rate limited.";
+      return "You can reset your account only once every 24 hours.";
     case "reset_in_progress":
-      return "A workspace reset is still in progress.";
+      return "A reset is still in progress.";
     case "reset_incomplete":
-      return "The workspace reset did not finish.";
+      return "The account reset did not finish.";
     case "reset_unsupported_legacy":
-      return "This workspace is too old to reset.";
+      return "This account is too old to reset.";
     case "unavailable":
-      return "The workspace service could not be reached.";
+      return "The service could not be reached.";
     case "expired":
       return "Your session expired. Sign in again.";
     default:
-      return "The workspace service returned an error.";
+      return "The service returned an error.";
   }
 }
 
@@ -173,12 +173,9 @@ function errorKind(status: number, code: string | null): WorkspaceAccessError {
     return new WorkspaceAccessError(code as WorkspaceAccessErrorKind, errorMessage(code));
   }
   if (status >= 500 || status === 0 || status === 408) {
-    return new WorkspaceAccessError("unavailable", "The workspace service could not be reached.");
+    return new WorkspaceAccessError("unavailable", "The service could not be reached.");
   }
-  return new WorkspaceAccessError(
-    "malformed",
-    "The workspace service returned an invalid response."
-  );
+  return new WorkspaceAccessError("malformed", "The service returned an unexpected response.");
 }
 
 async function fetchWithTimeout(
@@ -243,7 +240,11 @@ function parseState(body: unknown): WorkspaceState | null {
 
 function validateLabel(label: string): boolean {
   const trimmed = label.trim();
-  return trimmed.length > 0 && trimmed.length <= WORKSPACE_LABEL_MAX_LENGTH;
+  return (
+    trimmed.length > 0 &&
+    trimmed.length <= WORKSPACE_LABEL_MAX_LENGTH &&
+    !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(trimmed)
+  );
 }
 
 function claimBody(input: WorkspaceClaimInput): string | null {
@@ -315,10 +316,7 @@ export function createWorkspaceAccessClient(
       if (result === null) {
         return {
           kind: "error",
-          error: new WorkspaceAccessError(
-            "unavailable",
-            "The workspace service could not be reached."
-          )
+          error: new WorkspaceAccessError("unavailable", "The service could not be reached.")
         };
       }
       if (!result.response.ok) {
@@ -330,7 +328,7 @@ export function createWorkspaceAccessClient(
             kind: "error",
             error: new WorkspaceAccessError(
               "malformed",
-              "The workspace service returned an invalid response."
+              "The service returned an unexpected response."
             )
           }
         : { kind: "ok", state };
@@ -341,7 +339,7 @@ export function createWorkspaceAccessClient(
       if (body === null) {
         return {
           kind: "error",
-          error: new WorkspaceAccessError("malformed", "The workspace claim is invalid.")
+          error: new WorkspaceAccessError("malformed", "The setup request is invalid.")
         };
       }
       const result = await send("/claim", {
@@ -352,10 +350,7 @@ export function createWorkspaceAccessClient(
       if (result === null) {
         return {
           kind: "error",
-          error: new WorkspaceAccessError(
-            "unavailable",
-            "The workspace service could not be reached."
-          )
+          error: new WorkspaceAccessError("unavailable", "The service could not be reached.")
         };
       }
       if (!result.response.ok) {
@@ -369,7 +364,7 @@ export function createWorkspaceAccessClient(
           kind: "error",
           error: new WorkspaceAccessError(
             "malformed",
-            "The workspace service returned an invalid response."
+            "The service returned an unexpected response."
           )
         };
       }
@@ -381,7 +376,7 @@ export function createWorkspaceAccessClient(
       if (body === null) {
         return {
           kind: "error",
-          error: new WorkspaceAccessError("malformed", "The workspace report is invalid.")
+          error: new WorkspaceAccessError("malformed", "The device update is invalid.")
         };
       }
       const result = await send("/device", {
@@ -392,10 +387,7 @@ export function createWorkspaceAccessClient(
       if (result === null) {
         return {
           kind: "error",
-          error: new WorkspaceAccessError(
-            "unavailable",
-            "The workspace service could not be reached."
-          )
+          error: new WorkspaceAccessError("unavailable", "The service could not be reached.")
         };
       }
       if (!result.response.ok) {
@@ -423,7 +415,7 @@ export function createWorkspaceAccessClient(
           kind: "error",
           error: new WorkspaceAccessError(
             "malformed",
-            "The workspace service returned an invalid response."
+            "The service returned an unexpected response."
           )
         };
       }
@@ -441,10 +433,7 @@ export function createWorkspaceAccessClient(
       if (result === null) {
         return {
           kind: "error",
-          error: new WorkspaceAccessError(
-            "unavailable",
-            "The workspace service could not be reached."
-          )
+          error: new WorkspaceAccessError("unavailable", "The service could not be reached.")
         };
       }
       if (!result.response.ok) {

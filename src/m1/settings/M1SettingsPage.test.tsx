@@ -690,6 +690,52 @@ test("the permissions tab lists the tools allowed on this device and revokes one
   root.unmount();
 });
 
+test("each allowed-tools Advanced summary carries a row-aligned hit halo and keeps its native marker", async () => {
+  // The halo stays inside its own row when the disclosure is open, where the
+  // summary moves up by the first line of the revealed label.
+
+  const root = renderSettings({
+    tab: "permissions",
+    deviceGrants: {
+      grants: async () => ["payment_upi", "message_compose"],
+      grantRemove: async () => {},
+      grantsClear: async () => {}
+    }
+  });
+  await act(async () => {});
+
+  const summaries = root.root.findAllByType("summary");
+  expect(summaries.length).toBeGreaterThan(0);
+  for (const summary of summaries) {
+    const className: string = summary.props.className;
+    expect(className).toContain("relative");
+    expect(className).toContain("after:h-11");
+    expect(className).toContain("after:-bottom-1");
+    expect(className).toContain("md:after:h-9");
+    expect(className).toContain("md:after:bottom-0");
+    expect(className).toContain("[@media(hover:none)]:after:h-11");
+    expect(className).toContain("[@media(hover:none)]:after:-bottom-1");
+    expect(className).toContain("[@media(hover:none)]:group-open:after:-bottom-2");
+    expect(className).toContain("[@media(max-width:767px)]:group-open:after:-bottom-2");
+    expect(className).not.toContain("md:group-open:after:-bottom-2");
+    expect(className).toContain("after:w-full");
+    expect(className).toContain("after:content-['']");
+    expect(className).not.toContain("after:top-1/2");
+    expect(className).not.toContain("list-none");
+    expect(className).not.toContain("details-marker");
+    expect(className).toContain("cursor-pointer");
+
+    const details = summary.parent;
+    expect(details?.type).toBe("details");
+    expect(details?.props.className).toContain("group");
+
+    const row = details?.parent?.parent;
+    expect(row?.props.className).toContain("[@media(hover:none)]:min-h-11");
+  }
+
+  root.unmount();
+});
+
 test("revoke all asks first, then clears the list and the empty state says so", async () => {
   const calls: string[] = [];
   const root = renderSettings({

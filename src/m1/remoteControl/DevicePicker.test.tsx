@@ -233,6 +233,8 @@ test("header variant opens a right-anchored downward list and leaves the notice 
   const trigger = tree.root.findByProps({ "data-testid": "m1-device-picker-trigger" });
   expect(trigger.props.className).toContain("rounded-full");
   expect(trigger.props.className).toContain("h-full");
+  expect(trigger.parent?.props.className).toContain("h-[calc(100%+2px)]");
+  expect(trigger.props.className).toContain("bg-clip-padding");
 
   const panel = tree.root.findByProps({ "data-testid": "m1-device-picker-panel" });
   expect(panel.props.className).toContain("absolute");

@@ -7352,7 +7352,7 @@ describe("one-workspace onboarding gate", () => {
   test("resetting non-retryable shows check-again copy", async () => {
     const access = createFakeWorkspaceAccess({ state: { kind: "resetting", retryable: false } });
     const { root } = await renderGate(access);
-    expect(text(root)).toContain("Reset is still in progress. Check again soon.");
+    expect(text(root)).toContain("Account reset is still in progress. Check again soon.");
   });
 
   test("check error shows Retry and never offers create", async () => {
@@ -7362,7 +7362,7 @@ describe("one-workspace onboarding gate", () => {
     });
     const { root } = await renderGate(access);
     const t = text(root);
-    expect(t).toContain("Couldn't open your workspace.");
+    expect(t).toContain("Couldn't open your account.");
     expect(t).toContain("Retry");
     expect(t).not.toContain("Create account");
   });
@@ -7607,6 +7607,7 @@ describe("workspace join and read-only reset", () => {
       readonly deleteEvoluDatabase?: M1AppPorts["deleteEvoluDatabase"];
       readonly values?: ReturnType<typeof createMemoryAccountSecretKeyValueStore>;
       readonly secret?: Uint8Array;
+      readonly reportRetryMs?: number;
     } = {}
   ) {
     const secret = options.secret ?? fixedBytes(61);
@@ -7629,6 +7630,7 @@ describe("workspace join and read-only reset", () => {
       ...(options.deleteEvoluDatabase === undefined
         ? {}
         : { deleteEvoluDatabase: options.deleteEvoluDatabase }),
+      ...(options.reportRetryMs === undefined ? {} : { reportRetryMs: options.reportRetryMs }),
       ...runtimePorts(
         { name: "fake", appOwner: createM1Owner(secret) } as unknown as M1EvoluRuntime["evolu"],
         acquired
@@ -7706,6 +7708,61 @@ describe("workspace join and read-only reset", () => {
     expect(record?.envelopeScope).toBe("scope-background");
     expect(record?.acknowledgedAt).not.toBeNull();
     root.unmount();
+  });
+
+  test("a transient report failure retries and saves the returned scope on success", async () => {
+    const access = createFakeWorkspaceAccess({
+      state: { kind: "none" },
+      reportOutcome: "error",
+      reportError: new WorkspaceAccessError("unavailable", "down"),
+      reportEnvelopeScope: "scope-after-retry"
+    });
+    const secret = fixedBytes(63);
+    const { root, values } = await renderReadyWithWorkspace({
+      access,
+      secret,
+      reportRetryMs: 20
+    });
+    await pollUntil(() => access.reportCalls.length === 1, "the first failed report");
+    expect((await createAccountSecretStore(values, "user-a").load())?.envelopeScope).toBeFalsy();
+
+    access.reportOutcome = "active";
+    access.reportError = null;
+    await pollUntil(() => access.reportCalls.length >= 2, "the retried background report");
+    await flush(40);
+    expect(access.reportCalls.length).toBe(2);
+    expect((await createAccountSecretStore(values, "user-a").load())?.envelopeScope).toBe(
+      "scope-after-retry"
+    );
+    root.unmount();
+  });
+
+  test("a reset verdict stops background report retries", async () => {
+    const access = createFakeWorkspaceAccess({
+      state: { kind: "none" },
+      reportOutcome: "workspace_reset"
+    });
+    const { root } = await renderReadyWithWorkspace({ access, reportRetryMs: 5 });
+    await pollUntil(
+      () => root.root.findAllByProps({ "data-testid": "m1-workspace-reset-banner" }).length > 0,
+      "the reset banner"
+    );
+    await flush(60);
+    expect(access.reportCalls.length).toBe(1);
+    root.unmount();
+  });
+
+  test("unmounting clears a pending report retry", async () => {
+    const access = createFakeWorkspaceAccess({
+      state: { kind: "none" },
+      reportOutcome: "error",
+      reportError: new WorkspaceAccessError("unavailable", "down")
+    });
+    const { root } = await renderReadyWithWorkspace({ access, reportRetryMs: 30 });
+    await pollUntil(() => access.reportCalls.length === 1, "the failed report");
+    root.unmount();
+    await flush(80);
+    expect(access.reportCalls.length).toBe(1);
   });
 
   test("a report reset switches to read-only and preserves the visible draft", async () => {
@@ -8043,7 +8100,7 @@ describe("workspace destructive reset", () => {
     expect(access.resetCalls).toBe(1);
     expect(access.claimCalls.length).toBe(1);
     expect(screenText(root)).toContain(
-      "Your old workspace was reset, but the new one couldn't be created. Try again."
+      "Your old account was reset, but the new one couldn't be created. Try again."
     );
     access.claimError = null;
     await act(async () => {
@@ -8075,7 +8132,7 @@ describe("workspace destructive reset", () => {
     expect(access.claimCalls.length).toBe(1);
     expect(screenText(root)).toContain("Couldn't finish setup. Try again.");
     expect(screenText(root)).not.toContain(
-      "Your old workspace was reset, but the new one couldn't be created. Try again."
+      "Your old account was reset, but the new one couldn't be created. Try again."
     );
     const stored = await createAccountSecretStore(values, "user-a").load();
     expect(stored?.setupPending).toBe(true);
@@ -8122,7 +8179,7 @@ describe("workspace destructive reset", () => {
     await flush(40);
     expect(access.resetCalls).toBe(1);
     expect(screenText(root)).toContain("Reset didn't finish. Try again.");
-    expect(screenText(root)).toContain("Your workspace is resetting. This can take a moment.");
+    expect(screenText(root)).toContain("Your account is resetting. This can take a moment.");
 
     access.resetError = null;
     access.state = { kind: "none" };
@@ -8212,12 +8269,17 @@ describe("workspace destructive reset", () => {
     }
   });
 
-  test("removed-device delete resets before clearing local data and auto-creates", async () => {
+  test("removed-device delete clears local data only and lands an existing workspace on join", async () => {
     const secret = fixedBytes(83);
     const values = createMemoryAccountSecretKeyValueStore();
     await createAccountSecretStore(values, "user-a").save(recordFor("user-a", secret));
     const events: string[] = [];
-    const access = createFakeWorkspaceAccess({ state: { kind: "none" } });
+    const access = createFakeWorkspaceAccess({
+      state: {
+        kind: "exists",
+        devices: [{ label: "Safari on iPhone", lastSeenAt: "2026-12-10T12:00:00.000Z" }]
+      }
+    });
     const originalReset = access.reset.bind(access);
     access.reset = async () => {
       events.push("reset");
@@ -8266,13 +8328,16 @@ describe("workspace destructive reset", () => {
       root.root.findByProps({ "data-testid": "m1-removed-confirm-button" }).props.onClick();
     });
     await pollUntil(
-      () => screenText(root).includes("Save your recovery key"),
-      "the auto-created reveal"
+      () => screenText(root).includes("Your account is already set up"),
+      "the existing-workspace join screen"
     );
-    expect(access.resetCalls).toBe(1);
-    expect(access.claimCalls.length).toBe(1);
-    expect(events.slice(0, 1)).toEqual(["reset"]);
-    expect(events.indexOf("reset")).toBeLessThan(events.indexOf("delete"));
+    expect(access.resetCalls).toBe(0);
+    expect(access.claimCalls.length).toBe(0);
+    expect(events).not.toContain("reset");
+    expect(events).toContain("delete");
+    expect(screenText(root)).toContain("Safari on iPhone");
+    expect(screenText(root)).not.toContain("Save your recovery key");
+    expect(screenText(root)).not.toContain("Create workspace");
     root.unmount();
   });
 
