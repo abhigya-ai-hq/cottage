@@ -60,20 +60,13 @@ export interface M1Preferences {
    * when reading, so a stale choice costs nothing.
    */
   readonly readAloudBundledVoice?: string | null;
-  /**
-   * Opens a trace's failed and denied rows when its list is expanded, instead
-   * of leaving every row closed. The chip still folds the run either way: this
-   * changes what is open, not whether the run is one line.
-   */
-  readonly showToolDetail: boolean;
 }
 
 export const DEFAULT_M1_PREFERENCES: M1Preferences = {
   schema: M1_PREFERENCES_SCHEMA,
   textSize: "standard",
   readAloudVoice: null,
-  readAloudEngine: "automatic",
-  showToolDetail: false
+  readAloudEngine: "automatic"
 };
 
 /** The longest voice name kept. Real names are a few words; this is a guard. */
@@ -155,13 +148,11 @@ interface StoredM1Preferences {
   readonly readAloudVoice: string | null;
   readonly readAloudEngine?: M1ReadAloudEngine;
   readonly readAloudBundledVoice?: string;
-  readonly showToolDetail: boolean;
 }
 
 /**
  * One canonical record. A write can only ever produce the shipped shape, so a
- * caller cannot smuggle an unknown key into the store. A switch is on only when
- * it is exactly `true`: anything else is the shipped off state.
+ * caller cannot smuggle an unknown key into the store.
  *
  * The engine choice is the exception to "write every field": `automatic` is the
  * default, so a record that never leaves it keeps the bytes a build without the
@@ -176,8 +167,7 @@ function normalise(next: M1Preferences): StoredM1Preferences {
     readAloudVoice: voiceNameFrom(next.readAloudVoice),
     ...(engine === "automatic" ? {} : { readAloudEngine: engine }),
     // The default voice is the absence of a choice, so it costs no bytes.
-    ...(bundledVoice === null ? {} : { readAloudBundledVoice: bundledVoice }),
-    showToolDetail: next.showToolDetail === true
+    ...(bundledVoice === null ? {} : { readAloudBundledVoice: bundledVoice })
   };
 }
 
@@ -199,15 +189,12 @@ function preferencesFrom(parsed: unknown): M1Preferences {
     readonly readAloudVoice?: unknown;
     readonly readAloudEngine?: unknown;
     readonly readAloudBundledVoice?: unknown;
-    readonly showToolDetail?: unknown;
   };
   if (record.schema !== M1_PREFERENCES_SCHEMA) return DEFAULT_M1_PREFERENCES;
   if (!isTextSize(record.textSize)) return DEFAULT_M1_PREFERENCES;
 
   // A bad voice name or engine costs that choice, not the text size: the fields
-  // are read from one record but one is not evidence about another. The switch
-  // was added without moving the schema, so a record that predates it reads it
-  // as off instead of as unreadable.
+  // are read from one record but one is not evidence about another.
   const bundledVoice = voiceNameFrom(record.readAloudBundledVoice);
   return {
     schema: M1_PREFERENCES_SCHEMA,
@@ -216,8 +203,7 @@ function preferencesFrom(parsed: unknown): M1Preferences {
     readAloudEngine: isReadAloudEngine(record.readAloudEngine)
       ? record.readAloudEngine
       : DEFAULT_M1_PREFERENCES.readAloudEngine,
-    ...(bundledVoice === null ? {} : { readAloudBundledVoice: bundledVoice }),
-    showToolDetail: record.showToolDetail === true
+    ...(bundledVoice === null ? {} : { readAloudBundledVoice: bundledVoice })
   };
 }
 

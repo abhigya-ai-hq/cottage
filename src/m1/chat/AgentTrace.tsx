@@ -17,12 +17,6 @@ export interface AgentTraceStep {
 export interface AgentTraceProps {
   readonly steps: readonly AgentTraceStep[];
   readonly className?: string;
-  /**
-   * Opens a row that did not finish when the list is expanded. Off by default:
-   * a list of closed rows is the quiet state, and the row that failed is still
-   * named and counted on the chip.
-   */
-  readonly verbose?: boolean;
 }
 
 export interface AgentPermissionCardProps {
@@ -328,16 +322,9 @@ function Chevron({ expanded }: { readonly expanded: boolean }) {
   );
 }
 
-function AgentTraceRow({
-  step,
-  verbose
-}: {
-  readonly step: AgentTraceStep;
-  readonly verbose: boolean;
-}) {
+function AgentTraceRow({ step }: { readonly step: AgentTraceStep }) {
   const panelId = useId();
-  const [toggled, setToggled] = useState<boolean | null>(null);
-  const expanded = toggled ?? (verbose === true && step.status !== "completed");
+  const [expanded, setExpanded] = useState(false);
   const hint = agentStepHint(step);
   const sections = detailSections(step);
 
@@ -347,7 +334,7 @@ function AgentTraceRow({
         type="button"
         aria-expanded={expanded}
         aria-controls={panelId}
-        onClick={() => setToggled(!expanded)}
+        onClick={() => setExpanded(!expanded)}
         className={cn(ROW_CLASS, "w-full")}
       >
         <StatusIcon status={step.status} />
@@ -388,7 +375,7 @@ function AgentTraceRow({
   );
 }
 
-export function AgentTrace({ steps, className, verbose = false }: AgentTraceProps) {
+export function AgentTrace({ steps, className }: AgentTraceProps) {
   const listId = useId();
   const [listOpen, setListOpen] = useState(false);
 
@@ -425,7 +412,7 @@ export function AgentTrace({ steps, className, verbose = false }: AgentTraceProp
         className={cn(STACK_CLASS, folded && !listOpen && "hidden", listOpen && "m1-enter")}
       >
         {steps.map((step) => (
-          <AgentTraceRow key={step.id} step={step} verbose={verbose} />
+          <AgentTraceRow key={step.id} step={step} />
         ))}
       </ol>
     </div>

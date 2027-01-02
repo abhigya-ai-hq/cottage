@@ -1,13 +1,14 @@
 /**
- * The settings page is seven tabs, not one long form. The order is the order a
+ * The settings page is six tabs, not one long form. The order is the order a
  * person looks for them: what the app looks like, what it is told, what it
- * remembers, what it holds, which devices are signed in, what it may do and
- * use, and what it trusts. Plan and usage live on their own page.
+ * remembers, what it holds, what it may do and use, and what it trusts. Plan
+ * and usage live on their own page. Devices live on their own front-page
+ * destination, not in Settings.
  *
  * Permissions is hidden where the build exposes none of its surfaces (`what it
  * may do and use`), and an anchor that names it lands on Appearance.
  *
- * A tab is also the page's deep link (`/settings#devices`). The default tab has
+ * A tab is also the page's deep link (`/settings#data`). The default tab has
  * no anchor, so the plain route stays short and a cold load lands on Appearance.
  */
 
@@ -16,7 +17,6 @@ export const SETTINGS_TABS = [
   "instructions",
   "memory",
   "data",
-  "devices",
   "permissions",
   "trust"
 ] as const;
@@ -30,7 +30,6 @@ export const SETTINGS_TAB_LABELS: Readonly<Record<SettingsTab, string>> = {
   instructions: "Instructions",
   memory: "Memory",
   data: "Data",
-  devices: "Devices",
   permissions: "Permissions",
   trust: "Trust"
 };

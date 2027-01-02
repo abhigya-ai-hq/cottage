@@ -52,7 +52,6 @@ function memoryStorage(
         schema: M1_PREFERENCES_SCHEMA,
         textSize: "standard",
         readAloudVoice: null,
-        showToolDetail: false,
         ...stored
       })
     );

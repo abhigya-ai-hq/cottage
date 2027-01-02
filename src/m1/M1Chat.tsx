@@ -18,7 +18,6 @@ import {
   CreditCard,
   LogOut,
   Monitor,
-  MonitorSmartphone,
   Moon,
   RefreshCw,
   Settings,
@@ -144,7 +143,6 @@ import {
   reportRelease
 } from "./trustPin";
 import { ExternalLinkPrompt } from "./ExternalLinkPrompt";
-import type { DeviceSessionsPort } from "@/ports/sessions";
 import { M1Composer } from "./M1Composer";
 import { M1PermissionPicker } from "./M1PermissionPicker";
 import {
@@ -205,8 +203,6 @@ import {
   withCutNote,
   type VoiceSpeechCheckpoint
 } from "./voice/continuation";
-import { DeviceSessionsPanel } from "./DeviceSessionsSheet";
-import { Sessions } from "./Sessions";
 import { M1Sidebar } from "./M1Sidebar";
 import {
   M1CommandPalette,
@@ -233,7 +229,6 @@ import {
 } from "./plan/planFeatures";
 import { useBillingOverview } from "./plan/useBillingOverview";
 import type { BillingPort } from "@/ports/billing";
-import { readPreferences } from "./preferences";
 import {
   settingsAnchorForTab,
   settingsTabFromAnchor,
@@ -5157,13 +5152,6 @@ function ChatPanel({
     live.activeMessageId !== null && ordered.some((message) => message.id === live.activeMessageId);
 
   /**
-   * Tool detail is a device preference, not part of the conversation. It is
-   * read on each render: the settings page writes it, and returning to the
-   * transcript is a render, so the switch takes effect without a reload.
-   */
-  const verboseTrace = readPreferences().showToolDetail;
-
-  /**
    * The turn that has not been stored yet. It belongs to the exchange above it,
    * so it renders inside that exchange and inherits the 16px gap — a reply that
    * moved 32px away from its own prompt while it streamed would jump when it
@@ -5186,7 +5174,6 @@ function ChatPanel({
           store={streamTextStore}
           thinking={liveThinking}
           steps={liveSteps}
-          verbose={verboseTrace}
           spokenTarget={voiceTarget}
         />
       </div>
@@ -5307,7 +5294,6 @@ function ChatPanel({
           }
           thinking={message.thinking}
           steps={traceByMessage.get(message.id)}
-          verbose={verboseTrace}
           interrupted={interruptedIds.has(message.id)}
           onRetry={
             !agentMode && message.id === lastMessage?.id && interruptedIds.has(message.id)
@@ -5967,12 +5953,6 @@ export type M1ChatProps = {
   /** Native store platform for Settings → Plan; null on web and desktop. */
   storePlatform?: "android" | "ios" | null;
   /**
-   * From `capabilityFor("canManageDevices", realm)`. Defaults to false so a
-   * surface rendered without the contract fails closed instead of claiming
-   * devices management.
-   */
-  canManageDevices?: boolean;
-  /**
    * Whether this build ships the hands-free voice mode. Defaults to how this
    * build answers it: this realm's contract row and the shell's own engines —
    * the bundled voice on desktop, the streaming OS recogniser and the platform
@@ -5998,16 +5978,12 @@ export type M1ChatProps = {
    * this desktop's aliases from peers' aliases.
    */
   localDeviceId?: string | null;
-  /** From `capabilityFor("sessions.manage", realm)`. */
-  canManageSessions?: boolean;
   /**
    * Story and test seam for the connector runtime. Production leaves it out:
    * the native shell is detected from the platform, and a browser build has no
    * keychain or native commands to offer Connectors.
    */
   connectorsAvailable?: boolean;
-  /** The realm's session list; web keeps `/sessions`, native renders devices in Settings. */
-  sessions?: DeviceSessionsPort;
   /** Native device sign-in; the shell's fallback sign-in path. */
   nativeSignIn?: NativeDeviceSignIn;
   /** Native email and password; the shell's primary sign-in path. */
@@ -6189,15 +6165,12 @@ export function M1Chat({
   file: filePort,
   billing = null,
   storePlatform = null,
-  canManageDevices = false,
   voiceChat = voiceChatAvailable(),
   voiceDevices,
   agent = null,
   control = null,
   localDeviceId: localDeviceIdProp = null,
-  canManageSessions = false,
   connectorsAvailable: connectorsRuntime,
-  sessions: sessionsPort,
   nativeSignIn,
   nativePassword,
   nativeOAuth,
@@ -9972,18 +9945,7 @@ export function M1Chat({
       keywords: "security check AI service verification",
       icon: ShieldCheck,
       onSelect: openTrustDetails
-    },
-    ...(canManageDevices || (canManageSessions && sessionsPort !== undefined)
-      ? ([
-          {
-            id: "devices",
-            label: "Devices",
-            keywords: "manage devices signed in",
-            icon: MonitorSmartphone,
-            onSelect: () => openSettings("devices")
-          }
-        ] satisfies M1CommandAction[])
-      : [])
+    }
   ];
 
   let planRow:
@@ -10700,7 +10662,6 @@ export function M1Chat({
             {settingsEntry.open ? (
               <M1SettingsPage
                 onBack={() => closeSettings()}
-                onOpenHosts={canManageDevices ? () => handleOpenHosts(null) : undefined}
                 email={auth.email}
                 historyMode={history !== null ? "synced" : "local"}
                 memoryRepository={history?.memory ?? null}
@@ -10716,18 +10677,6 @@ export function M1Chat({
                 }
                 onOpenConnectors={
                   connectorsAvailable ? () => handleOpenConnectors(null) : undefined
-                }
-                devicesPanel={
-                  canManageDevices ? (
-                    <Sessions embedded showSessions={false} auth={authPort} />
-                  ) : canManageSessions && sessionsPort !== undefined ? (
-                    <DeviceSessionsPanel
-                      embedded
-                      showSessions={false}
-                      sessions={sessionsPort}
-                      userId={auth.userId}
-                    />
-                  ) : undefined
                 }
                 conversationCount={currentRecords.length}
                 storageLabel={storageLabel}

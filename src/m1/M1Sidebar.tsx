@@ -29,7 +29,6 @@ import {
   GitBranch,
   MessageSquare,
   Server,
-  MonitorSmartphone,
   MoreHorizontal,
   Palette,
   PanelLeft,
@@ -321,7 +320,6 @@ const SETTINGS_TAB_ICONS: Readonly<Record<SettingsTab, LucideIcon>> = {
   instructions: ScrollText,
   memory: Brain,
   data: Database,
-  devices: MonitorSmartphone,
   permissions: SlidersHorizontal,
   trust: ShieldCheck
 };

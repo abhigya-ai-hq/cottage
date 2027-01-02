@@ -86,8 +86,8 @@ widths (390 and 1280) — 408 images:
   email, native trouble, native forgot password (initial and sent), native
   waiting, recovery key (initial, saved, refused), devices and sessions,
   unavailable
-- settings: default, larger text, local failure, instructions, data, devices,
-  trust, export
+- settings: default, larger text, local failure, instructions, data, trust,
+  export
 - sidebar: settings, account menu, archived, pinned and archived, projects
 - sidebar width: drawer open
 - overlays: command palette (resting and searched), sheet center, help and about

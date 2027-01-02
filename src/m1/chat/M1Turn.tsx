@@ -248,21 +248,17 @@ export interface M1AssistantTurnProps extends M1TurnProps {
    * reply that did not reason and on rows written before thinking was kept.
    */
   thinking?: readonly ThinkingPart[];
-  /** Opens the trace's failed and denied rows when its list is expanded. */
-  verbose?: boolean;
 }
 
 /** The blocks above the answer, shared by the stored and the streaming turn. */
 function ReplyBlocks({
   thinking,
   steps,
-  verbose,
   streaming,
   children
 }: {
   readonly thinking?: readonly ThinkingPart[];
   readonly steps?: readonly AgentTraceStep[];
-  readonly verbose: boolean;
   readonly streaming: boolean;
   /** The answer itself, so it keeps the same 8px from the last block. */
   readonly children?: ReactNode;
@@ -276,7 +272,7 @@ function ReplyBlocks({
         block.kind === "thinking" ? (
           <M1ThinkingBlock key={block.key} part={block.part} streaming={streaming} />
         ) : (
-          <AgentTrace key={block.key} steps={block.steps} verbose={verbose} />
+          <AgentTrace key={block.key} steps={block.steps} />
         )
       )}
       {children}
@@ -953,7 +949,6 @@ export function M1AssistantMessage({
   revealed = false,
   steps,
   thinking,
-  verbose = false,
   onQuote,
   messageId,
   spokenTarget
@@ -984,7 +979,6 @@ export function M1AssistantMessage({
         <ReplyBlocks
           thinking={thinking}
           steps={steps}
-          verbose={verbose}
           streaming={false}
           // A tool-only turn has no text: the blocks are the whole answer, so
           // an empty Markdown block must not add its 8px gap.
@@ -1091,7 +1085,6 @@ export function M1AssistantStreaming({
   text,
   steps,
   thinking,
-  verbose = false,
   messageId,
   spokenTarget,
   reservedActionRow = "row"
@@ -1101,8 +1094,6 @@ export function M1AssistantStreaming({
   steps?: readonly AgentTraceStep[];
   /** Reasoning that has streamed so far, one block per stretch. */
   thinking?: readonly ThinkingPart[];
-  /** Opens the trace's failed and denied rows when its list is expanded. */
-  verbose?: boolean;
   /** The stored turn's message id; shared by read aloud and its word highlight. */
   messageId?: string;
   /** Extra spoken-highlight target, such as the voice-mode reply target. */
@@ -1124,7 +1115,6 @@ export function M1AssistantStreaming({
         <ReplyBlocks
           thinking={thinking}
           steps={steps}
-          verbose={verbose}
           streaming
           children={
             text.trim() === "" ? undefined : (
