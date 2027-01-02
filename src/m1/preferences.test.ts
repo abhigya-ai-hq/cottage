@@ -42,10 +42,10 @@ function stored(value: unknown): string {
   return JSON.stringify(value);
 }
 
-test("ships the standard size in one versioned, namespaced key", () => {
+test("ships the medium size in one versioned, namespaced key", () => {
   expect(DEFAULT_M1_PREFERENCES).toEqual({
     schema: 1,
-    textSize: "standard",
+    textSize: "large",
     readAloudVoice: null,
     readAloudEngine: "automatic"
   });
@@ -250,7 +250,7 @@ test("a bundled voice choice is stored beside the engine and reads back", () => 
   ).toBe(true);
   expect(JSON.parse(storage.values.get(M1_PREFERENCES_STORAGE_KEY) ?? "")).toEqual({
     schema: 1,
-    textSize: "standard",
+    textSize: "large",
     readAloudVoice: null,
     readAloudBundledVoice: "zf_007"
   });
@@ -364,7 +364,7 @@ test("a write can only produce the shipped shape", () => {
   const raw = storage.values.get(M1_PREFERENCES_STORAGE_KEY) ?? "";
   expect(JSON.parse(raw)).toEqual({
     schema: 1,
-    textSize: "standard",
+    textSize: "large",
     readAloudVoice: null
   });
 });
@@ -425,8 +425,29 @@ test("applies a step to the document root", () => {
   expect(applyTextSize("larger", root)).toBe(true);
   expect(root.style.fontSize).toBe("112.5%");
 
-  // Standard is an explicit 100%, so choosing it again restores the default.
+  // Standard is an explicit 100%, not the default; choosing it still applies on its own.
   expect(applyTextSize("standard", root)).toBe(true);
+  expect(root.style.fontSize).toBe("100%");
+});
+
+test("keeps an explicit standard size instead of migrating it to the default", () => {
+  const storage = memoryStorage({
+    [M1_PREFERENCES_STORAGE_KEY]: stored({
+      schema: 1,
+      textSize: "standard",
+      readAloudVoice: null
+    })
+  });
+
+  expect(readPreferences(storage)).toEqual({
+    schema: 1,
+    textSize: "standard",
+    readAloudVoice: null,
+    readAloudEngine: "automatic"
+  });
+
+  const root = memoryRoot();
+  expect(applyStoredPreferences(storage, root)).toBe("standard");
   expect(root.style.fontSize).toBe("100%");
 });
 
@@ -440,8 +461,8 @@ test("launch applies what is stored and falls back when the store is blocked", (
   expect(seededRoot.style.fontSize).toBe("112.5%");
 
   const blockedRoot = memoryRoot();
-  expect(applyStoredPreferences(null, blockedRoot)).toBe("standard");
-  expect(blockedRoot.style.fontSize).toBe("100%");
+  expect(applyStoredPreferences(null, blockedRoot)).toBe("large");
+  expect(blockedRoot.style.fontSize).toBe("106.25%");
 });
 
 test("a root that refuses the write is not fatal", () => {

@@ -64,7 +64,7 @@ export interface M1Preferences {
 
 export const DEFAULT_M1_PREFERENCES: M1Preferences = {
   schema: M1_PREFERENCES_SCHEMA,
-  textSize: "standard",
+  textSize: "large",
   readAloudVoice: null,
   readAloudEngine: "automatic"
 };
@@ -282,7 +282,7 @@ export function applyStoredPreferences(
  *
  * The settings sheet imports this module and `M1Chat` imports the sheet, so it
  * runs once as the M1 chunk loads — early enough that a reader who chose a
- * larger step never sees the standard one first. It is deliberately here rather
+ * larger step never sees the default Medium one first. It is deliberately here rather
  * than in a startup file the M1 entry shares with the legacy app: the legacy
  * entry never imports this chunk, so its pages keep their own type.
  */
