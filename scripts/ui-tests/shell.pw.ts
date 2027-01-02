@@ -228,13 +228,18 @@ test("a collapsed rail keeps a 44px way back", async ({ page }) => {
       const main = document.querySelector<HTMLElement>("#m1-chat-main");
       const triggers = [...(rail?.querySelectorAll<HTMLElement>("button") ?? [])];
       const open = triggers.find((button) => button.getAttribute("aria-label") === "Open sidebar");
-      if (shell === null || rail === null || open === undefined) return null;
+      const account = triggers.find(
+        (button) => button.getAttribute("aria-label") === "Account and settings"
+      );
+      if (shell === null || rail === null || open === undefined || account === undefined) return null;
       const hit = getComputedStyle(open, "::after");
+      const accountBox = account.getBoundingClientRect();
       return {
         labels: triggers.map((button) => button.getAttribute("aria-label")),
         rail: Math.round(shell.getBoundingClientRect().width),
         surface: Math.round(rail.getBoundingClientRect().width),
         surfaceLeft: Math.round(rail.getBoundingClientRect().left),
+        accountCenter: Math.round(accountBox.left + accountBox.width / 2),
         main: Math.round(main?.getBoundingClientRect().width ?? 0),
         headerTrigger: [...document.querySelectorAll<HTMLElement>("header button")].some(
           (button) => button.getAttribute("aria-label") === "Open sidebar"
@@ -256,6 +261,7 @@ test("a collapsed rail keeps a 44px way back", async ({ page }) => {
     expect(measured!.rail).toBe(64);
     expect(measured!.surface).toBe(63);
     expect(measured!.surfaceLeft).toBe(0);
+    expect(measured!.accountCenter, `${width}px account trigger center`).toBe(32);
     expect(measured!.main).toBe(width - 64);
     // One control owns the way back, and it lives in the rail, not the header.
     expect(measured!.headerTrigger).toBe(false);

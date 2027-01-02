@@ -229,7 +229,7 @@ export function M1AccountMenu({
 
   return (
     <div ref={rootRef} className={cn("relative w-full", rail && "flex justify-center", className)}>
-      <div className="relative flex w-full flex-col gap-1">
+      <div className={cn("relative flex w-full flex-col gap-1", rail && "items-center")}>
         <M1AccountButton
           email={email}
           image={image}
