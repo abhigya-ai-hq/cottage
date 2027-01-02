@@ -1549,14 +1549,6 @@ test("the same save control renders and reports on web, desktop and ios", async 
   }
 });
 
-test("Settings carries a real support entry with a mailto link", () => {
-  const root = renderSettings();
-  const support = root.root.findByProps({ "data-testid": "m1-settings-support" });
-  const link = support.findByType("a");
-  expect(textContent(link)).toBe("Contact support");
-  expect(link.props.href).toBe("mailto:support@cottage.ai");
-});
-
 const ACCOUNT_EXPORT_FILE: ExportFile = {
   fileName: "cottage-account-data-2026-12-01.json",
   mime: "application/json;charset=utf-8",
@@ -1903,9 +1895,7 @@ test("compact phone settings expose both account entry points in-app", async () 
   expect(textContent(deleteEntry!)).toBe("Delete account");
 
   // Both entries are in-app buttons, not links to a web-only surface.
-  const accountAnchors = root.root
-    .findAllByType("a")
-    .filter((node) => node.props.href !== "mailto:support@cottage.ai");
+  const accountAnchors = root.root.findAllByType("a");
   expect(accountAnchors).toHaveLength(0);
 
   await act(async () =>
