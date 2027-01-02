@@ -160,6 +160,7 @@ async function render(
   options: {
     readonly subscribe?: ConnectorCallbackSubscribe;
     readonly focused?: string[];
+    readonly onRequestApp?: () => void;
   } = {}
 ): Promise<ReactTestRenderer> {
   let root!: ReactTestRenderer;
@@ -182,7 +183,12 @@ async function render(
         };
   await act(async () => {
     root = create(
-      <ConnectorsPage onBack={() => {}} port={port} subscribe={options.subscribe} />,
+      <ConnectorsPage
+        onBack={() => {}}
+        port={port}
+        subscribe={options.subscribe}
+        onRequestApp={options.onRequestApp}
+      />,
       createOptions
     );
   });
@@ -670,5 +676,25 @@ test("a failed callback paints one sentence in the waiting sheet", async () => {
   const alerts = root.root.findAllByProps({ role: "alert" }).map((node) => textContent(node));
   expect(alerts).toContain(failure.error);
 
+  root.unmount();
+});
+
+test("the header shows Request an app only when a handler is passed", async () => {
+  const withoutHandler = await render(fakePort());
+  expect(
+    withoutHandler.root.findAllByProps({ "data-testid": "m1-connectors-request-app" })
+  ).toHaveLength(0);
+  withoutHandler.unmount();
+
+  let calls = 0;
+  const root = await render(fakePort(), {
+    onRequestApp: () => {
+      calls += 1;
+    }
+  });
+  const buttonNode = root.root.findByProps({ "data-testid": "m1-connectors-request-app" });
+  expect(textContent(buttonNode).trim()).toBe("Request an app");
+  await act(async () => buttonNode.props.onClick());
+  expect(calls).toBe(1);
   root.unmount();
 });

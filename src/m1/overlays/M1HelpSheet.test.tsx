@@ -239,6 +239,29 @@ test("a failed legal document save says so without claiming one", async () => {
   root.unmount();
 });
 
+test("the feedback row is absent when no feedback handler is passed", () => {
+  const { root } = renderHelp();
+  expect(root.root.findAllByProps({ "data-testid": "m1-help-feedback" })).toHaveLength(0);
+  expect(JSON.stringify(root.toJSON())).not.toContain("Send feedback");
+  root.unmount();
+});
+
+test("send feedback closes help and calls the handler with press feedback", () => {
+  const events: string[] = [];
+  const { root } = renderHelp({
+    onOpenChange: (open) => events.push(`open:${open}`),
+    onSendFeedback: () => events.push("feedback")
+  });
+  const row = root.root.findByProps({ "data-testid": "m1-help-feedback" });
+  expect(row.props.className).toContain("m1-press");
+  expect(JSON.stringify(root.toJSON())).toContain("Report a bug or ask for a feature or app.");
+  act(() => {
+    row.props.onClick();
+  });
+  expect(events).toEqual(["open:false", "feedback"]);
+  root.unmount();
+});
+
 test("the save action is absent when the realm has no file port", () => {
   const { root } = renderHelp();
   act(() => {

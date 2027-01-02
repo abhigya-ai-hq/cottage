@@ -12,6 +12,7 @@ import {
 } from "./coreProxy";
 import type { AuthPort } from "@/ports/auth";
 import type { BillingOverview, BillingPlan, BillingPort, BillingTeamPort } from "@/ports/billing";
+import type { FeedbackInput, FeedbackPort } from "@/ports/feedback";
 import { AuthFailure } from "@/ports/auth";
 import {
   M1Chat,
@@ -13739,5 +13740,167 @@ test("StrictMode mount captures a URL referral code once", async () => {
     pendingReferralCode.clear();
     if (original === undefined) Reflect.deleteProperty(globalThis, "window");
     else Reflect.set(globalThis, "window", original);
+  }
+});
+
+function fakeFeedbackPort(): { readonly port: FeedbackPort; readonly inputs: FeedbackInput[] } {
+  const inputs: FeedbackInput[] = [];
+  return {
+    inputs,
+    port: {
+      submit: async (input) => {
+        inputs.push(input);
+        return { kind: "ok" };
+      }
+    }
+  };
+}
+
+async function openHelpFromAccountMenu(tree: ReactTestRenderer): Promise<void> {
+  await act(async () => {
+    button(tree, "Account and settings")?.props.onClick();
+    await Promise.resolve();
+  });
+  await act(async () => {
+    tree.root.findByProps({ "data-testid": "m1-account-menu-help" }).props.onClick();
+    await Promise.resolve();
+  });
+  await settle();
+}
+
+async function fillFeedbackField(
+  tree: ReactTestRenderer,
+  testId: "m1-feedback-title" | "m1-feedback-details",
+  value: string
+): Promise<void> {
+  await act(async () => {
+    tree.root.findByProps({ "data-testid": testId }).props.onChange({ target: { value } });
+  });
+}
+
+async function submitFeedback(tree: ReactTestRenderer): Promise<void> {
+  const sheet = tree.root.findByProps({ "data-testid": "m1-feedback-sheet" });
+  const form = sheet.findByType("form");
+  await act(async () => {
+    form.props.onSubmit({ preventDefault() {} });
+    await Promise.resolve();
+  });
+  await settle();
+}
+
+test("Help & about opens the feedback sheet preselected to Feature request", async () => {
+  const fake = fakeFeedbackPort();
+  const tree = await render({
+    feedback: fake.port,
+    feedbackPlatform: "desktop",
+    connectorsAvailable: true,
+    storage: null,
+    conversationStorage: null
+  });
+
+  await openHelpFromAccountMenu(tree);
+  await act(async () => {
+    tree.root.findByProps({ "data-testid": "m1-help-feedback" }).props.onClick();
+    await Promise.resolve();
+  });
+  await settle();
+
+  expect(tree.root.findByProps({ "data-testid": "m1-feedback-sheet" })).toBeDefined();
+  expect(
+    tree.root.findByProps({ "data-testid": "m1-feedback-kind-feature" }).props["aria-checked"]
+  ).toBe(true);
+  const labels = tree.root.findAllByType("label").map((node) => visibleText(node).trim());
+  expect(labels).toContain("Summary");
+  expect(labels).toContain("What do you want?");
+
+  await fillFeedbackField(tree, "m1-feedback-title", "Add calendar sync");
+  await fillFeedbackField(tree, "m1-feedback-details", "Sync threads to my calendar.");
+  await submitFeedback(tree);
+
+  expect(fake.inputs).toHaveLength(1);
+  expect(fake.inputs[0]).toMatchObject({
+    kind: "feature",
+    title: "Add calendar sync",
+    details: "Sync threads to my calendar.",
+    platform: "desktop",
+    appVersion: "0.1.0"
+  });
+  expect(tree.root.findByProps({ "data-testid": "m1-feedback-success" })).toBeDefined();
+  await act(async () => tree.unmount());
+});
+
+test("Apps Request an app opens the feedback sheet preselected to New app", async () => {
+  const fake = fakeFeedbackPort();
+  const tree = await render({
+    feedback: fake.port,
+    connectorsAvailable: true,
+    storage: null,
+    conversationStorage: null
+  });
+
+  const row = tree.root.findByProps({ "data-testid": "m1-sidebar-connectors" });
+  await act(async () => {
+    row.props.onClick({ currentTarget: { focus: () => {}, isConnected: true } });
+  });
+  await settle();
+  expect(tree.root.findByProps({ "data-testid": "m1-connectors-page" })).toBeDefined();
+
+  await act(async () => {
+    tree.root.findByProps({ "data-testid": "m1-connectors-request-app" }).props.onClick();
+    await Promise.resolve();
+  });
+  await settle();
+
+  expect(tree.root.findByProps({ "data-testid": "m1-feedback-sheet" })).toBeDefined();
+  expect(
+    tree.root.findByProps({ "data-testid": "m1-feedback-kind-connector" }).props["aria-checked"]
+  ).toBe(true);
+  const labels = tree.root.findAllByType("label").map((node) => visibleText(node).trim());
+  expect(labels).toContain("App or service");
+  expect(labels).toContain("What should Cottage do with it?");
+
+  await fillFeedbackField(tree, "m1-feedback-title", "Linear");
+  await fillFeedbackField(tree, "m1-feedback-details", "Create issues from a thread.");
+  await submitFeedback(tree);
+
+  expect(fake.inputs).toHaveLength(1);
+  expect(fake.inputs[0]).toMatchObject({
+    kind: "connector",
+    title: "Linear",
+    details: "Create issues from a thread.",
+    platform: "web",
+    appVersion: "0.1.0"
+  });
+  expect(tree.root.findByProps({ "data-testid": "m1-feedback-success" })).toBeDefined();
+  await act(async () => tree.unmount());
+});
+
+test("feedback entry points stay hidden when feedback is null or omitted", async () => {
+  const variants: Array<Partial<Parameters<typeof M1Chat>[0]>> = [
+    { feedback: null },
+    { feedback: undefined }
+  ];
+  for (const variant of variants) {
+    const tree = await render({
+      connectorsAvailable: true,
+      storage: null,
+      conversationStorage: null,
+      ...variant
+    });
+
+    await openHelpFromAccountMenu(tree);
+    expect(tree.root.findAllByProps({ "data-testid": "m1-help-feedback" })).toHaveLength(0);
+
+    const row = tree.root.findByProps({ "data-testid": "m1-sidebar-connectors" });
+    await act(async () => {
+      row.props.onClick({ currentTarget: { focus: () => {}, isConnected: true } });
+    });
+    await settle();
+    expect(tree.root.findByProps({ "data-testid": "m1-connectors-page" })).toBeDefined();
+    expect(tree.root.findAllByProps({ "data-testid": "m1-connectors-request-app" })).toHaveLength(
+      0
+    );
+    expect(tree.root.findAllByProps({ "data-testid": "m1-feedback-sheet" })).toHaveLength(0);
+    await act(async () => tree.unmount());
   }
 });

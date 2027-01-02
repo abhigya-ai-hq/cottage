@@ -13,6 +13,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import { ArrowLeft, Plus, Search, X } from "lucide-react";
 import { hasTauriRuntime } from "@/utils/platform";
 import { cn } from "@/utils/utils";
+import { M1Button } from "../ui/M1Button";
 import { M1Field } from "../ui/M1Field";
 import { M1IconButton } from "../ui/M1IconButton";
 import { sectionNote } from "../settings/settingsChrome";
@@ -187,6 +188,8 @@ export interface ConnectorsPageProps {
   readonly port?: ConnectorsPort;
   /** Test seam for the native callback channel. */
   readonly subscribe?: ConnectorCallbackSubscribe;
+  /** Opens the feedback sheet for a new app request. */
+  readonly onRequestApp?: () => void;
 }
 
 /**
@@ -197,7 +200,8 @@ export function ConnectorsPage({
   onBack,
   showBack = false,
   port,
-  subscribe = subscribeToConnectorCallbacks
+  subscribe = subscribeToConnectorCallbacks,
+  onRequestApp
 }: ConnectorsPageProps) {
   const connectors = useConnectors({ port });
   const [query, setQuery] = useState("");
@@ -364,6 +368,18 @@ export function ConnectorsPage({
                 Apps
               </h1>
             </div>
+            {onRequestApp === undefined ? null : (
+              <M1Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                data-testid="m1-connectors-request-app"
+                onClick={onRequestApp}
+                className="shrink-0"
+              >
+                Request an app
+              </M1Button>
+            )}
           </div>
         </header>
 
