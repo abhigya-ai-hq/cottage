@@ -62,14 +62,17 @@ Push service ---> APNs / FCM ---> phone notification (generic copy, chat route)
 - **Hosts and controllers are roles, not separate accounts.** A native desktop
   or phone shell can host turns while the app is active. A controller can be
   the phone app, a linked desktop, or the web tab. The web tab is
-  **chat-only locally**: it cannot run an agent turn without an online host.
+  **chat-only locally**: it can be selected as the conversation's execution
+  target for local chat, but it cannot run an agent turn without an online
+  host.
 - **Linked account devices have names.** The device picker lists active,
   non-revoked linked devices. A device label can be renamed (up to 100
   characters); a missing or blank label falls back to a short device id.
 - **Offline devices stay visible but disabled.** The picker lists them with
   their stored names and rejects selection until they reconnect. Exact state
   copy:
-  - Web local target: `Chat only on the web. Choose an online host to run agent turns.`
+  - Web local target: row shows `Chat only`; selecting it chats locally
+    without agent turns.
   - Offline device: row shows `Offline`; its title and accessible label carry
     `Offline. Open Cottage on this device to run turns here.`
   - SSH alias under an offline desktop: row shows `Offline`; its title and
@@ -296,8 +299,8 @@ stashed and opened after authentication.
 2. Rename a linked device in the device list (up to 100 characters). The
    execution-device picker uses that label.
 3. In a conversation, choose an online device (or an SSH alias under a linked
-   desktop) as the execution device. The web tab cannot select itself for
-   agent turns; it shows the web-local reason and waits for an online host.
+   desktop) as the execution device. The web tab can select itself as a
+   chat-only target; agent turns still need an online host.
 4. Keep the host app awake and in the foreground on phones. If the host
    disconnects, the picker marks it offline and a pending send fails rather
    than queueing.

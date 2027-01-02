@@ -99,6 +99,7 @@ function entryAriaLabel(entry: ExecutionDeviceEntry, isCurrent: boolean): string
   if (entry.local) parts.push("this device");
   if (entry.kind === "ssh") parts.push("SSH target");
   if (!entry.online) parts.push("offline");
+  if (entry.chatOnly) parts.push("chat only");
   if (entry.disabledReason !== null) parts.push(entry.disabledReason);
   if (isCurrent) parts.push("current execution device");
   return parts.join(", ");

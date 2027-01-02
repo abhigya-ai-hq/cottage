@@ -690,9 +690,9 @@ export function HostsPage({
             <p className="min-w-0 flex-1 truncate text-m1-body font-medium leading-6 text-m1-ink">
               {inventory.thisDevice.label}
             </p>
-            {inventory.thisDevice.available ? null : (
+            {inventory.thisDevice.chatOnly ? (
               <span className="shrink-0 text-m1-xs leading-5 text-m1-ink-3">Chat only</span>
-            )}
+            ) : null}
           </div>
         </section>
 

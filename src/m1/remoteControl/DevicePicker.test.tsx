@@ -123,16 +123,23 @@ test("DevicePicker shows the current target and opens an accessible list with di
   tree.unmount();
 });
 
-test("web local is visible but chat-only and disabled", () => {
+test("web local is visible, shows only Chat only, and can be chosen back from a host", async () => {
   const entries = entriesFor({ web: true });
-  const { tree, selected } = renderPicker(entries, { defaultOpen: true });
+  const { tree, selected } = renderPicker(entries, {
+    defaultOpen: true,
+    currentTarget: { kind: "host", deviceId: MAC }
+  });
   const local = option(tree, "local");
-  expect(local.props.disabled).toBe(true);
+  expect(local.props.disabled).toBe(false);
+  expect(local.props["aria-disabled"]).toBe(false);
   expect(local.props["data-chat-only"]).toBe("true");
+  expect(local.props["aria-label"]).toContain("chat only");
   expect(visibleText(local)).toContain("Chat only");
-  expect(visibleText(local)).toContain(WEB_LOCAL_CHAT_ONLY_REASON);
-  act(() => local.props.onClick());
-  expect(selected).toHaveLength(0);
+  expect(visibleText(local)).not.toContain(WEB_LOCAL_CHAT_ONLY_REASON);
+  await act(async () => {
+    local.props.onClick();
+  });
+  expect(selected.map((entry) => entry.key)).toEqual(["local"]);
   tree.unmount();
 });
 

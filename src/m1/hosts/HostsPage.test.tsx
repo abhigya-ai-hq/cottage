@@ -116,6 +116,30 @@ describe("HostsPage", () => {
     root.unmount();
   });
 
+  test("marks a web local device Chat only without disabling it", async () => {
+    const root = await render(
+      <HostsPage
+        {...BASE}
+        entries={[
+          entry({
+            key: "local",
+            kind: "local",
+            deviceId: "local-device-1234567890",
+            label: "This device",
+            local: true,
+            chatOnly: true,
+            available: true,
+            disabledReason: null
+          })
+        ]}
+      />
+    );
+
+    expect(text(root)).toContain("Chat only");
+    expect(text(root)).not.toContain("Unavailable");
+    root.unmount();
+  });
+
   test("lists linked devices, nested SSH aliases with metadata, and starts refresh", async () => {
     const opened: Array<HTMLElement | null> = [];
     const unregister = registerAddDeviceOpener((target) => opened.push(target));

@@ -51,6 +51,7 @@ export interface HostsInventory {
     readonly deviceId: string;
     readonly shortId: string | null;
     readonly label: string;
+    readonly chatOnly: boolean;
     readonly available: boolean;
     readonly disabledReason: string | null;
   };
@@ -143,6 +144,7 @@ export function buildHostsInventory(input: {
       deviceId: localGroup.deviceId,
       shortId: localGroup.deviceId === "" ? null : shortDeviceId(localGroup.deviceId),
       label: localLabel,
+      chatOnly: localEntry?.chatOnly ?? false,
       available: localGroup.available,
       disabledReason: localGroup.disabledReason
     },

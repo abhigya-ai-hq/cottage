@@ -5,7 +5,8 @@
  * capability flags, plus SSH config aliases reported by online desktop hosts.
  * Local is always listed first as "This device". Offline or incapable entries
  * stay visible but disabled with a readable reason. On web the local entry is
- * chat-only, so agent turns must target an online host.
+ * chat-only: it stays selectable for local chat, while agent turns must target
+ * an online host.
  *
  * Persistence stays in `conversation.executionDeviceId`: NULL/blank means this
  * device, a raw device id targets that host, and `ssh:<desktopId>:<alias>`
@@ -697,8 +698,8 @@ export function buildExecutionDevices(
       chatOnly: web,
       online: true,
       capabilities: NO_CAPABILITIES,
-      available: !web,
-      disabledReason: web ? WEB_LOCAL_CHAT_ONLY_REASON : null,
+      available: true,
+      disabledReason: null,
       ...(localMemberIds.length > 1 ? { memberDeviceIds: localMemberIds } : {})
     });
     pushSshChildren(

@@ -214,7 +214,7 @@ test("an online host carries its platform for the picker icon, while local has n
   expect(local?.platform).toBeUndefined();
 });
 
-test("web local is chat-only and disabled with its reason, while an online host stays runnable", () => {
+test("web local is chat-only and selectable while an online host stays runnable", () => {
   const entries = buildExecutionDevices({
     localDeviceId: LOCAL,
     isWeb: true,
@@ -229,13 +229,13 @@ test("web local is chat-only and disabled with its reason, while an online host 
     kind: "local",
     label: "This device",
     chatOnly: true,
-    available: false,
-    disabledReason: WEB_LOCAL_CHAT_ONLY_REASON
+    available: true,
+    disabledReason: null
   });
   const host = entries.find((entry) => entry.key === `host:${DESKTOP}`);
   expect(host).toMatchObject({ available: true, disabledReason: null });
   expect(executionEntryBlocker(entries[1]!, { kind: "host", deviceId: DESKTOP })).toBeNull();
-  expect(executionEntryBlocker(entries[0]!, { kind: "local" })).toBe(WEB_LOCAL_CHAT_ONLY_REASON);
+  expect(executionEntryBlocker(entries[0]!, { kind: "local" })).toBeNull();
 });
 
 test("SSH aliases nest under an online desktop with ssh capability and disable when it goes offline", () => {
