@@ -651,14 +651,14 @@ test("the collapsed rail opens history on focus, not on hover", () => {
     focused
   );
 
-  // Folded, the column is a rail of two controls: no headings, no rows, and no
-  // half-rendered history waiting behind the chat.
+  // Folded, the column carries the rail controls and no headings or rows.
   expect(root.root.findAllByProps({ "data-testid": "m1-sidebar-group" })).toHaveLength(0);
   expect(root.root.findAllByProps({ "data-testid": "m1-sidebar-peek" })).toHaveLength(0);
   const rail = root.root.findByProps({ "data-testid": "m1-sidebar-rail" });
   expect(rail.findAllByType("button").map((node) => node.props["aria-label"])).toEqual([
     "Search threads and commands",
-    "Open sidebar"
+    "Open sidebar",
+    "Account and settings"
   ]);
 
   // Hovering the rail does not open history. Only keyboard focus (and the
@@ -4123,6 +4123,84 @@ test("the original-chat item is absent when the origin is archived or gone", () 
   });
   expect(button(missing, "Open the thread this was copied from")).toBeUndefined();
   missing.unmount();
+});
+
+test("a collapsed rail keeps the plan and account details reachable", () => {
+  const planOpened: Array<HTMLButtonElement | null> = [];
+  const focused: string[] = [];
+  const root = renderSidebar(
+    {
+      collapsed: true,
+      plan: {
+        open: true,
+        onOpen: (trigger) => planOpened.push(trigger),
+        label: "Usage limit reached",
+        actionLabel: "Upgrade",
+        attention: true
+      },
+      onOpenPlan: () => {},
+      planLabel: "Free",
+      onOpenSecurity: () => {},
+      onOpenHelp: () => {},
+      onSignOut: () => {}
+    },
+    focused
+  );
+
+  const plan = root.root.findByProps({ "data-testid": "m1-sidebar-plan" });
+  expect(plan.props["aria-label"]).toBe("Usage limit reached: Upgrade");
+  expect(plan.props.title).toBe("Usage limit reached · Upgrade");
+  expect(plan.props["aria-current"]).toBe("page");
+  expect(plan.props.className).toContain("text-m1-signal-text");
+  const trigger = { focus: () => focused.push("plan-trigger") } as unknown as HTMLButtonElement;
+  act(() => plan.props.onClick({ currentTarget: trigger }));
+  expect(planOpened).toEqual([trigger]);
+
+  // Focus entering the footer is not a request for history; the account and
+  // plan controls own their own surfaces.
+  act(() => {
+    root.root.findByProps({ "data-testid": "m1-sidebar" }).props.onFocusCapture({
+      target: {
+        closest: (selector: string) =>
+          selector === '[data-testid="m1-sidebar-rail-footer"]' ? {} : null
+      }
+    });
+  });
+  expect(root.root.findAllByProps({ "data-testid": "m1-sidebar-peek" })).toHaveLength(0);
+
+  // The collapsed trigger is the avatar plus a tone mark; the tooltip names
+  // both the account and its ambient state, and the menu repeats them.
+  const account = button(root, "Account and settings");
+  expect(account?.props.title).toBe("person@example.test · Saved on this device");
+  const status = root.root.findByProps({ "data-testid": "m1-account-status" });
+  expect(status.props.className).toContain("bg-m1-ink-3");
+  expect(status.props.className).toContain("absolute");
+  expect(JSON.stringify(root.toJSON())).toContain("person@example.test");
+
+  act(() => account?.props.onClick());
+  const menu = root.root.findByProps({ "data-testid": "m1-account-menu" });
+  expect(menu.props.className).toContain("left-[calc(100%_+_0.5rem)]");
+  expect(menu.props.className).toContain("w-60");
+  expect(root.root.findByProps({ "data-testid": "m1-account-menu-account" }).props.children).toBe(
+    "person@example.test"
+  );
+  expect(root.root.findByProps({ "data-testid": "m1-account-menu-status" }).props.children).toBe(
+    "Saved on this device"
+  );
+  expect(focused.at(-1)).toBe("m1-account-menu-plan");
+
+  root.unmount();
+});
+
+test("a collapsed rail marks a pending account status with its tone", () => {
+  const root = renderSidebar({
+    collapsed: true,
+    statusTone: "pending",
+    statusLabel: "Syncing"
+  });
+  const status = root.root.findByProps({ "data-testid": "m1-account-status" });
+  expect(status.props.className).toContain("bg-m1-warning");
+  root.unmount();
 });
 
 test("a collapsed rail still shows the sections, because they are the only nav", () => {

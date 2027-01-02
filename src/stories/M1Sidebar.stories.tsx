@@ -384,7 +384,18 @@ function RailStage({ peek = false }: { peek?: boolean }) {
         accountEmail="person@example.test"
         statusTone="ok"
         statusLabel="Saved to your account"
+        plan={{
+          open: false,
+          onOpen: () => {},
+          label: "Free plan",
+          actionLabel: "Upgrade"
+        }}
+        onOpenPlan={() => {}}
+        planLabel="Free"
         onOpenSettings={() => {}}
+        onOpenSecurity={() => {}}
+        onOpenHelp={() => {}}
+        onSignOut={() => {}}
         onOpenCommandPalette={() => {}}
         shortcutLabel="⌘K"
         onStop={() => {}}

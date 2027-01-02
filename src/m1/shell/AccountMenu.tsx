@@ -11,7 +11,7 @@ import { useBackDismiss } from "../backLayers";
 import { useM1Presence } from "../motion/useM1Presence";
 import type { SettingsTab } from "../settings/settingsTabs";
 import { M1Button } from "../ui/M1Button";
-import { M1AccountButton, type M1AccountStatusTone } from "./AccountButton";
+import { M1AccountButton, accountStatusToneClass, type M1AccountStatusTone } from "./AccountButton";
 import { moveMenuFocus } from "./menuFocus";
 
 export interface M1AccountMenuProps {
@@ -37,6 +37,8 @@ export interface M1AccountMenuProps {
   onOpenChange?: (open: boolean) => void;
   /** Story and test seam: the menu is open on the first paint. */
   initialOpen?: boolean;
+  /** Collapsed rail: avatar trigger, identity header, and menu beside the rail. */
+  rail?: boolean;
   className?: string;
 }
 
@@ -53,10 +55,12 @@ const dangerRowClass = cn(
  * destinations live: the settings page a reader reaches for most, the trust
  * dialog, help, and sign-out.
  *
- * The menu has no identity row: the trigger above it already names the account
- * and its ambient state, so repeating them would duplicate content and put a
- * non-item inside `role="menu"`. Opening focuses the first destination: Plan
- * when a plan callback exists, otherwise Settings.
+ * The expanded menu has no identity row: the trigger above it already names the
+ * account and its ambient state, so repeating them would duplicate content.
+ * The collapsed rail trigger is an avatar and tone mark, so its menu carries the
+ * identity and status header outside `role="menu"` and opens beside the rail.
+ * Opening focuses the first destination: Plan when a plan callback exists,
+ * otherwise Settings.
  *
  * The trigger is the same footer button as before, so the email and ambient
  * sync line never move. The menu is a sibling of that trigger, anchored to the
@@ -78,6 +82,7 @@ export function M1AccountMenu({
   triggerRef,
   onOpenChange,
   initialOpen = false,
+  rail = false,
   className
 }: M1AccountMenuProps) {
   const [open, setOpen] = useState(initialOpen);
@@ -222,7 +227,7 @@ export function M1AccountMenu({
   }
 
   return (
-    <div ref={rootRef} className={cn("relative w-full", className)}>
+    <div ref={rootRef} className={cn("relative w-full", rail && "flex justify-center", className)}>
       <div className="relative flex w-full flex-col gap-1">
         <M1AccountButton
           email={email}
@@ -235,6 +240,7 @@ export function M1AccountMenu({
           expanded={open}
           menuId={menuId}
           triggerRef={triggerRef}
+          rail={rail}
         />
 
         {mounted ? (
@@ -246,13 +252,40 @@ export function M1AccountMenu({
             aria-hidden={exiting || undefined}
             {...(exiting ? { inert: "" } : {})}
             className={cn(
-              "m1-popover m1-scroll absolute bottom-[calc(100%+0.5rem)] left-0 right-0 z-30 max-h-[min(24rem,70vh)] origin-bottom-left overflow-y-auto rounded-m1-lg border border-m1-line bg-m1-surface p-1",
+              "m1-popover m1-scroll absolute z-30 max-h-[min(24rem,70vh)] origin-bottom-left overflow-y-auto rounded-m1-lg border border-m1-line bg-m1-surface p-1",
+              rail
+                ? "bottom-0 left-[calc(100%_+_0.5rem)] w-60"
+                : "bottom-[calc(100%+0.5rem)] left-0 right-0",
               open
                 ? !reopened &&
                     "animate-in fade-in-0 zoom-in-95 duration-180 ease-m1-out motion-reduce:animate-none"
                 : "pointer-events-none animate-out fade-out-0 zoom-out-95 fill-mode-forwards duration-120 ease-m1-out motion-reduce:animate-none"
             )}
           >
+            {!confirming && rail ? (
+              <div
+                data-testid="m1-account-menu-identity"
+                className="flex flex-col gap-1 px-2 py-1.5"
+              >
+                <span
+                  data-testid="m1-account-menu-account"
+                  className="truncate text-m1-sm font-medium leading-4 text-m1-ink"
+                >
+                  {accountName}
+                </span>
+                <span
+                  data-testid="m1-account-menu-status"
+                  aria-label={statusDetail?.trim() ? statusDetail : statusLabel}
+                  title={statusDetail?.trim() ? statusDetail : statusLabel}
+                  className={cn(
+                    "truncate text-m1-2xs leading-4",
+                    accountStatusToneClass(statusTone)
+                  )}
+                >
+                  {statusLabel}
+                </span>
+              </div>
+            ) : null}
             {confirming ? (
               <div
                 role="alertdialog"
