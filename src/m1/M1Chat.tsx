@@ -230,6 +230,9 @@ import {
 } from "./plan/planFeatures";
 import { useBillingOverview } from "./plan/useBillingOverview";
 import type { BillingPort } from "@/ports/billing";
+import type { FeedbackKind, FeedbackPlatform, FeedbackPort } from "@/ports/feedback";
+import { FeedbackSheet } from "./feedback/FeedbackSheet";
+import { APP_VERSION } from "./legal/legalDocs";
 import {
   settingsAnchorForTab,
   settingsTabFromAnchor,
@@ -764,8 +767,8 @@ function M1LiveStreamingReply({ store, ...props }: LiveStreamingReplyProps) {
   return <M1AssistantStreaming {...props} text={text} />;
 }
 
-/** The two transient overlays. Settings is a route, not a sheet. */
-type M1Overlay = "palette" | "help" | null;
+/** The transient overlays. Settings is a route, not a sheet. */
+type M1Overlay = "palette" | "help" | "feedback" | null;
 
 function readSidebarCollapsed(): boolean {
   try {
@@ -5951,6 +5954,10 @@ export type M1ChatProps = {
   file?: FilePort;
   /** Billing port for Settings → Plan; omitted outside the web composition root. */
   billing?: BillingPort | null;
+  /** Feedback transport; omitted or null hides both feedback entry points. */
+  feedback?: FeedbackPort | null;
+  /** Realm reported with a feedback submission; defaults to the web. */
+  feedbackPlatform?: FeedbackPlatform;
   /** Native store platform for Settings → Plan; null on web and desktop. */
   storePlatform?: "android" | "ios" | null;
   /**
@@ -6165,6 +6172,8 @@ export function M1Chat({
   auth: authPort,
   file: filePort,
   billing = null,
+  feedback = null,
+  feedbackPlatform = "web",
   storePlatform = null,
   voiceChat = voiceChatAvailable(),
   voiceDevices,
@@ -6304,6 +6313,7 @@ export function M1Chat({
     [digestStorage]
   );
   const [overlay, setOverlay] = useState<M1Overlay>(null);
+  const [feedbackKind, setFeedbackKind] = useState<FeedbackKind>("feature");
   /** The Branches panel is a side surface of the chat, not an app overlay. */
   const [branchesOpen, setBranchesOpen] = useState(false);
   /** The exact-command rules of a remote chat, a side surface like Branches. */
@@ -9883,6 +9893,11 @@ export function M1Chat({
     openOverlay("help");
   };
 
+  const openFeedback = (kind: FeedbackKind): void => {
+    setFeedbackKind(kind);
+    openOverlay("feedback");
+  };
+
   const handleSettingsSignOut = (): void => {
     // Sign-out unmounts the shell; do not pull focus back to a trigger that is
     // about to leave the document.
@@ -10612,7 +10627,15 @@ export function M1Chat({
                 data-testid="m1-connectors-slot"
                 className="absolute inset-0 z-10 flex flex-col bg-m1-canvas pb-[var(--m1-safe-b)] pt-[var(--m1-safe-t)]"
               >
-                <ConnectorsPage showBack={compact || sidebarCollapsed} onBack={closeConnectors} />
+                <ConnectorsPage
+                  showBack={compact || sidebarCollapsed}
+                  onBack={closeConnectors}
+                  onRequestApp={
+                    feedback === null || feedback === undefined
+                      ? undefined
+                      : () => openFeedback("connector")
+                  }
+                />
               </div>
             ) : null}
 
@@ -10783,9 +10806,26 @@ export function M1Chat({
           open={overlay === "help"}
           onOpenChange={(open) => setOverlay(open ? "help" : null)}
           onOpenSecurity={openTrustDetails}
+          onSendFeedback={
+            feedback === null || feedback === undefined
+              ? undefined
+              : () => openFeedback("feature")
+          }
           save={filePort?.save}
           returnFocusRef={compact ? sidebarTriggerRef : accountTriggerRef}
         />
+
+        {feedback === null || feedback === undefined ? null : (
+          <FeedbackSheet
+            open={overlay === "feedback"}
+            onOpenChange={(open) => setOverlay(open ? "feedback" : null)}
+            initialKind={feedbackKind}
+            port={feedback}
+            platform={feedbackPlatform}
+            appVersion={APP_VERSION}
+            returnFocusRef={compact ? sidebarTriggerRef : accountTriggerRef}
+          />
+        )}
       </div>
     </ExternalLinkPrompt>
   );

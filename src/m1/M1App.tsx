@@ -42,6 +42,8 @@ import {
 } from "@/ports/deviceCert";
 import type { FilePort } from "@/ports/file";
 import type { BillingPort } from "@/ports/billing";
+import type { FeedbackPort } from "@/ports/feedback";
+import { resolveFeedbackPort } from "./feedback/resolveFeedbackPort";
 import {
   contractRealm,
   createPlatform,
@@ -509,6 +511,8 @@ export interface M1AppPorts {
   readonly devices?: DevicesPort;
   /** Billing client; omitted in a realm with no cookie session (native/test). */
   readonly billing?: BillingPort;
+  /** Feedback transport; resolved to the realm's adapter when omitted. */
+  readonly feedback?: FeedbackPort;
   /** Test seam for the running realm; production detects the platform. */
   readonly platform?: Platform;
   readonly acquireRuntime?: typeof acquireM1EvoluRuntime;
@@ -2154,6 +2158,16 @@ export function M1App({
         hasWindow: typeof window !== "undefined"
       }),
     [nativeWebview, platform.realm, ports.billing, storePlatform]
+  );
+  const feedbackPort = useMemo(
+    () =>
+      resolveFeedbackPort({
+        supplied: ports.feedback,
+        realm: platform.realm,
+        nativeWebview,
+        hasWindow: typeof window !== "undefined"
+      }),
+    [nativeWebview, platform.realm, ports.feedback]
   );
   // The native realm has no cookie session, so it cannot use `devicesPort`.
   // Rust holds the session token; the webview builds and signs the body. Which
@@ -5583,6 +5597,8 @@ export function M1App({
         auth={authPort}
         file={filePort}
         billing={billingPort}
+        feedback={feedbackPort}
+        feedbackPlatform={platform.realm === "unsupported" ? "web" : platform.realm}
         storePlatform={storePlatform}
         agent={agent}
         nativeSignIn={nativeSignIn}

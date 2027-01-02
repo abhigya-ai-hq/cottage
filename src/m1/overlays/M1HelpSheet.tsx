@@ -19,6 +19,8 @@ export interface M1HelpSheetProps {
   onOpenChange: (open: boolean) => void;
   /** Closes this sheet and opens the trust dialog. */
   onOpenSecurity: () => void;
+  /** Closes this sheet and opens the feedback sheet. */
+  onSendFeedback?: () => void;
   /** Saves a bundled legal document through the realm's file port. */
   save?: (file: {
     readonly fileName: string;
@@ -84,6 +86,7 @@ function M1HelpSheetSession({
   open,
   onOpenChange,
   onOpenSecurity,
+  onSendFeedback,
   save,
   returnFocusRef
 }: M1HelpSheetProps) {
@@ -210,6 +213,27 @@ function M1HelpSheetSession({
               <ChevronRight className="h-3 w-3" aria-hidden="true" strokeWidth={1.75} />
             </button>
           </section>
+
+          {onSendFeedback === undefined ? null : (
+            <section className="flex flex-col gap-2">
+              <h3 className="text-m1-sm font-semibold text-m1-ink">Feedback</h3>
+              <p className="text-m1-sm leading-5 text-m1-ink-2">
+                Report a bug or ask for a feature or app.
+              </p>
+              <button
+                type="button"
+                data-testid="m1-help-feedback"
+                onClick={() => {
+                  onOpenChange(false);
+                  onSendFeedback();
+                }}
+                className={textAction}
+              >
+                Send feedback
+                <ChevronRight className="h-3 w-3" aria-hidden="true" strokeWidth={1.75} />
+              </button>
+            </section>
+          )}
 
           <section className="flex flex-col gap-2">
             <h3 className="text-m1-sm font-semibold text-m1-ink">About</h3>
