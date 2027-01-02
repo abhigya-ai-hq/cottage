@@ -28,6 +28,9 @@
           "url": "https://app.cottage.abhigya.ai/*"
         },
         {
+          "url": "https://cottage.abhigya.ai/*"
+        },
+        {
           "url": "https://cottage.ai/*"
         },
         {
