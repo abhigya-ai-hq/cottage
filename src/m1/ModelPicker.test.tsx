@@ -402,3 +402,97 @@ test("the model list links to plans when the shell offers it", async () => {
   const without = render({ defaultOpen: true });
   expect(without.root.findAllByProps({ "data-testid": "m1-model-plans" })).toHaveLength(0);
 });
+
+const POLICY = [
+  { id: "gpt-oss-120b", name: "GPT-OSS 120B", minPlan: "free" as const },
+  { id: "deepseek-v4-1-flash", name: "DeepSeek V4.1 Flash", minPlan: "pro" as const },
+  { id: "inkling-2-small", name: "Inkling 2", minPlan: "max" as const }
+];
+
+const POLICY_MODELS: readonly M1Model[] = [
+  ...MODELS.slice(0, 2),
+  { ...MODELS[2]!, name: "Inkling 2 Small" },
+  {
+    id: "llama3-3-70b",
+    name: "Llama 3.3 70B",
+    shortName: "Llama",
+    description: null,
+    contextWindow: 131_072,
+    experimental: false,
+    reasoning: null
+  }
+];
+
+test("the policy hides unknown models and leaves higher tiers visible but locked", async () => {
+  const selected: string[] = [];
+  const renderer = render({
+    models: POLICY_MODELS,
+    modelPolicy: POLICY,
+    modelTier: "free",
+    defaultOpen: true,
+    onSelect: async (modelId) => {
+      selected.push(modelId);
+    }
+  });
+
+  const rows = options(renderer);
+  expect(rows.map((row) => textOf(row))).toEqual([
+    "GPT-OSS 120B Handles long documents",
+    "DeepSeek V4.1 Flash Handles long documents Pro",
+    "Inkling 2 Experimental Handles long documents Max"
+  ]);
+  expect(rows[0]!.props["aria-disabled"]).toBe(false);
+  expect(rows[1]!.props["aria-disabled"]).toBe(true);
+  expect(rows[2]!.props["aria-disabled"]).toBe(true);
+  expect(rows[1]!.props.title).toBe("Pro models come with Pro");
+  expect(rows[2]!.props.title).toBe("Max models come with Max");
+  expect(renderer.root.findByProps({ "data-testid": "m1-model-hint" }).props.children).toBe(
+    "Pro models come with Pro"
+  );
+  expect(renderer.root.findByProps({ "data-testid": "m1-model-max-hint" }).props.children).toBe(
+    "Max models come with Max"
+  );
+
+  await act(async () => {
+    rows[1]!.props.onClick();
+    rows[2]!.props.onKeyDown({
+      key: "Enter",
+      preventDefault: () => {},
+      stopPropagation: () => {}
+    });
+    rows[2]!.props.onKeyDown({
+      key: " ",
+      preventDefault: () => {},
+      stopPropagation: () => {}
+    });
+  });
+  expect(selected).toEqual([]);
+  expect(trigger(renderer).props["aria-expanded"]).toBe(true);
+
+  await act(async () => {
+    rows[0]!.props.onClick();
+  });
+  expect(selected).toEqual([]);
+  renderer.unmount();
+});
+
+test("a Max account can choose Max models and Max hint disappears", async () => {
+  const selected: string[] = [];
+  const renderer = render({
+    models: POLICY_MODELS,
+    modelPolicy: POLICY,
+    modelTier: "max",
+    defaultOpen: true,
+    onSelect: async (modelId) => {
+      selected.push(modelId);
+    }
+  });
+  const rows = options(renderer);
+  expect(rows.every((row) => row.props["aria-disabled"] === false)).toBe(true);
+  expect(renderer.root.findAllByProps({ "data-testid": "m1-model-max-hint" })).toHaveLength(0);
+  await act(async () => {
+    rows[2]!.props.onClick();
+  });
+  expect(selected).toEqual(["inkling-2-small"]);
+  renderer.unmount();
+});

@@ -16,7 +16,8 @@ import {
   AttestationError,
   ConfigurationError,
   PayloadTooLargeError,
-  ProtocolError
+  ProtocolError,
+  SealedCoreError
 } from "./errors";
 import { DigestPinError } from "../trustPin";
 import {
@@ -842,7 +843,10 @@ test("sealed errors map into the existing ChatFailure categories", async () => {
     { code: "internal", status: 500, category: "http" },
     { code: "bad_request", status: 400, category: "http" },
     { code: "replayed", status: 409, category: "http" },
-    { code: "stale_request", status: 400, category: "http" }
+    { code: "stale_request", status: 400, category: "http" },
+    { code: "entitlement_required", status: 402, category: "entitlement" },
+    { code: "usage_denied", status: 402, category: "usage" },
+    { code: "usage_sink_unavailable", status: 503, category: "busy" }
   ];
   for (const item of cases) {
     const server = makeServer(() => ({
@@ -865,6 +869,74 @@ test("sealed errors map into the existing ChatFailure categories", async () => {
   expect(error).toBeInstanceOf(ChatFailure);
   expect(error).toMatchObject({ category: "unauthenticated", status: 401 });
   expect(unauthorized.requests).toHaveLength(2);
+});
+
+test("sealed usage errors keep their code and map apart from auth and entitlement", async () => {
+  const cases: Array<{
+    readonly code: string;
+    readonly status: number;
+    readonly category: string;
+    readonly message: string;
+  }> = [
+    { code: "usage_denied", status: 402, category: "usage", message: "usage is not allowed" },
+    {
+      code: "entitlement_required",
+      status: 402,
+      category: "entitlement",
+      message: "the account is not entitled"
+    },
+    {
+      code: "usage_sink_unavailable",
+      status: 503,
+      category: "busy",
+      message: "the service is temporarily unavailable"
+    }
+  ];
+  for (const item of cases) {
+    const server = makeServer(() => ({
+      sealedError: { code: item.code, status: item.status, message: "secret budget detail" }
+    }));
+    const client = server.client();
+    const direct = await client
+      .fetch("https://core.example.test/v1/chat/completions", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${TOKEN}` },
+        body: "{}"
+      })
+      .catch((value: unknown) => value);
+    expect(direct).toBeInstanceOf(SealedCoreError);
+    expect(direct).toMatchObject({ code: item.code, status: item.status });
+
+    for (const call of [
+      () =>
+        streamM1Chat(client, [{ role: "user", content: "x" }], "m", {
+          getToken: async () => TOKEN
+        }),
+      () => sendM1Chat(client, [{ role: "user", content: "x" }], "m", async () => TOKEN),
+      () => fetchM1Models(client, async () => TOKEN)
+    ]) {
+      server.requests.length = 0;
+      const error = await call().catch((value: unknown) => value);
+      expect(error).toBeInstanceOf(ChatFailure);
+      expect(error).toMatchObject({
+        category: item.category,
+        status: item.status,
+        code: item.code,
+        message: item.message
+      });
+      expect(JSON.stringify(error)).not.toContain("secret budget detail");
+      expect((error as Error).message).not.toContain("secret budget detail");
+    }
+  }
+
+  const authServer = makeServer(() => ({
+    sealedError: { code: "unauthorized", status: 401, message: "sign in" }
+  }));
+  const auth = await fetchM1Models(authServer.client(), async () => TOKEN).catch(
+    (value: unknown) => value
+  );
+  expect(auth).toBeInstanceOf(ChatFailure);
+  expect(auth).toMatchObject({ category: "unauthenticated", status: 401, code: "unauthorized" });
 });
 
 test("malformed, oversized, truncated, and wrong-sequence frames fail closed", async () => {

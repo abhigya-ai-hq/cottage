@@ -647,10 +647,20 @@ const CHAT_OFFER_PLANS: readonly BillingPlan[] = [
   }
 ];
 
+const CHAT_MODEL_POLICY = [
+  { id: "gpt-oss-120b", name: "GPT-OSS 120B", minPlan: "free" as const },
+  { id: "deepseek-v4-1-flash", name: "DeepSeek V4.1 Flash", minPlan: "pro" as const },
+  { id: "gemma4-31b", name: "Gemma 4 31B", minPlan: "pro" as const },
+  { id: "inkling-2-small", name: "Inkling 2 Small", minPlan: "pro" as const },
+  { id: "kimi-k3-1-pro", name: "Kimi K3.1 Pro", minPlan: "max" as const },
+  { id: "glm-5-3", name: "GLM-5.3", minPlan: "max" as const }
+];
+
 const CHAT_TRIAL_END = "2027-01-08T10:30:00.000Z";
 
 const CHAT_TRIAL_ACTIVE: BillingOverview = {
   plan: "pro",
+  modelPolicy: CHAT_MODEL_POLICY,
   entitlementSource: "trial",
   subscription: {
     plan: "pro",
@@ -699,6 +709,7 @@ const CHAT_TRIAL_CANCELED: BillingOverview = {
 
 const CHAT_TRIAL_AVAILABLE: BillingOverview = {
   plan: "free",
+  modelPolicy: CHAT_MODEL_POLICY,
   entitlementSource: "free",
   subscription: null,
   usage: { state: "normal", resetsAt: null },

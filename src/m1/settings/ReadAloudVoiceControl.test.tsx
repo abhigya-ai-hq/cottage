@@ -524,3 +524,68 @@ describe("leaving the cloud voice", () => {
     ).toContain("Not in use");
   });
 });
+
+describe("voice locked by plan or loading state", () => {
+  test("the cloud option is disabled, choosing it is blocked, and the Pro hint shows", async () => {
+    const engine = bundledEngine();
+    const storage = memoryStorage();
+    let root!: ReactTestRenderer;
+    await act(async () => {
+      root = create(<ReadAloudVoiceControl engine={engine} storage={storage} voiceLocked />);
+    });
+    await act(async () => {
+      await settle();
+    });
+    const select = selectOf(root);
+    expect(select.props["data-voice-locked"]).toBe("true");
+    const cloud = select
+      .findAll((node) => node.type === "option")
+      .find((node) => String(node.props.children) === "Cloud voice");
+    expect(cloud?.props.disabled).toBe(true);
+    expect(
+      root.root.findByProps({ "data-testid": "m1-settings-bundled-voice-status" }).props.children
+    ).toBe("Voice comes with Pro");
+
+    await act(async () => {
+      select.props.onChange({ target: { value: "cloud" } });
+    });
+    expect(engine.snapshot().engine).not.toBe("cloud");
+    expect(storage.values.get(M1_PREFERENCES_STORAGE_KEY) ?? "").not.toContain("cloud");
+  });
+
+  test("a stored cloud choice cannot read as active while locked", async () => {
+    const engine = bundledEngine({ engine: "cloud" });
+    let root!: ReactTestRenderer;
+    await act(async () => {
+      root = create(
+        <ReadAloudVoiceControl
+          engine={engine}
+          storage={memoryStorage({ readAloudEngine: "cloud" })}
+          voiceLocked
+        />
+      );
+    });
+    await act(async () => {
+      await settle();
+    });
+    expect(selectOf(root).props.value).not.toBe("cloud");
+  });
+
+  test("a locked phone still shows no non-configurable voice row", async () => {
+    let root!: ReactTestRenderer;
+    await act(async () => {
+      root = create(
+        <ReadAloudVoiceControl
+          engine={phoneEngine([{ name: "Phone voice", lang: "en", localService: true }])}
+          storage={memoryStorage()}
+          voiceLocked
+        />
+      );
+    });
+    await act(async () => {
+      await settle();
+    });
+    expect(selectOf(root)).toBeUndefined();
+    expect(root.root.findAll((node) => node.props.label === "Voice")).toEqual([]);
+  });
+});

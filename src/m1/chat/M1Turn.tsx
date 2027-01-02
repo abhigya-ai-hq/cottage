@@ -78,6 +78,10 @@ export interface M1TurnProps {
   messageId?: string;
   /** Extra spoken-highlight target, such as the voice-mode reply target. */
   spokenTarget?: string;
+  /** Plan/loading lock for read-aloud; every turn control stays inert. */
+  readAloudLocked?: boolean;
+  /** Pro plan hint for a locked read-aloud control. */
+  readAloudHint?: string | null;
 }
 
 function turnSpokenTargets(
@@ -653,7 +657,9 @@ export function M1UserMessage({
   onQuote,
   messageId,
   attachments,
-  enter = false
+  enter = false,
+  readAloudLocked = false,
+  readAloudHint
 }: M1UserTurnProps) {
   const [editing, setEditing] = useState(false);
   const [photoViewerIndex, setPhotoViewerIndex] = useState<number | null>(null);
@@ -781,6 +787,8 @@ export function M1UserMessage({
                   onBranch={onBranch}
                   branchingDisabled={branchingDisabled}
                   branchCount={branchCount}
+                  readAloudLocked={readAloudLocked}
+                  readAloudHint={readAloudHint}
                 />
               </div>
             </>
@@ -956,7 +964,9 @@ export function M1AssistantMessage({
   verbose = false,
   onQuote,
   messageId,
-  spokenTarget
+  spokenTarget,
+  readAloudLocked = false,
+  readAloudHint
 }: M1AssistantTurnProps) {
   const reveal = useMessageActionsReveal<HTMLDivElement>(useId());
   const open = reveal.revealed || revealed;
@@ -1037,6 +1047,8 @@ export function M1AssistantMessage({
                 branchingDisabled={branchingDisabled}
                 branchCount={branchCount}
                 revealed={open}
+                readAloudLocked={readAloudLocked}
+                readAloudHint={readAloudHint}
               />
             </div>
           ) : (
@@ -1050,6 +1062,8 @@ export function M1AssistantMessage({
               branchingDisabled={branchingDisabled}
               branchCount={branchCount}
               className={ACTIONS_BELOW_TEXT}
+              readAloudLocked={readAloudLocked}
+              readAloudHint={readAloudHint}
             />
           )
         ) : (
@@ -1073,6 +1087,8 @@ export function M1AssistantMessage({
               branchingDisabled={branchingDisabled}
               branchCount={branchCount}
               revealed={open}
+              readAloudLocked={readAloudLocked}
+              readAloudHint={readAloudHint}
             />
           </div>
         )}

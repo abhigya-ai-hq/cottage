@@ -3736,6 +3736,24 @@ describe("voice mode's entry control", () => {
     renderer.unmount();
   });
 
+  test("a locked voice control is disabled with the Pro hint and never starts", () => {
+    const presses: boolean[] = [];
+    const renderer = renderComposer({
+      voiceChat: true,
+      voiceActive: false,
+      voiceLocked: true,
+      voiceLockedHint: "Voice comes with Pro",
+      onToggleVoice: () => presses.push(true)
+    });
+    const control = voiceControl(renderer);
+    expect(control?.props.disabled).toBe(true);
+    expect(control?.props.title).toBe("Voice comes with Pro");
+    expect(control?.props["data-locked"]).toBe("true");
+    control?.props.onClick();
+    expect(presses).toEqual([]);
+    renderer.unmount();
+  });
+
   test("the dictation mic stays exactly as it was, and voice mode is a second control", () => {
     const renderer = renderComposer({
       voiceChat: true,

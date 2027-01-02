@@ -110,6 +110,54 @@ test("reads the overview with cookie credentials and drops unlisted fields", asy
   expect(calls[0]?.init.cache).toBe("no-store");
 });
 
+test("retains the public model policy and hides a malformed policy block", async () => {
+  const modelPolicy = [
+    { id: "gpt-oss-120b", name: "GPT-OSS 120B", minPlan: "free" as const },
+    { id: "deepseek-v4-1-flash", name: "DeepSeek V4.1 Flash", minPlan: "pro" as const },
+    { id: "glm-5-3", name: "GLM 5.3", minPlan: "max" as const }
+  ];
+  const { port } = stub(() =>
+    json({
+      ...overviewBody(),
+      modelPolicy: modelPolicy.map((entry) => ({
+        ...entry,
+        internalCostMicros: 123,
+        budget: "secret"
+      }))
+    })
+  );
+  const result = await port.getOverview();
+  expect(result.kind).toBe("ok");
+  if (result.kind !== "ok") return;
+  expect(result.overview.modelPolicy).toEqual(modelPolicy);
+  expect(JSON.stringify(result)).not.toContain("internalCostMicros");
+  expect(JSON.stringify(result)).not.toContain("secret");
+
+  const empty = stub(() => json({ ...overviewBody(), modelPolicy: [] }));
+  const emptyResult = await empty.port.getOverview();
+  expect(emptyResult.kind).toBe("ok");
+  if (emptyResult.kind !== "ok") return;
+  expect(emptyResult.overview.modelPolicy).toEqual([]);
+
+  for (const malformed of [
+    null,
+    "policy",
+    [{ id: "gpt-oss-120b", name: "GPT-OSS 120B" }],
+    [{ id: "gpt-oss-120b", name: "GPT-OSS 120B", minPlan: "team" }],
+    [{ id: "gpt-oss-120b", name: "", minPlan: "free" }],
+    [
+      { id: "gpt-oss-120b", name: "GPT-OSS 120B", minPlan: "free" },
+      { id: "gpt-oss-120b", name: "GPT-OSS 120B", minPlan: "pro" }
+    ]
+  ]) {
+    const bad = stub(() => json({ ...overviewBody(), modelPolicy: malformed }));
+    const parsed = await bad.port.getOverview();
+    expect(parsed.kind).toBe("ok");
+    if (parsed.kind !== "ok") continue;
+    expect(parsed.overview.modelPolicy).toBeUndefined();
+  }
+});
+
 test("maps overview failures to signed-out, network, and unknown", async () => {
   const unauthorized = stub(() => json({ error: "unauthorized" }, 401));
   expect(await unauthorized.port.getOverview()).toEqual({ kind: "unauthenticated" });

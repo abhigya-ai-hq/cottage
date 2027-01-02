@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
-import { Check, ChevronDown, Sparkles } from "lucide-react";
+import { Check, ChevronDown, Lock, Sparkles } from "lucide-react";
 import { cn } from "@/utils/utils";
 import { useM1Presence } from "./motion/useM1Presence";
 import {
@@ -10,6 +10,8 @@ import {
   type M1ModelReasoning
 } from "./models";
 import { normalizeThinkingChoice, thinkingOptions, type M1ThinkingChoice } from "./thinking";
+import type { BillingModelPolicyEntry } from "@/ports/billing";
+import { MODEL_TIER_RANK, type ModelTier } from "./plan/modelPolicy";
 
 export interface M1ModelPickerProps {
   /** The models the catalog last offered, or the one-model fallback. */
@@ -50,6 +52,17 @@ export interface M1ModelPickerProps {
   readonly onOpenPlans?: (trigger?: HTMLButtonElement | null) => void;
   /** Quiet inline note for Pro-only models; absent leaves the list unchanged. */
   readonly proModelHint?: string | null;
+  /** Quiet inline note for Max-only models; derived when policy rows are locked. */
+  readonly maxModelHint?: string | null;
+  /**
+   * Server-owned model policy. When supplied, rows absent from it are hidden
+   * and rows above the account tier stay visible as inert upsell rows.
+   */
+  readonly modelPolicy?: readonly BillingModelPolicyEntry[] | null;
+  /** Effective access tier used with `modelPolicy`. Defaults to free when a policy is given. */
+  readonly modelTier?: ModelTier;
+  /** Non-blocking notice while the plan/model policy is loading or unavailable. */
+  readonly policyNotice?: string | null;
 }
 
 const MODEL_LIST_LABEL = "Model";
@@ -96,7 +109,11 @@ export function M1ModelPicker({
   thinking = "default",
   onSelectThinking,
   onOpenPlans,
-  proModelHint = null
+  proModelHint,
+  maxModelHint,
+  modelPolicy,
+  modelTier = "free",
+  policyNotice = null
 }: M1ModelPickerProps) {
   const [open, setOpen] = useState(defaultOpen);
   const { mounted, exiting } = useM1Presence(open, 120);
@@ -110,9 +127,52 @@ export function M1ModelPicker({
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const listId = useId();
   const thinkingHeadingId = useId();
-  const current = modelFor(models, model);
-  const currentListed = models.some((entry) => entry.id === model);
-  const selectedIndex = models.findIndex((entry) => entry.id === model);
+  const policyById =
+    modelPolicy === undefined || modelPolicy === null
+      ? null
+      : new Map(modelPolicy.map((entry) => [entry.id, entry]));
+  const rows = models
+    .filter((entry) => policyById === null || policyById.has(entry.id))
+    .map((entry) => {
+      const policyEntry = policyById?.get(entry.id);
+      const name = policyEntry?.name ?? entry.name;
+      const locked =
+        policyEntry !== undefined &&
+        MODEL_TIER_RANK[policyEntry.minPlan] > MODEL_TIER_RANK[modelTier];
+      return {
+        entry: {
+          ...entry,
+          name,
+          shortName: name === entry.name ? entry.shortName : (name.split(/\s+/)[0] ?? name)
+        },
+        locked,
+        minPlan: policyEntry?.minPlan ?? null
+      };
+    });
+  const lockedTier = (plan: BillingModelPolicyEntry["minPlan"]): string =>
+    plan === "max" ? "Max" : plan === "pro" ? "Pro" : "Free";
+  const hasLockedPro = rows.some((row) => row.locked && row.minPlan === "pro");
+  const hasLockedMax = rows.some((row) => row.locked && row.minPlan === "max");
+  const resolvedProHint =
+    proModelHint === undefined
+      ? modelPolicy === undefined || modelPolicy === null
+        ? null
+        : hasLockedPro
+          ? "Pro models come with Pro"
+          : null
+      : proModelHint;
+  const resolvedMaxHint =
+    maxModelHint === undefined
+      ? modelPolicy === undefined || modelPolicy === null
+        ? null
+        : hasLockedMax
+          ? "Max models come with Max"
+          : null
+      : maxModelHint;
+  const currentEntry = rows.find((row) => row.entry.id === model)?.entry;
+  const current = currentEntry ?? modelFor(models, model);
+  const currentListed = rows.some((row) => row.entry.id === model);
+  const selectedIndex = rows.findIndex((row) => row.entry.id === model);
   // Only a loaded catalog can say the router does not list this model. Before
   // that, the one-entry fallback is all this client knows, not a refusal.
   const modelMissing = state === "ready" && !currentListed;
@@ -200,6 +260,8 @@ export function M1ModelPicker({
 
   async function choose(modelId: string): Promise<void> {
     if (!open || pending !== null) return;
+    const row = rows.find((candidate) => candidate.entry.id === modelId);
+    if (row === undefined || row.locked) return;
     if (modelId === model) {
       openChanged(false);
       return;
@@ -249,7 +311,7 @@ export function M1ModelPicker({
       return;
     }
 
-    if (models.length === 0) return;
+    if (rows.length === 0) return;
     if (
       event.key !== "ArrowDown" &&
       event.key !== "ArrowUp" &&
@@ -262,9 +324,9 @@ export function M1ModelPicker({
     event.preventDefault();
     setActiveIndex((index) => {
       if (event.key === "Home") return 0;
-      if (event.key === "End") return models.length - 1;
-      if (event.key === "ArrowDown") return (index + 1) % models.length;
-      return (index - 1 + models.length) % models.length;
+      if (event.key === "End") return rows.length - 1;
+      if (event.key === "ArrowDown") return (index + 1) % rows.length;
+      return (index - 1 + rows.length) % rows.length;
     });
   }
 
@@ -298,7 +360,7 @@ export function M1ModelPicker({
           if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
           event.preventDefault();
           if (!open) openChanged(true);
-          setActiveIndex(event.key === "ArrowDown" ? 0 : models.length - 1);
+          setActiveIndex(event.key === "ArrowDown" ? 0 : rows.length - 1);
         }}
         className={cn(
           "relative inline-flex h-full min-w-11 items-center gap-1 rounded-m1-sm bg-transparent px-1 text-m1-sm font-medium text-m1-ink-3 transition-[background-color,color,transform] duration-120 ease-m1-out hover:bg-m1-surface-2 hover:text-m1-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-m1-signal-text focus-visible:ring-offset-2 focus-visible:ring-offset-m1-surface disabled:cursor-not-allowed disabled:text-m1-disabled-ink [@media(pointer:fine)]:min-w-6 [@media(pointer:fine)]:after:absolute [@media(pointer:fine)]:after:inset-x-0 [@media(pointer:fine)]:after:-inset-y-2 [@media(pointer:fine)]:after:content-[''] active:scale-[0.98] md:pl-1 md:pr-1.5",
@@ -383,6 +445,16 @@ export function M1ModelPicker({
               </p>
             ) : null}
 
+            {policyNotice === null || policyNotice === "" ? null : (
+              <p
+                role="status"
+                data-testid="m1-model-policy-notice"
+                className="max-w-[18rem] px-2 py-1 text-m1-sm font-normal leading-5 text-m1-ink-2"
+              >
+                {policyNotice}
+              </p>
+            )}
+
             {pending === null ? null : (
               <p
                 role="status"
@@ -408,8 +480,14 @@ export function M1ModelPicker({
               aria-busy={state === "loading" || pending !== null}
               className="flex flex-col gap-1"
             >
-              {models.map((entry, index) => {
+              {rows.map(({ entry, locked, minPlan }, index) => {
                 const selected = entry.id === model;
+                const lockLabel = minPlan === null ? "" : lockedTier(minPlan);
+                const lockHint = locked
+                  ? minPlan === "max"
+                    ? "Max models come with Max"
+                    : "Pro models come with Pro"
+                  : undefined;
                 return (
                   <button
                     key={entry.id}
@@ -419,20 +497,35 @@ export function M1ModelPicker({
                     type="button"
                     role="option"
                     aria-selected={selected}
-                    aria-disabled={pending !== null}
+                    aria-disabled={pending !== null || locked}
+                    data-locked={locked ? "true" : undefined}
                     tabIndex={open && index === activeIndex ? 0 : -1}
-                    title={entry.name}
+                    title={lockHint ?? entry.name}
                     data-testid="m1-model-option"
-                    onClick={() => void choose(entry.id)}
+                    onClick={() => {
+                      if (locked) return;
+                      void choose(entry.id);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key !== "Enter" && event.key !== " ") return;
+                      event.preventDefault();
+                      if (!locked) void choose(entry.id);
+                    }}
                     onFocus={() => setActiveIndex(index)}
                     className={cn(
                       "flex min-h-11 w-full items-center gap-2 rounded-m1-xs px-2 py-1.5 text-left transition-colors duration-120 ease-m1-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-m1-signal-text [@media(hover:hover)]:min-h-8",
                       selected ? "bg-m1-surface-2" : "hover:bg-m1-surface-2",
-                      pending !== null && "cursor-default"
+                      (pending !== null || locked) && "cursor-default",
+                      locked && "text-m1-ink-3 hover:bg-transparent"
                     )}
                   >
                     <span className="flex shrink-0 flex-col">
-                      <span className="text-m1-sm font-medium leading-5 text-m1-ink">
+                      <span
+                        className={cn(
+                          "text-m1-sm font-medium leading-5",
+                          locked ? "text-m1-ink-3" : "text-m1-ink"
+                        )}
+                      >
                         {entry.name === entry.id ? "Unavailable model" : entry.name}
                       </span>
                       {entry.experimental ? (
@@ -444,11 +537,20 @@ export function M1ModelPicker({
                     <span className="m1-tabular min-w-0 truncate text-m1-2xs leading-4 text-m1-ink-3">
                       {formatContextWindow(entry.contextWindow)}
                     </span>
+                    {locked ? (
+                      <span
+                        data-testid="m1-model-lock"
+                        className="ml-auto flex shrink-0 items-center gap-1 text-m1-2xs font-medium leading-4 text-m1-ink-3"
+                      >
+                        <Lock aria-hidden="true" className="h-3 w-3" />
+                        {lockLabel}
+                      </span>
+                    ) : null}
                     <Check
                       aria-hidden="true"
                       className={cn(
                         "h-3.5 w-3.5 shrink-0 text-m1-signal-text",
-                        selected ? "opacity-100" : "opacity-0"
+                        !locked && selected ? "opacity-100" : "opacity-0"
                       )}
                     />
                   </button>
@@ -456,13 +558,22 @@ export function M1ModelPicker({
               })}
             </div>
 
-            {proModelHint === null || proModelHint === "" ? null : (
+            {resolvedProHint === null || resolvedProHint === "" ? null : (
               <p
                 role="note"
                 data-testid="m1-model-hint"
                 className="max-w-[18rem] px-2 py-1 text-m1-sm font-normal leading-5 text-m1-ink-2"
               >
-                {proModelHint}
+                {resolvedProHint}
+              </p>
+            )}
+            {resolvedMaxHint === null || resolvedMaxHint === "" ? null : (
+              <p
+                role="note"
+                data-testid="m1-model-max-hint"
+                className="max-w-[18rem] px-2 py-1 text-m1-sm font-normal leading-5 text-m1-ink-2"
+              >
+                {resolvedMaxHint}
               </p>
             )}
 

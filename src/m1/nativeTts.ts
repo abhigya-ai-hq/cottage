@@ -124,6 +124,12 @@ function errorCode(error: unknown): string {
   // announce, and a resolved speak would chain the next segment in the
   // background.
   if (code === "tts-cancelled" || code === "tts-interrupted") return "interrupted";
+  const lower = code.toLowerCase();
+  if (lower.includes("usage_denied")) {
+    return "tts-plan-required";
+  }
+  if (lower.includes("entitlement_required")) return "tts-entitlement-required";
+  if (lower.includes("usage_sink_unavailable")) return "tts-unavailable";
   return code.startsWith("tts-") ? code : "tts-failed";
 }
 

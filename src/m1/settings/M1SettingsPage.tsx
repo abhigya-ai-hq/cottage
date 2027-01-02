@@ -181,6 +181,10 @@ export interface M1SettingsPageProps {
    * and test seam: production resolves the singleton inside the control.
    */
   readAloudEngine?: ReadAloudEngine;
+  /** Plan/loading lock for voice and cloud TTS selection. */
+  voiceLocked?: boolean;
+  /** Pro plan hint shown while voice access is locked. */
+  voiceLockedHint?: string | null;
   /** The tab the page is showing. The shell derives it from the route. */
   tab?: SettingsTab;
   /**
@@ -1416,6 +1420,8 @@ export function M1SettingsPage({
   preferenceStorage,
   preferenceRoot,
   readAloudEngine,
+  voiceLocked = false,
+  voiceLockedHint,
   memoryRepository,
   memoryStorage,
   memoryEventTarget,
@@ -1532,7 +1538,12 @@ export function M1SettingsPage({
                       </SettingRow>
                     )}
                     <TextSizeControl storage={preferenceStorage} root={preferenceRoot} />
-                    <ReadAloudVoiceControl engine={readAloudEngine} storage={preferenceStorage} />
+                    <ReadAloudVoiceControl
+                      engine={readAloudEngine}
+                      storage={preferenceStorage}
+                      voiceLocked={voiceLocked}
+                      voiceLockedHint={voiceLockedHint}
+                    />
                     <VerbosityControls storage={preferenceStorage} />
                   </Panel>
                 </div>

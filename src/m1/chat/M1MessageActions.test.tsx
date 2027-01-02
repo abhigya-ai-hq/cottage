@@ -498,3 +498,118 @@ test("copy presses, confirms, and the branch control presses", async () => {
   expect(branch.props.className).not.toContain("active:scale-");
   renderer.unmount();
 });
+
+test("a locked read-aloud control is inert and shows the Pro hint", () => {
+  const platform = fakeSpeech();
+  const engine = createReadAloud(() => platform.synth);
+  let renderer!: ReactTestRenderer;
+  act(() => {
+    renderer = create(
+      <M1MessageActions
+        text="A reply worth hearing."
+        engine={engine}
+        readAloudLocked
+        readAloudHint="Voice comes with Pro"
+      />
+    );
+  });
+  const control = speaker(renderer);
+  expect(control.props.disabled).toBe(true);
+  expect(control.props["aria-disabled"]).toBe(true);
+  expect(control.props.title).toBe("Voice comes with Pro");
+  act(() => control.props.onClick());
+  expect(platform.spoken).toHaveLength(0);
+  expect(engine.snapshot().state).toBe("idle");
+  renderer.unmount();
+});
+
+test("a downgrade stops read-aloud already in flight", () => {
+  const platform = fakeSpeech();
+  const engine = createReadAloud(() => platform.synth);
+  let renderer!: ReactTestRenderer;
+  act(() => {
+    renderer = create(<M1MessageActions text="A reply worth hearing." engine={engine} />);
+  });
+  act(() => speaker(renderer).props.onClick());
+  expect(engine.snapshot().state).toBe("speaking");
+  act(() => {
+    renderer.update(
+      <M1MessageActions
+        text="A reply worth hearing."
+        engine={engine}
+        readAloudLocked
+        readAloudHint="Voice comes with Pro"
+      />
+    );
+  });
+  expect(engine.snapshot().state).toBe("idle");
+  renderer.unmount();
+});
+
+test("a read-aloud usage denial maps to the Pro hint, not a sign-out", () => {
+  const platform = fakeSpeech();
+  const engine = createReadAloud(() => platform.synth);
+  let renderer!: ReactTestRenderer;
+  act(() => {
+    renderer = create(<M1MessageActions text="A reply worth hearing." engine={engine} />);
+  });
+  act(() => speaker(renderer).props.onClick());
+  act(() => {
+    platform.spoken[0]?.onerror?.({ error: "usage_denied" });
+  });
+  expect(engine.snapshot().status).toBe("plan-required");
+  expect(engine.snapshot().state).toBe("idle");
+  expect(speaker(renderer).props["aria-pressed"]).toBe(false);
+  renderer.unmount();
+});
+
+test("a native read-aloud plan code maps to the Pro hint", () => {
+  for (const code of ["tts-plan-required", "plan-required"]) {
+    const platform = fakeSpeech();
+    const engine = createReadAloud(() => platform.synth);
+    let renderer!: ReactTestRenderer;
+    act(() => {
+      renderer = create(<M1MessageActions text="A reply worth hearing." engine={engine} />);
+    });
+    act(() => speaker(renderer).props.onClick());
+    act(() => {
+      platform.spoken[0]?.onerror?.({ error: code });
+    });
+    expect(engine.snapshot().status).toBe("plan-required");
+    expect(engine.snapshot().state).toBe("idle");
+    renderer.unmount();
+  }
+});
+
+test("a read-aloud auth denial maps to entitlement, not the Pro plan hint", () => {
+  const platform = fakeSpeech();
+  const engine = createReadAloud(() => platform.synth);
+  let renderer!: ReactTestRenderer;
+  act(() => {
+    renderer = create(<M1MessageActions text="A reply worth hearing." engine={engine} />);
+  });
+  act(() => speaker(renderer).props.onClick());
+  act(() => {
+    platform.spoken[0]?.onerror?.({ error: "entitlement_required" });
+  });
+  expect(engine.snapshot().status).toBe("entitlement");
+  expect(engine.snapshot().state).toBe("idle");
+  expect(speaker(renderer).props["aria-pressed"]).toBe(false);
+  renderer.unmount();
+});
+
+test("a read-aloud sink outage maps to a retryable unavailable state", () => {
+  const platform = fakeSpeech();
+  const engine = createReadAloud(() => platform.synth);
+  let renderer!: ReactTestRenderer;
+  act(() => {
+    renderer = create(<M1MessageActions text="A reply worth hearing." engine={engine} />);
+  });
+  act(() => speaker(renderer).props.onClick());
+  act(() => {
+    platform.spoken[0]?.onerror?.({ error: "usage_sink_unavailable" });
+  });
+  expect(engine.snapshot().status).toBe("unavailable");
+  expect(engine.snapshot().state).toBe("idle");
+  renderer.unmount();
+});

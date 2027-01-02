@@ -268,11 +268,22 @@ export interface BillingStoreOffer {
   readonly title?: string;
 }
 
+export type BillingModelTier = "free" | "pro" | "max";
+
+/** One public model policy row: provider model ID, display name, and access tier. */
+export interface BillingModelPolicyEntry {
+  readonly id: string;
+  readonly name: string;
+  readonly minPlan: BillingModelTier;
+}
+
 export interface BillingOverview {
   readonly plan: BillingPlanId;
   readonly subscription: BillingSubscription | null;
   readonly usage: BillingUsage;
   readonly plans: readonly BillingPlan[];
+  /** Server-owned model allowlist and access tiers; absent on legacy responses. */
+  readonly modelPolicy?: readonly BillingModelPolicyEntry[];
   readonly canPurchase: boolean;
   readonly manageProvider: BillingChannel | null;
   readonly manageUrl: string | null;

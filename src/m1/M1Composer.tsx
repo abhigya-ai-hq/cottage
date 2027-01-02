@@ -45,6 +45,8 @@ import {
 } from "./queue";
 import { M1_FALLBACK_MODELS, modelFor, type M1Model, type M1ModelListState } from "./models";
 import { M1ModelPicker } from "./ModelPicker";
+import type { BillingModelPolicyEntry } from "@/ports/billing";
+import { VOICE_PLAN_HINT, type ModelTier } from "./plan/modelPolicy";
 import { M1ThinkingPicker } from "./ThinkingPicker";
 import { thinkingOptions, type M1ThinkingChoice } from "./thinking";
 import { M1Button } from "./ui/M1Button";
@@ -276,6 +278,10 @@ export function M1Composer({
   onRequestModels,
   onOpenPlans,
   proModelHint = null,
+  maxModelHint,
+  modelPolicy,
+  modelTier,
+  policyNotice = null,
   defaultModelPickerOpen = false,
   thinking = "default",
   onSelectThinking,
@@ -290,6 +296,8 @@ export function M1Composer({
   voiceChat = false,
   voiceActive = false,
   voiceMuted = false,
+  voiceLocked = false,
+  voiceLockedHint = VOICE_PLAN_HINT,
   onToggleVoice,
   onToggleVoiceMute,
   onVoiceTyping,
@@ -374,6 +382,14 @@ export function M1Composer({
   onOpenPlans?: (trigger?: HTMLButtonElement | null) => void;
   /** Quiet inline note for Pro-only models in the model list. */
   proModelHint?: string | null;
+  /** Quiet inline note for Max-only models in the model list. */
+  maxModelHint?: string | null;
+  /** Server-owned model policy for picker gating; absent keeps the legacy list. */
+  modelPolicy?: readonly BillingModelPolicyEntry[] | null;
+  /** Effective account tier used with `modelPolicy`. */
+  modelTier?: ModelTier;
+  /** Non-blocking model-policy notice while the plan loads. */
+  policyNotice?: string | null;
   /** Fixture seam: open the model list on first render. */
   defaultModelPickerOpen?: boolean;
   /** The thinking level this conversation will send with its next turn. */
@@ -423,6 +439,10 @@ export function M1Composer({
   voiceActive?: boolean;
   /** Whether voice mode is on with its microphone off. */
   voiceMuted?: boolean;
+  /** Whether the plan/loading state locks voice mode; the control stays visible but inert. */
+  voiceLocked?: boolean;
+  /** Pro plan hint shown on the locked voice control. */
+  voiceLockedHint?: string | null;
   /** Starts voice mode, or ends it when it is on. */
   onToggleVoice?: () => void;
   /** Turns voice mode's microphone off, or back on. An absent control draws none. */
@@ -1620,17 +1640,25 @@ export function M1Composer({
          */}
         {voiceChat ? (
           <M1IconButton
+            data-testid="m1-voice-mode-toggle"
             aria-label="Voice mode"
             aria-pressed={voiceActive}
-            disabled={paused && !voiceActive}
+            aria-disabled={voiceLocked && !voiceActive ? true : undefined}
+            data-locked={voiceLocked && !voiceActive ? "true" : undefined}
+            disabled={(paused && !voiceActive) || (voiceLocked && !voiceActive)}
             title={
               voiceActive
                 ? "End voice mode"
-                : blocked && blockedReason !== null
-                  ? blockedReason
-                  : "Talk hands-free"
+                : voiceLocked
+                  ? (voiceLockedHint ?? VOICE_PLAN_HINT)
+                  : blocked && blockedReason !== null
+                    ? blockedReason
+                    : "Talk hands-free"
             }
-            onClick={() => onToggleVoice?.()}
+            onClick={() => {
+              if (voiceLocked && !voiceActive) return;
+              onToggleVoice?.();
+            }}
             className={cn("md:h-9 md:w-9 aria-pressed:bg-m1-surface-2 aria-pressed:text-m1-ink")}
           >
             <AudioLines aria-hidden="true" />
@@ -1859,6 +1887,10 @@ export function M1Composer({
         onRequestModels={onRequestModels}
         onOpenPlans={onOpenPlans}
         proModelHint={proModelHint}
+        maxModelHint={maxModelHint}
+        modelPolicy={modelPolicy}
+        modelTier={modelTier}
+        policyNotice={policyNotice}
         defaultOpen={defaultModelPickerOpen}
       />
       {/*

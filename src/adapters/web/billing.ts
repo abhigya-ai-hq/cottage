@@ -19,6 +19,8 @@ import {
   type BillingEntitlementSource,
   type BillingNotice,
   type BillingNoticeKind,
+  type BillingModelPolicyEntry,
+  type BillingModelTier,
   type BillingOverview,
   type BillingOverviewResult,
   type BillingPaidPlanId,
@@ -107,6 +109,8 @@ export interface BillingClientOptions {
 
 const PLAN_IDS: readonly BillingPlanId[] = ["free", "pro", "max", "ultra"];
 const PAID_PLAN_IDS: readonly BillingPaidPlanId[] = ["pro", "max", "ultra"];
+const MODEL_TIERS: readonly BillingModelTier[] = ["free", "pro", "max"];
+const MAX_MODEL_POLICY_ENTRIES = 200;
 const CYCLES: readonly BillingCycle[] = ["monthly", "yearly"];
 const CURRENCIES: readonly BillingCurrency[] = ["USD", "INR"];
 const SUBSCRIPTION_STATUSES: readonly BillingSubscriptionStatus[] = [
@@ -1102,6 +1106,23 @@ function parseNotices(raw: unknown): readonly BillingNotice[] | null {
   return notices;
 }
 
+function parseModelPolicy(raw: unknown): BillingModelPolicyEntry[] | null {
+  if (!Array.isArray(raw) || raw.length > MAX_MODEL_POLICY_ENTRIES) return null;
+  const entries: BillingModelPolicyEntry[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (!isRecord(item)) return null;
+    const id = textField(item.id, 100);
+    const name = textField(item.name, 100);
+    const minPlan = oneOf(item.minPlan, MODEL_TIERS);
+    if (id === null || !/^[\x21-\x7e]+$/.test(id)) return null;
+    if (name === null || minPlan === null || seen.has(id)) return null;
+    seen.add(id);
+    entries.push({ id, name, minPlan });
+  }
+  return entries;
+}
+
 function parseCapabilities(raw: unknown): BillingCapabilities | null {
   if (!isRecord(raw) || !isRecord(raw.trial)) return null;
   const web = booleanField(raw.trial.web);
@@ -1149,9 +1170,11 @@ function parseOptionalOfferFields(
     | "capabilities"
     | "pendingCheckout"
     | "supportUrl"
+    | "modelPolicy"
   >
 > {
   const fields: {
+    modelPolicy?: readonly BillingModelPolicyEntry[];
     billedPlan?: BillingPaidPlanId;
     entitlementSource?: BillingEntitlementSource;
     components?: readonly BillingUsageComponent[];
@@ -1163,6 +1186,10 @@ function parseOptionalOfferFields(
     supportUrl?: string | null;
   } = {};
 
+  if (body.modelPolicy !== undefined) {
+    const parsed = parseModelPolicy(body.modelPolicy);
+    if (parsed !== null) fields.modelPolicy = parsed;
+  }
   if (body.billedPlan !== undefined) {
     const parsed = oneOf(body.billedPlan, PAID_PLAN_IDS);
     if (parsed !== null) fields.billedPlan = parsed;
