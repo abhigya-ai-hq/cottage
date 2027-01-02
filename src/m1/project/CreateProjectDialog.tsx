@@ -1,7 +1,8 @@
 /**
- * The picker's create surface. A project is a name everywhere; a folder is a
- * desktop-only extra, because only the native shell can ask for one. The path
- * stays on this device, so this dialog reports it back rather than storing it.
+ * The picker's create surface. A project is a name everywhere; a folder is
+ * required on local desktop, where the native shell can ask for one, and
+ * optional where no folder dialog exists. The path stays on this device, so
+ * this dialog reports it back rather than storing it.
  */
 
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
@@ -49,8 +50,9 @@ export function CreateProjectDialog({
   const [picking, setPicking] = useState(false);
   const [creating, setCreating] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  const hintId = useId();
-  const errorId = `${hintId}-error`;
+  const fieldId = useId();
+  const errorId = `${fieldId}-error`;
+  const pathHintId = `${fieldId}-path-hint`;
 
   // A fresh surface for each visit: a refused name should not be waiting the
   // next time the reader asks to create a project.
@@ -67,6 +69,8 @@ export function CreateProjectDialog({
 
   const trimmed = name.trim();
   const busy = picking || creating;
+  const localDesktop = remoteAlias === null && remoteHostName === null && canChooseFolder;
+  const folderMissing = localDesktop && folder === null;
 
   function pathProblem(): string | null {
     const trimmedPath = remotePath.trim();
@@ -98,7 +102,7 @@ export function CreateProjectDialog({
   }
 
   async function submit(): Promise<void> {
-    if (trimmed === "" || busy) return;
+    if (trimmed === "" || busy || folderMissing) return;
     if (remoteAlias !== null) setPathTouched(true);
     if (remoteAlias !== null && remoteProblem !== null) return;
     setError(null);
@@ -127,7 +131,9 @@ export function CreateProjectDialog({
       title="Create project"
       description={
         remoteAlias === null
-          ? "Give the project a name. A folder is optional."
+          ? localDesktop
+            ? "Give the project a name and choose a folder."
+            : "Give the project a name. A folder is optional."
           : `Create a project on ${remoteAlias}.`
       }
       side="center"
@@ -148,7 +154,7 @@ export function CreateProjectDialog({
           <M1Button
             type="button"
             data-testid="m1-create-project-submit"
-            disabled={trimmed === "" || busy}
+            disabled={trimmed === "" || busy || folderMissing}
             onClick={() => void submit()}
           >
             {creating ? "Creating…" : "Create project"}
@@ -158,15 +164,15 @@ export function CreateProjectDialog({
     >
       <div className="flex flex-col gap-5">
         <div className="flex flex-col gap-1">
-          <label htmlFor={`${hintId}-name`} className="text-m1-sm font-medium text-m1-ink">
+          <label htmlFor={`${fieldId}-name`} className="text-m1-sm font-medium text-m1-ink">
             Project name
           </label>
           <input
             ref={inputRef}
-            id={`${hintId}-name`}
+            id={`${fieldId}-name`}
             type="text"
             data-testid="m1-create-project-name"
-            aria-describedby={shownError === null ? hintId : `${hintId} ${errorId}`}
+            aria-describedby={shownError === null ? fieldId : `${fieldId} ${errorId}`}
             maxLength={PROJECT_NAME_MAX_LENGTH}
             value={name}
             autoComplete="off"
@@ -179,23 +185,21 @@ export function CreateProjectDialog({
             }}
             className="h-11 w-full min-w-0 rounded-m1-xs border border-m1-line-strong bg-m1-surface px-2 text-m1-sm font-medium text-m1-ink outline-none focus-visible:ring-2 focus-visible:ring-m1-signal-text md:h-8"
           />
-          <p id={hintId} className="text-m1-xs leading-5 text-m1-ink-3">
+          <p id={fieldId} className="text-m1-xs leading-5 text-m1-ink-3">
             {`Up to ${PROJECT_NAME_MAX_LENGTH} characters.`}
           </p>
         </div>
 
         {remoteAlias !== null ? (
           <div className="flex flex-col gap-1">
-            <label htmlFor={`${hintId}-path`} className="text-m1-sm font-medium text-m1-ink">
+            <label htmlFor={`${fieldId}-path`} className="text-m1-sm font-medium text-m1-ink">
               Folder on {remoteAlias}
             </label>
             <input
-              id={`${hintId}-path`}
+              id={`${fieldId}-path`}
               type="text"
               data-testid="m1-create-project-remote-path"
-              aria-describedby={
-                shownError === null ? `${hintId}-path-hint` : `${hintId}-path-hint ${errorId}`
-              }
+              aria-describedby={shownError === null ? pathHintId : `${pathHintId} ${errorId}`}
               value={remotePath}
               autoComplete="off"
               spellCheck={false}
@@ -208,7 +212,7 @@ export function CreateProjectDialog({
               }}
               className="h-11 w-full min-w-0 rounded-m1-xs border border-m1-line-strong bg-m1-surface px-2 text-m1-sm font-medium text-m1-ink outline-none focus-visible:ring-2 focus-visible:ring-m1-signal-text md:h-8"
             />
-            <p id={`${hintId}-path-hint`} className="text-m1-xs leading-5 text-m1-ink-3">
+            <p id={pathHintId} className="text-m1-xs leading-5 text-m1-ink-3">
               The absolute path to this project on {remoteAlias}, for example
               /home/you/work/project.
             </p>
@@ -240,7 +244,8 @@ export function CreateProjectDialog({
                   )}
                 </button>
                 <p className="text-m1-xs leading-5 text-m1-ink-3">
-                  New chats in this project run in the folder. The path stays on this device.
+                  Choose a folder for this project. New chats run in it. The path stays on this
+                  device.
                 </p>
               </>
             ) : (
