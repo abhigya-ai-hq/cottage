@@ -289,46 +289,44 @@ export function M1MemorySection({ repository, storage, root }: M1MemorySectionPr
       </Panel>
 
       {hasMemories && !editing ? (
-        <Panel>
-          <div className="flex flex-wrap items-center justify-end gap-3">
-            {confirmingClear ? (
-              <div
-                role="group"
-                aria-label="Clear all memories"
-                className="flex shrink-0 flex-wrap items-center gap-3"
-              >
-                <button
-                  type="button"
-                  data-testid="m1-settings-memory-clear-cancel"
-                  className={textAction}
-                  disabled={busy}
-                  onClick={() => setConfirmingClear(false)}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  data-testid="m1-settings-memory-clear-confirm"
-                  className={cn(dangerAction, DISABLED_ACTION)}
-                  disabled={busy}
-                  onClick={() => void handleClear()}
-                >
-                  Confirm clear
-                </button>
-              </div>
-            ) : (
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          {confirmingClear ? (
+            <div
+              role="group"
+              aria-label="Clear all memories"
+              className="flex shrink-0 flex-wrap items-center gap-3"
+            >
               <button
                 type="button"
-                data-testid="m1-settings-memory-clear"
-                className={cn(dangerAction, "shrink-0")}
+                data-testid="m1-settings-memory-clear-cancel"
+                className={textAction}
                 disabled={busy}
-                onClick={() => setConfirmingClear(true)}
+                onClick={() => setConfirmingClear(false)}
               >
-                Clear all
+                Cancel
               </button>
-            )}
-          </div>
-        </Panel>
+              <button
+                type="button"
+                data-testid="m1-settings-memory-clear-confirm"
+                className={cn(dangerAction, DISABLED_ACTION)}
+                disabled={busy}
+                onClick={() => void handleClear()}
+              >
+                Confirm clear
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              data-testid="m1-settings-memory-clear"
+              className={cn(dangerAction, "shrink-0")}
+              disabled={busy}
+              onClick={() => setConfirmingClear(true)}
+            >
+              Clear all
+            </button>
+          )}
+        </div>
       ) : null}
 
       {actionError === null ? null : (
