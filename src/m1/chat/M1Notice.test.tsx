@@ -86,8 +86,8 @@ test("the label is a status stamp and the reason is the body step", () => {
 
   // Reading order in the DOM is the hierarchy: status, then reason.
   expect(paragraphs).toHaveLength(2);
-  // The seal hangs beside both, so the label and the reason share one edge.
-  expect(notice.props.className).toContain("gap-2");
+  // No mark sits beside the text.
+  expect(renderer.root.findAllByType("svg")).toHaveLength(0);
 });
 
 test("retry is the bordered action and discard is the quiet one", () => {

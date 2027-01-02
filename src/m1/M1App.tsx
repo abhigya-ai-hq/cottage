@@ -26,7 +26,6 @@ import {
 import { AlertTriangle, ChevronDown, Copy, Download, RefreshCw } from "lucide-react";
 import type { AppOwner } from "@evolu/common";
 import { M1Button } from "./ui/M1Button";
-import { M1Seal } from "./ui/M1Seal";
 import { M1Wordmark } from "./ui/M1Wordmark";
 import { useBackDismiss } from "./backLayers";
 import { installNativeBack } from "@/platform/nativeBack";
@@ -605,7 +604,6 @@ function GateCard({
   warning,
   slow,
   email,
-  tone = "default",
   progress = false
 }: {
   title: string;
@@ -618,7 +616,6 @@ function GateCard({
   slow?: ReactNode;
   /** Display-only signed-in address, so a "for this account" reset names it. */
   email?: string | null;
-  tone?: "default" | "error";
   /** Loading gates carry a 1px progress line instead of a spinner. */
   progress?: boolean;
 }) {
@@ -637,8 +634,7 @@ function GateCard({
         </div>
       ) : null}
 
-      <M1Seal state={tone === "error" ? "failed" : progress ? "checking" : "neutral"} size={24} />
-      <div className="mt-4">
+      <div>
         <h1 className="text-balance font-sans text-m1-display font-semibold leading-[2.125rem] tracking-[-0.022em] text-m1-ink">
           {title}
         </h1>
@@ -729,7 +725,6 @@ function OwnerUnavailable({ message, email }: { message: string; email: string |
   return (
     <GateCard
       title="Cottage can't save on this device"
-      tone="error"
       body={message}
       email={email}
       detail="Cottage can't save your threads on this device, so it stopped rather than lose them. Allow this site to store data, then reload."
@@ -764,7 +759,6 @@ function OwnerCorrupt({
   return (
     <GateCard
       title="Cottage can't unlock this device"
-      tone="error"
       body={message}
       email={email}
       detail="Starting over clears Cottage's saved key on this device. Your other devices will be signed out and must sign in again. Threads saved elsewhere are not deleted."
@@ -798,7 +792,6 @@ function LegacyOwnerReset({
   return (
     <GateCard
       title="This device was set up with an older version of Cottage"
-      tone="error"
       email={email}
       body="This browser still holds an older recovery record. Cottage can't read it, so continuing would hide the threads you already have."
       detail={
@@ -5403,7 +5396,6 @@ export function M1App({
       ownerGate = (
         <GateCard
           title="Couldn't finish setup. Try again."
-          tone="error"
           body="Your secret is safe on this device. Try again to finish setting up."
           email={accountEmail}
           error={actionError}
@@ -5437,7 +5429,6 @@ export function M1App({
         !relayReady() || relayConfigError !== null ? (
           <GateCard
             title="Device linking is unavailable"
-            tone="error"
             body={relayConfigError ?? "Device linking isn't available in this version."}
             email={accountEmail}
             action={
@@ -5492,7 +5483,6 @@ export function M1App({
       ownerGate = (
         <GateCard
           title="History unavailable"
-          tone="error"
           body={runtimeError}
           detail="You can't send messages until Cottage can save them on this device."
           warning={ownerWarning}
@@ -5523,7 +5513,6 @@ export function M1App({
       ownerGate = (
         <GateCard
           title="Your threads can't load right now"
-          tone="error"
           body={historyState.error ?? "The local conversation database could not be opened."}
           detail="You can't send messages until your threads load."
           warning={ownerWarning}

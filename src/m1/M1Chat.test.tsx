@@ -1763,7 +1763,6 @@ test("M1 chat files avoid legacy chat styling and transition-all", () => {
     "M1Composer.tsx",
     "M1Sidebar.tsx",
     "ModelPicker.tsx",
-    "TrustLine.tsx",
     "TrustNote.tsx",
     "TrustReport.tsx",
     "chat/M1ChatHeader.tsx",

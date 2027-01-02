@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type Ref } from "react";
 import { M1Button } from "../ui/M1Button";
-import { M1Seal } from "../ui/M1Seal";
 
 /**
  * The recovery line under a prompt that has no answer and no attempt to
@@ -36,10 +35,7 @@ export function M1TurnRecovery({
       data-testid="m1-turn-recovery"
       className={`${enter ? "m1-enter " : ""}flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-m1-xs leading-5 text-m1-ink-2`}
     >
-      <span className="flex items-center gap-1">
-        <M1Seal state="failed" size={14} />
-        <span>Not sent</span>
-      </span>
+      <span>Not sent</span>
       <button
         type="button"
         onClick={onRetry}
@@ -62,8 +58,8 @@ export function M1TurnRecovery({
 
 /**
  * A failed or stopped send is a margin note on the document: one hairline, a
- * status label that hangs beside the seal, the exact reason at reading size,
- * and the two recovery actions. No card, no fill, no shadow.
+ * status label, the exact reason at reading size, and the two recovery actions.
+ * No card, no fill, no shadow.
  *
  * The reading order is the hierarchy: the 11px label says what happened, the
  * 15/24 reason (the body step's own leading) says why, and the actions are the
@@ -137,11 +133,8 @@ export function M1FailureNotice({
       tabIndex={-1}
       data-testid="m1-turn-error"
       role="alert"
-      className="m1-enter flex w-full max-w-[520px] gap-2 border-t border-m1-line pt-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-m1-signal-text focus-visible:ring-offset-2 focus-visible:ring-offset-m1-canvas"
+      className="m1-enter flex w-full max-w-[520px] border-t border-m1-line pt-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-m1-signal-text focus-visible:ring-offset-2 focus-visible:ring-offset-m1-canvas"
     >
-      <span className="flex h-5 shrink-0 items-center">
-        <M1Seal state="failed" size={14} />
-      </span>
       <div className="flex min-w-0 flex-col gap-1">
         <p className="text-m1-2xs font-medium uppercase leading-5 text-m1-ink-3">{title}</p>
         <p className="break-words text-m1-body leading-6 text-m1-ink-2">{message}</p>

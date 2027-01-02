@@ -421,8 +421,8 @@ describe("DeviceApproval", () => {
     expect(root.root.findAllByType("button")).toHaveLength(0);
     // A result closes the flow: no legal links remain to click.
     expect(root.root.findAllByType("a")).toHaveLength(0);
-    // The result carries the 40px seal, not a filled icon badge.
-    expect(testId(root, "device-approval-result")!.findAllByType("svg")).toHaveLength(1);
+    // The result carries no seal or filled icon badge.
+    expect(testId(root, "device-approval-result")!.findAllByType("svg")).toHaveLength(0);
 
     expect(calls).toHaveLength(2);
     expect(calls[0]?.url).toBe("/api/auth/device?user_code=ABCDEFGH");
