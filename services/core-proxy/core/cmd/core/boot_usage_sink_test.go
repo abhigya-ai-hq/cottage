@@ -12,6 +12,7 @@ func clearUsageSinkEnv(t *testing.T) {
 	t.Setenv("CORE_PROXY_USAGE_SINK_URL", "")
 	t.Setenv("CORE_PROXY_USAGE_SINK_TOKEN", "")
 	t.Setenv("CORE_PROXY_USAGE_SINK_TOKEN_FILE", "")
+	t.Setenv("CORE_PROXY_USAGE_SINK_REQUIRED", "")
 }
 
 func TestBootUsageSinkDisabledWhenUnset(t *testing.T) {
@@ -92,5 +93,43 @@ func TestBootUsageSinkAllowsLoopbackHTTPForDevelopment(t *testing.T) {
 	t.Setenv("CORE_PROXY_USAGE_SINK_TOKEN", "sink-token")
 	if sink, err := bootUsageSink(); err != nil || sink == nil {
 		t.Fatalf("sink = %v, err = %v", sink, err)
+	}
+}
+
+func TestBootUsageSinkRequiredFailsWhenMissing(t *testing.T) {
+	clearUsageSinkEnv(t)
+	t.Setenv("CORE_PROXY_USAGE_SINK_REQUIRED", "true")
+	if _, err := bootUsageSink(); err == nil || !strings.Contains(err.Error(), "CORE_PROXY_USAGE_SINK_URL") || !strings.Contains(err.Error(), "CORE_PROXY_USAGE_SINK_TOKEN") {
+		t.Fatalf("err = %v, want required URL and token error", err)
+	}
+
+	t.Setenv("CORE_PROXY_USAGE_SINK_TOKEN", "token-without-url")
+	if _, err := bootUsageSink(); err == nil || !strings.Contains(err.Error(), "CORE_PROXY_USAGE_SINK_URL") {
+		t.Fatalf("token err = %v, want required URL error", err)
+	}
+
+	clearUsageSinkEnv(t)
+	t.Setenv("CORE_PROXY_USAGE_SINK_REQUIRED", "true")
+	t.Setenv("CORE_PROXY_USAGE_SINK_URL", "https://sink.example")
+	if _, err := bootUsageSink(); err == nil || !strings.Contains(err.Error(), "CORE_PROXY_USAGE_SINK_TOKEN") {
+		t.Fatalf("url err = %v, want required token error", err)
+	}
+
+	t.Setenv("CORE_PROXY_USAGE_SINK_TOKEN", "sink-token")
+	if sink, err := bootUsageSink(); err != nil || sink == nil {
+		t.Fatalf("required configured sink = %v, err = %v", sink, err)
+	}
+}
+
+func TestBootUsageSinkOptionalByDefaultAndRejectsInvalidRequired(t *testing.T) {
+	clearUsageSinkEnv(t)
+	t.Setenv("CORE_PROXY_USAGE_SINK_REQUIRED", "false")
+	if sink, err := bootUsageSink(); err != nil || sink != nil {
+		t.Fatalf("sink = %v, err = %v, want nil and no error", sink, err)
+	}
+
+	t.Setenv("CORE_PROXY_USAGE_SINK_REQUIRED", "not-a-bool")
+	if _, err := bootUsageSink(); err == nil || !strings.Contains(err.Error(), "CORE_PROXY_USAGE_SINK_REQUIRED") {
+		t.Fatalf("err = %v, want invalid required boolean error", err)
 	}
 }

@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -147,12 +148,22 @@ func run(logger *slog.Logger) error {
 	return nil
 }
 
-// bootUsageSink builds the optional public usage sink. An unset
+// bootUsageSink builds the public usage sink. By default an unset
 // CORE_PROXY_USAGE_SINK_URL and unset token leave metering disabled; setting
 // the URL requires a token, setting the token without the URL fails, and an
-// invalid combination fails startup. The sink is optional in every mode,
-// including nitro.
+// invalid combination fails startup. When CORE_PROXY_USAGE_SINK_REQUIRED is
+// true, missing URL or token fails startup instead of leaving metering
+// disabled. Required mode is intended for deployments where every request must
+// be admitted by a usage sink; local and test runs leave it false.
 func bootUsageSink() (core.UsageSink, error) {
+	required := false
+	if raw := strings.TrimSpace(os.Getenv("CORE_PROXY_USAGE_SINK_REQUIRED")); raw != "" {
+		parsed, err := strconv.ParseBool(raw)
+		if err != nil {
+			return nil, errors.New("CORE_PROXY_USAGE_SINK_REQUIRED must be a boolean")
+		}
+		required = parsed
+	}
 	baseURL := os.Getenv("CORE_PROXY_USAGE_SINK_URL")
 	token, err := secretValue("CORE_PROXY_USAGE_SINK_TOKEN")
 	if err != nil {
@@ -161,6 +172,9 @@ func bootUsageSink() (core.UsageSink, error) {
 	if baseURL == "" {
 		if token != "" {
 			return nil, errors.New("CORE_PROXY_USAGE_SINK_URL is required when CORE_PROXY_USAGE_SINK_TOKEN is set")
+		}
+		if required {
+			return nil, errors.New("CORE_PROXY_USAGE_SINK_URL and CORE_PROXY_USAGE_SINK_TOKEN are required when CORE_PROXY_USAGE_SINK_REQUIRED is true")
 		}
 		return nil, nil
 	}
