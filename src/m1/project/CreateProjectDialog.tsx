@@ -68,6 +68,8 @@ export function CreateProjectDialog({
 
   const trimmed = name.trim();
   const busy = picking || creating;
+  const localDesktop = remoteAlias === null && remoteHostName === null && canChooseFolder;
+  const folderMissing = localDesktop && folder === null;
 
   function pathProblem(): string | null {
     const trimmedPath = remotePath.trim();
@@ -99,7 +101,7 @@ export function CreateProjectDialog({
   }
 
   async function submit(): Promise<void> {
-    if (trimmed === "" || busy) return;
+    if (trimmed === "" || busy || folderMissing) return;
     if (remoteAlias !== null) setPathTouched(true);
     if (remoteAlias !== null && remoteProblem !== null) return;
     setError(null);
@@ -144,7 +146,7 @@ export function CreateProjectDialog({
           <M1Button
             type="button"
             data-testid="m1-create-project-submit"
-            disabled={trimmed === "" || busy}
+            disabled={trimmed === "" || busy || folderMissing}
             onClick={() => void submit()}
           >
             {creating ? "Creating…" : "Create project"}

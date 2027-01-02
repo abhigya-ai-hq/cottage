@@ -9133,6 +9133,59 @@ test("the picker creates a named project", async () => {
   root.unmount();
 });
 
+test("a local desktop project needs a chosen folder before it can be submitted", async () => {
+  const storage = new MemoryStorage();
+  const created: string[] = [];
+  const folderPicker: FolderPickerPort = { pick: async () => "/Projects/pilot-renewal" };
+  const root = await render({
+    connect: async () => connection,
+    streamChat: fixtureStream,
+    storage,
+    conversationStorage: null,
+    folderPicker,
+    history: projectHistory([], [], {
+      createProject: async (name) => {
+        created.push(name);
+        return "created-project";
+      }
+    }),
+    now: () => NOW
+  });
+
+  await openProjectPicker(root);
+  await act(async () => {
+    root.root.findByProps({ "data-testid": "m1-project-picker-create" }).props.onClick();
+  });
+  await act(async () => {
+    root.root
+      .findByProps({ "data-testid": "m1-create-project-name" })
+      .props.onChange({ target: { value: "Renewal planning" } });
+  });
+  await act(async () => {
+    root.root.findByProps({ "data-testid": "m1-create-project-submit" }).props.onClick();
+  });
+  expect(root.root.findByProps({ "data-testid": "m1-create-project-submit" }).props.disabled).toBe(
+    true
+  );
+  expect(created).toEqual([]);
+
+  await act(async () => {
+    root.root.findByProps({ "data-testid": "m1-create-project-folder" }).props.onClick();
+  });
+  expect(root.root.findByProps({ "data-testid": "m1-create-project-submit" }).props.disabled).toBe(
+    false
+  );
+  await act(async () => {
+    root.root.findByProps({ "data-testid": "m1-create-project-submit" }).props.onClick();
+  });
+  await settle();
+
+  expect(created).toEqual(["Renewal planning"]);
+  expect(readProjectRoots(storage)["created-project"]).toBe("/Projects/pilot-renewal");
+
+  root.unmount();
+});
+
 test("the picker creates a project in a chosen folder", async () => {
   const storage = new MemoryStorage();
   const created: string[] = [];
