@@ -73,6 +73,10 @@ pub const MESSAGE_RUN_FAILED: &str = "the run could not be completed";
 pub const CODE_NO_REPLY: &str = "no-reply";
 /// The fixed message for a run that settled with no reply.
 pub const MESSAGE_NO_REPLY: &str = "the model returned no reply";
+/// The fixed code for a provider that denied the plan or model access.
+pub const CODE_USAGE_DENIED: &str = "usage-denied";
+/// The fixed message for a provider that denied the plan or model access.
+pub const MESSAGE_USAGE_DENIED: &str = "Your plan does not include access to this model.";
 
 /// Cut `text` to `max` characters, counting code points so a surrogate pair is
 /// never split, and mark the cut. Returns the text and whether it was cut.
@@ -604,8 +608,12 @@ impl SessionEvents {
             }
             _ => None,
         });
-        if failed.is_some() {
-            self.fail(CODE_RUN_FAILED, MESSAGE_RUN_FAILED);
+        if let Some(assistant) = failed {
+            if assistant.error_message.as_deref() == Some(MESSAGE_USAGE_DENIED) {
+                self.fail(CODE_USAGE_DENIED, MESSAGE_USAGE_DENIED);
+            } else {
+                self.fail(CODE_RUN_FAILED, MESSAGE_RUN_FAILED);
+            }
         }
     }
 
@@ -929,5 +937,56 @@ mod tests {
         assert_eq!(frame["params"]["event"]["type"], "receipt");
         assert_eq!(frame["params"]["event"]["conversationId"], "session-1");
         assert_eq!(frame["params"]["event"]["receipt"]["command"], "echo hello");
+    }
+
+    fn failed_run(copy: &str) -> Vec<SessionMessage> {
+        vec![SessionMessage::Llm(Message::Assistant(
+            AssistantMessage::failed(&crate::agent::fixed_model(), StopReason::Error, copy),
+        ))]
+    }
+
+    async fn error_event_for(copy: &str) -> Value {
+        use crate::model::{BridgeLimits, ModelBridge};
+        use tokio::sync::mpsc;
+
+        let (outbound, _inbound) = mpsc::channel(8);
+        let (notifications, mut queue) = mpsc::channel(8);
+        let link = Arc::new(Link::new());
+        link.attach(
+            ModelBridge::new(outbound, BridgeLimits::default()),
+            notifications,
+        );
+        let events = SessionEvents::new("session-1", link, Arc::new(RunSignal::default()));
+        events.handle(&AgentSessionEvent::AgentEnd {
+            messages: failed_run(copy),
+            will_retry: false,
+        });
+        let frame = tokio::time::timeout(std::time::Duration::from_secs(2), queue.recv())
+            .await
+            .expect("the error event arrives")
+            .expect("a frame");
+        frame["params"]["event"].clone()
+    }
+
+    #[tokio::test]
+    async fn a_usage_denied_failure_keeps_its_fixed_copy_and_code() {
+        let event = error_event_for(crate::events::MESSAGE_USAGE_DENIED).await;
+        assert_eq!(event["type"], "error");
+        assert_eq!(event["code"], crate::events::CODE_USAGE_DENIED);
+        assert_eq!(event["message"], crate::events::MESSAGE_USAGE_DENIED);
+    }
+
+    #[tokio::test]
+    async fn auth_and_other_failures_remain_generic_run_failures() {
+        for copy in [
+            "Sign in to use the agent.",
+            "The model service is busy. Try again in a moment.",
+            "upstream said something private",
+            crate::agent::STREAM_FAILED,
+        ] {
+            let event = error_event_for(copy).await;
+            assert_eq!(event["code"], CODE_RUN_FAILED, "{copy}");
+            assert_eq!(event["message"], MESSAGE_RUN_FAILED, "{copy}");
+        }
     }
 }
