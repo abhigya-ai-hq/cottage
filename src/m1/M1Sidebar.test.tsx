@@ -2982,6 +2982,28 @@ test("a selected project clears the thread row it replaces", () => {
   root.unmount();
 });
 
+test("selecting a project fills only its header, not the threads inside it", () => {
+  const pilot = project("pilot", "Pilot");
+  const inside = inProject(recordAt("inside", new Date(2026, 10, 30, 9, 0)), "pilot");
+  const root = renderSidebar({
+    records: [inside],
+    projects: [pilot],
+    activeId: inside.id,
+    activeProjectId: "pilot"
+  });
+  const toggle = root.root.findByProps({ "data-testid": "m1-sidebar-project-toggle" });
+  if (toggle.props["aria-expanded"] !== true) act(() => toggle.props.onClick());
+
+  const li = root.root.findByProps({ "data-testid": "m1-sidebar-project" });
+  expect((li.props.className as string).split(/\s+/)).not.toContain("bg-m1-signal-soft");
+  const open = root.root.findByProps({ "data-testid": "m1-sidebar-project-open" });
+  const header = open.parent?.parent;
+  expect((header?.props.className as string).split(/\s+/)).toContain("bg-m1-signal-soft");
+  const row = root.root.findByProps({ "data-testid": "m1-sidebar-row" });
+  expect((row.props.className as string).split(/\s+/)).not.toContain("bg-m1-signal-soft");
+  root.unmount();
+});
+
 test("only the project owning the active thread steps its folder to signal ink", () => {
   const pilot = project("pilot", "Pilot");
   const atlas = project("atlas", "Atlas");
@@ -3023,9 +3045,13 @@ test("an open project's page is marked selected in the rail", () => {
   expect(open.props["data-active"]).toBe("true");
   expect(open.props["aria-current"]).toBe("page");
   expect(open.props.className).toContain("text-m1-ink");
-  expect(root.root.findByProps({ "data-testid": "m1-sidebar-project" }).props.className).toContain(
-    "bg-m1-signal-soft"
-  );
+  const header = open.parent?.parent;
+  expect((header?.props.className as string).split(/\s+/)).toContain("bg-m1-signal-soft");
+  expect(
+    (
+      root.root.findByProps({ "data-testid": "m1-sidebar-project" }).props.className as string
+    ).split(/\s+/)
+  ).not.toContain("bg-m1-signal-soft");
   root.unmount();
 });
 

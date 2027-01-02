@@ -1670,11 +1670,15 @@ function ProjectRow({
       className={cn(
         "group/project relative flex flex-col gap-0.5 rounded-m1-md transition-colors duration-120 ease-m1-out",
         enter && "m1-enter",
-        active && "bg-m1-signal-soft",
         dropActive && "bg-m1-signal-soft outline outline-2 -outline-offset-2 outline-m1-signal-text"
       )}
     >
-      <div className="relative flex min-w-0 items-center gap-2">
+      <div
+        className={cn(
+          "relative flex min-w-0 items-center gap-2 rounded-m1-md transition-colors duration-120 ease-m1-out",
+          active && "bg-m1-signal-soft"
+        )}
+      >
         {/* Two controls, never nested: the chevron is the disclosure, the name
             opens the project. Space keeps the disclosure key; Enter opens. The
             disclosure sits in the list's 8 px rail padding so the project name
