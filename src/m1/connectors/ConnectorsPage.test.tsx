@@ -1,19 +1,11 @@
 import { expect, test } from "bun:test";
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from "react-test-renderer";
 import {
-  siGooglecalendar,
-  siGooglecloud,
-  siGooglemeet,
-  siGooglesheets,
-  siLoom,
-  siZoom
-} from "simple-icons";
-import {
   ConnectorsPage,
   type ConnectorCallbackHandler,
   type ConnectorCallbackSubscribe
 } from "./ConnectorsPage";
-import { connectorLocalMark, connectorMark } from "./connectorMarks";
+import { connectorMarkAsset } from "./connectorMarks";
 import {
   connectorKey,
   connectorFailureFor,
@@ -282,69 +274,67 @@ test("a provider with no mark falls back to its monogram", async () => {
   root.unmount();
 });
 
-test("the new catalog ids draw their published mark or a local mark", async () => {
-  const marked: ReadonlyArray<
-    readonly [string, string, ConnectorCatalogEntry["category"], typeof siZoom]
-  > = [
-    ["google_calendar", "Google Calendar", "productivity", siGooglecalendar],
-    ["google_sheets", "Google Sheets", "productivity", siGooglesheets],
-    ["google_cloud", "Google Cloud", "developer", siGooglecloud],
-    ["google_meet", "Google Meet", "communication", siGooglemeet],
-    ["loom", "Loom", "communication", siLoom],
-    ["zoom", "Zoom", "communication", siZoom]
-  ];
-  const localMarked: ReadonlyArray<readonly [string, string, ConnectorCatalogEntry["category"]]> = [
+test("every visible catalog id draws its local logo asset", async () => {
+  const visible: ReadonlyArray<readonly [string, string, ConnectorCatalogEntry["category"]]> = [
+    ["github", "GitHub", "developer"],
+    ["notion", "Notion", "productivity"],
+    ["todoist", "Todoist", "productivity"],
+    ["dropbox", "Dropbox", "productivity"],
+    ["airtable", "Airtable", "productivity"],
+    ["evernote", "Evernote", "productivity"],
+    ["miro", "Miro", "productivity"],
+    ["zapier", "Zapier", "productivity"],
+    ["privacy", "Privacy", "productivity"],
+    ["ynab", "YNAB", "productivity"],
+    ["google_drive", "Google Drive", "productivity"],
+    ["google_docs", "Google Docs", "productivity"],
+    ["google_calendar", "Google Calendar", "productivity"],
+    ["google_sheets", "Google Sheets", "productivity"],
     ["onedrive", "OneDrive", "productivity"],
+    ["gmail", "Gmail", "communication"],
     ["outlook", "Outlook", "communication"],
     ["slack", "Slack", "communication"],
     ["microsoft_teams", "Microsoft Teams", "communication"],
-    ["azure", "Azure", "developer"],
+    ["zoom", "Zoom", "communication"],
+    ["google_meet", "Google Meet", "communication"],
+    ["loom", "Loom", "communication"],
+    ["atlassian", "Atlassian", "teams"],
     ["monday", "Monday", "teams"],
-    ["ynab", "YNAB", "productivity"],
-    ["privacy", "Privacy", "productivity"]
+    ["clickup", "ClickUp", "teams"],
+    ["stripe", "Stripe", "business"],
+    ["paypal", "PayPal", "business"],
+    ["square", "Square", "business"],
+    ["intercom", "Intercom", "business"],
+    ["wix", "Wix", "business"],
+    ["wordpress", "WordPress", "business"],
+    ["gitlab", "GitLab", "developer"],
+    ["vercel", "Vercel", "developer"],
+    ["cloudflare", "Cloudflare", "developer"],
+    ["supabase", "Supabase", "developer"],
+    ["linear", "Linear", "developer"],
+    ["google_cloud", "Google Cloud", "developer"],
+    ["azure", "Azure", "developer"],
+    ["sentry", "Sentry", "developer"]
   ];
 
-  for (const [id, , , icon] of marked) {
-    expect(connectorMark(id)).toBe(icon);
-  }
-  for (const [id] of localMarked) {
-    expect(connectorMark(id)).toBeNull();
-    expect(connectorLocalMark(id)).not.toBeNull();
+  for (const [id] of visible) {
+    const asset = connectorMarkAsset(id);
+    expect(asset).not.toBeNull();
+    expect(asset!.src.startsWith("/connectors/")).toBe(true);
   }
 
-  const catalog: readonly ConnectorCatalogEntry[] = [
-    ...marked.map(([id, name, category]) => entry(id, name, category)),
-    ...localMarked.map(([id, name, category]) => entry(id, name, category))
-  ];
+  const catalog = visible.map(([id, name, category]) => entry(id, name, category));
   const root = await render(fakePort({ catalog }));
 
-  for (const [id, , , icon] of marked) {
+  for (const [id] of visible) {
     expect(
       root.root.findAll((node) => node.props["data-testid"] === `m1-connector-monogram-${id}`)
     ).toHaveLength(0);
     const tileNode = tile(root, id);
     expect(tileNode).toBeDefined();
-    const svg = tileNode!.findAllByType("svg")[0];
-    expect(svg).toBeDefined();
-    expect(svg!.findAllByType("path")[0]?.props.d).toBe(icon.path);
-  }
-  for (const [id] of localMarked) {
-    expect(
-      root.root.findAll((node) => node.props["data-testid"] === `m1-connector-monogram-${id}`)
-    ).toHaveLength(0);
-    const tileNode = tile(root, id);
-    expect(tileNode).toBeDefined();
-    const svg = tileNode!.findAllByType("svg")[0];
-    expect(svg).toBeDefined();
-    const local = connectorLocalMark(id);
-    expect(local).not.toBeNull();
-    if (local!.image !== undefined) {
-      expect(svg!.findAllByType("image")[0]?.props.href).toBe(local!.image.href);
-    } else {
-      expect(svg!.findAllByType("path").map((path) => path.props.d)).toEqual(
-        local!.paths.map((path) => path.d)
-      );
-    }
+    const image = tileNode!.findByType("img");
+    expect(image.props.src).toBe(connectorMarkAsset(id)!.src);
+    expect(image.props.alt).toBe("");
   }
 
   root.unmount();
@@ -380,12 +370,13 @@ test("a tile writes its state and never relies on hover", async () => {
   root.unmount();
 });
 
-test("an unconnected tile says what the app is for and offers one plus", async () => {
+test("an unconnected tile writes only its name and offers one plus", async () => {
   const root = await render(fakePort({ statuses: [] }));
 
   const notion = tile(root, "notion");
   expect(notion).toBeDefined();
-  expect(textContent(notion!)).toContain("Notes about notion.");
+  expect(textContent(notion!)).toContain("Notion");
+  expect(textContent(notion!)).not.toContain("Notes about notion.");
   // The plus is decorative; the control still announces the action in words.
   expect(textContent(notion!)).toContain("Connect");
 

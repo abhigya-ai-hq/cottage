@@ -1679,12 +1679,6 @@ function ProjectRow({
           active && "bg-m1-signal-soft"
         )}
       >
-        {active ? (
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute bottom-1 left-0 top-1 w-[2.5px] rounded-r-[2px] bg-m1-signal"
-          />
-        ) : null}
         {/* Two controls, never nested: the chevron is the disclosure, the name
             opens the project. Space keeps the disclosure key; Enter opens. The
             disclosure sits in the list's 8 px rail padding so the project name

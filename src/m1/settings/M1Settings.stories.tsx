@@ -453,7 +453,7 @@ export const Default: Story = {
  * The same page one text step up. The text-size mechanism scales every rem
  * spacing as well as type, so this is the state where a row can outgrow the
  * page. It gets its own reference frame instead of being trusted to the
- * Small captures.
+ * Medium captures.
  */
 export const LargerText: Story = {
   name: "Settings — larger text",

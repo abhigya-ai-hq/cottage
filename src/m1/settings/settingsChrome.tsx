@@ -4,14 +4,14 @@ import { cn } from "@/utils/utils";
 /**
  * The shapes every settings surface draws with. The page and the sections it
  * hosts share these so a row cannot be one size in Data and another in
- * Connections. Settings is the documented 15/13 scale exception: a section
- * heading and a row label are 15 px, and a hint is 13 px. Hierarchy comes
- * from weight and spacing, never a fourth size.
+ * Connections. Settings is the documented 22/15/13 scale exception: a section
+ * heading is 22 px, a row label is 15 px, and a hint is 13 px. Hierarchy
+ * comes from weight and spacing, never a fourth size.
  */
 
 export const sectionHeading =
   // ui-focus: focused only by a deep link; a ring around a section title is noise.
-  "scroll-mt-16 text-m1-body font-semibold text-m1-ink focus:outline-none focus-visible:!outline-none";
+  "scroll-mt-16 text-m1-heading font-semibold text-m1-ink focus:outline-none focus-visible:!outline-none";
 export const rowLabel = "text-m1-body font-medium leading-6 text-m1-ink";
 export const rowHint = "text-m1-xs leading-5 text-m1-ink-3";
 /** Sentences, not labels: the small step, in secondary ink. */
@@ -44,8 +44,8 @@ export const panelRow = "px-4 py-4";
  * A grouped block of settings: one surface, one hairline frame, a hairline
  * between rows, and the same 16 px inset on every row. The panel owns the row
  * padding and the divider so a row cannot be one size on Data and another on
- * Account. `Children.toArray` drops an absent conditional row, so a branch that
- * renders nothing never leaves an empty box behind.
+ * Account. `Children.toArray` drops a direct absent conditional, and a row
+ * component that renders nothing is collapsed because its wrapper is empty.
  */
 export function Panel({ children, className }: { children: ReactNode; className?: string }) {
   return (
@@ -57,7 +57,10 @@ export function Panel({ children, className }: { children: ReactNode; className?
     >
       {Children.toArray(children).map((child, index) => (
         // The rows are a fixed, ordered list; the index is their identity.
-        <div key={index} className={cn(panelRow, index > 0 && "border-t border-m1-line")}>
+        <div
+          key={index}
+          className={cn(panelRow, index > 0 && "border-t border-m1-line", "empty:hidden")}
+        >
           {child}
         </div>
       ))}

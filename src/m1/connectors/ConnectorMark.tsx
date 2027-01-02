@@ -1,10 +1,5 @@
 import { cn } from "@/utils/utils";
-import {
-  connectorBrand,
-  connectorLocalMark,
-  connectorMark,
-  connectorMonogram
-} from "./connectorMarks";
+import { connectorMarkAsset, connectorMonogram } from "./connectorMarks";
 
 export interface ConnectorMarkProps {
   /** The catalog id. An unknown id falls back to the name's first letter. */
@@ -14,21 +9,19 @@ export interface ConnectorMarkProps {
   readonly className?: string;
   /**
    * `housing` seats the mark on the tile's 44 px bordered box. `inline` is the
-   * 24 px mark the sheets use beside a title.
+   * 20 px mark the sheets use beside a title.
    */
   readonly variant?: "inline" | "housing";
 }
 
 /**
- * One provider mark. A brand with a published colour is drawn in it; a
- * near-black mark inherits the surrounding ink so it survives dark. The mark is
- * decorative: the tile always writes the provider's name beside it, so the svg
- * carries no accessible name of its own.
+ * One provider logo. Each visible catalog id resolves to a local full-colour
+ * logo asset; a monochrome dark mark is inverted in dark mode so it stays
+ * visible on the dark housing. The mark is decorative: the tile always writes
+ * the provider's name beside it, so the image carries no accessible name.
  */
 export function ConnectorMark({ id, name, className, variant = "inline" }: ConnectorMarkProps) {
-  const icon = connectorMark(id);
-  const local = connectorLocalMark(id);
-  const brand = connectorBrand(id);
+  const asset = connectorMarkAsset(id);
   const housing = variant === "housing";
   const box = cn(
     "flex shrink-0 items-center justify-center",
@@ -36,33 +29,7 @@ export function ConnectorMark({ id, name, className, variant = "inline" }: Conne
     className
   );
 
-  if (local !== null) {
-    return (
-      <span
-        aria-hidden="true"
-        className={box}
-        style={brand === null ? undefined : { color: brand }}
-      >
-        <svg
-          viewBox={local.viewBox}
-          role="presentation"
-          focusable="false"
-          fill="currentColor"
-          className={housing ? "h-6 w-6" : "h-5 w-5"}
-        >
-          {local.image === undefined ? (
-            local.paths.map((path) => (
-              <path key={path.d} d={path.d} fill={path.fill} fillRule={path.fillRule} />
-            ))
-          ) : (
-            <image href={local.image.href} width={local.image.width} height={local.image.height} />
-          )}
-        </svg>
-      </span>
-    );
-  }
-
-  if (icon === null) {
+  if (asset === null) {
     return (
       <span
         aria-hidden="true"
@@ -79,15 +46,18 @@ export function ConnectorMark({ id, name, className, variant = "inline" }: Conne
   }
 
   return (
-    <span aria-hidden="true" className={box} style={brand === null ? undefined : { color: brand }}>
-      <svg
-        viewBox="0 0 24 24"
-        role="presentation"
-        focusable="false"
-        className={cn("fill-current", housing ? "h-6 w-6" : "h-5 w-5")}
-      >
-        <path d={icon.path} />
-      </svg>
+    <span aria-hidden="true" className={box}>
+      <img
+        src={asset.src}
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+        className={cn(
+          asset.wide ? (housing ? "h-auto w-8" : "h-auto w-6") : housing ? "h-6 w-6" : "h-5 w-5",
+          "object-contain",
+          asset.invertInDark ? "dark:brightness-0 dark:invert" : null
+        )}
+      />
     </span>
   );
 }

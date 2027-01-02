@@ -473,7 +473,8 @@ test("text size is stored per device and scales the document root", () => {
 
   const radios = group.findAllByProps({ role: "radio" });
   expect(radios.map((radio) => textContent(radio).trim())).toEqual(["Small", "Medium", "Large"]);
-  expect(radios.map((radio) => radio.props["aria-checked"])).toEqual([true, false, false]);
+  expect(radios.map((radio) => radio.props["aria-checked"])).toEqual([false, true, false]);
+  expect(target.style.fontSize).toBe("106.25%");
 
   // At rest the line describes the scope. A blocked store must not be reported
   // as saved before the first write.
@@ -557,7 +558,10 @@ test("changing the text size keeps the voice the reader chose", () => {
 
 test("a refused save still applies the size and says it will not survive a restart", () => {
   const blocked: M1PreferenceStorage = {
-    getItem: () => null,
+    getItem: (key) =>
+      key === M1_PREFERENCES_STORAGE_KEY
+        ? JSON.stringify({ schema: 1, textSize: "standard" })
+        : null,
     setItem: () => {
       throw new Error("quota");
     }
@@ -1549,14 +1553,6 @@ test("the same save control renders and reports on web, desktop and ios", async 
   }
 });
 
-test("Settings carries a real support entry with a mailto link", () => {
-  const root = renderSettings();
-  const support = root.root.findByProps({ "data-testid": "m1-settings-support" });
-  const link = support.findByType("a");
-  expect(textContent(link)).toBe("Contact support");
-  expect(link.props.href).toBe("mailto:support@cottage.ai");
-});
-
 const ACCOUNT_EXPORT_FILE: ExportFile = {
   fileName: "cottage-account-data-2026-12-01.json",
   mime: "application/json;charset=utf-8",
@@ -1903,9 +1899,7 @@ test("compact phone settings expose both account entry points in-app", async () 
   expect(textContent(deleteEntry!)).toBe("Delete account");
 
   // Both entries are in-app buttons, not links to a web-only surface.
-  const accountAnchors = root.root
-    .findAllByType("a")
-    .filter((node) => node.props.href !== "mailto:support@cottage.ai");
+  const accountAnchors = root.root.findAllByType("a");
   expect(accountAnchors).toHaveLength(0);
 
   await act(async () =>
