@@ -1099,6 +1099,36 @@ test("the start sheet no longer offers a recent conversation", async () => {
   root.unmount();
 });
 
+test("clicking the sidebar wordmark returns to the new thread page", async () => {
+  const storage = new MemoryStorage();
+  writeConversations(storage, TEST_USER, [
+    recordAt("newer", localIso(0)),
+    recordAt("older", localIso(3))
+  ]);
+  const root = await render({
+    connect: async () => connection,
+    streamChat: fixtureStream,
+    storage: null,
+    conversationStorage: storage,
+    now: () => NOW
+  });
+
+  expect(activeRowTitle(root)).toBe("newer");
+
+  await act(async () => {
+    root.root.findByProps({ "data-testid": "m1-sidebar-wordmark" }).props.onClick();
+  });
+  await settle();
+
+  expect(activeRowTitle(root)).toBe("");
+  expect(root.root.findByProps({ "data-testid": "m1-new-chat" }).props["aria-current"]).toBe(
+    "page"
+  );
+  expect(text(root)).toContain(M1_START_COPY.hero);
+  expect(root.root.findByType("textarea").props.placeholder).toBe("Message Cottage");
+  root.unmount();
+});
+
 test("assistant replies render Markdown instead of raw text", async () => {
   const markdown = "**Bold answer**\n\n- one\n- two\n\nUse `code` here.";
   const root = await render({
@@ -9168,6 +9198,59 @@ test("the picker creates a named project", async () => {
     await new Promise((resolve) => setTimeout(resolve, 250));
   });
   expect(root.root.findAllByProps({ "data-testid": "m1-create-project" })).toHaveLength(0);
+
+  root.unmount();
+});
+
+test("a local desktop project needs a chosen folder before it can be submitted", async () => {
+  const storage = new MemoryStorage();
+  const created: string[] = [];
+  const folderPicker: FolderPickerPort = { pick: async () => "/Projects/pilot-renewal" };
+  const root = await render({
+    connect: async () => connection,
+    streamChat: fixtureStream,
+    storage,
+    conversationStorage: null,
+    folderPicker,
+    history: projectHistory([], [], {
+      createProject: async (name) => {
+        created.push(name);
+        return "created-project";
+      }
+    }),
+    now: () => NOW
+  });
+
+  await openProjectPicker(root);
+  await act(async () => {
+    root.root.findByProps({ "data-testid": "m1-project-picker-create" }).props.onClick();
+  });
+  await act(async () => {
+    root.root
+      .findByProps({ "data-testid": "m1-create-project-name" })
+      .props.onChange({ target: { value: "Renewal planning" } });
+  });
+  await act(async () => {
+    root.root.findByProps({ "data-testid": "m1-create-project-submit" }).props.onClick();
+  });
+  expect(root.root.findByProps({ "data-testid": "m1-create-project-submit" }).props.disabled).toBe(
+    true
+  );
+  expect(created).toEqual([]);
+
+  await act(async () => {
+    root.root.findByProps({ "data-testid": "m1-create-project-folder" }).props.onClick();
+  });
+  expect(root.root.findByProps({ "data-testid": "m1-create-project-submit" }).props.disabled).toBe(
+    false
+  );
+  await act(async () => {
+    root.root.findByProps({ "data-testid": "m1-create-project-submit" }).props.onClick();
+  });
+  await settle();
+
+  expect(created).toEqual(["Renewal planning"]);
+  expect(readProjectRoots(storage)["created-project"]).toBe("/Projects/pilot-renewal");
 
   root.unmount();
 });

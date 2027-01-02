@@ -645,7 +645,6 @@ export const RecoveryKey: Story = {
       envelopeWarning={null}
       onRetryEnvelope={() => {}}
       onConfirm={() => {}}
-      onStartOver={() => {}}
       busy={false}
     />
   )
@@ -661,7 +660,6 @@ export const RecoveryKeyEnvelopeError: Story = {
       envelopeWarning={null}
       onRetryEnvelope={() => {}}
       onConfirm={() => {}}
-      onStartOver={() => {}}
       busy={false}
     />
   )
@@ -682,7 +680,6 @@ export const RecoveryKeySaved: Story = {
       envelopeWarning={null}
       onRetryEnvelope={() => {}}
       onConfirm={() => {}}
-      onStartOver={() => {}}
       busy={false}
       initialSave={{ kind: "saved" }}
     />
@@ -699,7 +696,6 @@ export const RecoveryKeyRefused: Story = {
       envelopeWarning={null}
       onRetryEnvelope={() => {}}
       onConfirm={() => {}}
-      onStartOver={() => {}}
       busy={false}
       initialSave={{ kind: "failed", reason: "The file couldn't be written." }}
     />
@@ -717,7 +713,6 @@ export const DarkRecoveryKey: Story = {
         envelopeWarning={null}
         onRetryEnvelope={() => {}}
         onConfirm={() => {}}
-        onStartOver={() => {}}
         busy={false}
       />
     </div>

@@ -426,17 +426,7 @@ export function ProjectPicker({
                     strokeWidth={tray ? 1.5 : 1.75}
                   />
                 </span>
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className={cn("truncate", tray && "text-m1-ink")}>No project</span>
-                  <span
-                    className={cn(
-                      "truncate font-normal text-m1-ink-3",
-                      tray ? "text-m1-2xs leading-4" : "text-m1-xs leading-5"
-                    )}
-                  >
-                    {draftIsLocal ? "App-managed folder" : `App-managed folder on ${targetName}`}
-                  </span>
-                </span>
+                <span className={cn("truncate", tray && "text-m1-ink")}>No project</span>
                 {tray ? (
                   <span
                     aria-hidden="true"
@@ -479,8 +469,8 @@ export function ProjectPicker({
                         ? (canonicalTarget.label ?? "Remote host")
                         : canonicalTarget.kind === "invalid"
                           ? "Unavailable device"
-                          : (projectRoots[project.id] ?? "App-managed folder")
-                    : (projectRoots[project.id] ?? "App-managed folder");
+                          : (projectRoots[project.id] ?? null)
+                    : (projectRoots[project.id] ?? null);
                 return (
                   <button
                     key={project.id}
@@ -514,15 +504,17 @@ export function ProjectPicker({
                     </span>
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className={cn("truncate", tray && "text-m1-ink")}>{project.name}</span>
-                      <span
-                        className={cn(
-                          "truncate font-normal text-m1-ink-3",
-                          tray ? "text-m1-2xs leading-4" : "text-m1-xs leading-5"
-                        )}
-                        title={meta}
-                      >
-                        {meta}
-                      </span>
+                      {meta === null ? null : (
+                        <span
+                          className={cn(
+                            "truncate font-normal text-m1-ink-3",
+                            tray ? "text-m1-2xs leading-4" : "text-m1-xs leading-5"
+                          )}
+                          title={meta}
+                        >
+                          {meta}
+                        </span>
+                      )}
                     </span>
                     {tray ? (
                       <span

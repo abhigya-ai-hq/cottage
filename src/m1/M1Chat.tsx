@@ -6930,13 +6930,13 @@ export function M1Chat({
     pushSettingsEntry(null);
   }, [settingsEntry.open, settingsEntry.anchor, permissionsAvailable]);
 
-  // The page's own mount effect runs before this shell removes the closing
-  // drawer's `inert`, so a compact entry would otherwise drop the heading
-  // focus on BODY. Repeat it once the page is actually reachable.
+  // Move focus to the active section heading once the page is reachable. This
+  // also repeats the focus after a compact entry removes the closing drawer's
+  // `inert`, which would otherwise drop it on BODY.
   useEffect(() => {
     if (!settingsEntry.open || typeof document === "undefined") return;
-    document.getElementById("m1-settings-title")?.focus();
-  }, [settingsEntry.open]);
+    document.getElementById(`m1-settings-${shownSettingsTab}`)?.focus();
+  }, [settingsEntry.open, shownSettingsTab]);
 
   // The account button lives in the rail's chat footer, so it does not exist
   // while the rail is showing settings tabs. Focus therefore moves after the
@@ -10303,14 +10303,14 @@ export function M1Chat({
           </a>
         ) : settingsEntry.open ? (
           <a
-            href="#m1-settings-title"
+            href={`#m1-settings-${shownSettingsTab}`}
             data-testid="m1-skip-link"
             onClick={(event) => {
               // The hash names the tab, so a navigation here would leave the
-              // current tab for a title anchor no tab owns.
+              // current tab for a section anchor only one tab owns.
               event.preventDefault();
               if (typeof document !== "undefined") {
-                document.getElementById("m1-settings-title")?.focus();
+                document.getElementById(`m1-settings-${shownSettingsTab}`)?.focus();
               }
             }}
             className="absolute left-4 top-4 z-50 inline-flex -translate-y-[200%] items-center whitespace-nowrap rounded-m1-sm border border-m1-line bg-m1-surface px-3 py-2 text-m1-sm font-medium text-m1-ink shadow-m1-pop transition-transform duration-120 ease-m1-out focus-visible:translate-y-0"

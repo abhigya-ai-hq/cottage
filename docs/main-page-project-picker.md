@@ -44,14 +44,13 @@ only the projects saved on it, above the composer.
 - Shows a folder icon, the `Project` tag, the selected project name or
   `No project`, and a chevron.
 - The menu starts with `No project` on every valid target (`This device`, a
-  linked host, or an SSH alias). Its meta is `App-managed folder` on
-  `This device` and `App-managed folder on <target>` on a remote target, where
-  `<target>` is the linked device label or SSH alias. An invalid or unavailable
-  target hides the row. `This device` is never used to mean "no project".
+  linked host, or an SSH alias). It shows only its title and no metadata line.
+  An invalid or unavailable target hides the row. `This device` is never used
+  to mean "no project".
 - Project rows are `menuitemradio`, newest first, filtered to the selected
   device:
-  - on this device: projects with no remote target; meta is the local folder
-    or `App-managed folder`;
+  - on this device: projects with no remote target; meta is the saved folder
+    path, or no metadata line when no local root is stored;
   - on a remote host: projects whose saved target alias matches that host; meta
     is the absolute path on the host.
 - Choosing `No project` clears the draft project. On a remote target the run
@@ -75,10 +74,10 @@ only the projects saved on it, above the composer.
 
 - `New project…` opens the centered create dialog. The name field is required
   and capped at the store's limit.
-- On this device, the source folder is optional and uses the desktop native
-  folder picker. A chosen folder fills an empty name from its basename. Browser
-  and phone explain that folder choosing is desktop-only and still create a
-  named project.
+- On local desktop, choosing a source folder is required. Until a folder is
+  chosen, the create action is disabled and does not submit. A chosen folder
+  fills an empty name from its basename. Browser and phone still create a
+  named project without a folder.
 - On a remote host, the dialog asks for a required absolute folder path on that
   host (must start with `/`) instead of a native folder picker.
 - Creating writes the project row first. A folder that cannot be stored removes
@@ -156,16 +155,17 @@ only the projects saved on it, above the composer.
 ## Testing
 
 - Device is chosen first; the project menu only lists that device's projects.
-- `No project` appears on every valid target with meta `App-managed folder` on
-  this device and `App-managed folder on <target>` on a linked host or SSH
-  target; it is never called `This device`, selecting it clears the project,
-  and an invalid target hides it. Selecting a host project leaves `No project`
-  unchecked and keeps the separator.
+- `No project` appears on every valid target with only its title and no
+  metadata line; it is never called `This device`, selecting it clears the
+  project, and an invalid target hides it. Selecting a host project leaves
+  `No project` unchecked and keeps the separator. Local project rows show the
+  saved folder path, or no metadata line when no local root is stored.
 - Switching to a device without the selected project clears it and shows the
   notice; switching back keeps the project's saved folder/target intact.
 - Device menu covers loading, empty, unavailable, unsupported, and retry.
-- Creating a local project stores its folder; creating a remote project stores
-  its alias and absolute path.
+- Creating a local desktop project requires a chosen folder; browser and phone
+  can still create a named project without one. A local project stores its
+  folder; a remote project stores its alias and absolute path.
 - Editing a remote project's folder keeps its host; `Run on this device` clears
   the target and remote host sessions.
 - A linked-host draft or peer SSH draft with `No project` starts remotely

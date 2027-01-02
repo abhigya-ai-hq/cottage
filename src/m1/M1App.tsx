@@ -25,15 +25,6 @@ import {
 } from "react";
 import { AlertTriangle, ChevronDown, Copy, Download, RefreshCw } from "lucide-react";
 import type { AppOwner } from "@evolu/common";
-import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger
-} from "@/components/ui/alert-dialog";
 import { M1Button } from "./ui/M1Button";
 import { M1Seal } from "./ui/M1Seal";
 import { M1Wordmark } from "./ui/M1Wordmark";
@@ -426,10 +417,10 @@ function GateSurface({
       tabIndex={-1}
       onKeyDown={(event) => {
         const surface = surfaceRef.current;
-        // A portalled dialog (the recovery-key `AlertDialog`) is a React child
-        // of this surface but a DOM child of `document.body`. Its keys bubble
-        // through the React tree without entering the surface's subtree, so
-        // only a key targeted inside the surface belongs to this trap.
+        // A portalled dialog is a React child of this surface but a DOM child
+        // of `document.body`. Its keys bubble through the React tree without
+        // entering the surface's subtree, so only a key targeted inside the
+        // surface belongs to this trap.
         // `defaultPrevented` cannot stand in for the check: Radix only
         // prevents at its own boundary, so a mid-dialog Tab would still be
         // stolen and pulled back out to the page.
@@ -1366,7 +1357,7 @@ function RecoveryKeyBlock({
   };
 
   return (
-    <div className="mt-6 rounded-m1-2xl border border-m1-line bg-m1-surface p-6">
+    <div className="mt-6 flex flex-col gap-4">
       {/* Kept as a single text node for assistive tech and copy-free tests. */}
       <code data-testid="m1-recovery-key" className="m1-sr-only">
         {grouped}
@@ -1384,7 +1375,7 @@ function RecoveryKeyBlock({
           </span>
         ))}
       </div>
-      <div className="mt-4 flex flex-col gap-2">
+      <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <M1Button
             type="button"
@@ -1591,15 +1582,110 @@ export function Onboarding({
   );
 }
 
+/**
+ * A decorative view of the chat shell behind the recovery-key card. Shapes
+ * only: no conversation text and no account data.
+ */
+function RecoveryChatBackdrop() {
+  const sidebarRows = ["w-3/4", "w-5/6", "w-2/3", "w-1/2", "w-4/5"];
+  return (
+    <div
+      aria-hidden="true"
+      data-testid="m1-recovery-backdrop"
+      className="pointer-events-none fixed inset-0 overflow-hidden bg-m1-canvas"
+    >
+      <div className="flex h-full w-full scale-[1.02] blur-[3px]">
+        <div className="hidden w-[var(--m1-sidebar-w)] shrink-0 flex-col gap-4 border-r border-m1-line bg-m1-rail px-3 py-4 md:flex">
+          <div className="flex items-center gap-2 px-2">
+            <div className="h-6 w-6 rounded-m1-sm bg-m1-surface-2" />
+            <div className="h-3 w-20 rounded-full bg-m1-line-strong" />
+          </div>
+          <div className="flex flex-col gap-2">
+            <div className="h-8 w-full rounded-m1-sm bg-m1-surface-2" />
+            <div className="flex h-8 items-center gap-2 rounded-m1-sm px-2">
+              <div className="h-4 w-4 rounded-m1-xs bg-m1-line-strong" />
+              <div className="h-2.5 w-24 rounded-full bg-m1-line-strong" />
+            </div>
+          </div>
+          <div className="flex flex-col gap-2 border-t border-m1-line pt-4">
+            {sidebarRows.map((width, index) => (
+              <div
+                key={index}
+                className={cn(
+                  "flex h-8 items-center gap-2 rounded-m1-sm px-2",
+                  index === 0 && "bg-m1-surface-2"
+                )}
+              >
+                <div className="h-3.5 w-3.5 shrink-0 rounded-m1-xs bg-m1-line-strong" />
+                <div className={cn("h-2.5 rounded-full bg-m1-line-strong", width)} />
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex min-w-0 flex-1 flex-col bg-m1-canvas">
+          <div className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-m1-line px-4 md:px-6">
+            <div className="flex min-w-0 items-center gap-2">
+              <div className="h-4 w-4 rounded-m1-xs bg-m1-line-strong md:hidden" />
+              <div className="h-3 w-40 rounded-full bg-m1-line-strong" />
+            </div>
+            <div className="flex items-center gap-2">
+              <div className="h-7 w-16 rounded-full bg-m1-surface-2" />
+              <div className="h-7 w-7 rounded-full bg-m1-surface-2" />
+            </div>
+          </div>
+
+          <div className="mx-auto flex w-full max-w-[896px] flex-1 flex-col overflow-hidden px-4 py-6 md:px-6">
+            <div className="mx-auto flex w-full max-w-[644px] flex-col gap-8">
+              <div className="flex justify-end">
+                <div className="h-10 w-56 max-w-[70%] rounded-m1-bubble border border-m1-line bg-m1-user" />
+              </div>
+              <div className="flex flex-col gap-2">
+                <div className="h-3 w-full rounded-full bg-m1-line-strong" />
+                <div className="h-3 w-11/12 rounded-full bg-m1-line-strong" />
+                <div className="h-3 w-3/4 rounded-full bg-m1-line-strong" />
+              </div>
+              <div className="flex justify-end">
+                <div className="h-9 w-44 max-w-[60%] rounded-m1-bubble border border-m1-line bg-m1-user" />
+              </div>
+              <div className="flex flex-col gap-2">
+                <div className="h-3 w-5/6 rounded-full bg-m1-line-strong" />
+                <div className="h-3 w-full rounded-full bg-m1-line-strong" />
+                <div className="h-3 w-2/3 rounded-full bg-m1-line-strong" />
+              </div>
+            </div>
+          </div>
+
+          <div className="mx-auto flex w-full max-w-[816px] flex-col gap-2 px-4 pb-6 md:px-6">
+            <div className="flex min-h-[96px] w-full flex-col rounded-m1-2xl border border-m1-line-strong bg-m1-surface shadow-m1-composer">
+              <div className="flex flex-1 flex-col gap-2 p-4">
+                <div className="h-3 w-2/3 rounded-full bg-m1-line-strong" />
+                <div className="h-3 w-1/3 rounded-full bg-m1-line" />
+              </div>
+              <div className="flex items-center justify-between gap-2 px-4 pb-3">
+                <div className="flex items-center gap-2">
+                  <div className="h-7 w-7 rounded-full bg-m1-surface-2" />
+                  <div className="h-7 w-7 rounded-full bg-m1-surface-2" />
+                  <div className="h-7 w-20 rounded-full bg-m1-surface-2" />
+                </div>
+                <div className="h-7 w-7 rounded-full bg-m1-signal" />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div className="absolute inset-0 bg-[hsl(var(--m1-scrim))] opacity-40" />
+    </div>
+  );
+}
+
 export function RecoveryKeyReveal({
   recoveryKey,
   envelopeSaved,
   envelopeError,
   envelopeWarning,
-  email = null,
   onRetryEnvelope,
   onConfirm,
-  onStartOver,
   busy,
   error,
   save,
@@ -1609,11 +1695,8 @@ export function RecoveryKeyReveal({
   envelopeSaved: boolean;
   envelopeError: string | null;
   envelopeWarning: string | null;
-  /** Display-only signed-in address; omitted when the session has none. */
-  email?: string | null;
   onRetryEnvelope: () => void;
   onConfirm: () => void;
-  onStartOver: () => void;
   busy: boolean;
   error?: string | null;
   /** Story and test seam: stands in for the platform save. */
@@ -1622,138 +1705,85 @@ export function RecoveryKeyReveal({
   initialSave?: RecoverySaveOutcome;
 }) {
   const [confirmed, setConfirmed] = useState(false);
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  // Back dismisses the recovery-key question, not the page waiting on it.
-  useBackDismiss(confirmOpen, () => setConfirmOpen(false));
 
   return (
-    <OwnerPage testId="m1-recovery-key-reveal">
-      <section className="w-full animate-in fade-in-0 slide-in-from-bottom-1 duration-260 ease-m1-out motion-reduce:animate-none">
-        <M1StepIndicator current={1} className="mb-8" />
+    <GateSurface
+      testId="m1-recovery-key-reveal"
+      className="fixed inset-0 z-40 overflow-y-auto bg-m1-canvas text-m1-ink"
+    >
+      <RecoveryChatBackdrop />
+      <div className="relative flex min-h-full items-center justify-center px-4 py-6">
+        <section className="w-full max-w-[30rem] animate-in fade-in-0 slide-in-from-bottom-1 rounded-m1-2xl border border-m1-line bg-m1-surface p-6 shadow-m1-dialog duration-260 ease-m1-out motion-reduce:animate-none dark:shadow-none">
+          <h1 className="text-balance font-sans text-m1-display font-semibold leading-[2.125rem] tracking-[-0.022em] text-m1-ink">
+            Save your recovery key
+          </h1>
 
-        <h1 className="text-balance font-sans text-m1-display font-semibold leading-[2.125rem] tracking-[-0.022em] text-m1-ink">
-          Save your recovery key
-        </h1>
-        <p className="mt-2 max-w-[42ch] text-pretty text-m1-sm text-m1-ink-2">
-          Save this key. You'll need it if you lose your devices.
-        </p>
-        {email === null ? null : <OwnerEmail email={email} />}
+          <RecoveryKeyBlock recoveryKey={recoveryKey} save={save} initialSave={initialSave} />
 
-        <RecoveryKeyBlock recoveryKey={recoveryKey} save={save} initialSave={initialSave} />
+          {envelopeError !== null && (
+            <NoticeBlock
+              tone="danger"
+              action={
+                <M1Button
+                  type="button"
+                  variant="secondary"
+                  size="md"
+                  onClick={onRetryEnvelope}
+                  disabled={busy}
+                >
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                  Try saving again
+                </M1Button>
+              }
+            >
+              {envelopeError}
+            </NoticeBlock>
+          )}
 
-        {envelopeError !== null && (
-          <NoticeBlock
-            tone="danger"
-            action={
-              <M1Button
-                type="button"
-                variant="secondary"
-                size="md"
-                onClick={onRetryEnvelope}
-                disabled={busy}
-              >
-                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                Try saving again
-              </M1Button>
-            }
+          {envelopeWarning !== null && (
+            <NoticeBlock
+              tone="warning"
+              action={
+                <M1Button
+                  type="button"
+                  variant="secondary"
+                  size="md"
+                  onClick={onRetryEnvelope}
+                  disabled={busy}
+                >
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                  Try again
+                </M1Button>
+              }
+            >
+              {envelopeWarning}
+            </NoticeBlock>
+          )}
+
+          <label className="mt-5 flex min-h-11 items-center gap-2.5 text-m1-sm text-m1-ink">
+            <input
+              type="checkbox"
+              className="h-4 w-4 shrink-0 rounded-m1-sm border-m1-line-strong accent-m1-signal"
+              checked={confirmed}
+              onChange={(event) => setConfirmed(event.target.checked)}
+            />
+            <span>I saved it</span>
+          </label>
+
+          <M1Button
+            type="button"
+            size="lg"
+            className="mt-5 w-full"
+            onClick={onConfirm}
+            disabled={!confirmed || !envelopeSaved || busy}
           >
-            {envelopeError}
-          </NoticeBlock>
-        )}
+            Continue
+          </M1Button>
 
-        {envelopeWarning !== null && (
-          <NoticeBlock
-            tone="warning"
-            action={
-              <M1Button
-                type="button"
-                variant="secondary"
-                size="md"
-                onClick={onRetryEnvelope}
-                disabled={busy}
-              >
-                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                Try again
-              </M1Button>
-            }
-          >
-            {envelopeWarning}
-          </NoticeBlock>
-        )}
-
-        <label className="mt-5 flex min-h-11 items-center gap-2.5 text-m1-sm text-m1-ink">
-          <input
-            type="checkbox"
-            className="h-4 w-4 shrink-0 rounded-m1-sm border-m1-line-strong accent-m1-signal"
-            checked={confirmed}
-            onChange={(event) => setConfirmed(event.target.checked)}
-          />
-          <span>I saved it</span>
-        </label>
-
-        <M1Button
-          type="button"
-          size="lg"
-          className="mt-5 w-full"
-          onClick={onConfirm}
-          disabled={!confirmed || !envelopeSaved || busy}
-        >
-          Continue
-        </M1Button>
-
-        {error ? <InlineError className="mt-4">{error}</InlineError> : null}
-
-        <div className="mt-4">
-          <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-            <AlertDialogTrigger asChild>
-              <button
-                type="button"
-                className="relative inline-flex min-h-9 items-center rounded-m1-xs px-1 text-m1-xs font-medium text-m1-ink-3 transition-colors duration-120 ease-m1-out after:absolute after:left-1/2 after:top-1/2 after:h-11 after:w-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''] hover:text-m1-danger disabled:text-m1-disabled-ink"
-                disabled={busy}
-              >
-                Start over
-              </button>
-            </AlertDialogTrigger>
-            <AlertDialogContent className="border-0 bg-transparent p-0 shadow-none dark:bg-transparent sm:rounded-none">
-              <div
-                data-m1-portal
-                className="w-full rounded-m1-2xl border border-m1-line bg-m1-surface p-5 text-m1-ink shadow-m1-dialog dark:bg-m1-surface dark:shadow-none"
-              >
-                <AlertDialogHeader>
-                  <AlertDialogTitle className="font-sans text-m1-title font-semibold leading-[1.375rem] text-m1-ink">
-                    Start over?
-                  </AlertDialogTitle>
-                  <AlertDialogDescription className="text-pretty text-m1-body text-m1-ink-2">
-                    This discards this device's setup and signs out your other devices, so they must
-                    sign in again. It can&apos;t be undone.
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter className="mt-4 flex flex-col-reverse gap-3 sm:flex-row sm:gap-2 sm:justify-end sm:space-x-0">
-                  <M1Button
-                    type="button"
-                    variant="secondary"
-                    autoFocus
-                    onClick={() => setConfirmOpen(false)}
-                  >
-                    Keep key
-                  </M1Button>
-                  <M1Button
-                    type="button"
-                    variant="danger"
-                    onClick={() => {
-                      setConfirmOpen(false);
-                      onStartOver();
-                    }}
-                  >
-                    Start over
-                  </M1Button>
-                </AlertDialogFooter>
-              </div>
-            </AlertDialogContent>
-          </AlertDialog>
-        </div>
-      </section>
-    </OwnerPage>
+          {error ? <InlineError className="mt-4">{error}</InlineError> : null}
+        </section>
+      </div>
+    </GateSurface>
   );
 }
 
@@ -5451,10 +5481,8 @@ export function M1App({
           envelopeSaved={ownerView.envelopeSaved}
           envelopeError={ownerView.envelopeError}
           envelopeWarning={ownerView.envelopeWarning}
-          email={accountEmail}
           onRetryEnvelope={retryEnvelope}
           onConfirm={acknowledge}
-          onStartOver={startOver}
           busy={busy}
           error={actionError}
           save={saveRecoveryKey}

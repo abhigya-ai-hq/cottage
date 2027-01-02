@@ -374,31 +374,34 @@ describe("the bundled voice picker", () => {
     const root = await renderControl(engine, memoryStorage());
 
     expect(selectOf(root)).toBeUndefined();
+    expect(
+      root.root.findAll((node) => node.props["data-testid"] === "m1-settings-bundled-voice-status")
+    ).toEqual([]);
   });
 });
 
 describe("the voice row on a phone", () => {
-  function statusOf(root: Awaited<ReturnType<typeof renderControl>>): string {
-    return String(
-      root.root.findAll(
-        (node) => node.props["data-testid"] === "m1-settings-bundled-voice-status"
-      )[0]?.props.children ?? ""
+  function rowNodes(root: Awaited<ReturnType<typeof renderControl>>) {
+    return root.root.findAll(
+      (node) =>
+        node.props["data-testid"] === "m1-settings-bundled-voice-status" ||
+        node.props.label === "Voice"
     );
   }
 
-  test("a phone has one voice, so the row names it and offers no choice", async () => {
+  test("a phone with the sealed service shows no row and no choice", async () => {
     const root = await renderControl(phoneEngine(), memoryStorage());
 
     expect(selectOf(root)).toBeUndefined();
-    expect(statusOf(root)).toContain("cloud voice");
+    expect(rowNodes(root)).toEqual([]);
   });
 
-  test("a stored preset on a phone is explained and left stored", async () => {
+  test("a stored preset on a phone is hidden and left stored", async () => {
     const storage = memoryStorage({ readAloudBundledVoice: "bf_emma" });
     const root = await renderControl(phoneEngine(), storage);
 
     expect(selectOf(root)).toBeUndefined();
-    expect(statusOf(root)).toBe("Emma is a desktop voice, so replies use the cloud voice.");
+    expect(rowNodes(root)).toEqual([]);
     expect(JSON.parse(storage.values.get(M1_PREFERENCES_STORAGE_KEY) ?? "")).toMatchObject({
       readAloudBundledVoice: "bf_emma"
     });
@@ -408,23 +411,23 @@ describe("the voice row on a phone", () => {
     const root = await renderControl(phoneEngine([]), memoryStorage());
 
     expect(selectOf(root)).toBeUndefined();
-    expect(statusOf(root)).toBe("");
+    expect(rowNodes(root)).toEqual([]);
   });
 
-  test("a phone with no service reach names the device voice it uses", async () => {
+  test("a phone with no service reach still shows no non-configurable row", async () => {
     // The service is unreachable, so the phone publishes Android's own
-    // `TextToSpeech` instead of the app voice. Speech still works, so the row
-    // still has a voice to name: hiding it would hide a voice that exists.
+    // `TextToSpeech` instead of the app voice. There is no picker, so the row
+    // stays hidden rather than showing a static device-voice statement.
     const root = await renderControl(
       phoneEngine([{ name: "Phone voice", lang: "en", localService: true }]),
       memoryStorage()
     );
 
     expect(selectOf(root)).toBeUndefined();
-    expect(statusOf(root)).toBe("Replies use this device's own voice.");
+    expect(rowNodes(root)).toEqual([]);
   });
 
-  test("a stored preset on a device-voice shell is explained there too", async () => {
+  test("a stored preset on a device-voice shell is hidden and left stored", async () => {
     const storage = memoryStorage({ readAloudBundledVoice: "bf_emma" });
     const root = await renderControl(
       phoneEngine([{ name: "Phone voice", lang: "en", localService: true }]),
@@ -432,7 +435,7 @@ describe("the voice row on a phone", () => {
     );
 
     expect(selectOf(root)).toBeUndefined();
-    expect(statusOf(root)).toBe("Emma is a desktop voice, so replies use this device's voice.");
+    expect(rowNodes(root)).toEqual([]);
     expect(JSON.parse(storage.values.get(M1_PREFERENCES_STORAGE_KEY) ?? "")).toMatchObject({
       readAloudBundledVoice: "bf_emma"
     });
@@ -566,5 +569,23 @@ describe("voice locked by plan or loading state", () => {
       await settle();
     });
     expect(selectOf(root).props.value).not.toBe("cloud");
+  });
+
+  test("a locked phone still shows no non-configurable voice row", async () => {
+    let root!: ReactTestRenderer;
+    await act(async () => {
+      root = create(
+        <ReadAloudVoiceControl
+          engine={phoneEngine([{ name: "Phone voice", lang: "en", localService: true }])}
+          storage={memoryStorage()}
+          voiceLocked
+        />
+      );
+    });
+    await act(async () => {
+      await settle();
+    });
+    expect(selectOf(root)).toBeUndefined();
+    expect(root.root.findAll((node) => node.props.label === "Voice")).toEqual([]);
   });
 });

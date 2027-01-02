@@ -8,13 +8,11 @@
  * this row, so the platform engine appears as one entry — `Device voice` — that
  * pins the engine rather than a list of voices to choose from.
  *
- * The row is present on every shell that can speak by any path, and it names the
- * voice that will actually read. A desktop with a working bundle offers the eight
- * presets, `Device voice` and the cloud voice. A phone whose service is reachable
- * has one voice and no choice to make, so the row names `Sealed service`. A
- * phone that cannot reach the service, the browser, and iOS name `Device voice`,
- * because that is what reads there. Only a shell with no voice at all shows no
- * row.
+ * The row renders only when there is a real choice to make: a shell carrying the
+ * bundle offers its presets, `Device voice` and the cloud voice, and a bundle
+ * that refuses still offers `Device voice` and the cloud voice. A phone or any
+ * other non-bundled shell has no picker to show, so the control renders no row
+ * at all instead of a static statement of the voice it happens to use.
  *
  * The cloud voice is the one off-device path: the reply text goes to the sealed
  * service to be synthesised, exactly as it already goes there to be inferred.
@@ -103,60 +101,16 @@ export function ReadAloudVoiceControl({
   // spoken is not a choice, it is a sentence about a voice the reply will never
   // use.
   const presets = bundled.available === true ? voices : NO_PRESETS;
-  // The sealed service, when this shell says it is what speaks: a phone publishes
-  // it as the app's own voice while the service is reachable on an English page.
-  const serviceVoice = readAloud.voices.some((voice) => voice.appVoice === true);
-  // The platform's own voice. Every shell that can speak has one: the webview's
-  // synthesiser, iOS's, Android's `TextToSpeech`, the desktop's installed voices.
-  // It is what reads when the bundle refuses, when the service is unreachable,
-  // and on a page the bundled English voice cannot read.
-  const deviceVoice = readAloud.voices.some(
-    (voice) => voice.appVoice !== true && voice.localService === true
-  );
-  // A shell that can speak by any path gets a row: the voice it will use is
-  // always nameable, so hiding the row would hide a voice that exists. Only a
-  // shell with no voice at all — no bundle, no service, no platform voice — has
-  // nothing to say.
-  if (!bundled.supported && !serviceVoice && !deviceVoice) return null;
   // A build that carries the bundle has not answered yet. The row appears with
   // the answer, so it never names one voice for a moment and then reorders
   // itself under the reader's finger.
   if (bundled.supported && bundled.available === null) return null;
 
-  // With no bundle to choose from, the shell has one voice and the row names it
-  // instead of offering a select between spellings of it. The phone's is the
-  // sealed service, whose sentence says the reply text leaves the device; every
-  // other shell's is the platform's own.
-  if (presets.length === 0 && !bundled.supported) {
-    const sentence = voiceLocked
-      ? (voiceLockedHint ?? VOICE_PLAN_HINT)
-      : serviceVoice
-        ? storedName !== null
-          ? `${bundledVoiceLabel(storedName)} is a desktop voice, so replies use the cloud voice.`
-          : "Spoken by the cloud voice: the reply text is sent off this device."
-        : storedName !== null
-          ? `${bundledVoiceLabel(storedName)} is a desktop voice, so replies use this device's voice.`
-          : "Replies use this device's own voice.";
-    return (
-      <SettingRow
-        label="Voice"
-        labelId="m1-settings-bundled-voice-label"
-        hint={
-          <span
-            id={VOICE_NOTE_ID}
-            aria-live="polite"
-            data-testid="m1-settings-bundled-voice-status"
-          >
-            {sentence}
-          </span>
-        }
-      >
-        <span className="truncate text-m1-sm text-m1-ink-2">
-          {serviceVoice ? "Cloud voice" : "Device voice"}
-        </span>
-      </SettingRow>
-    );
-  }
+  // Only a shell with a picker gets a row: without the bundle there is no list
+  // of voices to choose from, so the row would state a voice without letting
+  // the reader change anything. A phone or other non-bundled shell renders
+  // nothing here and leaves any stored preset untouched.
+  if (presets.length === 0 && !bundled.supported) return null;
 
   const current = readAloud.bundledSpeaker ?? readAloud.bundledDefaultSpeaker;
   const defaultName = voices.find((voice) => voice.index === readAloud.bundledDefaultSpeaker)?.name;

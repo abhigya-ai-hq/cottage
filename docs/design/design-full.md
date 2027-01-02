@@ -117,14 +117,13 @@ secondary line is `small`; an uppercase label is `micro`. A component never
 takes a title step from its caller: the step belongs to the role.
 
 **Settings is the one documented scale exception.** It is a panel on the desk,
-not a headline, so it runs 22 / 15 / 13 instead of the full scale: the page
-`<h1>` is `heading` (22 px), a section heading, a row label and an inline
-dialog title are 15 px (`text-m1-body`), and a hint, a section note and
-metadata are 13 px (`text-m1-xs`). The hierarchy is carried by weight and
-spacing, never by a fourth size, and no other surface may borrow this one.
-Every other page `<h1>` stays `display`; `src/m1/tokens.test.ts` asserts that,
-the Settings 22/15/13 split, and that no heading outside Settings takes the
-`body` or `xs` step.
+not a headline, so it runs 15 / 13 instead of the full scale and has no page
+`<h1>`: a section heading, a row label and an inline dialog title are 15 px
+(`text-m1-body`), and a hint, a section note and metadata are 13 px
+(`text-m1-xs`). The hierarchy is carried by weight and spacing, never by a
+fourth size, and no other surface may borrow this one. Every other page `<h1>`
+stays `display`; `src/m1/tokens.test.ts` asserts that, the Settings 15/13
+split, and that no heading outside Settings takes the `body` or `xs` step.
 
 - Measure: 50–75 characters at the **standard** text size. Target ~65. The
   larger steps scale the type but not the reading column, so the measure

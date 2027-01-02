@@ -260,12 +260,10 @@ describe("the type roles", () => {
       expect(titles.filter((tag) => !/\btext-m1-display\b/.test(tag))).toEqual([]);
     }
 
-    // Settings is the one documented exception: its own 22/15/13 scale, with
-    // the page <h1> at `heading`. A climb back to `display` fails here.
+    // Settings is the one documented scale exception: its own 15/13 scale
+    // with no page <h1>; each tab starts at its section heading.
     const settings = source("src/m1/settings/M1SettingsPage.tsx");
-    const title = /<h1\b[\s\S]{0,400}?id="m1-settings-title"[\s\S]{0,400}?>/.exec(settings);
-    expect(title?.[0]).toContain("text-m1-heading");
-    expect(title?.[0]).not.toContain("text-m1-display");
+    expect(settings).not.toMatch(/<h1\b/);
   });
 
   test("a sheet, dialog or alert title uses the title step", () => {
@@ -274,7 +272,11 @@ describe("the type roles", () => {
     expect(
       headingTags(source("src/m1/ui/M1Sheet.tsx")).every((tag) => tag.includes("text-m1-title"))
     ).toBe(true);
-    expect(source("src/m1/M1App.tsx")).toMatch(/<AlertDialogTitle[\s\S]{0,300}?text-m1-title/);
+    // The shared alert dialog carries the title step in its default class, so
+    // a caller does not have to restate it.
+    expect(source("src/components/ui/alert-dialog.tsx")).toMatch(
+      /<AlertDialogPrimitive\.Title[\s\S]{0,200}?text-m1-title/
+    );
 
     for (const file of ["src/m1/link/LinkDeviceScreen.tsx", "src/m1/link/AddDeviceScreen.tsx"]) {
       const tags = headingTags(source(file));

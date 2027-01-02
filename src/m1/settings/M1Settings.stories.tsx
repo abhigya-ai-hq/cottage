@@ -381,9 +381,8 @@ const DEVICE_STORY_ENFORCEMENT: DeviceEnforcementPort = {
  * The Settings frame runs on the bundled engine: the names are the eight
  * curated presets the shell reports, with their indices in the shipped
  * `voices.bin`, because a story cannot load the model and stands in for its
- * answer. A phone has no model and no presets, so its row names the one voice it
- * has, the sealed service's, instead of offering a choice; this frame is the
- * desktop one.
+ * answer. A phone has no model and no presets, so it has no voice picker to
+ * show and renders no voice row; this frame is the desktop one.
  */
 const STORY_BUNDLED: SpeechOutput = {
   availability: async () => ({
@@ -571,7 +570,7 @@ export const Default: Story = {
  * The same page one text step up. The text-size mechanism scales every rem
  * spacing as well as type, so this is the state where a row can outgrow the
  * page. It gets its own reference frame instead of being trusted to the
- * Standard captures.
+ * Small captures.
  */
 export const LargerText: Story = {
   name: "Settings — larger text",

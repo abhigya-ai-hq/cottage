@@ -467,6 +467,34 @@ test("New thread uses the quiet selected wash only while its own surface is on s
   active.unmount();
 });
 
+test("the sidebar wordmark starts a new thread from chat and settings", () => {
+  let newChats = 0;
+  const onNewChat = () => {
+    newChats += 1;
+  };
+  const root = renderSidebar({ onNewChat });
+  const wordmark = root.root.findByProps({ "data-testid": "m1-sidebar-wordmark" });
+  expect(wordmark.findByProps({ "aria-label": "Cottage" })).toBeDefined();
+  expect(wordmark.props["aria-label"]).toBe("Cottage, new thread");
+  expect(wordmark.props.className).toContain("min-h-11");
+  expect(wordmark.props.className).toContain("md:min-h-8");
+  act(() => {
+    wordmark.props.onClick();
+  });
+  expect(newChats).toBe(1);
+  root.unmount();
+
+  const settings = renderSidebar({
+    onNewChat,
+    settings: { active: "data", onSelect: () => {}, onBack: () => {} }
+  });
+  act(() => {
+    settings.root.findByProps({ "data-testid": "m1-sidebar-wordmark" }).props.onClick();
+  });
+  expect(newChats).toBe(2);
+  settings.unmount();
+});
+
 test("the desktop rail is a flush column and the phone drawer shares its surface", () => {
   const tokensOf = (className: string): Set<string> => new Set(className.split(/\s+/));
 

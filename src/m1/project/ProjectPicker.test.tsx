@@ -101,10 +101,7 @@ test("project menu lists only local projects and selects one", async () => {
   const root = await render({ onSelectProject: (id) => (picked = id) });
   await act(async () => trigger(root).props.onClick());
   const rows = root.root.findAllByProps({ role: "menuitemradio" });
-  expect(rows.map((row) => visibleText(row))).toEqual([
-    "No projectApp-managed folder",
-    "Atlas/Projects/atlas"
-  ]);
+  expect(rows.map((row) => visibleText(row))).toEqual(["No project", "Atlas/Projects/atlas"]);
   expect(rows[0]!.props["aria-checked"]).toBe(true);
   await act(async () => rows[1]!.props.onClick());
   expect(picked).toBe("atlas");
@@ -119,9 +116,7 @@ test("a host target hides this-device projects and shows only its own", async ()
   });
   await act(async () => trigger(root).props.onClick());
   const rows = root.root.findAllByProps({ role: "menuitemradio" });
-  expect(rows.map((row) => visibleText(row))).toEqual([
-    "No projectApp-managed folder on Studio Mac"
-  ]);
+  expect(rows.map((row) => visibleText(row))).toEqual(["No project"]);
   expect(
     visibleText(root.root.findByProps({ "data-testid": "m1-project-picker-menu" }))
   ).not.toContain("Atlas");
@@ -139,7 +134,7 @@ test("a host project leaves No project unchecked and keeps the separator", async
   await act(async () => trigger(root).props.onClick());
   const rows = root.root.findAllByProps({ role: "menuitemradio" });
   expect(rows).toHaveLength(2);
-  expect(visibleText(rows[0])).toBe("No projectApp-managed folder on Studio Mac");
+  expect(visibleText(rows[0])).toBe("No project");
   expect(rows[0]!.props["aria-checked"]).toBe(false);
   expect(rows[1]!.props["aria-checked"]).toBe(true);
   expect(root.root.findAllByProps({ role: "separator" })).toHaveLength(1);
@@ -155,7 +150,7 @@ test("an SSH target lists projects saved on that alias", async () => {
   await act(async () => trigger(root).props.onClick());
   const rows = root.root.findAllByProps({ role: "menuitemradio" });
   expect(rows).toHaveLength(2);
-  expect(visibleText(rows[0])).toBe("No projectApp-managed folder on studio");
+  expect(visibleText(rows[0])).toBe("No project");
   expect(visibleText(rows[1])).toContain("Pilot renewal");
   expect(visibleText(rows[1])).toContain("/home/reader/pilot");
   await act(async () => rows[0]!.props.onClick());
@@ -279,10 +274,7 @@ test("compact opens the same menu rows and project actions", async () => {
   expect(menu.props.style).toEqual({ left: 0 });
   expect(menu.props.className).toContain("bottom-[calc(100%+0.5rem)]");
   const rows = root.root.findAllByProps({ role: "menuitemradio" });
-  expect(rows.map((row) => visibleText(row))).toEqual([
-    "No projectApp-managed folder",
-    "Atlas/Projects/atlas"
-  ]);
+  expect(rows.map((row) => visibleText(row))).toEqual(["No project", "Atlas/Projects/atlas"]);
   expect(rows[0]!.props["aria-checked"]).toBe(true);
   await act(async () => rows[1]!.props.onClick());
   expect(picked).toBe("atlas");
