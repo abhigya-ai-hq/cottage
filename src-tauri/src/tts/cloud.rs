@@ -356,15 +356,18 @@ pub struct Clip {
 
 /// Why a sentence did not come back.
 ///
-/// Every variant but [`CloudError::Cancelled`] falls back to the bundled engine
-/// for that sentence. Cancellation does not: a stop means stop, not "speak it
-/// on the device instead".
+/// Every variant but [`CloudError::Cancelled`] and [`CloudError::UsageDenied`]
+/// falls back to the bundled engine for that sentence. Cancellation does not:
+/// a stop means stop, not "speak it on the device instead". A plan denial does
+/// not either: it must stop read-aloud with the plan notice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CloudError {
     /// The reply was stopped while this sentence was in flight.
     Cancelled,
     /// Nobody is signed in, so there is no token to send.
     SignedOut,
+    /// The signed-in plan does not include the cloud voice.
+    UsageDenied,
     /// The proxy or the network did not answer inside the budget.
     Unreachable,
     /// The service answered, and the answer was a refusal.
@@ -382,6 +385,7 @@ impl CloudError {
         match self {
             Self::Cancelled => "the reply was stopped",
             Self::SignedOut => "nobody is signed in",
+            Self::UsageDenied => "the voice service is not included in this plan",
             Self::Unreachable => "the voice service did not answer",
             Self::Refused => "the voice service refused the sentence",
             Self::Unreadable => "the voice service returned unplayable audio",
@@ -507,7 +511,16 @@ impl ExchangeTrace {
 fn map_core_error(error: CoreError) -> CloudError {
     match error {
         CoreError::Cancelled => CloudError::Cancelled,
-        CoreError::Sealed { code, status } if code == "unauthorized" || status == 401 => {
+        CoreError::Sealed { code, .. } if code == "usage_denied" => CloudError::UsageDenied,
+        CoreError::Sealed { code, .. } if code == "usage_sink_unavailable" => {
+            CloudError::Unreachable
+        }
+        CoreError::Sealed { code, status }
+            if code == "entitlement_required"
+                || code == "unauthorized"
+                || status == 401
+                || status == 402 =>
+        {
             CloudError::SignedOut
         }
         CoreError::Sealed { .. } => CloudError::Refused,
@@ -796,8 +809,10 @@ impl CloudService {
                 return Err(error);
             }
             // A stop is not a failure to retry, and not one to fall back from.
-            if answered.as_ref().err() == Some(&CloudError::Cancelled) {
-                return Err(CloudError::Cancelled);
+            match answered.as_ref().err() {
+                Some(&CloudError::Cancelled) => return Err(CloudError::Cancelled),
+                Some(&CloudError::UsageDenied) => return Err(CloudError::UsageDenied),
+                _ => {}
             }
             let retryable = !emitted_audio
                 && match &answered {
@@ -1318,6 +1333,8 @@ impl CloudPool {
                 }
                 // A stop is not a fallback: the sentence was cut, not refused.
                 Err(CloudError::Cancelled) => return Err(CANCELLED.to_string()),
+                // A plan denial is not a fallback either: read-aloud stops.
+                Err(CloudError::UsageDenied) => return Err(USAGE_DENIED.to_string()),
                 Err(error) => {
                     let Some(fallback) = self.fallback.as_ref() else {
                         return Err(format!("failed: {}", error.reason()));
@@ -1421,6 +1438,12 @@ impl CloudPool {
                     }
                     return Err(CANCELLED.to_string());
                 }
+                Err(CloudError::UsageDenied) => {
+                    if let Some(error) = emit_error {
+                        return Err(error);
+                    }
+                    return Err(USAGE_DENIED.to_string());
+                }
                 Err(error) => {
                     if let Some(error) = emit_error {
                         return Err(error);
@@ -1454,6 +1477,10 @@ impl CloudPool {
 /// The marker a cancelled pool returns, so the reply wrapper can tell a stop
 /// from a failure without reading the service's error.
 pub const CANCELLED: &str = "cancelled";
+
+/// The marker a usage-denied pool returns, so read-aloud stops with the plan
+/// notice instead of falling back or reporting a generic failure.
+pub const USAGE_DENIED: &str = "tts-usage-denied";
 
 impl super::SynthesisPool for CloudPool {
     fn width(&self) -> usize {
@@ -1810,6 +1837,82 @@ mod tests {
     }
 
     #[test]
+    fn usage_denied_stops_with_plan_code_and_never_falls_back() {
+        let service = ScriptedService::replies(vec![Err(CloudError::UsageDenied)]);
+        let fallback = Scripted::replies(|_| Err("fallback must not run".to_string()));
+        let pool = CloudPool::new(service.clone(), Some(fallback), job());
+        assert_eq!(
+            pool.synthesize(0, "One. Two.", 3),
+            Err(USAGE_DENIED.to_string())
+        );
+        assert_eq!(service.asked(), vec!["One."]);
+
+        let service = ScriptedService::replies(vec![Ok(clip(0.5)), Err(CloudError::UsageDenied)]);
+        let fallback = Scripted::replies(|_| Err("fallback must not run".to_string()));
+        let pool = CloudPool::new(service.clone(), Some(fallback), job());
+        let mut emitted = Vec::new();
+        let result = pool.synthesize_lead_streaming("One. Two.", 3, &mut |pcm| {
+            emitted.extend_from_slice(&pcm);
+            Ok(())
+        });
+        assert_eq!(result, Err(USAGE_DENIED.to_string()));
+        assert_eq!(service.asked(), vec!["One.", "Two."]);
+        assert!(!emitted.is_empty(), "the first sentence had already played");
+    }
+
+    #[test]
+    fn sealed_codes_map_to_usage_and_auth_categories() {
+        for (error, expected) in [
+            (
+                CoreError::Sealed {
+                    code: "usage_denied".to_string(),
+                    status: 402,
+                },
+                CloudError::UsageDenied,
+            ),
+            (
+                CoreError::Sealed {
+                    code: "usage_sink_unavailable".to_string(),
+                    status: 503,
+                },
+                CloudError::Unreachable,
+            ),
+            (
+                CoreError::Sealed {
+                    code: "entitlement_required".to_string(),
+                    status: 402,
+                },
+                CloudError::SignedOut,
+            ),
+            (
+                CoreError::Sealed {
+                    code: "unauthorized".to_string(),
+                    status: 401,
+                },
+                CloudError::SignedOut,
+            ),
+            (
+                CoreError::Sealed {
+                    code: "other".to_string(),
+                    status: 402,
+                },
+                CloudError::SignedOut,
+            ),
+            (
+                CoreError::Sealed {
+                    code: "other".to_string(),
+                    status: 400,
+                },
+                CloudError::Refused,
+            ),
+        ] {
+            assert_eq!(map_core_error(error.clone()), expected, "{error:?}");
+        }
+        assert_eq!(map_core_error(CoreError::Cancelled), CloudError::Cancelled);
+        assert_eq!(map_core_error(CoreError::Network), CloudError::Unreachable);
+    }
+
+    #[test]
     fn both_failing_is_the_replys_failure() {
         let service = ScriptedService::replies(vec![Err(CloudError::Unreachable)]);
         let fallback = Scripted::replies(|_| Err("runtime-missing".to_string()));
@@ -2104,6 +2207,44 @@ mod tests {
         let core = Arc::new(crate::core_proxy::test_support::MockCore::new());
         core.script_sealed_error("unauthorized", 401);
         core.script_sealed_error("unauthorized", 401);
+        let service = sealed_service_with(core.clone());
+        assert_eq!(
+            service.speak("One.", &AtomicBool::new(false)).err(),
+            Some(CloudError::SignedOut)
+        );
+        assert_eq!(core.calls().len(), 2, "one retry inside the budget");
+    }
+
+    #[test]
+    fn sealed_speech_usage_denied_is_not_retried_and_maps_to_plan_denial() {
+        let core = Arc::new(crate::core_proxy::test_support::MockCore::new());
+        core.script_sealed_error("usage_denied", 402);
+        let service = sealed_service_with(core.clone());
+        assert_eq!(
+            service.speak("One.", &AtomicBool::new(false)).err(),
+            Some(CloudError::UsageDenied)
+        );
+        assert_eq!(core.calls().len(), 1, "a plan denial is not retried");
+    }
+
+    #[test]
+    fn sealed_speech_usage_sink_unavailable_is_retried_as_unavailable() {
+        let core = Arc::new(crate::core_proxy::test_support::MockCore::new());
+        core.script_sealed_error("usage_sink_unavailable", 503);
+        core.script_sealed_error("usage_sink_unavailable", 503);
+        let service = sealed_service_with(core.clone());
+        assert_eq!(
+            service.speak("One.", &AtomicBool::new(false)).err(),
+            Some(CloudError::Unreachable)
+        );
+        assert_eq!(core.calls().len(), 2, "one retry inside the budget");
+    }
+
+    #[test]
+    fn sealed_speech_auth_402_maps_signed_out() {
+        let core = Arc::new(crate::core_proxy::test_support::MockCore::new());
+        core.script_sealed_error("entitlement_required", 402);
+        core.script_sealed_error("entitlement_required", 402);
         let service = sealed_service_with(core.clone());
         assert_eq!(
             service.speak("One.", &AtomicBool::new(false)).err(),
