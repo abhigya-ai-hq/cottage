@@ -44,8 +44,8 @@ export const panelRow = "px-4 py-4";
  * A grouped block of settings: one surface, one hairline frame, a hairline
  * between rows, and the same 16 px inset on every row. The panel owns the row
  * padding and the divider so a row cannot be one size on Data and another on
- * Account. `Children.toArray` drops an absent conditional row, so a branch that
- * renders nothing never leaves an empty box behind.
+ * Account. `Children.toArray` drops a direct absent conditional, and a row
+ * component that renders nothing is collapsed because its wrapper is empty.
  */
 export function Panel({ children, className }: { children: ReactNode; className?: string }) {
   return (
@@ -57,7 +57,10 @@ export function Panel({ children, className }: { children: ReactNode; className?
     >
       {Children.toArray(children).map((child, index) => (
         // The rows are a fixed, ordered list; the index is their identity.
-        <div key={index} className={cn(panelRow, index > 0 && "border-t border-m1-line")}>
+        <div
+          key={index}
+          className={cn(panelRow, index > 0 && "border-t border-m1-line", "empty:hidden")}
+        >
           {child}
         </div>
       ))}
