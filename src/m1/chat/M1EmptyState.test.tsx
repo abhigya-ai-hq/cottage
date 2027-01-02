@@ -23,7 +23,7 @@ function classNames(node: { props: { className?: string } }): string {
   return node.props.className ?? "";
 }
 
-test("the start sheet centres the seal above an all-ink headline", () => {
+test("the start sheet centres the headline with no brand mark", () => {
   let root!: ReturnType<typeof create>;
   act(() => {
     root = create(<M1EmptyState reduceMotion />);
@@ -37,19 +37,8 @@ test("the start sheet centres the seal above an all-ink headline", () => {
   expect(classNames(sheet)).not.toContain("mt-");
   expect(classNames(sheet)).not.toContain("mb-");
 
-  const seal = root.root.findByProps({ "data-testid": "m1-start-seal" });
-  expect(seal.props["aria-hidden"]).toBe("true");
-  expect(classNames(seal)).toContain("h-10");
-  expect(classNames(seal)).toContain("w-10");
-  const marks = seal.findAllByType("img");
-  expect(marks).toHaveLength(2);
-  expect(marks.map((mark) => mark.props.src)).toEqual([
-    "/brand/cottage-mark-light.svg",
-    "/brand/cottage-mark-dark.svg"
-  ]);
-  expect(marks.map((mark) => mark.props.alt)).toEqual(["", ""]);
-  expect(classNames(marks[0])).toContain("dark:hidden");
-  expect(classNames(marks[1])).toContain("dark:block");
+  expect(root.root.findAllByProps({ "data-testid": "m1-start-seal" })).toHaveLength(0);
+  expect(root.root.findAllByType("img")).toHaveLength(0);
 
   const heading = root.root.findByType("h1");
   expect(heading.props.id).toBe("m1-start-title");

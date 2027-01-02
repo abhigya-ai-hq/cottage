@@ -5,10 +5,10 @@ export const M1_START_COPY = {
 } as const;
 
 /**
- * The one entrance on the sheet. One soft settle for the seal and headline,
- * on the existing motion tokens; the composer never moves — it is the
- * instrument, not the content — and keyboard-driven navigation into a cleared
- * chat does not replay it (see `entrancePlayed`).
+ * The one entrance on the sheet. One soft settle for the headline, on the
+ * existing motion tokens; the composer never moves — it is the instrument, not
+ * the content — and keyboard-driven navigation into a cleared chat does not
+ * replay it (see `entrancePlayed`).
  */
 export const M1_ENTRANCE = {
   /** How far the hero rises, in px. Small enough to read as a settle. */
@@ -69,9 +69,9 @@ export interface M1EmptyStateProps {
 }
 
 /**
- * The start sheet is the quiet top of the empty chat: the official fingerprint
- * mark and one all-ink question. The composer and its context tray are composed
- * next to it by the chat surface, so the hero only carries the greeting.
+ * The start sheet is the quiet top of the empty chat: one all-ink question. The
+ * composer and its context tray are composed next to it by the chat surface, so
+ * the hero only carries the greeting.
  */
 export function M1EmptyState({ reduceMotion }: M1EmptyStateProps) {
   const still = reduceMotion ?? prefersReducedMotion();
@@ -109,24 +109,6 @@ export function M1EmptyState({ reduceMotion }: M1EmptyStateProps) {
       className="flex w-full flex-col items-center gap-4 text-center landscape-short:gap-3"
     >
       <div data-m1-entrance="hero" style={entrance(0)} className="flex flex-col items-center gap-4">
-        <span
-          data-testid="m1-start-seal"
-          aria-hidden="true"
-          className="inline-flex h-10 w-10 shrink-0 items-center justify-center"
-        >
-          <img
-            src="/brand/cottage-mark-light.svg"
-            alt=""
-            draggable={false}
-            className="block h-10 w-auto select-none dark:hidden"
-          />
-          <img
-            src="/brand/cottage-mark-dark.svg"
-            alt=""
-            draggable={false}
-            className="hidden h-10 w-auto select-none dark:block"
-          />
-        </span>
         <h1
           id="m1-start-title"
           className="max-w-[22ch] text-balance font-sans text-m1-display font-semibold tracking-[-0.03em] text-m1-ink md:text-m1-hero"
