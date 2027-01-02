@@ -70,6 +70,7 @@ values and the scope boundary are in
 - Do not run a design pass.
 - Do not restyle a screen to "freshen" it.
 - Do not treat an existing screen as evidence that the direction is unresolved.
+- Never add or reintroduce the circular seal mark (ring, centre dot, short tail; formerly `M1Seal`) anywhere in the app.
 
 A change to this direction requires a new file in `docs/design/` approved in
 review — not a commit message, not a prompt.

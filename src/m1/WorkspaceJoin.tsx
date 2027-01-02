@@ -10,7 +10,6 @@
 import { useId, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { M1Button } from "./ui/M1Button";
-import { M1Seal } from "./ui/M1Seal";
 import { cn } from "@/utils/utils";
 import type { WorkspaceDevice } from "./workspaceAccess";
 import {
@@ -49,8 +48,7 @@ export function WorkspaceJoin({
 
   return (
     <section data-testid="m1-workspace-gate" data-join-surface="true" className="w-full">
-      <M1Seal state="neutral" size={24} />
-      <div className="mt-4 flex flex-col gap-2">
+      <div className="flex flex-col gap-2">
         <h1 className="text-balance font-sans text-m1-display font-semibold leading-[2.375rem] tracking-[-0.022em] text-m1-ink">
           Your account is already set up
         </h1>
