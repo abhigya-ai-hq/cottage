@@ -7685,6 +7685,9 @@ describe("workspace join and read-only reset", () => {
     expect(t.indexOf("Chrome on macOS")).toBeLessThan(t.indexOf("Safari on iPhone"));
     expect(t).not.toContain("Create account");
     expect(t).not.toContain("Start using Cottage");
+    const wordmark = root.root.findByProps({ "aria-label": "Cottage" });
+    expect(wordmark.props.className).toContain("mb-4");
+    expect(wordmark.props.className).not.toContain("mb-8");
 
     const toggle = root.root
       .findAllByType("button")
