@@ -1,5 +1,6 @@
 import { beforeEach, expect, jest, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { StrictMode } from "react";
 import type { PointerEvent as ReactPointerEvent, ReactElement } from "react";
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from "react-test-renderer";
 import {
@@ -10,7 +11,7 @@ import {
   type VerificationReport
 } from "./coreProxy";
 import type { AuthPort } from "@/ports/auth";
-import type { BillingPort, BillingTeamPort } from "@/ports/billing";
+import type { BillingOverview, BillingPlan, BillingPort, BillingTeamPort } from "@/ports/billing";
 import { AuthFailure } from "@/ports/auth";
 import {
   M1Chat,
@@ -74,6 +75,8 @@ import {
 } from "@/adapters/native/workspaceOpen";
 import type { DeviceCertificateNoticeCopy } from "./deviceCertificateCopy";
 import { appBackStack } from "./backStack";
+import { pendingReferralCode } from "./referral/attribution";
+import { formatOfferMoment } from "./plan/offers/offerCopy";
 
 const CODE_DIGEST = "ab".repeat(32);
 const TEST_USER = "user-1";
@@ -385,6 +388,7 @@ function accountAuth(initial: string | null): AuthPort {
 
 beforeEach(() => {
   clearToken();
+  pendingReferralCode.clear();
 });
 
 class MemoryStorage implements ConversationStorage {
@@ -3586,8 +3590,10 @@ test("uses the minted entitlement token and shows the unentitled gate", async ()
   });
 
   expect(root.root.findAllByProps({ "data-testid": "m1-auth-state-unentitled" })).toHaveLength(1);
-  expect(text(root)).toContain("This account can't chat yet");
-  expect(text(root)).toContain("Contact the person who invited you.");
+  expect(text(root)).toContain("This needs a paid plan.");
+  expect(text(root)).toContain("Choose a plan to continue.");
+  expect(text(root)).not.toContain("This account can't chat yet");
+  expect(text(root)).not.toContain("Contact the person who invited you.");
   expect(root.root.findAllByType("textarea")).toHaveLength(0);
   expect(authButton(root, "Sign out")).toBeDefined();
   root.unmount();
@@ -3692,7 +3698,8 @@ test("a proxy 402 shows the unentitled gate and a 503 keeps the chat with safe c
   expect(
     unentitled.root.findAllByProps({ "data-testid": "m1-auth-state-unentitled" })
   ).toHaveLength(1);
-  expect(text(unentitled)).toContain("This account can't chat yet");
+  expect(text(unentitled)).toContain("This needs a paid plan.");
+  expect(text(unentitled)).toContain("Choose a plan to continue.");
   expect(unentitled.root.findAllByType("textarea")).toHaveLength(0);
   // The turn is appended and saved before dispatch, so the gate replaces the
   // chat but does not remove what the person already sent. The settings surface
@@ -4066,7 +4073,9 @@ test("the account footer opens the settings page with real sections and no menu"
   expect(rendered).toContain("Appearance");
   expect(rendered).toContain("Text size");
   expect(rendered).not.toContain("System follows your device");
-  expect(page.findAllByType("a")).toHaveLength(0);
+  expect(
+    page.findAllByType("a").filter((node) => node.props.href !== "mailto:support@cottage.ai")
+  ).toHaveLength(0);
   root.unmount();
 });
 
@@ -4282,7 +4291,9 @@ test("the Devices tab stays honest when the build cannot manage devices", async 
   const page = root.root.findByProps({ "data-testid": "m1-settings-page" });
   expect(page.findAllByProps({ "aria-label": "Sessions" })).toHaveLength(0);
   expect(visibleText(page)).toContain("You can't manage devices in this version.");
-  expect(page.findAllByType("a")).toHaveLength(0);
+  expect(
+    page.findAllByType("a").filter((node) => node.props.href !== "mailto:support@cottage.ai")
+  ).toHaveLength(0);
   root.unmount();
 });
 
@@ -12489,6 +12500,160 @@ function planBilling(usage: "normal" | "low" | "exhausted" = "normal"): BillingP
   };
 }
 
+const CHAT_PLANS: readonly BillingPlan[] = [
+  {
+    id: "free",
+    name: "Free",
+    tagline: "Try Cottage",
+    models: ["GPT-OSS"],
+    prices: null
+  },
+  {
+    id: "pro",
+    name: "Pro",
+    tagline: "For everyday work",
+    models: ["GPT-OSS", "DeepSeek V4.1 Flash", "Gemma 4", "Inkling 2"],
+    prices: {
+      USD: { monthlyMinor: 2900, yearlyMinor: 29900, taxIncluded: false },
+      INR: { monthlyMinor: 353900, yearlyMinor: 3539900, taxIncluded: true }
+    }
+  },
+  {
+    id: "max",
+    name: "Max",
+    tagline: "For power users",
+    models: ["GPT-OSS", "DeepSeek V4.1 Flash", "Gemma 4", "Inkling 2", "Kimi K3.1 Pro", "GLM-5.3"],
+    prices: {
+      USD: { monthlyMinor: 9900, yearlyMinor: 99900, taxIncluded: false },
+      INR: { monthlyMinor: 1207800, yearlyMinor: 12087900, taxIncluded: true }
+    }
+  },
+  {
+    id: "ultra",
+    name: "Ultra",
+    tagline: "For maximum throughput",
+    models: ["GPT-OSS", "DeepSeek V4.1 Flash", "Gemma 4", "Inkling 2", "Kimi K3.1 Pro", "GLM-5.3"],
+    prices: {
+      USD: { monthlyMinor: 19900, yearlyMinor: 199900, taxIncluded: false },
+      INR: { monthlyMinor: 2427800, yearlyMinor: 24287900, taxIncluded: true }
+    }
+  }
+];
+
+const CHAT_TRIAL_END = "2027-01-08T10:30:00.000Z";
+const CHAT_REWARD_END = "2027-01-16T09:30:00.000Z";
+
+function chatSubscription(overrides: Partial<NonNullable<BillingOverview["subscription"]>> = {}) {
+  return {
+    plan: "pro" as const,
+    status: "active" as const,
+    billingCycle: "monthly" as const,
+    currency: "USD" as const,
+    amountMinor: 2900,
+    baseMinor: 2900,
+    taxMinor: 0,
+    taxIncluded: false,
+    currentPeriodEnd: CHAT_TRIAL_END,
+    cancelAtPeriodEnd: false,
+    channel: "razorpay" as const,
+    trialEndsAt: null,
+    ...overrides
+  };
+}
+
+function chatOverview(overrides: Partial<BillingOverview> = {}): BillingOverview {
+  return {
+    plan: "free",
+    subscription: null,
+    usage: { state: "normal", resetsAt: null },
+    plans: CHAT_PLANS,
+    canPurchase: true,
+    manageProvider: null,
+    manageUrl: null,
+    ...overrides
+  };
+}
+
+function chatTrial(overrides: Partial<NonNullable<BillingOverview["trial"]>> = {}) {
+  return {
+    status: "active" as const,
+    eligible: true,
+    days: 7,
+    plan: "pro" as const,
+    consentVersion: "trial-2026-01",
+    endsAt: CHAT_TRIAL_END,
+    firstChargeAt: CHAT_TRIAL_END,
+    ...overrides
+  };
+}
+
+function chatTrialActive(overrides: Partial<BillingOverview> = {}): BillingOverview {
+  return chatOverview({
+    plan: "pro",
+    entitlementSource: "trial",
+    trial: chatTrial(),
+    subscription: chatSubscription({
+      status: "trialing",
+      cancelAtPeriodEnd: false,
+      trialEndsAt: CHAT_TRIAL_END
+    }),
+    components: [{ source: "trial", plan: "pro", state: "normal", resetsAt: CHAT_TRIAL_END }],
+    referral: {
+      enabled: true,
+      canClaim: false,
+      rewards: [],
+      rewardDays: { pro: 15, max: 30, ultra: 60 }
+    },
+    ...overrides
+  });
+}
+
+function chatTrialCanceled(overrides: Partial<BillingOverview> = {}): BillingOverview {
+  return chatTrialActive({
+    trial: chatTrial({ status: "canceled" }),
+    subscription: chatSubscription({
+      status: "trialing",
+      cancelAtPeriodEnd: true,
+      trialEndsAt: CHAT_TRIAL_END
+    }),
+    ...overrides
+  });
+}
+
+function chatFreeReward(overrides: Partial<BillingOverview> = {}): BillingOverview {
+  return chatOverview({
+    plan: "pro",
+    entitlementSource: "reward",
+    referral: {
+      enabled: true,
+      canClaim: false,
+      rewards: [
+        {
+          id: "reward_active",
+          days: 15,
+          originalDays: 15,
+          status: "active",
+          endsAt: CHAT_REWARD_END
+        }
+      ],
+      rewardDays: { pro: 15, max: 30, ultra: 60 }
+    },
+    components: [{ source: "reward", plan: "pro", state: "normal", resetsAt: CHAT_REWARD_END }],
+    ...overrides
+  });
+}
+
+function offerBilling(overview: BillingOverview): BillingPort {
+  return {
+    async getOverview() {
+      return { kind: "ok" as const, overview };
+    },
+    async checkout() {
+      return { kind: "unknown" as const };
+    }
+  };
+}
+
 test("an active Teams workspace shows a Teams plan row and opens the Teams plan summary", async () => {
   const detail = {
     workspace: {
@@ -12589,7 +12754,7 @@ test("the plan page opens from the sidebar row, account menu, and usage notice, 
   expect(tree.root.findAllByProps({ "data-testid": "m1-usage-notice" })).toHaveLength(1);
 
   await act(async () => {
-    button(tree, "Upgrade plan")?.props.onClick({ currentTarget: null });
+    button(tree, "Upgrade")?.props.onClick({ currentTarget: null });
   });
   await settle();
   expect(tree.root.findAllByProps({ "data-testid": "m1-plan-page" })).toHaveLength(1);
@@ -12611,6 +12776,550 @@ test("the plan page opens from the sidebar row, account menu, and usage notice, 
   expect(tree.root.findAllByProps({ "data-testid": "m1-plan-page" })).toHaveLength(1);
   expect(tree.root.findAllByProps({ role: "menu" })).toHaveLength(0);
   tree.unmount();
+});
+
+test("an active trial shows Pro trial, its allowance notice, and an Upgrade action only when a higher plan exists", async () => {
+  const tree = await render({
+    billing: offerBilling(
+      chatTrialActive({
+        usage: { state: "low", resetsAt: CHAT_TRIAL_END },
+        components: [{ source: "trial", plan: "pro", state: "low", resetsAt: CHAT_TRIAL_END }]
+      })
+    ),
+    storage: null,
+    conversationStorage: null
+  });
+  await settle();
+
+  const row = tree.root.findByProps({ "data-testid": "m1-sidebar-plan" });
+  expect(visibleText(row)).toContain("Pro trial");
+  expect(visibleText(row)).toContain("Manage");
+  expect(visibleText(row)).not.toContain("Free plan");
+
+  const notice = tree.root.findByProps({ "data-testid": "m1-usage-notice" });
+  expect(visibleText(notice)).toContain("Trial allowance running low");
+  expect(visibleText(notice)).toContain("Ends January 8, 2027");
+  expect(visibleText(notice)).not.toContain("Resets");
+  expect(visibleText(notice)).toContain("Upgrade");
+  await act(async () => {
+    button(tree, "Account and settings")?.props.onClick();
+  });
+  expect(visibleText(tree.root.findByProps({ "data-testid": "m1-account-menu-plan" }))).toContain(
+    "Pro trial"
+  );
+  tree.unmount();
+});
+
+test("a canceled trial keeps Pro trial until its exact end moment", async () => {
+  const tree = await render({
+    billing: offerBilling(chatTrialCanceled()),
+    storage: null,
+    conversationStorage: null
+  });
+  await settle();
+  const row = tree.root.findByProps({ "data-testid": "m1-sidebar-plan" });
+  expect(visibleText(row)).toContain("Pro trial");
+  expect(visibleText(row)).toContain(
+    `Canceled — ends ${formatOfferMoment(CHAT_TRIAL_END, "en-US")}`
+  );
+  expect(visibleText(row)).not.toMatch(/Free plan|Upgrade/);
+  expect(tree.root.findAllByProps({ "data-testid": "m1-usage-notice" })).toHaveLength(0);
+  tree.unmount();
+});
+
+test("a canceled trial low allowance uses Ends, not Resets", async () => {
+  const tree = await render({
+    billing: offerBilling(
+      chatTrialCanceled({
+        usage: { state: "low", resetsAt: CHAT_TRIAL_END },
+        components: [{ source: "trial", plan: "pro", state: "low", resetsAt: CHAT_TRIAL_END }]
+      })
+    ),
+    storage: null,
+    conversationStorage: null
+  });
+  await settle();
+  const notice = tree.root.findByProps({ "data-testid": "m1-usage-notice" });
+  expect(visibleText(notice)).toContain("Trial allowance running low");
+  expect(visibleText(notice)).toContain("Ends January 8, 2027");
+  expect(visibleText(notice)).not.toContain("Resets");
+  tree.unmount();
+});
+
+test("a referral reward shows Pro with Referral days and never a Free plan upgrade", async () => {
+  const tree = await render({
+    billing: offerBilling(
+      chatFreeReward({
+        usage: { state: "low", resetsAt: null },
+        components: [{ source: "reward", plan: "pro", state: "normal", resetsAt: CHAT_REWARD_END }]
+      })
+    ),
+    storage: null,
+    conversationStorage: null
+  });
+  await settle();
+  const row = tree.root.findByProps({ "data-testid": "m1-sidebar-plan" });
+  expect(visibleText(row)).toContain("Pro");
+  expect(visibleText(row)).toContain("Referral days");
+  expect(visibleText(row)).not.toMatch(/Free plan|Upgrade/);
+  expect(tree.root.findAllByProps({ "data-testid": "m1-usage-notice" })).toHaveLength(0);
+  await act(async () => {
+    button(tree, "Account and settings")?.props.onClick();
+  });
+  expect(visibleText(tree.root.findByProps({ "data-testid": "m1-account-menu-plan" }))).toContain(
+    "Pro"
+  );
+  tree.unmount();
+});
+
+test("Max with a banked reward shows Max without a reward label", async () => {
+  const tree = await render({
+    billing: offerBilling(
+      chatOverview({
+        plan: "max",
+        billedPlan: "max",
+        entitlementSource: "paid",
+        subscription: chatSubscription({ plan: "max", amountMinor: 9900, baseMinor: 9900 }),
+        components: [{ source: "paid", plan: "max", state: "normal", resetsAt: CHAT_TRIAL_END }],
+        referral: {
+          enabled: true,
+          canClaim: false,
+          rewards: [{ id: "reward_banked", days: 30, originalDays: 30, status: "banked" }],
+          rewardDays: { pro: 15, max: 30, ultra: 60 }
+        }
+      })
+    ),
+    storage: null,
+    conversationStorage: null
+  });
+  await settle();
+  const row = tree.root.findByProps({ "data-testid": "m1-sidebar-plan" });
+  expect(visibleText(row)).toContain("Max plan");
+  expect(visibleText(row)).toContain("Manage");
+  await act(async () => {
+    button(tree, "Account and settings")?.props.onClick();
+  });
+  expect(visibleText(tree.root.findByProps({ "data-testid": "m1-account-menu-plan" }))).toContain(
+    "Max"
+  );
+  tree.unmount();
+});
+
+test("an exhausted trial shows Pro trial ended and Continue with Pro", async () => {
+  const tree = await render({
+    billing: offerBilling(
+      chatTrialActive({
+        usage: { state: "exhausted", resetsAt: CHAT_TRIAL_END },
+        components: [{ source: "trial", plan: "pro", state: "exhausted", resetsAt: CHAT_TRIAL_END }]
+      })
+    ),
+    storage: null,
+    conversationStorage: null
+  });
+  await settle();
+  const row = tree.root.findByProps({ "data-testid": "m1-sidebar-plan" });
+  expect(visibleText(row)).toContain("Pro trial ended");
+  expect(visibleText(row)).toContain("Continue with Pro");
+  const notice = tree.root.findByProps({ "data-testid": "m1-usage-notice" });
+  expect(visibleText(notice)).toContain("Trial allowance reached");
+  const continuePro = button(tree, "Continue with Pro");
+  expect(continuePro).toBeDefined();
+  await act(async () => {
+    continuePro?.props.onClick({ currentTarget: null });
+  });
+  await settle();
+  expect(tree.root.findAllByProps({ "data-testid": "m1-plan-page" })).toHaveLength(1);
+  tree.unmount();
+});
+
+test("a Pro allowance notice says See plans when no higher plan is published", async () => {
+  const tree = await render({
+    billing: offerBilling(
+      chatOverview({
+        plan: "pro",
+        billedPlan: "pro",
+        entitlementSource: "paid",
+        plans: CHAT_PLANS.filter((plan) => plan.id === "free" || plan.id === "pro"),
+        subscription: chatSubscription(),
+        usage: { state: "low", resetsAt: CHAT_TRIAL_END },
+        components: [{ source: "paid", plan: "pro", state: "low", resetsAt: CHAT_TRIAL_END }]
+      })
+    ),
+    storage: null,
+    conversationStorage: null
+  });
+  await settle();
+  const notice = tree.root.findByProps({ "data-testid": "m1-usage-notice" });
+  expect(visibleText(notice)).toContain("Pro allowance running low");
+  expect(visibleText(notice)).toContain("See plans");
+  expect(visibleText(notice)).not.toContain("Upgrade");
+  await act(async () => {
+    button(tree, "See plans")?.props.onClick({ currentTarget: null });
+  });
+  await settle();
+  expect(tree.root.findAllByProps({ "data-testid": "m1-plan-page" })).toHaveLength(1);
+  tree.unmount();
+});
+
+test("the model list shows only the server-appropriate Pro model hint and unlocks it for a reward", async () => {
+  const eligible = await render({
+    billing: offerBilling(
+      chatOverview({
+        entitlementSource: "free",
+        trial: chatTrial({ status: "available" }),
+        components: [{ source: "free", plan: "free", state: "normal", resetsAt: CHAT_TRIAL_END }]
+      })
+    ),
+    connect: async () => catalogConnection,
+    storage: null,
+    conversationStorage: null
+  });
+  await settle();
+  await act(async () => {
+    eligible.root.findByProps({ "data-testid": "m1-model-picker-trigger" }).props.onClick();
+  });
+  await settle();
+  const eligibleHint = eligible.root.findByProps({ "data-testid": "m1-model-hint" });
+  expect(visibleText(eligibleHint)).toBe("Try Pro models free for 7 days");
+  eligible.unmount();
+
+  const ineligible = await render({
+    billing: offerBilling(
+      chatOverview({
+        entitlementSource: "free",
+        trial: chatTrial({ status: "ineligible", eligible: false }),
+        components: [{ source: "free", plan: "free", state: "normal", resetsAt: CHAT_TRIAL_END }]
+      })
+    ),
+    connect: async () => catalogConnection,
+    storage: null,
+    conversationStorage: null
+  });
+  await settle();
+  await act(async () => {
+    ineligible.root.findByProps({ "data-testid": "m1-model-picker-trigger" }).props.onClick();
+  });
+  await settle();
+  expect(visibleText(ineligible.root.findByProps({ "data-testid": "m1-model-hint" }))).toBe(
+    "Pro models come with Pro"
+  );
+  ineligible.unmount();
+
+  const reward = await render({
+    billing: offerBilling(chatFreeReward()),
+    connect: async () => catalogConnection,
+    storage: null,
+    conversationStorage: null
+  });
+  await settle();
+  await act(async () => {
+    reward.root.findByProps({ "data-testid": "m1-model-picker-trigger" }).props.onClick();
+  });
+  await settle();
+  expect(reward.root.findAllByProps({ "data-testid": "m1-model-hint" })).toHaveLength(0);
+  expect(text(reward)).not.toContain("Pro models come with Pro");
+  expect(text(reward)).not.toContain("Try Pro models free for 7 days");
+  reward.unmount();
+});
+
+test("the unentitled gate offers the eligible Pro trial and optional referral field", async () => {
+  const auth = signedInAuth({
+    getSession: async () => ({ userId: "user-1", entitled: true }),
+    mintToken: async () => {
+      throw new AuthFailure("entitlement", 402);
+    }
+  });
+  const root = await render({
+    auth,
+    billing: offerBilling(
+      chatOverview({
+        entitlementSource: "free",
+        trial: chatTrial({ status: "available" }),
+        components: [{ source: "free", plan: "free", state: "normal", resetsAt: CHAT_TRIAL_END }],
+        referral: {
+          enabled: true,
+          canClaim: false,
+          rewards: [],
+          rewardDays: { pro: 15, max: 30, ultra: 60 }
+        }
+      })
+    ),
+    connect: async () => connection,
+    streamChat: fixtureStream,
+    storage: null,
+    conversationStorage: null
+  });
+  await settle();
+  expect(root.root.findAllByProps({ "data-testid": "m1-auth-state-unentitled" })).toHaveLength(1);
+  expect(text(root)).toContain("This needs a paid plan. Choose a plan to continue.");
+  const seeTrial = button(root, "See Pro trial");
+  expect(seeTrial).toBeDefined();
+  expect(button(root, "Have a referral code?")).toBeDefined();
+  await act(async () => {
+    seeTrial?.props.onClick();
+  });
+  await settle();
+  expect(root.root.findAllByProps({ "data-testid": "m1-plan-page" })).toHaveLength(1);
+  root.unmount();
+});
+
+test("trial channel kill switch hides the model hint and See Pro trial gate, while enabled or legacy keeps them", async () => {
+  const unentitled = signedInAuth({
+    getSession: async () => ({ userId: "user-1", entitled: true }),
+    mintToken: async () => {
+      throw new AuthFailure("entitlement", 402);
+    }
+  });
+  const base = chatOverview({
+    entitlementSource: "free",
+    trial: chatTrial({ status: "available" }),
+    components: [{ source: "free", plan: "free", state: "normal", resetsAt: CHAT_TRIAL_END }]
+  });
+  const disabled = await render({
+    auth: unentitled,
+    billing: offerBilling({
+      ...base,
+      capabilities: {
+        trial: { web: false, desktop: true, phone: true },
+        referralAcquisition: true
+      }
+    }),
+    connect: async () => connection,
+    streamChat: fixtureStream,
+    storage: null,
+    conversationStorage: null
+  });
+  await settle();
+  expect(button(disabled, "See Pro trial")).toBeUndefined();
+  disabled.unmount();
+
+  const enabled = await render({
+    auth: unentitled,
+    billing: offerBilling({
+      ...base,
+      capabilities: {
+        trial: { web: true, desktop: false, phone: false },
+        referralAcquisition: true
+      }
+    }),
+    connect: async () => connection,
+    streamChat: fixtureStream,
+    storage: null,
+    conversationStorage: null
+  });
+  await settle();
+  expect(button(enabled, "See Pro trial")).toBeDefined();
+  enabled.unmount();
+
+  const hintDisabled = await render({
+    billing: offerBilling({
+      ...base,
+      capabilities: {
+        trial: { web: false, desktop: true, phone: true },
+        referralAcquisition: true
+      }
+    }),
+    connect: async () => catalogConnection,
+    storage: null,
+    conversationStorage: null
+  });
+  await settle();
+  await act(async () => {
+    hintDisabled.root.findByProps({ "data-testid": "m1-model-picker-trigger" }).props.onClick();
+  });
+  await settle();
+  expect(visibleText(hintDisabled.root.findByProps({ "data-testid": "m1-model-hint" }))).toBe(
+    "Pro models come with Pro"
+  );
+  hintDisabled.unmount();
+});
+
+test("the unentitled gate applies or clears a referral code without leaking it into a later session", async () => {
+  const unentitled = signedInAuth({
+    getSession: async () => ({ userId: "user-1", entitled: true }),
+    mintToken: async () => {
+      throw new AuthFailure("entitlement", 402);
+    }
+  });
+  const overview = chatOverview({
+    entitlementSource: "free",
+    trial: chatTrial({ status: "available" }),
+    components: [{ source: "free", plan: "free", state: "normal", resetsAt: CHAT_TRIAL_END }],
+    capabilities: {
+      trial: { web: true, desktop: true, phone: false },
+      referralAcquisition: true
+    },
+    referral: {
+      enabled: true,
+      canClaim: false,
+      rewards: [],
+      rewardDays: { pro: 15, max: 30, ultra: 60 }
+    }
+  });
+  const billingFor = (result: "applied" | "not_applied") => {
+    const claims: string[] = [];
+    const billing: BillingPort = {
+      ...offerBilling(overview),
+      async claimReferral(code) {
+        claims.push(code);
+        return result === "applied"
+          ? { kind: "applied" as const }
+          : { kind: "not_applied" as const };
+      }
+    };
+    return { billing, claims };
+  };
+
+  const applied = billingFor("applied");
+  const root = await render({
+    auth: unentitled,
+    billing: applied.billing,
+    connect: async () => connection,
+    streamChat: fixtureStream,
+    storage: null,
+    conversationStorage: null
+  });
+  await settle();
+  await act(async () => {
+    button(root, "Have a referral code?")?.props.onClick();
+  });
+  await act(async () => {
+    root.root
+      .findAllByType("input")
+      .find((node) => node.props.id === "m1-auth-referral-code")
+      ?.props.onChange({ target: { value: "GATE_APPLY" } });
+  });
+  expect(pendingReferralCode.peek()).toBeNull();
+  await act(async () => {
+    button(root, "Apply code")?.props.onClick();
+    await Promise.resolve();
+  });
+  await settle();
+  expect(applied.claims).toEqual(["GATE_APPLY"]);
+  expect(pendingReferralCode.peek()).toBeNull();
+  expect(text(root)).toContain("Referral code applied.");
+  root.unmount();
+
+  const rejected = billingFor("not_applied");
+  const rejectedRoot = await render({
+    auth: unentitled,
+    billing: rejected.billing,
+    connect: async () => connection,
+    streamChat: fixtureStream,
+    storage: null,
+    conversationStorage: null
+  });
+  await settle();
+  await act(async () => {
+    button(rejectedRoot, "Have a referral code?")?.props.onClick();
+  });
+  await act(async () => {
+    rejectedRoot.root
+      .findAllByType("input")
+      .find((node) => node.props.id === "m1-auth-referral-code")
+      ?.props.onChange({ target: { value: "GATE_REJECT" } });
+  });
+  await act(async () => {
+    button(rejectedRoot, "Apply code")?.props.onClick();
+    await Promise.resolve();
+  });
+  await settle();
+  expect(rejected.claims).toEqual(["GATE_REJECT"]);
+  expect(pendingReferralCode.peek()).toBeNull();
+  expect(text(rejectedRoot)).toContain("We couldn't apply that code. You can still continue.");
+  rejectedRoot.unmount();
+
+  const stale = billingFor("not_applied");
+  const staleRoot = await render({
+    auth: unentitled,
+    billing: stale.billing,
+    connect: async () => connection,
+    streamChat: fixtureStream,
+    storage: null,
+    conversationStorage: null
+  });
+  await settle();
+  await act(async () => {
+    button(staleRoot, "Have a referral code?")?.props.onClick();
+  });
+  await act(async () => {
+    staleRoot.root
+      .findAllByType("input")
+      .find((node) => node.props.id === "m1-auth-referral-code")
+      ?.props.onChange({ target: { value: "GATE_STALE" } });
+  });
+  expect(pendingReferralCode.peek()).toBeNull();
+  staleRoot.unmount();
+  expect(pendingReferralCode.peek()).toBeNull();
+
+  const later = billingFor("applied");
+  const signedIn = await render({
+    billing: later.billing,
+    connect: async () => connection,
+    streamChat: fixtureStream,
+    storage: null,
+    conversationStorage: null
+  });
+  await settle();
+  await settle();
+  expect(later.claims).toEqual([]);
+  signedIn.unmount();
+});
+
+test("the unentitled gate hides referral entry on phones or when acquisition is disabled", async () => {
+  const unentitled = signedInAuth({
+    getSession: async () => ({ userId: "user-1", entitled: true }),
+    mintToken: async () => {
+      throw new AuthFailure("entitlement", 402);
+    }
+  });
+  const base = chatOverview({
+    entitlementSource: "free",
+    trial: chatTrial({ status: "available" }),
+    components: [{ source: "free", plan: "free", state: "normal", resetsAt: CHAT_TRIAL_END }],
+    capabilities: {
+      trial: { web: true, desktop: true, phone: false },
+      referralAcquisition: false
+    },
+    referral: {
+      enabled: true,
+      canClaim: false,
+      rewards: [],
+      rewardDays: { pro: 15, max: 30, ultra: 60 }
+    }
+  });
+  const disabled = await render({
+    auth: unentitled,
+    billing: offerBilling(base),
+    connect: async () => connection,
+    streamChat: fixtureStream,
+    storage: null,
+    conversationStorage: null
+  });
+  await settle();
+  expect(button(disabled, "Have a referral code?")).toBeUndefined();
+  disabled.unmount();
+
+  for (const storePlatform of ["ios", "android"] as const) {
+    const phone = await render({
+      auth: unentitled,
+      billing: offerBilling({
+        ...base,
+        capabilities: {
+          trial: { web: false, desktop: false, phone: true },
+          referralAcquisition: true
+        }
+      }),
+      storePlatform,
+      connect: async () => connection,
+      streamChat: fixtureStream,
+      storage: null,
+      conversationStorage: null
+    });
+    await settle();
+    expect(button(phone, "Have a referral code?")).toBeUndefined();
+    phone.unmount();
+  }
 });
 
 test("the device-file action picks a document and opens the picker-granted URI", async () => {
@@ -12787,4 +13496,211 @@ test("a send release failure keeps releaseError and release_error through trust 
   const rendered = text(root);
   expect(rendered).toContain("release-conflict");
   root.unmount();
+});
+
+test("a pending referral code is claimed once after sign-in and refreshes the overview", async () => {
+  pendingReferralCode.store("FRIEND_1");
+  const claims: string[] = [];
+  let overviews = 0;
+  const base = planBilling();
+  const billing: BillingPort = {
+    ...base,
+    async getOverview() {
+      overviews += 1;
+      return base.getOverview();
+    },
+    async claimReferral(code) {
+      claims.push(code);
+      return { kind: "applied" };
+    }
+  };
+  const root = await render({
+    connect: async () => connection,
+    streamChat: fixtureStream,
+    storage: null,
+    conversationStorage: null,
+    billing
+  });
+  await settle();
+  await settle();
+  await settle();
+  expect(claims).toEqual(["FRIEND_1"]);
+  expect(pendingReferralCode.peek()).toBeNull();
+  expect(overviews).toBeGreaterThanOrEqual(2);
+  await act(async () => root.unmount());
+});
+
+test("not_applied clears the pending code and shows the neutral note once", async () => {
+  pendingReferralCode.store("FRIEND_2");
+  let claims = 0;
+  const billing: BillingPort = {
+    ...planBilling(),
+    async claimReferral() {
+      claims += 1;
+      return { kind: "not_applied" };
+    }
+  };
+  const root = await render({
+    connect: async () => connection,
+    streamChat: fixtureStream,
+    storage: null,
+    conversationStorage: null,
+    billing
+  });
+  await settle();
+  await settle();
+  await settle();
+  expect(claims).toBe(1);
+  expect(pendingReferralCode.peek()).toBeNull();
+  expect(text(root)).toContain("Code not applied.");
+  expect(root.root.findAllByProps({ "data-testid": "m1-referral-notice" })).toHaveLength(1);
+  await settle();
+  expect(claims).toBe(1);
+  await act(async () => root.unmount());
+});
+
+test("a network failure keeps the code for one manual retry only", async () => {
+  pendingReferralCode.store("FRIEND_3");
+  let claims = 0;
+  const billing: BillingPort = {
+    ...planBilling(),
+    async claimReferral() {
+      claims += 1;
+      return claims === 1 ? { kind: "unavailable" } : { kind: "applied" };
+    }
+  };
+  const root = await render({
+    connect: async () => connection,
+    streamChat: fixtureStream,
+    storage: null,
+    conversationStorage: null,
+    billing
+  });
+  await settle();
+  await settle();
+  await settle();
+  expect(claims).toBe(1);
+  expect(pendingReferralCode.peek()).toBe("FRIEND_3");
+  await settle();
+  await settle();
+  expect(claims).toBe(1);
+  await act(async () => {
+    root.root.findByProps({ "data-testid": "m1-referral-retry" }).props.onClick();
+  });
+  await settle();
+  await settle();
+  await settle();
+  expect(claims).toBe(2);
+  expect(pendingReferralCode.peek()).toBeNull();
+  expect(root.root.findAllByProps({ "data-testid": "m1-referral-notice" })).toHaveLength(0);
+  await act(async () => root.unmount());
+});
+
+test("a URL referral code is captured and cleaned while signed out, kept in memory only", async () => {
+  const replaced: unknown[][] = [];
+  const storageWrites: string[] = [];
+  const original = Reflect.get(globalThis, "window");
+  Reflect.set(globalThis, "window", {
+    location: {
+      href: "http://localhost/?ref=SAVE_1&utm=x",
+      search: "?ref=SAVE_1&utm=x",
+      pathname: "/",
+      hash: ""
+    },
+    history: {
+      state: { from: "test" },
+      replaceState: (...args: unknown[]) => replaced.push(args)
+    },
+    localStorage: {
+      getItem: () => null,
+      setItem: (key: string) => storageWrites.push(key),
+      removeItem: () => {}
+    },
+    matchMedia: (query: string) => ({
+      matches: query.startsWith("(max-width"),
+      addEventListener: () => {},
+      removeEventListener: () => {}
+    }),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    open: () => ({})
+  });
+  let claims = 0;
+  try {
+    const root = await render({
+      auth: signedInAuth({ getSession: async () => null }),
+      connect: async () => connection,
+      streamChat: fixtureStream,
+      storage: null,
+      conversationStorage: null,
+      billing: {
+        ...planBilling(),
+        async claimReferral() {
+          claims += 1;
+          return { kind: "applied" };
+        }
+      }
+    });
+    await settle();
+    expect(pendingReferralCode.peek()).toBe("SAVE_1");
+    expect(replaced).toEqual([[{ from: "test" }, "", "/?utm=x"]]);
+    expect(claims).toBe(0);
+    expect(storageWrites).toEqual([]);
+    await act(async () => root.unmount());
+    expect(pendingReferralCode.peek()).toBe("SAVE_1");
+  } finally {
+    pendingReferralCode.clear();
+    if (original === undefined) Reflect.deleteProperty(globalThis, "window");
+    else Reflect.set(globalThis, "window", original);
+  }
+});
+
+test("StrictMode mount captures a URL referral code once", async () => {
+  const replaced: unknown[][] = [];
+  const original = Reflect.get(globalThis, "window");
+  Reflect.set(globalThis, "window", {
+    location: {
+      href: "http://localhost/?ref=STRICT_1",
+      search: "?ref=STRICT_1",
+      pathname: "/",
+      hash: ""
+    },
+    history: {
+      state: { from: "test" },
+      replaceState: (...args: unknown[]) => replaced.push(args)
+    },
+    localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    matchMedia: (query: string) => ({
+      matches: query.startsWith("(max-width"),
+      addEventListener: () => {},
+      removeEventListener: () => {}
+    }),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    open: () => ({})
+  });
+  try {
+    let root!: ReactTestRenderer;
+    await act(async () => {
+      root = create(
+        <StrictMode>
+          <M1Chat
+            auth={signedInAuth({ getSession: async () => null })}
+            connect={async () => connection}
+            streamChat={fixtureStream}
+            storage={null}
+            conversationStorage={null}
+          />
+        </StrictMode>
+      );
+    });
+    await settle();
+    expect(pendingReferralCode.peek()).toBe("STRICT_1");
+    expect(replaced).toHaveLength(1);
+    await act(async () => root.unmount());
+  } finally {
+    pendingReferralCode.clear();
+    if (original === undefined) Reflect.deleteProperty(globalThis, "window");
+    else Reflect.set(globalThis, "window", original);
+  }
 });

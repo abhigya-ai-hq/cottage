@@ -1,4 +1,10 @@
-import type { BillingChannel, BillingCurrency, BillingSubscription } from "@/ports/billing";
+import type {
+  BillingChannel,
+  BillingCurrency,
+  BillingEntitlementSource,
+  BillingPlanId,
+  BillingSubscription
+} from "@/ports/billing";
 
 export const CHANNEL_LABELS: Readonly<Record<BillingChannel, string>> = {
   razorpay: "Razorpay",
@@ -35,6 +41,35 @@ export function formatBillingDate(iso: string): string {
 
 export function capitalize(value: string): string {
   return value.length === 0 ? value : `${value[0]?.toUpperCase() ?? ""}${value.slice(1)}`;
+}
+
+export function planDisplayName(plan: BillingPlanId): string {
+  switch (plan) {
+    case "free":
+      return "Free";
+    case "pro":
+      return "Pro";
+    case "max":
+      return "Max";
+    case "ultra":
+      return "Ultra";
+  }
+}
+
+/** Plain words for the plan or source that owns one allowance component. */
+export function usageComponentName(plan: BillingPlanId, source: BillingEntitlementSource): string {
+  switch (source) {
+    case "team":
+      return "Teams plan";
+    case "trial":
+      return "Pro trial";
+    case "reward":
+      return "Pro from referral";
+    case "paid":
+      return planDisplayName(plan);
+    case "free":
+      return "Free";
+  }
 }
 
 export function subscriptionStatusLabel(

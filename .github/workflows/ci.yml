@@ -7,6 +7,14 @@
 # accepted when the SHA matches that head. Push builds on main run without an
 # approval comment. The gate never checks out or executes pull request code;
 # downstream jobs check out only the immutable SHA validated by the gate.
+#
+# After the gate, CI runs fail-fast in three phases. Every non-gate job also
+# keeps a direct `needs: gate` entry so it can read the validated SHA.
+#   Phase 1 (static/hygiene): proxy-paths, workflow-hygiene.
+#   Phase 2 (client verification/helper): verify, client-rust, build-agent-linux.
+#   Phase 3 (heavy runtime/proxy/advisory): rust-main, verify-proxy,
+#     build-proxy-images, parity-advisory.
+# A failure in an earlier phase skips the later phases.
 
 name: CI
 
@@ -176,7 +184,7 @@ jobs:
 
   verify:
     name: Verify client
-    needs: gate
+    needs: [gate, workflow-hygiene, proxy-paths]
     runs-on: [self-hosted, ci, x64]
     timeout-minutes: 35
     steps:
@@ -312,7 +320,7 @@ jobs:
 
   verify-proxy:
     name: Verify proxy
-    needs: [gate, proxy-paths]
+    needs: [gate, workflow-hygiene, proxy-paths, verify, client-rust, build-agent-linux]
     if: needs.proxy-paths.outputs.proxy == 'true'
     runs-on: [self-hosted, ci, x64]
     timeout-minutes: 60
@@ -403,7 +411,7 @@ jobs:
 
   build-proxy-images:
     name: Build ${{ matrix.image }} image
-    needs: [gate, proxy-paths]
+    needs: [gate, workflow-hygiene, proxy-paths, verify, client-rust, build-agent-linux]
     if: needs.proxy-paths.outputs.proxy == 'true'
     runs-on: [self-hosted, ci, x64]
     timeout-minutes: 45
@@ -445,7 +453,7 @@ jobs:
   # digest in scripts/provide-agent-helper.sh.
   build-agent-linux:
     name: Build Linux agent helper
-    needs: gate
+    needs: [gate, workflow-hygiene, proxy-paths]
     runs-on: [self-hosted, ci, x64]
     timeout-minutes: 30
     steps:
@@ -533,7 +541,7 @@ jobs:
 
   client-rust:
     name: Verify client Rust crates
-    needs: gate
+    needs: [gate, workflow-hygiene, proxy-paths]
     runs-on: [self-hosted, ci, x64]
     timeout-minutes: 40
     steps:
@@ -578,7 +586,7 @@ jobs:
 
   rust-main:
     name: Verify main Cottage Rust crate
-    needs: gate
+    needs: [gate, workflow-hygiene, proxy-paths, verify, client-rust, build-agent-linux]
     runs-on: [self-hosted, ci, x64]
     timeout-minutes: 150
     steps:
@@ -648,7 +656,7 @@ jobs:
   # platform-check drift visible without blocking unrelated work.
   parity-advisory:
     name: Parity scan (advisory)
-    needs: gate
+    needs: [gate, workflow-hygiene, proxy-paths, verify, client-rust, build-agent-linux]
     runs-on: [self-hosted, ci, x64]
     timeout-minutes: 15
     steps:

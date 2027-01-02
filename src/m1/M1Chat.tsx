@@ -39,6 +39,13 @@ import {
   type DeviceCertificateNoticeConfig
 } from "./DeviceCertificateNotice";
 import { useM1Auth } from "./useM1Auth";
+import {
+  applyPendingReferral,
+  captureReferralCodeFromUrl,
+  claimReferralFromInput,
+  pendingReferralCode,
+  type ReferralClaimOutcome
+} from "./referral/attribution";
 import { ConnectorsPage } from "./connectors/ConnectorsPage";
 import { HostsPage } from "./hosts/HostsPage";
 import { markSshHostReady, sshHostReadinessKey } from "./hosts/sshReadiness";
@@ -215,8 +222,15 @@ import {
   type PermissionMode
 } from "./permissionMode";
 import { M1PlanPage } from "./plan/M1PlanPage";
-import { capitalize } from "./plan/billingFormat";
-import { activeTeamWorkspace } from "./team/teamFormat";
+import {
+  planNavigationState,
+  proModelOffer,
+  referralEntryEnabled,
+  trialChannelFor,
+  trialOfferEligible,
+  usageNoticeState,
+  type UsageNoticeState
+} from "./plan/planFeatures";
 import { useBillingOverview } from "./plan/useBillingOverview";
 import type { BillingPort } from "@/ports/billing";
 import { readPreferences } from "./preferences";
@@ -1049,6 +1063,7 @@ function ChatPanel({
   onSelectModel,
   onRequestModels,
   onOpenPlans,
+  proModelHint,
   streamChat,
   getToken,
   cacheSecret,
@@ -1149,6 +1164,8 @@ function ChatPanel({
   onRequestModels: (force?: boolean) => void;
   /** Opens the Plan page from the model list. */
   onOpenPlans?: (trigger?: HTMLButtonElement | null) => void;
+  /** Quiet inline note for Pro-only models in the model list. */
+  proModelHint?: string | null;
   streamChat: typeof streamM1Chat;
   getToken: TokenProvider;
   /** Tinfoil prompt-cache namespace. Absent falls back to the SDK default. */
@@ -4904,6 +4921,7 @@ function ChatPanel({
       onSelectModel={onSelectModel}
       onRequestModels={onRequestModels}
       onOpenPlans={onOpenPlans}
+      proModelHint={proModelHint}
       thinking={thinkingChoice}
       onSelectThinking={changeThinking}
       {...(controlsAvailable && webPort !== undefined
@@ -6376,6 +6394,14 @@ export function M1Chat({
   const billingOverview = useBillingOverview(billing, {
     enabled: auth.status === "signed-in" || auth.status === "unentitled"
   });
+  const offerOverview =
+    billingOverview.state.status === "ready" ? billingOverview.state.overview : null;
+  const trialChannel = trialChannelFor(storePlatform);
+  const chatProModelHint =
+    offerOverview === null ? null : proModelOffer(offerOverview, { trialChannel }).hint;
+  const authTrialEligible =
+    offerOverview !== null && trialOfferEligible(offerOverview, { trialChannel });
+  const authReferralEnabled = offerOverview !== null && referralEntryEnabled(offerOverview);
   /** A dialog or confirmation inside the page owns Escape while it is open. */
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   /**
@@ -6411,6 +6437,92 @@ export function M1Chat({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [capturedReferralCode, setCapturedReferralCode] = useState<string | null>(null);
+  const referralCaptureDoneRef = useRef(false);
+  const [referralNotice, setReferralNotice] = useState<string | null>(null);
+  const [referralRetry, setReferralRetry] = useState(false);
+  const referralAttemptedRef = useRef<string | null>(null);
+  const referralAliveRef = useRef(true);
+  const refreshBilling = billingOverview.refresh;
+  const billingStatus = billingOverview.state.status;
+  useEffect(() => {
+    referralAliveRef.current = true;
+    return () => {
+      referralAliveRef.current = false;
+    };
+  }, []);
+  // Capture after mount, not during render: StrictMode invokes render twice
+  // and must not rewrite history or store twice. The gate receives the code as
+  // a prop so its optional field prefills on the next commit.
+  useEffect(() => {
+    if (referralCaptureDoneRef.current) return;
+    referralCaptureDoneRef.current = true;
+    if (typeof window === "undefined" || !window.location) return;
+    const code = captureReferralCodeFromUrl(
+      typeof window.location.search === "string" ? window.location.search : "",
+      typeof window.location.pathname === "string" ? window.location.pathname : "/",
+      typeof window.location.hash === "string" ? window.location.hash : ""
+    );
+    if (code !== null) setCapturedReferralCode(code);
+  }, []);
+  const handleReferralOutcome = useCallback(
+    (outcome: ReferralClaimOutcome) => {
+      if (!referralAliveRef.current) return;
+      if (outcome.kind === "applied") {
+        setReferralNotice(null);
+        setReferralRetry(false);
+        void refreshBilling();
+      } else if (outcome.kind === "not_applied") {
+        setReferralNotice("Code not applied.");
+        setReferralRetry(false);
+      } else if (outcome.kind === "unauthenticated") {
+        setReferralNotice("Sign in again to apply your code.");
+        setReferralRetry(false);
+      } else if (outcome.kind === "unavailable") {
+        setReferralNotice("We couldn't apply that code right now.");
+        setReferralRetry(true);
+      }
+    },
+    [refreshBilling]
+  );
+  const applyGateReferralCode = useCallback(
+    async (code: string): Promise<ReferralClaimOutcome> => {
+      if (billing === null) return { kind: "unavailable" };
+      let outcome: ReferralClaimOutcome;
+      try {
+        outcome = await claimReferralFromInput(billing, code);
+      } catch {
+        outcome = { kind: "unavailable" };
+      } finally {
+        pendingReferralCode.clear();
+      }
+      if (outcome.kind === "applied") {
+        if (referralAliveRef.current) {
+          setReferralNotice(null);
+          setReferralRetry(false);
+        }
+        void refreshBilling();
+      }
+      return outcome;
+    },
+    [billing, refreshBilling]
+  );
+  useEffect(() => {
+    if (!liveSession) {
+      referralAttemptedRef.current = null;
+      return;
+    }
+    if (billingStatus !== "ready") return;
+    const code = pendingReferralCode.peek();
+    if (code === null || referralAttemptedRef.current === code) return;
+    referralAttemptedRef.current = code;
+    void applyPendingReferral(billing).then(handleReferralOutcome);
+  }, [liveSession, billingStatus, billing, handleReferralOutcome]);
+  function retryPendingReferral(): void {
+    if (pendingReferralCode.peek() === null) return;
+    setReferralRetry(false);
+    void applyPendingReferral(billing).then(handleReferralOutcome);
+  }
   const [deviceFileNotice, setDeviceFileNotice] = useState<string | null>(null);
   const [dismissedCertificateKey, setDismissedCertificateKey] = useState<string | null>(null);
   const certificateNoticeKey =
@@ -9474,6 +9586,11 @@ export function M1Chat({
           onSignOut={handleSignOut}
           onOpenPlans={billing === null ? undefined : () => openPlan()}
           onRetry={auth.retry}
+          capturedReferralCode={capturedReferralCode}
+          storePlatform={storePlatform}
+          trialEligible={authTrialEligible}
+          referralEnabled={authReferralEnabled}
+          onApplyReferralCode={billing === null ? undefined : applyGateReferralCode}
           nativeSignIn={
             auth.authMode === "native"
               ? {
@@ -9510,6 +9627,7 @@ export function M1Chat({
           storePlatform={storePlatform}
           controller={billingOverview}
           onBack={closePlan}
+          onOpenSettings={() => openSettings()}
         />
       </div>
     </div>
@@ -9876,47 +9994,21 @@ export function M1Chat({
       }
     | undefined;
   let accountPlanLabel: string | null | undefined;
-  let usageNotice: string | null = null;
+  let usageNotice: UsageNoticeState | null = null;
   if (billing !== null) {
     const state = billingOverview.state;
     if (state.status === "ready") {
       const { overview } = state;
-      if (activeTeamWorkspace(overview) !== null) {
-        accountPlanLabel = "Teams plan";
-        planRow = {
-          open: planOpen,
-          onOpen: handleOpenPlanSidebar,
-          label: "Teams plan",
-          actionLabel: "Manage",
-          attention: false
-        };
-      } else {
-        const currentId = overview.subscription ? overview.subscription.plan : overview.plan;
-        const planName =
-          overview.plans.find((plan) => plan.id === currentId)?.name ?? capitalize(currentId);
-        accountPlanLabel = planName;
-        if (overview.usage.state === "low") {
-          usageNotice = "You're nearing this plan's usage limit.";
-        } else if (overview.usage.state === "exhausted") {
-          usageNotice = "You've reached this plan's usage limit for now.";
-        }
-        let label = `${planName} plan`;
-        let actionLabel = "Manage";
-        let attention = false;
-        if (overview.usage.state === "low") {
-          label = "Usage running low";
-          actionLabel = "Upgrade";
-          attention = true;
-        } else if (overview.usage.state === "exhausted") {
-          label = "Usage limit reached";
-          actionLabel = "Upgrade";
-          attention = true;
-        } else if (overview.plan === "free" && overview.subscription === null) {
-          label = "Free plan";
-          actionLabel = "Upgrade";
-        }
-        planRow = { open: planOpen, onOpen: handleOpenPlanSidebar, label, actionLabel, attention };
-      }
+      const navigation = planNavigationState(overview);
+      accountPlanLabel = navigation.accountLabel;
+      usageNotice = usageNoticeState(overview);
+      planRow = {
+        open: planOpen,
+        onOpen: handleOpenPlanSidebar,
+        label: navigation.label,
+        actionLabel: navigation.actionLabel,
+        attention: navigation.attention
+      };
     } else if (state.status !== "unauthenticated" && state.status !== "unavailable") {
       planRow = {
         open: planOpen,
@@ -10201,13 +10293,13 @@ export function M1Chat({
                 data-testid="m1-usage-notice"
                 className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-m1-line bg-m1-surface px-4 py-2 md:px-6"
               >
-                <p className="text-m1-sm leading-5 text-m1-ink-2">{usageNotice}</p>
+                <p className="text-m1-sm leading-5 text-m1-ink-2">{usageNotice.message}</p>
                 <M1Button
                   variant="secondary"
                   size="sm"
                   onClick={(event) => openPlan(event.currentTarget)}
                 >
-                  Upgrade plan
+                  {usageNotice.actionLabel}
                 </M1Button>
               </div>
             ) : null}
@@ -10263,6 +10355,27 @@ export function M1Chat({
               {readOnly ? <WorkspaceResetBanner onSignOutAndClear={onSignOutAndClear} /> : null}
 
               {readOnly ? null : deviceNotice}
+
+              {referralNotice ? (
+                <div
+                  role="status"
+                  data-testid="m1-referral-notice"
+                  className="flex shrink-0 items-center justify-between gap-3 border-b border-m1-line bg-m1-surface px-4 py-2 text-m1-sm text-m1-ink-2"
+                >
+                  <p>{referralNotice}</p>
+                  {referralRetry ? (
+                    <M1Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      data-testid="m1-referral-retry"
+                      onClick={retryPendingReferral}
+                    >
+                      Try again
+                    </M1Button>
+                  ) : null}
+                </div>
+              ) : null}
 
               {actionNotice ? (
                 <p
@@ -10376,6 +10489,7 @@ export function M1Chat({
                     onOpenPlans={
                       billing === null ? undefined : (trigger) => openPlan(trigger ?? null)
                     }
+                    proModelHint={chatProModelHint}
                     streamChat={streamChat}
                     getToken={auth.tokenProvider}
                     cacheSecret={sessionCacheSecret}
@@ -10574,6 +10688,7 @@ export function M1Chat({
                   storePlatform={storePlatform}
                   controller={billingOverview}
                   onBack={closePlan}
+                  onOpenSettings={() => openSettings()}
                 />
               </div>
             ) : null}
@@ -10613,6 +10728,7 @@ export function M1Chat({
                 conversationCount={currentRecords.length}
                 storageLabel={storageLabel}
                 dataActions={clearAllAction}
+                onOpenPlan={billing === null ? undefined : () => openPlan()}
                 save={filePort?.save}
                 tab={shownSettingsTab}
                 compact={compact}

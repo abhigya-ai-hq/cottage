@@ -7,15 +7,22 @@
  */
 
 import {
+  type BillingCancelResult,
+  type BillingCapabilities,
   type BillingChannel,
   type BillingCheckoutRequest,
   type BillingCheckoutResult,
+  type BillingClaimReferralResult,
   type BillingCurrency,
   type BillingCurrencyPrice,
   type BillingCycle,
+  type BillingEntitlementSource,
+  type BillingNotice,
+  type BillingNoticeKind,
   type BillingOverview,
   type BillingOverviewResult,
   type BillingPaidPlanId,
+  type BillingPendingCheckout,
   type BillingPlan,
   type BillingPlanDisplay,
   type BillingPlanFeature,
@@ -26,6 +33,11 @@ import {
   type BillingPort,
   type BillingRazorpayCheckout,
   type BillingRazorpayOpenOptions,
+  type BillingReferralResult,
+  type BillingReferralSummary,
+  type BillingRewardStatus,
+  type BillingRewardSummary,
+  type BillingRotateReferralResult,
   type BillingSubscription,
   type BillingSubscriptionStatus,
   type BillingTeamAcceptResult,
@@ -53,7 +65,10 @@ import {
   type BillingTeamSubscriptionStatus,
   type BillingTeamSwitchResult,
   type BillingTeamWorkspace,
+  type BillingTrialStatus,
+  type BillingTrialSummary,
   type BillingUsage,
+  type BillingUsageComponent,
   type BillingUsageState,
   type BillingWorkspaceKind,
   type BillingWorkspaceRole,
@@ -75,6 +90,10 @@ export const BILLING_TEAM_LEAVE_PATH = "/api/billing/team/leave";
 export const BILLING_TEAM_TRANSFER_PATH = "/api/billing/team/transfer";
 export const BILLING_TEAM_SEATS_PATH = "/api/billing/team/seats";
 export const BILLING_TEAM_CANCEL_PATH = "/api/billing/team/cancel";
+export const BILLING_CANCEL_PATH = "/api/billing/cancel";
+export const BILLING_REFERRALS_CLAIM_PATH = "/api/billing/referrals/claim";
+export const BILLING_REFERRALS_PATH = "/api/billing/referrals";
+export const BILLING_REFERRALS_CODE_PATH = "/api/billing/referrals/code";
 
 export function billingTeamPath(workspaceId: string): string {
   return `/api/billing/team/${workspaceId}`;
@@ -116,7 +135,39 @@ const TEAM_SUBSCRIPTION_STATUSES: readonly BillingTeamSubscriptionStatus[] = [
   "canceled",
   "expired"
 ];
+const ENTITLEMENT_SOURCES: readonly BillingEntitlementSource[] = [
+  "team",
+  "paid",
+  "trial",
+  "reward",
+  "free"
+];
+const TRIAL_STATUSES: readonly BillingTrialStatus[] = [
+  "available",
+  "pending",
+  "active",
+  "converted",
+  "canceled",
+  "expired",
+  "ineligible",
+  "review"
+];
+const REWARD_STATUSES: readonly BillingRewardStatus[] = [
+  "banked",
+  "active",
+  "expired",
+  "reversed",
+  "review"
+];
+const NOTICE_KINDS: readonly BillingNoticeKind[] = [
+  "trial_charge_soon",
+  "reward_activated",
+  "reward_expiring",
+  "reward_reversed",
+  "payment_failed"
+];
 const BOUNDED_ID = /^[A-Za-z0-9_-]{1,128}$/;
+const REFERRAL_CODE = /^[A-Za-z0-9_-]{1,64}$/;
 const INVITE_TOKEN = /^[A-Za-z0-9_-]{32,128}$/;
 
 type BillingTeamAckOperation =
@@ -879,6 +930,282 @@ function parseAcceptReply(
   return workspaceId === null || role === null ? null : { workspaceId, role };
 }
 
+function parseUsageComponents(raw: unknown): readonly BillingUsageComponent[] | null {
+  if (!Array.isArray(raw) || raw.length > 16) return null;
+  const components: BillingUsageComponent[] = [];
+  for (const entry of raw) {
+    if (!isRecord(entry)) return null;
+    const source = oneOf(entry.source, ENTITLEMENT_SOURCES);
+    const plan = oneOf(entry.plan, PLAN_IDS);
+    const state = oneOf(entry.state, USAGE_STATES);
+    const resetsAt = dateField(entry.resetsAt);
+    if (source === null || plan === null || state === null || resetsAt === null) return null;
+    components.push({ source, plan, state, resetsAt });
+  }
+  return components;
+}
+
+function parseTrialSummary(raw: unknown): BillingTrialSummary | null {
+  if (!isRecord(raw)) return null;
+  const status = oneOf(raw.status, TRIAL_STATUSES);
+  const eligible = booleanField(raw.eligible);
+  const days = nonNegativeIntField(raw.days, 365);
+  const plan = raw.plan === "pro" ? ("pro" as const) : null;
+  const consentVersion = textField(raw.consentVersion, 160);
+  if (
+    status === null ||
+    eligible === null ||
+    days === null ||
+    plan === null ||
+    consentVersion === null
+  ) {
+    return null;
+  }
+
+  let endsAt: string | undefined;
+  if (raw.endsAt !== undefined) {
+    const parsed = dateField(raw.endsAt);
+    if (parsed === null) return null;
+    endsAt = parsed;
+  }
+  let firstChargeAt: string | undefined;
+  if (raw.firstChargeAt !== undefined) {
+    const parsed = dateField(raw.firstChargeAt);
+    if (parsed === null) return null;
+    firstChargeAt = parsed;
+  }
+  let accessEndsAt: string | undefined;
+  if (raw.accessEndsAt !== undefined) {
+    const parsed = dateField(raw.accessEndsAt);
+    if (parsed === null) return null;
+    accessEndsAt = parsed;
+  }
+
+  return {
+    status,
+    eligible,
+    days,
+    plan,
+    consentVersion,
+    ...(endsAt === undefined ? {} : { endsAt }),
+    ...(firstChargeAt === undefined ? {} : { firstChargeAt }),
+    ...(accessEndsAt === undefined ? {} : { accessEndsAt })
+  };
+}
+
+function parseRewardSummary(raw: unknown): BillingRewardSummary | null {
+  if (!isRecord(raw)) return null;
+  const id = boundedIdField(raw.id);
+  const days = nonNegativeIntField(raw.days, 100000);
+  const originalDays = nonNegativeIntField(raw.originalDays, 100000);
+  const status = oneOf(raw.status, REWARD_STATUSES);
+  if (id === null || days === null || originalDays === null || status === null) return null;
+
+  let startsAt: string | undefined;
+  if (raw.startsAt !== undefined) {
+    const parsed = dateField(raw.startsAt);
+    if (parsed === null) return null;
+    startsAt = parsed;
+  }
+  let endsAt: string | undefined;
+  if (raw.endsAt !== undefined) {
+    const parsed = dateField(raw.endsAt);
+    if (parsed === null) return null;
+    endsAt = parsed;
+  }
+  let expiresAt: string | undefined;
+  if (raw.expiresAt !== undefined) {
+    const parsed = dateField(raw.expiresAt);
+    if (parsed === null) return null;
+    expiresAt = parsed;
+  }
+
+  return {
+    id,
+    days,
+    originalDays,
+    status,
+    ...(startsAt === undefined ? {} : { startsAt }),
+    ...(endsAt === undefined ? {} : { endsAt }),
+    ...(expiresAt === undefined ? {} : { expiresAt })
+  };
+}
+
+function parseRewardDays(raw: unknown): BillingReferralSummary["rewardDays"] | null {
+  if (!isRecord(raw)) return null;
+  const pro = nonNegativeIntField(raw.pro, 100000);
+  const max = nonNegativeIntField(raw.max, 100000);
+  const ultra = nonNegativeIntField(raw.ultra, 100000);
+  return pro === null || max === null || ultra === null ? null : { pro, max, ultra };
+}
+
+function parseSharePath(raw: unknown): string | null {
+  const text = textField(raw, 512);
+  if (text === null || hasControlCharacter(text) || /\s/.test(text)) return null;
+  if (text.startsWith("/") && !text.startsWith("//")) return text;
+  return parseUrl(text);
+}
+
+function parseReferralSummary(raw: unknown): BillingReferralSummary | null {
+  if (!isRecord(raw)) return null;
+  const enabled = booleanField(raw.enabled);
+  const canClaim = booleanField(raw.canClaim);
+  const rewardDays = parseRewardDays(raw.rewardDays);
+  if (enabled === null || canClaim === null || rewardDays === null) return null;
+  if (!Array.isArray(raw.rewards) || raw.rewards.length > 100) return null;
+
+  const rewards: BillingRewardSummary[] = [];
+  for (const entry of raw.rewards) {
+    const parsed = parseRewardSummary(entry);
+    if (parsed === null) return null;
+    rewards.push(parsed);
+  }
+
+  let code: string | undefined;
+  if (raw.code !== undefined) {
+    if (typeof raw.code !== "string" || !REFERRAL_CODE.test(raw.code)) return null;
+    code = raw.code;
+  }
+  let sharePath: string | undefined;
+  if (raw.sharePath !== undefined) {
+    const parsed = parseSharePath(raw.sharePath);
+    if (parsed === null) return null;
+    sharePath = parsed;
+  }
+
+  return {
+    enabled,
+    canClaim,
+    ...(code === undefined ? {} : { code }),
+    ...(sharePath === undefined ? {} : { sharePath }),
+    rewards,
+    rewardDays
+  };
+}
+
+function parseNotices(raw: unknown): readonly BillingNotice[] | null {
+  if (!Array.isArray(raw) || raw.length > 50) return null;
+  const notices: BillingNotice[] = [];
+  for (const entry of raw) {
+    if (!isRecord(entry)) return null;
+    const id = boundedIdField(entry.id);
+    const kind = oneOf(entry.kind, NOTICE_KINDS);
+    if (id === null || kind === null) return null;
+    let dueAt: string | undefined;
+    if (entry.dueAt !== undefined) {
+      const parsed = dateField(entry.dueAt);
+      if (parsed === null) return null;
+      dueAt = parsed;
+    }
+    notices.push({ id, kind, ...(dueAt === undefined ? {} : { dueAt }) });
+  }
+  return notices;
+}
+
+function parseCapabilities(raw: unknown): BillingCapabilities | null {
+  if (!isRecord(raw) || !isRecord(raw.trial)) return null;
+  const web = booleanField(raw.trial.web);
+  const desktop = booleanField(raw.trial.desktop);
+  const phone = booleanField(raw.trial.phone);
+  const referralAcquisition = booleanField(raw.referralAcquisition);
+  if (web === null || desktop === null || phone === null || referralAcquisition === null) {
+    return null;
+  }
+  return { trial: { web, desktop, phone }, referralAcquisition };
+}
+
+function parsePendingCheckout(raw: unknown): BillingPendingCheckout | null {
+  if (!isRecord(raw) || raw.status !== "pending") return null;
+  let url: string | undefined;
+  if (raw.url !== undefined) {
+    const parsed = parseUrl(raw.url);
+    if (parsed === null) return null;
+    url = parsed;
+  }
+  let expiresAt: string | undefined;
+  if (raw.expiresAt !== undefined) {
+    const parsed = dateField(raw.expiresAt);
+    if (parsed === null) return null;
+    expiresAt = parsed;
+  }
+  return {
+    status: "pending",
+    ...(url === undefined ? {} : { url }),
+    ...(expiresAt === undefined ? {} : { expiresAt })
+  };
+}
+
+function parseOptionalOfferFields(
+  body: Record<string, unknown>
+): Partial<
+  Pick<
+    BillingOverview,
+    | "billedPlan"
+    | "entitlementSource"
+    | "components"
+    | "trial"
+    | "referral"
+    | "notices"
+    | "capabilities"
+    | "pendingCheckout"
+    | "supportUrl"
+  >
+> {
+  const fields: {
+    billedPlan?: BillingPaidPlanId;
+    entitlementSource?: BillingEntitlementSource;
+    components?: readonly BillingUsageComponent[];
+    trial?: BillingTrialSummary;
+    referral?: BillingReferralSummary;
+    notices?: readonly BillingNotice[];
+    capabilities?: BillingCapabilities;
+    pendingCheckout?: BillingPendingCheckout;
+    supportUrl?: string | null;
+  } = {};
+
+  if (body.billedPlan !== undefined) {
+    const parsed = oneOf(body.billedPlan, PAID_PLAN_IDS);
+    if (parsed !== null) fields.billedPlan = parsed;
+  }
+  if (body.entitlementSource !== undefined) {
+    const parsed = oneOf(body.entitlementSource, ENTITLEMENT_SOURCES);
+    if (parsed !== null) fields.entitlementSource = parsed;
+  }
+  if (body.components !== undefined) {
+    const parsed = parseUsageComponents(body.components);
+    if (parsed !== null) fields.components = parsed;
+  }
+  if (body.trial !== undefined) {
+    const parsed = parseTrialSummary(body.trial);
+    if (parsed !== null) fields.trial = parsed;
+  }
+  if (body.referral !== undefined) {
+    const parsed = parseReferralSummary(body.referral);
+    if (parsed !== null) fields.referral = parsed;
+  }
+  if (body.notices !== undefined) {
+    const parsed = parseNotices(body.notices);
+    if (parsed !== null) fields.notices = parsed;
+  }
+  if (body.capabilities !== undefined) {
+    const parsed = parseCapabilities(body.capabilities);
+    if (parsed !== null) fields.capabilities = parsed;
+  }
+  if (body.pendingCheckout !== undefined) {
+    const parsed = parsePendingCheckout(body.pendingCheckout);
+    if (parsed !== null) fields.pendingCheckout = parsed;
+  }
+  if (body.supportUrl !== undefined) {
+    if (body.supportUrl === null) {
+      fields.supportUrl = null;
+    } else {
+      const parsed = parseUrl(body.supportUrl);
+      if (parsed !== null) fields.supportUrl = parsed;
+    }
+  }
+  return fields;
+}
+
 function parseOverview(body: unknown): BillingOverview | null {
   if (!isRecord(body)) return null;
   const plan = oneOf(body.plan, PLAN_IDS);
@@ -954,7 +1281,8 @@ function parseOverview(body: unknown): BillingOverview | null {
     ...(activeWorkspaceId === undefined ? {} : { activeWorkspaceId }),
     ...(workspaces === undefined ? {} : { workspaces }),
     ...(team === undefined ? {} : { team }),
-    ...(pricingPage === undefined ? {} : { pricingPage })
+    ...(pricingPage === undefined ? {} : { pricingPage }),
+    ...parseOptionalOfferFields(body)
   };
 }
 
@@ -989,10 +1317,23 @@ function checkoutErrorKind(status: number, error: string | null): BillingCheckou
 export function parseBillingCheckoutRequest(
   request: BillingCheckoutRequest
 ): BillingCheckoutRequest | null {
-  const plan = oneOf(request.plan, PAID_PLAN_IDS);
-  const cycle = oneOf(request.cycle, CYCLES);
-  const currency = oneOf(request.currency, CURRENCIES);
-  return plan === null || cycle === null || currency === null ? null : { plan, cycle, currency };
+  const candidate: unknown = request;
+  if (!isRecord(candidate)) return null;
+  const plan = oneOf(candidate.plan, PAID_PLAN_IDS);
+  const cycle = oneOf(candidate.cycle, CYCLES);
+  const currency = oneOf(candidate.currency, CURRENCIES);
+  if (plan === null || cycle === null || currency === null) return null;
+
+  const offerId = candidate.offerId;
+  const consent = candidate.trialConsentVersion;
+  if (offerId === undefined) {
+    if (consent !== undefined) return null;
+    return { plan, cycle, currency };
+  }
+  if (offerId !== "pro_monthly_trial" || plan !== "pro" || cycle !== "monthly") return null;
+  const trialConsentVersion = textField(consent, 160);
+  if (trialConsentVersion === null) return null;
+  return { plan, cycle, currency, offerId, trialConsentVersion };
 }
 
 /**
@@ -1266,6 +1607,113 @@ function parseTeamAckResult(
   return { kind: "unknown" };
 }
 
+function parseCancelResult(status: number, body: unknown): BillingCancelResult {
+  const error = errorField(body);
+  const statusField = isRecord(body) && typeof body.status === "string" ? body.status : null;
+  if (statusField === "use_store_management" || error === "use_store_management") {
+    return { kind: "use-store-management" };
+  }
+  if (successStatus(status)) {
+    if (statusField === "pending" || statusField === "canceled") {
+      return { kind: "ok", status: statusField };
+    }
+    return { kind: "unknown" };
+  }
+  if (status === 401) return { kind: "unauthenticated" };
+  if (status === 400 && error === "invalid_request") return { kind: "invalid" };
+  if (status === 429 || (status === 503 && error === "billing_unavailable")) {
+    return { kind: "unavailable" };
+  }
+  return { kind: "unknown" };
+}
+
+function parseClaimResult(status: number, body: unknown): BillingClaimReferralResult {
+  if (successStatus(status)) {
+    const claimStatus = isRecord(body) ? body.status : null;
+    if (claimStatus === "applied") return { kind: "applied" };
+    if (claimStatus === "not_applied") return { kind: "not_applied" };
+    return { kind: "unavailable" };
+  }
+  if (status === 401) return { kind: "unauthenticated" };
+  if (status === 400 && errorField(body) === "invalid_request") return { kind: "not_applied" };
+  return { kind: "unavailable" };
+}
+
+function parseReferralFromBody(body: unknown): BillingReferralSummary | null {
+  if (!isRecord(body)) return null;
+  if ("referral" in body) return parseReferralSummary(body.referral);
+  return parseReferralSummary(body);
+}
+
+function parseReferralResult(status: number, body: unknown): BillingReferralResult {
+  if (successStatus(status)) {
+    const referral = parseReferralFromBody(body);
+    return referral === null ? { kind: "unknown" } : { kind: "ok", referral };
+  }
+  if (status === 401) return { kind: "unauthenticated" };
+  if (status === 429 || (status === 503 && errorField(body) === "billing_unavailable")) {
+    return { kind: "unavailable" };
+  }
+  return { kind: "unknown" };
+}
+
+function parseReferralCodeField(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return REFERRAL_CODE.test(trimmed) ? trimmed : null;
+}
+
+function parseRotateResult(status: number, body: unknown): BillingRotateReferralResult {
+  if (!successStatus(status)) {
+    if (status === 401) return { kind: "unauthenticated" };
+    if (status === 429 || (status === 503 && errorField(body) === "billing_unavailable")) {
+      return { kind: "unavailable" };
+    }
+    return { kind: "unknown" };
+  }
+  if (!isRecord(body)) return { kind: "unknown" };
+  const referral = parseReferralFromBody(body);
+  if (referral !== null && referral.code !== undefined) {
+    return {
+      kind: "ok",
+      code: referral.code,
+      ...(referral.sharePath === undefined ? {} : { sharePath: referral.sharePath }),
+      referral
+    };
+  }
+  const code = typeof body.code === "string" && REFERRAL_CODE.test(body.code) ? body.code : null;
+  if (code === null) return { kind: "unknown" };
+  let sharePath: string | undefined;
+  if (body.sharePath !== undefined) {
+    const parsed = parseSharePath(body.sharePath);
+    if (parsed === null) return { kind: "unknown" };
+    sharePath = parsed;
+  }
+  return { kind: "ok", code, ...(sharePath === undefined ? {} : { sharePath }) };
+}
+
+export function parseBillingCancelReply(status: number, raw: string): BillingCancelResult {
+  return parseCancelResult(status, parseJsonUnknown(raw));
+}
+
+export function parseBillingClaimReferralReply(
+  status: number,
+  raw: string
+): BillingClaimReferralResult {
+  return parseClaimResult(status, parseJsonUnknown(raw));
+}
+
+export function parseBillingReferralReply(status: number, raw: string): BillingReferralResult {
+  return parseReferralResult(status, parseJsonUnknown(raw));
+}
+
+export function parseBillingRotateReferralReply(
+  status: number,
+  raw: string
+): BillingRotateReferralResult {
+  return parseRotateResult(status, parseJsonUnknown(raw));
+}
+
 /** Allowlisted Team detail parser shared by web and native bridges. */
 export function parseBillingTeamDetailBody(raw: string): BillingTeamDetail | null {
   return parseTeamDetail(parseJsonUnknown(raw));
@@ -1474,6 +1922,32 @@ export function createWebBillingClient(options: BillingClientOptions = {}): Bill
 
     async openRazorpayCheckout(options: BillingRazorpayOpenOptions): Promise<boolean> {
       return openRazorpayCheckoutModal(options);
+    },
+
+    async cancelSubscription(): Promise<BillingCancelResult> {
+      const response = await postTeamJson(BILLING_CANCEL_PATH, {});
+      if (response === null) return { kind: "network" };
+      return parseCancelResult(response.status, await readBody(response));
+    },
+
+    async claimReferral(code: string): Promise<BillingClaimReferralResult> {
+      const safe = parseReferralCodeField(code);
+      if (safe === null) return { kind: "not_applied" };
+      const response = await postTeamJson(BILLING_REFERRALS_CLAIM_PATH, { code: safe });
+      if (response === null) return { kind: "unavailable" };
+      return parseClaimResult(response.status, await readBody(response));
+    },
+
+    async getReferral(): Promise<BillingReferralResult> {
+      const response = await send(BILLING_REFERRALS_PATH, { method: "GET" });
+      if (response === null) return { kind: "network" };
+      return parseReferralResult(response.status, await readBody(response));
+    },
+
+    async rotateReferralCode(): Promise<BillingRotateReferralResult> {
+      const response = await postTeamJson(BILLING_REFERRALS_CODE_PATH, {});
+      if (response === null) return { kind: "network" };
+      return parseRotateResult(response.status, await readBody(response));
     },
 
     team

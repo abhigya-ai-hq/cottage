@@ -38,6 +38,8 @@ Release workflows fail closed on missing owner inputs. The client release reject
 
 CI runs on the self-hosted ephemeral worker pool (`[self-hosted, ci, x64]`), one disposable worker per job, with no repository secrets or OIDC token. PR jobs run only after the repository owner or a `CI_ADMIN_USERS` login comments `/ci` (or `/ci <40-hex-sha>`). Plain `/ci` runs on the latest PR head; an explicit SHA must match that head. Pushes to `main` run without approval.
 
+After the `/ci` gate, CI runs in three fail-fast phases: static and hygiene checks, then client verification and helper builds, then heavy runtime, proxy, and advisory jobs. A failure in an earlier phase skips the later phases.
+
 ## Mobile and signing blockers
 
 Mobile releases require real hosted association files, the iOS associated-domains entitlement, an audited `PrivacyInfo.xcprivacy`, store privacy answers, legal documents, and `scripts/release/check-mobile-release.sh --target <ios|android|all>`.

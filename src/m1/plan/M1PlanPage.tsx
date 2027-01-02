@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, Check, ExternalLink, Mail, X } from "lucide-react";
 import type {
+  BillingCancelResult,
   BillingCheckoutResult,
   BillingCurrency,
   BillingCycle,
@@ -11,11 +12,14 @@ import type {
   BillingPort,
   BillingPurchaseResult,
   BillingPricingPage,
+  BillingRotateReferralResult,
+  BillingStoreOffer,
   BillingSubscription,
   BillingTeamDetail,
   BillingTeamPort,
   BillingWorkspaceSummary
 } from "@/ports/billing";
+import { claimReferralFromInput, type ReferralClaimOutcome } from "@/m1/referral/attribution";
 import { M1Button } from "@/m1/ui/M1Button";
 import { M1IconButton } from "@/m1/ui/M1IconButton";
 import { TeamConsole } from "@/m1/team/TeamConsole";
@@ -48,11 +52,27 @@ import {
 import {
   countDistinctModels,
   planModelsHeadline,
+  trialChannelFor,
   usageDetail,
   usageHeadline,
   usageLevel
 } from "./planFeatures";
 import { PlanFeatureList } from "./PlanFeatureList";
+import { M1PlanAccessPanel } from "./offers/M1PlanAccessPanel";
+import { M1PlanAllowance } from "./offers/M1PlanAllowance";
+import { M1PlanCancelSheet } from "./offers/M1PlanCancelSheet";
+import {
+  M1PlanReferralPanel,
+  type ReferralShareOutcome,
+  type ReferralSharePayload
+} from "./offers/M1PlanReferralPanel";
+import { M1PlanTrialTerms } from "./offers/M1PlanTrialTerms";
+import {
+  CHECKOUT_DISMISSED_COPY,
+  TRIAL_COPY,
+  derivePlanUiState,
+  type PlanUiState
+} from "./offers/offerCopy";
 
 export interface M1PlanPageProps {
   /** The billing port from the composition root. Omitted in builds without it. */
@@ -78,6 +98,17 @@ export interface M1PlanPageProps {
   onOverviewChange?: (overview: BillingOverview) => void;
   /** Story and test seam; production polls Team confirmation every 1.5s. */
   teamPollIntervalMs?: number;
+  /** Story and test seam; production uses the browser locale and time zone. */
+  locale?: string;
+  timeZone?: string;
+  /** Opens Settings for the support fallback when no provider/support URL exists. */
+  onOpenSettings?: () => void;
+  /** Story and test seam for the referral clipboard adapter. */
+  copyText?: (text: string) => Promise<boolean>;
+  /** Story and test seam for the native referral share adapter. */
+  nativeShare?: (payload: ReferralSharePayload) => Promise<ReferralShareOutcome>;
+  /** Story and test seam for resolving relative referral share paths. */
+  shareBaseUrl?: string;
 }
 
 type PricingRegion = "in" | "us";
@@ -101,6 +132,47 @@ const EYEBROW_CLASS = "text-m1-2xs font-semibold uppercase tracking-[0.12em] tex
 
 function currencyForRegion(region: PricingRegion): BillingCurrency {
   return region === "us" ? "USD" : "INR";
+}
+
+function hasOfferOverview(overview: BillingOverview): boolean {
+  return (
+    overview.billedPlan !== undefined ||
+    overview.entitlementSource !== undefined ||
+    overview.components !== undefined ||
+    overview.trial !== undefined ||
+    overview.referral !== undefined ||
+    overview.notices !== undefined ||
+    overview.capabilities !== undefined ||
+    overview.pendingCheckout !== undefined
+  );
+}
+
+/**
+ * Store platforms get trial eligibility and localized terms from the local
+ * store offer, never from backend trial availability or ineligibility.
+ */
+function storeOfferOverviewForPhone(overview: BillingOverview): BillingOverview {
+  const trial = overview.trial;
+  if (
+    trial === undefined ||
+    (trial.status !== "available" && trial.status !== "ineligible" && trial.status !== "review")
+  ) {
+    return overview;
+  }
+  return { ...overview, trial: undefined };
+}
+
+interface StoreTrialTerms {
+  readonly localizedPrice: string;
+  readonly localizedPeriod: string;
+}
+
+function storeTrialTermsFromOffer(offer: BillingStoreOffer | null): StoreTrialTerms | null {
+  if (offer === null || !offer.eligibleForTrial) return null;
+  const localizedPrice = offer.localizedPrice.trim();
+  const localizedPeriod = offer.localizedPeriod.trim();
+  if (localizedPrice === "" || localizedPeriod === "") return null;
+  return { localizedPrice, localizedPeriod };
 }
 
 function regionForCurrency(currency: BillingCurrency): PricingRegion {
@@ -607,7 +679,27 @@ function FreePlanCard({
   );
 }
 
-function PaidPlanCard({
+interface PlanCardOffer {
+  readonly isCurrent?: boolean;
+  readonly emphasized?: boolean;
+  readonly pill?: string;
+  readonly note?: string;
+  readonly ctaLabel?: string;
+  readonly ctaVariant?: "primary" | "secondary";
+  readonly ctaDisabled?: boolean;
+  readonly hideCta?: boolean;
+  readonly displayCycle?: BillingCycle;
+  readonly extraContent?: ReactNode;
+  readonly onChoose?: () => void;
+  readonly secondaryAction?: {
+    readonly label: string;
+    readonly onClick?: (trigger: HTMLElement | null) => void;
+    readonly disabled?: boolean;
+    readonly note?: string;
+  };
+}
+
+function PlanCard({
   plan,
   planIndex,
   currentPlanId,
@@ -619,6 +711,7 @@ function PaidPlanCard({
   pending,
   pendingPlan,
   externalOpened = false,
+  offer,
   onChoose
 }: {
   plan: BillingPlan & {
@@ -635,22 +728,33 @@ function PaidPlanCard({
   pending: boolean;
   pendingPlan: BillingPaidPlanId | null;
   externalOpened?: boolean;
+  offer?: PlanCardOffer;
   onChoose: (planId: BillingPaidPlanId) => void;
 }) {
   const planId = plan.id;
-  const view = planPriceView(plan, currency, cycle);
+  const displayCycle = offer?.displayCycle ?? cycle;
+  const view = planPriceView(plan, currency, displayCycle);
   const isPending = pendingPlan === planId;
-  const isCurrent = currentPlanId === planId;
-  const emphasized = !isCurrent && NEXT_PLAN[currentPlanId] === planId;
+  const isCurrent = offer?.isCurrent ?? currentPlanId === planId;
+  const emphasized = offer?.emphasized ?? (!isCurrent && NEXT_PLAN[currentPlanId] === planId);
   const currentIndex = ["free", "pro", "max", "ultra"].indexOf(currentPlanId);
   const isUpgrade = planIndex + 1 > currentIndex;
-  const cta = isCurrent
-    ? "Current plan"
-    : currentPlanId === "free"
-      ? `Choose ${plan.name}`
-      : isUpgrade
-        ? `Upgrade to ${plan.name}`
-        : `Switch to ${plan.name}`;
+  const cta =
+    offer?.ctaLabel ??
+    (isCurrent
+      ? "Current plan"
+      : currentPlanId === "free"
+        ? `Choose ${plan.name}`
+        : isUpgrade
+          ? `Upgrade to ${plan.name}`
+          : `Switch to ${plan.name}`);
+  const ctaDisabled = offer?.ctaDisabled ?? isCurrent;
+  const ctaVariant = offer?.ctaVariant ?? (emphasized ? "primary" : "secondary");
+  const badge = offer?.pill ?? (isCurrent ? "Current" : emphasized ? "Recommended" : null);
+  const badgeTone = isCurrent
+    ? "bg-m1-surface-2 text-m1-ink-2"
+    : "bg-m1-signal-soft text-m1-signal-text";
+  const choose = offer?.onChoose ?? (() => onChoose(planId));
 
   return (
     <article
@@ -669,20 +773,27 @@ function PaidPlanCard({
           >
             {plan.name}
           </h3>
-          {isCurrent ? (
-            <span className="shrink-0 rounded-full bg-m1-surface-2 px-2 py-0.5 text-m1-2xs font-semibold leading-4 text-m1-ink-2">
-              Current
+          {badge === null ? null : (
+            <span
+              data-testid={`m1-plan-pill-${planId}`}
+              className={cn(
+                "shrink-0 rounded-full px-2 py-0.5 text-m1-2xs font-semibold leading-4",
+                badgeTone
+              )}
+            >
+              {badge}
             </span>
-          ) : emphasized ? (
-            <span className="shrink-0 rounded-full bg-m1-signal-soft px-2 py-0.5 text-m1-2xs font-semibold leading-4 text-m1-signal-text">
-              Recommended
-            </span>
-          ) : null}
+          )}
         </div>
         <p className="text-m1-sm leading-5 text-m1-ink-2">{plan.tagline}</p>
       </div>
 
-      <PlanPriceBlock planId={planId} view={view} cycle={cycle} />
+      <PlanPriceBlock planId={planId} view={view} cycle={displayCycle} />
+      {offer?.note === undefined ? null : (
+        <p data-testid={`m1-plan-note-${planId}`} className="text-m1-sm leading-5 text-m1-ink-2">
+          {offer.note}
+        </p>
+      )}
 
       <div className="h-px w-full bg-m1-line" />
 
@@ -695,20 +806,52 @@ function PaidPlanCard({
         showNew={!isCurrent}
       />
 
-      <M1Button
-        variant={emphasized ? "primary" : "secondary"}
-        size="lg"
-        className="w-full"
-        disabled={isCurrent || pending}
-        aria-busy={isPending ? true : undefined}
-        onClick={() => onChoose(planId)}
-      >
-        {isPending
-          ? externalOpened
-            ? "Complete checkout in your browser…"
-            : "Opening checkout…"
-          : cta}
-      </M1Button>
+      {offer?.secondaryAction === undefined ? (
+        offer?.hideCta === true ? null : (
+          <M1Button
+            variant={ctaVariant}
+            size="lg"
+            className="w-full"
+            disabled={ctaDisabled || pending}
+            aria-busy={isPending ? true : undefined}
+            onClick={() => {
+              if (ctaDisabled || pending) return;
+              choose();
+            }}
+          >
+            {isPending
+              ? externalOpened
+                ? "Complete checkout in your browser…"
+                : "Opening checkout…"
+              : cta}
+          </M1Button>
+        )
+      ) : (
+        <>
+          <M1Button
+            variant="secondary"
+            size="lg"
+            className="w-full"
+            disabled={offer.secondaryAction.disabled || pending}
+            onClick={(event) => {
+              if (offer.secondaryAction?.disabled || pending) return;
+              offer.secondaryAction?.onClick?.(event?.currentTarget ?? null);
+            }}
+          >
+            {offer.secondaryAction.label}
+          </M1Button>
+          {offer.secondaryAction.note === undefined ? null : (
+            <p
+              data-testid={`m1-plan-secondary-note-${planId}`}
+              className="text-m1-sm leading-5 text-m1-ink-3"
+            >
+              {offer.secondaryAction.note}
+            </p>
+          )}
+        </>
+      )}
+
+      {offer?.extraContent}
     </article>
   );
 }
@@ -724,6 +867,8 @@ function NativePlanCard({
   pending,
   pendingPlan,
   awaitingStore,
+  trialOffer,
+  renewalTerms,
   onChoose
 }: {
   plan: BillingPlan & { readonly id: BillingPaidPlanId };
@@ -736,15 +881,28 @@ function NativePlanCard({
   pending: boolean;
   pendingPlan: BillingPaidPlanId | null;
   awaitingStore: boolean;
+  trialOffer: StoreTrialTerms | null;
+  renewalTerms: string;
   onChoose: (planId: BillingPaidPlanId) => void;
 }) {
   const planId = plan.id;
   const isPending = pendingPlan === planId;
   const isCurrent = currentPlanId === planId;
   const emphasized = !isCurrent && NEXT_PLAN[currentPlanId] === planId;
+  const showStoreTrial = trialOffer !== null && !isCurrent;
   const currentIndex = ["free", "pro", "max", "ultra"].indexOf(currentPlanId);
   const isUpgrade = planIndex + 1 > currentIndex;
   const opening = isPending && awaitingStore;
+  const badge = isCurrent
+    ? "Current"
+    : showStoreTrial
+      ? "Free trial"
+      : emphasized
+        ? "Recommended"
+        : null;
+  const badgeTone = isCurrent
+    ? "bg-m1-surface-2 text-m1-ink-2"
+    : "bg-m1-signal-soft text-m1-signal-text";
   const baseLabel = isCurrent
     ? "Current plan"
     : currentPlanId === "free"
@@ -772,15 +930,17 @@ function NativePlanCard({
           >
             {plan.name}
           </h3>
-          {isCurrent ? (
-            <span className="shrink-0 rounded-full bg-m1-surface-2 px-2 py-0.5 text-m1-2xs font-semibold leading-4 text-m1-ink-2">
-              Current
+          {badge === null ? null : (
+            <span
+              data-testid={`m1-plan-pill-${planId}`}
+              className={cn(
+                "shrink-0 rounded-full px-2 py-0.5 text-m1-2xs font-semibold leading-4",
+                badgeTone
+              )}
+            >
+              {badge}
             </span>
-          ) : emphasized ? (
-            <span className="shrink-0 rounded-full bg-m1-signal-soft px-2 py-0.5 text-m1-2xs font-semibold leading-4 text-m1-signal-text">
-              Recommended
-            </span>
-          ) : null}
+          )}
         </div>
         <p className="text-m1-sm leading-5 text-m1-ink-2">{plan.tagline}</p>
       </div>
@@ -795,6 +955,16 @@ function NativePlanCard({
         allModelsCount={allModelsCount}
         showNew={!isCurrent}
       />
+
+      {showStoreTrial && trialOffer !== null ? (
+        <p
+          data-testid={`m1-plan-store-trial-${planId}`}
+          className="rounded-m1-md border border-m1-line bg-m1-surface-2 p-3 text-m1-xs leading-5 text-m1-ink-2"
+        >
+          Free trial, then {trialOffer.localizedPrice} per {trialOffer.localizedPeriod}.{" "}
+          {renewalTerms} {storeName} shows final price before you confirm.
+        </p>
+      ) : null}
 
       <M1Button
         variant={emphasized ? "primary" : "secondary"}
@@ -930,7 +1100,7 @@ function ReferralsSection({ referrals }: { referrals: BillingPricingPage["referr
       <div
         role="group"
         aria-label="Referral rewards"
-        data-testid="m1-plan-referral-rewards"
+        data-testid="m1-plan-referrals-rewards"
         className="overflow-hidden rounded-m1-md border border-m1-line-strong bg-m1-surface"
       >
         <div className="grid grid-cols-2 gap-3 border-b border-m1-line-strong bg-m1-surface-2 px-4 py-2.5 text-m1-2xs font-semibold uppercase tracking-[0.09em] text-m1-ink-3">
@@ -1400,28 +1570,66 @@ function M1PlanPageView({
   onBack,
   controller,
   onOverviewChange,
-  teamPollIntervalMs
+  teamPollIntervalMs,
+  locale = "en-US",
+  timeZone,
+  onOpenSettings,
+  copyText,
+  nativeShare,
+  shareBaseUrl
 }: Omit<M1PlanPageProps, "controller"> & { readonly controller: BillingOverviewController }) {
   const { state: loadState, reload, refresh } = controller;
-  const [cycle, setCycle] = useState<BillingCycle>("monthly");
+  const isStorePlatform = storePlatform === "android" || storePlatform === "ios";
+  const trialChannel = trialChannelFor(storePlatform);
+  const [cycleChoice, setCycleChoice] = useState<BillingCycle | null>(null);
   const [currency, setCurrency] = useState<BillingCurrency>(
     () => initialCurrency ?? currencyForRegion(readStoredRegion())
   );
   const region = regionForCurrency(currency);
+  const viewOverview =
+    loadState.status === "ready"
+      ? isStorePlatform
+        ? storeOfferOverviewForPhone(loadState.overview)
+        : loadState.overview
+      : null;
+  const readyOfferOverview =
+    viewOverview !== null && hasOfferOverview(viewOverview) ? viewOverview : null;
+  const derived: PlanUiState | null =
+    readyOfferOverview === null
+      ? null
+      : derivePlanUiState(readyOfferOverview, {
+          locale,
+          timeZone,
+          currency,
+          trialChannel
+        });
+  const requestedCycle: BillingCycle = cycleChoice ?? derived?.defaultCycle ?? "monthly";
+  const storeOfferCanLoad =
+    isStorePlatform &&
+    loadState.status === "ready" &&
+    loadState.overview.canPurchase &&
+    typeof billing?.getStoreOffer === "function";
   const [pendingPlan, setPendingPlan] = useState<BillingPaidPlanId | null>(null);
   const [checkoutError, setCheckoutError] = useState("");
   const [checkoutNotice, setCheckoutNotice] = useState("");
   const [checkoutConfirming, setCheckoutConfirming] = useState(false);
   const [checkoutExternalOpened, setCheckoutExternalOpened] = useState(false);
+  const [cancelSheetOpen, setCancelSheetOpen] = useState(false);
+  const [trialTermsOpen, setTrialTermsOpen] = useState(false);
   const [nativePending, setNativePending] = useState<{
     readonly plan: BillingPaidPlanId;
     readonly phase: "store" | "refresh";
   } | null>(null);
   const [purchaseMessage, setPurchaseMessage] = useState("");
   const [purchaseTone, setPurchaseTone] = useState<"info" | "error">("info");
+  const [storeTrialState, setStoreTrialState] = useState<{
+    readonly billing: BillingPort | null | undefined;
+    readonly trial: StoreTrialTerms | null;
+  } | null>(null);
   const [consoleWorkspaceId, setConsoleWorkspaceId] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const chooserRef = useRef<HTMLDivElement>(null);
+  const cancelTriggerRef = useRef<HTMLElement | null>(null);
   const reportedOverviewRef = useRef<BillingOverview | null>(null);
 
   useEffect(() => {
@@ -1440,6 +1648,50 @@ function M1PlanPageView({
     setCurrency(currencyForRegion(next));
   }
 
+  useEffect(() => {
+    if (loadState.status !== "ready") return;
+    const overview = loadState.overview;
+    const confirmedCanceled =
+      overview.trial?.status === "canceled" || overview.subscription?.cancelAtPeriodEnd === true;
+    if (!confirmedCanceled) return;
+    setCheckoutNotice((notice) =>
+      notice === "Cancellation requested. Waiting for billing to confirm." ? "" : notice
+    );
+  }, [loadState]);
+
+  useEffect(() => {
+    if (!storeOfferCanLoad || !billing || typeof billing.getStoreOffer !== "function") return;
+    let cancelled = false;
+    const loadStoreOffer = billing.getStoreOffer.bind(billing);
+    void (async () => {
+      let offer: BillingStoreOffer | null = null;
+      try {
+        offer = await loadStoreOffer("pro", "monthly");
+      } catch {
+        offer = null;
+      }
+      if (cancelled) return;
+      setStoreTrialState({
+        billing,
+        trial: storeTrialTermsFromOffer(offer ?? null)
+      });
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [billing, storeOfferCanLoad]);
+
+  const storeTrial =
+    storeOfferCanLoad && storeTrialState !== null && storeTrialState.billing === billing
+      ? storeTrialState.trial
+      : null;
+  const cycle: BillingCycle = storeTrial !== null ? "monthly" : requestedCycle;
+
+  function handleCycleChange(next: BillingCycle): void {
+    if (storeTrial !== null && next === "yearly") return;
+    setCycleChoice(next);
+  }
+
   function retry(): void {
     setCheckoutError("");
     setCheckoutNotice("");
@@ -1456,8 +1708,26 @@ function M1PlanPageView({
       const next = await refresh();
       if (cancelled || next === null) return;
       if (next.status === "ready") {
-        const live = next.overview.subscription;
-        if (live !== null && (live.status === "active" || live.status === "trialing")) {
+        const nextOverview = next.overview;
+        const live = nextOverview.subscription;
+        const pendingTrial =
+          nextOverview.pendingCheckout?.status === "pending" ||
+          nextOverview.trial?.status === "pending";
+        if (pendingTrial) {
+          setCheckoutNotice(TRIAL_COPY.pendingDetail);
+          setCheckoutConfirming(false);
+          return;
+        }
+        if (nextOverview.trial?.status === "active" || live?.status === "trialing") {
+          setCheckoutNotice(
+            nextOverview.trial === undefined
+              ? "Payment confirmed. Your plan is active."
+              : "Your Pro trial is active."
+          );
+          setCheckoutConfirming(false);
+          return;
+        }
+        if (live !== null && live.status === "active") {
           setCheckoutNotice("Payment confirmed. Your plan is active.");
           setCheckoutConfirming(false);
           return;
@@ -1492,15 +1762,33 @@ function M1PlanPageView({
     target.focus?.({ preventScroll: true });
   }
 
-  async function handleCheckout(planId: BillingPaidPlanId): Promise<void> {
+  async function handleCheckout(
+    planId: BillingPaidPlanId,
+    trialOffer?: { readonly offerId: "pro_monthly_trial"; readonly trialConsentVersion: string }
+  ): Promise<void> {
     if (!billing || pendingPlan !== null || checkoutConfirming) return;
+    if (trialOffer !== undefined && trialOffer.trialConsentVersion.trim() === "") {
+      setCheckoutError("Reload the page to start your trial.");
+      return;
+    }
+    const checkoutCycle: BillingCycle = trialOffer === undefined ? cycle : "monthly";
     setPendingPlan(planId);
     setCheckoutExternalOpened(false);
     setCheckoutError("");
     setCheckoutNotice("");
     let result: BillingCheckoutResult;
     try {
-      result = await billing.checkout({ plan: planId, cycle, currency });
+      result = await billing.checkout({
+        plan: planId,
+        cycle: checkoutCycle,
+        currency,
+        ...(trialOffer === undefined
+          ? {}
+          : {
+              offerId: trialOffer.offerId,
+              trialConsentVersion: trialOffer.trialConsentVersion
+            })
+      });
     } catch {
       result = { kind: "network" };
     }
@@ -1516,13 +1804,17 @@ function M1PlanPageView({
             opened = await billing.openRazorpayCheckout({
               keyId: checkout.keyId,
               subscriptionId: checkout.subscriptionId,
-              description: `${capitalize(planId)} plan, billed ${cycle === "yearly" ? "annually" : "monthly"}`,
+              description: `${capitalize(planId)} plan, billed ${checkoutCycle === "yearly" ? "annually" : "monthly"}`,
               onSuccess: () => {
                 successHandled = true;
                 setPendingPlan(null);
                 setCheckoutExternalOpened(false);
                 setCheckoutError("");
-                setCheckoutNotice("Payment received. Confirming your plan…");
+                setCheckoutNotice(
+                  trialOffer === undefined
+                    ? "Payment received. Confirming your plan…"
+                    : TRIAL_COPY.pendingDetail
+                );
                 setCheckoutConfirming(true);
               },
               onDismiss: () => {
@@ -1530,7 +1822,7 @@ function M1PlanPageView({
                 if (!successHandled) {
                   setPendingPlan(null);
                   setCheckoutExternalOpened(false);
-                  setCheckoutNotice("");
+                  setCheckoutNotice(CHECKOUT_DISMISSED_COPY);
                 }
               }
             });
@@ -1646,6 +1938,110 @@ function M1PlanPageView({
     }
   }
 
+  async function handleCancelTrial(): Promise<BillingCancelResult> {
+    if (typeof billing?.cancelSubscription !== "function") return { kind: "unavailable" };
+    setCheckoutError("");
+    setCheckoutNotice("");
+    let result: BillingCancelResult;
+    try {
+      result = await billing.cancelSubscription();
+    } catch {
+      result = { kind: "network" };
+    }
+    if (result.kind === "ok") {
+      setCheckoutNotice("Cancellation requested. Waiting for billing to confirm.");
+      await refresh();
+    }
+    return result;
+  }
+
+  function openExternalUrl(url: string): void {
+    if (navigate !== undefined) {
+      navigate(url);
+      return;
+    }
+    if (typeof window !== "undefined") window.location.assign(url);
+  }
+
+  function openSupportUrl(url: string): void {
+    if (typeof window !== "undefined") {
+      window.open(url, "_blank", "noopener,noreferrer");
+      return;
+    }
+    openExternalUrl(url);
+  }
+
+  function supportDestination(): (() => void) | undefined {
+    const overview = loadState.status === "ready" ? loadState.overview : null;
+    const support = overview?.supportUrl?.trim();
+    if (support !== undefined && support !== "") {
+      return () => openSupportUrl(support);
+    }
+    if (onOpenSettings !== undefined) return () => onOpenSettings();
+    return undefined;
+  }
+
+  function handleUpdatePayment(): void {
+    const overview = loadState.status === "ready" ? loadState.overview : null;
+    const manage = overview?.manageUrl?.trim();
+    if (manage !== undefined && manage !== "") {
+      openSupportUrl(manage);
+      return;
+    }
+    const support = overview?.supportUrl?.trim();
+    if (support !== undefined && support !== "") {
+      openSupportUrl(support);
+      return;
+    }
+    onOpenSettings?.();
+  }
+
+  function isStorePlatformNow(): boolean {
+    return storePlatform === "android" || storePlatform === "ios";
+  }
+
+  function handleOpenPendingCheckout(url: string): void {
+    if (isStorePlatformNow()) return;
+    openExternalUrl(url);
+  }
+
+  function handleRetryPendingTrial(): void {
+    if (isStorePlatformNow()) return;
+    if (loadState.status !== "ready" || derived?.pendingCheckout?.canRetry !== true) return;
+    const trial = loadState.overview.trial;
+    if (trial === undefined) return;
+    void handleCheckout("pro", {
+      offerId: "pro_monthly_trial",
+      trialConsentVersion: trial.consentVersion
+    });
+  }
+
+  function handleRefer(): void {
+    if (typeof document === "undefined") return;
+    const target = document.querySelector('[data-testid="m1-plan-referral"]');
+    if (!(target instanceof HTMLElement)) return;
+    if (typeof target.scrollIntoView === "function") target.scrollIntoView({ block: "start" });
+    target.focus?.({ preventScroll: true });
+  }
+
+  async function handleRotateReferralCode(): Promise<BillingRotateReferralResult> {
+    if (typeof billing?.rotateReferralCode !== "function") return { kind: "unavailable" };
+    let result: BillingRotateReferralResult;
+    try {
+      result = await billing.rotateReferralCode();
+    } catch {
+      return { kind: "network" };
+    }
+    if (result.kind === "ok") await refresh();
+    return result;
+  }
+
+  async function handleClaimReferralCode(raw: string): Promise<ReferralClaimOutcome> {
+    const outcome = await claimReferralFromInput(billing, raw);
+    if (outcome.kind === "applied") await refresh();
+    return outcome;
+  }
+
   let body: ReactNode;
 
   if (loadState.status === "loading") {
@@ -1683,6 +2079,7 @@ function M1PlanPageView({
     );
   } else {
     const { overview } = loadState;
+    const accessOverview = isStorePlatform ? storeOfferOverviewForPhone(overview) : overview;
     const subscription = overview.subscription;
     const planNames = new Map(overview.plans.map((plan) => [plan.id, plan.name] as const));
     const currentPlanId: BillingPlanId = subscription ? subscription.plan : overview.plan;
@@ -1695,11 +2092,17 @@ function M1PlanPageView({
       (subscription.status === "active" ||
         subscription.status === "trialing" ||
         subscription.status === "past_due");
+    const offerOverview = derived !== null;
     const cardCurrentPlanId: BillingPlanId =
-      subscription === null ? overview.plan : subscriptionLive ? subscription.plan : "free";
+      derived !== null
+        ? derived.entitledPlan
+        : subscription === null
+          ? overview.plan
+          : subscriptionLive
+            ? subscription.plan
+            : "free";
     const cardCurrentPlan = overview.plans.find((plan) => plan.id === cardCurrentPlanId) ?? null;
     const currentModels = new Set(cardCurrentPlan?.models ?? []);
-    const isStorePlatform = storePlatform === "android" || storePlatform === "ios";
     const nativePurchase = isStorePlatform && typeof billing?.purchase === "function";
     const storeName = storePlatform === "android" ? STORE_NAMES.google_play : STORE_NAMES.app_store;
     const canPurchaseOnWeb = overview.canPurchase && !isStorePlatform;
@@ -1739,6 +2142,195 @@ function M1PlanPageView({
         : "Billed monthly. Auto-renews each month.";
 
     const activeTeam = activeTeamWorkspace(overview);
+    const canCancel = typeof billing?.cancelSubscription === "function" && derived !== null;
+    const hasPaymentDestination =
+      (overview.manageUrl?.trim() ?? "") !== "" ||
+      (overview.supportUrl?.trim() ?? "") !== "" ||
+      onOpenSettings !== undefined;
+    const accessPanel = (
+      <M1PlanAccessPanel
+        overview={accessOverview}
+        locale={locale}
+        timeZone={timeZone}
+        trialChannel={trialChannel}
+        onCancel={
+          canCancel
+            ? (trigger) => {
+                cancelTriggerRef.current = trigger ?? null;
+                setCancelSheetOpen(true);
+              }
+            : undefined
+        }
+        onContinuePro={goToChooser}
+        onUpdatePayment={hasPaymentDestination ? handleUpdatePayment : undefined}
+        onRefer={handleRefer}
+        onOpenPendingCheckout={isStorePlatform ? undefined : handleOpenPendingCheckout}
+        onRetryPendingCheckout={isStorePlatform ? undefined : handleRetryPendingTrial}
+        allowPendingActions={!isStorePlatform}
+        allowAcquisition={!isStorePlatform}
+      />
+    );
+    const showWebChooser =
+      canPurchaseOnWeb ||
+      (derived !== null &&
+        !isStorePlatform &&
+        (derived.pro.kind === "trial_active" ||
+          derived.pro.kind === "trial_canceled" ||
+          derived.pro.kind === "trial_exhausted" ||
+          derived.pro.kind === "trial_pending" ||
+          derived.pro.kind === "trial_available" ||
+          derived.pro.kind === "reward_active"));
+    function buildProCardOffer(
+      plan: BillingPlan & {
+        readonly id: BillingPaidPlanId;
+        readonly prices: NonNullable<BillingPlan["prices"]>;
+      }
+    ): PlanCardOffer | undefined {
+      if (derived === null) return undefined;
+      const pro = derived.pro;
+      const trialSummary = overview.trial;
+      switch (pro.kind) {
+        case "trial_available": {
+          const consentVersion = trialSummary?.consentVersion ?? "";
+          const endsAt = trialSummary?.endsAt ?? trialSummary?.accessEndsAt;
+          const firstChargeAt = trialSummary?.firstChargeAt;
+          const exactMoment = (value: string | undefined): value is string =>
+            value !== undefined && value.trim() !== "" && Number.isFinite(Date.parse(value));
+          const hasDates = exactMoment(endsAt) && exactMoment(firstChargeAt);
+          const hasConsent = consentVersion.trim() !== "";
+          const canStartTrial = hasConsent && hasDates;
+          const priceView = planPriceView(plan, currency, "monthly");
+          const price = priceView.price;
+          const taxLine =
+            priceView.tax ?? legacyTaxLine(currency, plan.prices[currency], "monthly");
+          const terms =
+            canStartTrial && trialTermsOpen && trialSummary !== undefined ? (
+              <M1PlanTrialTerms
+                days={trialSummary.days}
+                endsAt={endsAt}
+                firstChargeAt={firstChargeAt}
+                price={price}
+                taxLine={taxLine}
+                consentVersion={consentVersion}
+                locale={locale}
+                timeZone={timeZone}
+                pending={pendingPlan !== null || checkoutConfirming}
+                onConfirm={() =>
+                  void handleCheckout("pro", {
+                    offerId: "pro_monthly_trial",
+                    trialConsentVersion: consentVersion
+                  })
+                }
+                onClose={() => setTrialTermsOpen(false)}
+              />
+            ) : canStartTrial ? undefined : (
+              <p
+                data-testid="m1-plan-trial-reload"
+                role="status"
+                className="rounded-m1-md border border-m1-line bg-m1-surface-2 p-3 text-m1-sm leading-5 text-m1-ink-2"
+              >
+                Reload the page to start your trial.
+              </p>
+            );
+          return {
+            isCurrent: false,
+            emphasized: true,
+            pill: pro.pill ?? "7 days free",
+            note: `7 days free, then ${price}/month.`,
+            ctaLabel: pro.ctaLabel,
+            ctaDisabled: !canStartTrial || pendingPlan !== null || checkoutConfirming,
+            displayCycle: "monthly",
+            hideCta: canStartTrial && trialTermsOpen,
+            extraContent: terms,
+            onChoose: () => {
+              if (!canStartTrial) return;
+              setTrialTermsOpen(true);
+            }
+          };
+        }
+        case "trial_active":
+          return {
+            isCurrent: true,
+            emphasized: false,
+            pill: pro.pill ?? "Current plan",
+            hideCta: true,
+            secondaryAction: {
+              label: "Cancel auto-renew",
+              onClick: canCancel
+                ? (trigger) => {
+                    cancelTriggerRef.current = trigger ?? null;
+                    setCancelSheetOpen(true);
+                  }
+                : undefined,
+              disabled: !canCancel,
+              note: canCancel ? undefined : "Auto-renew cancellation isn't available here yet."
+            }
+          };
+        case "trial_canceled":
+          return {
+            isCurrent: true,
+            emphasized: false,
+            pill: "Current plan",
+            ctaLabel: "Current plan",
+            ctaDisabled: true
+          };
+        case "trial_exhausted":
+          return {
+            isCurrent: false,
+            emphasized: false,
+            ctaLabel: pro.ctaLabel,
+            ctaVariant: "secondary",
+            ctaDisabled: false,
+            onChoose: () => void handleCheckout("pro")
+          };
+        case "trial_pending":
+          return {
+            isCurrent: false,
+            emphasized: false,
+            ctaLabel: pro.ctaLabel,
+            ctaDisabled: true,
+            note: pro.note
+          };
+        case "reward_active":
+          return {
+            isCurrent: pro.current,
+            emphasized: false,
+            ctaLabel: pro.ctaLabel,
+            ctaVariant: "secondary",
+            ctaDisabled: !pro.purchasable,
+            note: pro.note,
+            onChoose: () => void handleCheckout("pro")
+          };
+        case "past_due":
+          return {
+            isCurrent: pro.current,
+            emphasized: false,
+            ctaLabel: pro.ctaLabel,
+            ctaDisabled: true
+          };
+        default:
+          return undefined;
+      }
+    }
+
+    const referralPanel = (
+      <M1PlanReferralPanel
+        overview={overview}
+        locale={locale}
+        timeZone={timeZone}
+        allowAcquisition={!isStorePlatform}
+        copyText={copyText}
+        nativeShare={nativeShare}
+        shareBaseUrl={shareBaseUrl}
+        onRotateCode={
+          typeof billing?.rotateReferralCode === "function" ? handleRotateReferralCode : undefined
+        }
+        onClaimCode={handleClaimReferralCode}
+        onOpenSupport={supportDestination()}
+        supportUrl={overview.supportUrl}
+      />
+    );
+
     const workspaceSwitcher =
       overview.workspaces !== undefined && overview.workspaces.length > 0 ? (
         <TeamWorkspaceSwitcher
@@ -1752,24 +2344,43 @@ function M1PlanPageView({
     body =
       activeTeam !== null ? (
         <div className="flex flex-col gap-4 md:gap-6" data-testid="m1-plan-section">
-          <TeamPlanSummary
-            key={activeTeam.id}
-            workspace={activeTeam}
-            team={billing?.team ?? null}
-          />
+          {offerOverview ? (
+            <>
+              {accessPanel}
+              <M1PlanAllowance overview={accessOverview} locale={locale} timeZone={timeZone} />
+              <TeamPlanSummary
+                key={activeTeam.id}
+                workspace={activeTeam}
+                team={billing?.team ?? null}
+              />
+            </>
+          ) : (
+            <TeamPlanSummary
+              key={activeTeam.id}
+              workspace={activeTeam}
+              team={billing?.team ?? null}
+            />
+          )}
           {workspaceSwitcher}
         </div>
       ) : (
         <div className="flex flex-col gap-4 md:gap-6" data-testid="m1-plan-section">
-          <CurrentPlanPanel
-            overview={overview}
-            planName={planName}
-            planTagline={currentPlan?.tagline ?? null}
-            statusLabel={statusLabel}
-            subscription={subscription}
-            canUpgrade={canUpgrade}
-            onUpgrade={goToChooser}
-          />
+          {offerOverview ? (
+            <>
+              {accessPanel}
+              <M1PlanAllowance overview={accessOverview} locale={locale} timeZone={timeZone} />
+            </>
+          ) : (
+            <CurrentPlanPanel
+              overview={accessOverview}
+              planName={planName}
+              planTagline={currentPlan?.tagline ?? null}
+              statusLabel={statusLabel}
+              subscription={subscription}
+              canUpgrade={canUpgrade}
+              onUpgrade={goToChooser}
+            />
+          )}
 
           {workspaceSwitcher}
 
@@ -1802,8 +2413,8 @@ function M1PlanPageView({
                   cycle={cycle}
                   annualBadge={annualBadge}
                   showBadge={false}
-                  disabled={nativePending !== null}
-                  onChange={setCycle}
+                  disabled={nativePending !== null || storeTrial !== null}
+                  onChange={handleCycleChange}
                 />
               </div>
 
@@ -1836,6 +2447,8 @@ function M1PlanPageView({
                     pending={nativePending !== null}
                     pendingPlan={nativePending?.plan ?? null}
                     awaitingStore={nativePending?.phase === "store"}
+                    trialOffer={plan.id === "pro" && cycle === "monthly" ? storeTrial : null}
+                    renewalTerms={nativeBillingNote}
                     onChoose={(planId) => void handlePurchase(planId)}
                   />
                 ))}
@@ -1864,7 +2477,7 @@ function M1PlanPageView({
             </div>
           ) : null}
 
-          {canPurchaseOnWeb ? (
+          {showWebChooser ? (
             <div
               ref={chooserRef}
               tabIndex={-1}
@@ -1884,7 +2497,7 @@ function M1PlanPageView({
                     annualBadge={annualBadge}
                     showBadge
                     disabled={pendingPlan !== null || checkoutConfirming}
-                    onChange={setCycle}
+                    onChange={handleCycleChange}
                   />
                   <RegionSelector
                     region={region}
@@ -1906,23 +2519,28 @@ function M1PlanPageView({
                     currency={currency}
                   />
                 )}
-                {paidPlans.map((plan, index) => (
-                  <PaidPlanCard
-                    key={plan.id}
-                    plan={plan}
-                    planIndex={index}
-                    currentPlanId={cardCurrentPlanId}
-                    currentModels={currentModels}
-                    allModelsCount={allModelsCount}
-                    allUsageMultipliers={allUsageMultipliers}
-                    cycle={cycle}
-                    currency={currency}
-                    pending={pendingPlan !== null || checkoutConfirming}
-                    pendingPlan={pendingPlan}
-                    externalOpened={checkoutExternalOpened}
-                    onChoose={(planId) => void handleCheckout(planId)}
-                  />
-                ))}
+                {paidPlans.map((plan, index) => {
+                  const offer =
+                    derived !== null && plan.id === "pro" ? buildProCardOffer(plan) : undefined;
+                  return (
+                    <PlanCard
+                      key={plan.id}
+                      plan={plan}
+                      planIndex={index}
+                      currentPlanId={cardCurrentPlanId}
+                      currentModels={currentModels}
+                      allModelsCount={allModelsCount}
+                      allUsageMultipliers={allUsageMultipliers}
+                      cycle={cycle}
+                      currency={currency}
+                      pending={pendingPlan !== null || checkoutConfirming}
+                      pendingPlan={pendingPlan}
+                      externalOpened={checkoutExternalOpened}
+                      offer={offer}
+                      onChoose={(planId) => void handleCheckout(planId)}
+                    />
+                  );
+                })}
               </div>
 
               {overview.team?.enabled === true && billing?.team ? (
@@ -1973,6 +2591,8 @@ function M1PlanPageView({
               ) : null}
             </div>
           ) : null}
+
+          {referralPanel}
         </div>
       );
   }
@@ -1997,6 +2617,32 @@ function M1PlanPageView({
       />
     );
   }
+
+  const cancelSheet =
+    loadState.status === "ready" && cancelSheetOpen ? (
+      <M1PlanCancelSheet
+        open={cancelSheetOpen}
+        onOpenChange={setCancelSheetOpen}
+        accessEndsAt={
+          loadState.overview.trial?.accessEndsAt ??
+          loadState.overview.trial?.endsAt ??
+          loadState.overview.subscription?.trialEndsAt ??
+          loadState.overview.subscription?.currentPeriodEnd
+        }
+        firstChargeAt={loadState.overview.trial?.firstChargeAt}
+        canceled={
+          loadState.overview.trial?.status === "canceled" ||
+          loadState.overview.subscription?.cancelAtPeriodEnd === true
+        }
+        onCancel={typeof billing?.cancelSubscription === "function" ? handleCancelTrial : undefined}
+        onOpenSupport={supportDestination()}
+        supportUrl={loadState.overview.supportUrl}
+        locale={locale}
+        timeZone={timeZone}
+        returnFocusRef={cancelTriggerRef}
+        fallbackFocusRef={rootRef}
+      />
+    ) : null;
 
   return (
     <div
@@ -2032,6 +2678,7 @@ function M1PlanPageView({
           </div>
         </header>
         {body}
+        {cancelSheet}
       </div>
     </div>
   );

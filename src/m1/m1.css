@@ -1575,6 +1575,14 @@ button,
     transform: none !important;
   }
 
+  /* Press feedback is movement too: hold the control still, keep its color step. */
+  :is([data-m1-app], [data-m1-portal]) .m1-press:active:not(:disabled):not([aria-disabled="true"]),
+  :is([data-m1-app], [data-m1-portal])
+    .m1-press-icon:active:not(:disabled):not([aria-disabled="true"]) {
+    scale: 1 !important;
+    transform: none !important;
+  }
+
   :is([data-m1-app], [data-m1-portal]) .m1-thinking-dot {
     animation: none !important;
     opacity: 0.6 !important;

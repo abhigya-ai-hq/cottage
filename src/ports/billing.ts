@@ -177,6 +177,97 @@ export interface BillingPricingPage {
   readonly referrals: BillingReferrals;
 }
 
+export type BillingEntitlementSource = "team" | "paid" | "trial" | "reward" | "free";
+
+export interface BillingUsageComponent {
+  readonly source: BillingEntitlementSource;
+  readonly plan: BillingPlanId;
+  readonly state: BillingUsageState;
+  readonly resetsAt: string;
+}
+
+export type BillingTrialStatus =
+  | "available"
+  | "pending"
+  | "active"
+  | "converted"
+  | "canceled"
+  | "expired"
+  | "ineligible"
+  | "review";
+
+export interface BillingTrialSummary {
+  readonly status: BillingTrialStatus;
+  readonly eligible: boolean;
+  readonly days: number;
+  readonly plan: "pro";
+  readonly consentVersion: string;
+  readonly endsAt?: string;
+  readonly firstChargeAt?: string;
+  readonly accessEndsAt?: string;
+}
+
+export type BillingRewardStatus = "banked" | "active" | "expired" | "reversed" | "review";
+
+export interface BillingRewardSummary {
+  readonly id: string;
+  readonly days: number;
+  readonly originalDays: number;
+  readonly status: BillingRewardStatus;
+  readonly startsAt?: string;
+  readonly endsAt?: string;
+  readonly expiresAt?: string;
+}
+
+export interface BillingReferralSummary {
+  readonly enabled: boolean;
+  readonly canClaim: boolean;
+  readonly code?: string;
+  readonly sharePath?: string;
+  readonly rewards: readonly BillingRewardSummary[];
+  readonly rewardDays: {
+    readonly pro: number;
+    readonly max: number;
+    readonly ultra: number;
+  };
+}
+
+export type BillingNoticeKind =
+  | "trial_charge_soon"
+  | "reward_activated"
+  | "reward_expiring"
+  | "reward_reversed"
+  | "payment_failed";
+
+export interface BillingNotice {
+  readonly id: string;
+  readonly kind: BillingNoticeKind;
+  readonly dueAt?: string;
+}
+
+export interface BillingCapabilities {
+  readonly trial: {
+    readonly web: boolean;
+    readonly desktop: boolean;
+    readonly phone: boolean;
+  };
+  readonly referralAcquisition: boolean;
+}
+
+export interface BillingPendingCheckout {
+  readonly status: "pending";
+  readonly url?: string;
+  readonly expiresAt?: string;
+}
+
+export interface BillingStoreOffer {
+  readonly productId: string;
+  readonly eligibleForTrial: boolean;
+  readonly localizedPrice: string;
+  readonly localizedPeriod: string;
+  readonly title?: string;
+}
+
 export interface BillingOverview {
   readonly plan: BillingPlanId;
   readonly subscription: BillingSubscription | null;
@@ -189,12 +280,23 @@ export interface BillingOverview {
   readonly workspaces?: readonly BillingWorkspaceSummary[];
   readonly team?: BillingTeamCatalog | null;
   readonly pricingPage?: BillingPricingPage;
+  readonly billedPlan?: BillingPaidPlanId;
+  readonly entitlementSource?: BillingEntitlementSource;
+  readonly components?: readonly BillingUsageComponent[];
+  readonly trial?: BillingTrialSummary;
+  readonly referral?: BillingReferralSummary;
+  readonly notices?: readonly BillingNotice[];
+  readonly capabilities?: BillingCapabilities;
+  readonly pendingCheckout?: BillingPendingCheckout;
+  readonly supportUrl?: string | null;
 }
 
 export interface BillingCheckoutRequest {
   readonly plan: BillingPaidPlanId;
   readonly cycle: BillingCycle;
   readonly currency: BillingCurrency;
+  readonly offerId?: "pro_monthly_trial";
+  readonly trialConsentVersion?: string;
 }
 
 export type BillingOverviewResult =
@@ -234,6 +336,40 @@ export type BillingPurchaseResult =
   | { readonly kind: "unauthenticated" }
   | { readonly kind: "unavailable" }
   | { readonly kind: "invalid" }
+  | { readonly kind: "network" }
+  | { readonly kind: "unknown" };
+
+export type BillingCancelResult =
+  | { readonly kind: "ok"; readonly status: "pending" | "canceled" }
+  | { readonly kind: "use-store-management" }
+  | { readonly kind: "invalid" }
+  | { readonly kind: "unauthenticated" }
+  | { readonly kind: "unavailable" }
+  | { readonly kind: "network" }
+  | { readonly kind: "unknown" };
+
+export type BillingClaimReferralResult =
+  | { readonly kind: "applied" }
+  | { readonly kind: "not_applied" }
+  | { readonly kind: "unauthenticated" }
+  | { readonly kind: "unavailable" };
+
+export type BillingReferralResult =
+  | { readonly kind: "ok"; readonly referral: BillingReferralSummary }
+  | { readonly kind: "unauthenticated" }
+  | { readonly kind: "unavailable" }
+  | { readonly kind: "network" }
+  | { readonly kind: "unknown" };
+
+export type BillingRotateReferralResult =
+  | {
+      readonly kind: "ok";
+      readonly code: string;
+      readonly sharePath?: string;
+      readonly referral?: BillingReferralSummary;
+    }
+  | { readonly kind: "unauthenticated" }
+  | { readonly kind: "unavailable" }
   | { readonly kind: "network" }
   | { readonly kind: "unknown" };
 
@@ -466,5 +602,10 @@ export interface BillingPort {
    */
   openRazorpayCheckout?(options: BillingRazorpayOpenOptions): Promise<boolean>;
   purchase?(request: BillingPurchaseRequest): Promise<BillingPurchaseResult>;
+  cancelSubscription?(): Promise<BillingCancelResult>;
+  claimReferral?(code: string): Promise<BillingClaimReferralResult>;
+  getReferral?(): Promise<BillingReferralResult>;
+  rotateReferralCode?(): Promise<BillingRotateReferralResult>;
+  getStoreOffer?(plan: BillingPaidPlanId, cycle: BillingCycle): Promise<BillingStoreOffer | null>;
   team?: BillingTeamPort;
 }
