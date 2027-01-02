@@ -1187,6 +1187,63 @@ const BILLING_TEAM_TRANSFER_PATH: &str = "/api/billing/team/transfer";
 const BILLING_TEAM_SEATS_PATH: &str = "/api/billing/team/seats";
 const BILLING_TEAM_CANCEL_PATH: &str = "/api/billing/team/cancel";
 
+const FEEDBACK_PATH: &str = "/api/feedback";
+const MAX_FEEDBACK_TITLE_CHARS: usize = 120;
+const MAX_FEEDBACK_DETAILS_CHARS: usize = 4000;
+const MAX_FEEDBACK_APP_VERSION_CHARS: usize = 32;
+
+/// Feedback report forwarded to the pinned backend. No `Debug` impl: the
+/// report is user-authored. Fields are validated and trimmed before any HTTP;
+/// the exact five camelCase keys are the whole request.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FeedbackSubmitRequest {
+    kind: String,
+    title: String,
+    details: String,
+    platform: String,
+    app_version: String,
+}
+
+fn feedback_choice(raw: &str, allowed: &[&str]) -> Result<String, String> {
+    if raw.contains('\0') {
+        return Err(ERR_INVALID.to_string());
+    }
+    let value = raw.trim();
+    if allowed.contains(&value) {
+        Ok(value.to_string())
+    } else {
+        Err(ERR_INVALID.to_string())
+    }
+}
+
+fn feedback_text(raw: &str, max_chars: usize) -> Result<String, String> {
+    if raw.contains('\0') {
+        return Err(ERR_INVALID.to_string());
+    }
+    let trimmed = raw.trim();
+    let length = trimmed.chars().count();
+    if length == 0 || length > max_chars {
+        return Err(ERR_INVALID.to_string());
+    }
+    Ok(trimmed.to_string())
+}
+
+fn feedback_submit_body(request: FeedbackSubmitRequest) -> Result<Value, String> {
+    let kind = feedback_choice(&request.kind, &["bug", "feature", "connector"])?;
+    let platform = feedback_choice(&request.platform, &["web", "desktop", "ios", "android"])?;
+    let title = feedback_text(&request.title, MAX_FEEDBACK_TITLE_CHARS)?;
+    let details = feedback_text(&request.details, MAX_FEEDBACK_DETAILS_CHARS)?;
+    let app_version = feedback_text(&request.app_version, MAX_FEEDBACK_APP_VERSION_CHARS)?;
+    Ok(json!({
+        "kind": kind,
+        "title": title,
+        "details": details,
+        "platform": platform,
+        "appVersion": app_version,
+    }))
+}
+
 /// Team billing request forwarded to the pinned backend. No `Debug` impl: it
 /// may carry an invite token, email, or workspace name. Fields are optional in
 /// the wire shape only so each operation can require its exact allowlist.
@@ -2637,6 +2694,26 @@ impl<H: AuthHttp, S: TokenStore> M1AuthService<H, S> {
         })
     }
 
+    /// Forward one feedback report with the keychain bearer. Every field is
+    /// validated and trimmed before any HTTP; Rust owns the URL, method, and
+    /// exact JSON body. Only the HTTP status is returned and no response body
+    /// is read or exposed. A 401 discards the stored session.
+    pub async fn feedback_submit(&self, request: FeedbackSubmitRequest) -> Result<u16, String> {
+        let body = feedback_submit_body(request)?;
+        let Some(token) = self.load_token()? else {
+            return Err(ERR_SIGNED_OUT.to_string());
+        };
+        let reply = self
+            .http
+            .post_json(FEEDBACK_PATH, &body, Some(&token))
+            .await?;
+        if reply.status == 401 {
+            self.discard_session().await;
+            return Err(ERR_SIGNED_OUT.to_string());
+        }
+        Ok(reply.status)
+    }
+
     /// List the signed-in account's sessions with the keychain bearer. This is
     /// the native counterpart of the web `/sessions` list; only the allowlisted
     /// row shape leaves Rust.
@@ -3643,6 +3720,14 @@ pub async fn m1_billing_team_request(
     request: BillingTeamRequest,
 ) -> Result<BillingFetchReply, String> {
     state.service()?.billing_team_request(request).await
+}
+
+#[tauri::command]
+pub async fn m1_feedback_submit(
+    state: State<'_, M1AuthState>,
+    request: FeedbackSubmitRequest,
+) -> Result<u16, String> {
+    state.service()?.feedback_submit(request).await
 }
 
 #[tauri::command]
@@ -6519,6 +6604,190 @@ mod tests {
         assert_eq!(error, ERR_SIGNED_OUT);
         assert!(service.http.gets.lock().unwrap().is_empty());
         assert!(service.http.posts.lock().unwrap().is_empty());
+    }
+
+    fn feedback_request(value: Value) -> FeedbackSubmitRequest {
+        serde_json::from_value(value).expect("feedback request shape")
+    }
+
+    fn valid_feedback_json() -> Value {
+        json!({
+            "kind": "bug",
+            "title": "Sign-in fails",
+            "details": "Happens after the update.",
+            "platform": "desktop",
+            "appVersion": "1.2.3"
+        })
+    }
+
+    #[tokio::test]
+    async fn feedback_submit_posts_exact_trimmed_body_with_bearer() {
+        let service = signed_in_service(FakeHttp::with(vec![Reply::Json(
+            201,
+            json!({"id": "feedback-1"}),
+        )]));
+        let status = service
+            .feedback_submit(feedback_request(json!({
+                "kind": "  bug  ",
+                "title": "  Sign-in fails  ",
+                "details": "  Happens after the update.  ",
+                "platform": "  desktop  ",
+                "appVersion": "  1.2.3  "
+            })))
+            .await
+            .unwrap();
+
+        assert_eq!(status, 201);
+        assert_eq!(service.http.paths(), vec![FEEDBACK_PATH]);
+        assert_eq!(
+            service.http.methods.lock().unwrap().as_slice(),
+            [("POST", FEEDBACK_PATH.to_string())]
+        );
+        assert_eq!(
+            service.http.posts.lock().unwrap().as_slice(),
+            [(FEEDBACK_PATH.to_string(), Some(TOKEN.to_string()))]
+        );
+        let bodies = service.http.bodies.lock().unwrap();
+        assert_eq!(
+            bodies.as_slice(),
+            [json!({
+                "kind": "bug",
+                "title": "Sign-in fails",
+                "details": "Happens after the update.",
+                "platform": "desktop",
+                "appVersion": "1.2.3"
+            })]
+        );
+        assert_eq!(
+            keys(&bodies[0]),
+            ["appVersion", "details", "kind", "platform", "title"]
+        );
+        assert_eq!(service.tokens.token.lock().unwrap().as_deref(), Some(TOKEN));
+    }
+
+    #[tokio::test]
+    async fn feedback_submit_accepts_max_code_point_lengths() {
+        let emoji_title = "😀".repeat(120);
+        let emoji_details = "😀".repeat(4000);
+        let emoji_version = "😀".repeat(32);
+        let service = signed_in_service(FakeHttp::with(vec![Reply::Json(
+            201,
+            json!({"id": "feedback-1"}),
+        )]));
+        let status = service
+            .feedback_submit(feedback_request(json!({
+                "kind": "feature",
+                "title": emoji_title,
+                "details": emoji_details,
+                "platform": "web",
+                "appVersion": emoji_version
+            })))
+            .await
+            .unwrap();
+
+        assert_eq!(status, 201);
+        assert_eq!(
+            service.http.bodies.lock().unwrap().as_slice(),
+            [json!({
+                "kind": "feature",
+                "title": emoji_title,
+                "details": emoji_details,
+                "platform": "web",
+                "appVersion": emoji_version
+            })]
+        );
+    }
+
+    #[tokio::test]
+    async fn feedback_submit_rejects_bad_fields_without_http() {
+        let bad = vec![
+            json!({"kind": "other", "title": "Title", "details": "Details", "platform": "web", "appVersion": "1.0.0"}),
+            json!({"kind": "bug", "title": "Title", "details": "Details", "platform": "linux", "appVersion": "1.0.0"}),
+            json!({"kind": "bug", "title": "   ", "details": "Details", "platform": "web", "appVersion": "1.0.0"}),
+            json!({"kind": "bug", "title": "Title", "details": "   ", "platform": "web", "appVersion": "1.0.0"}),
+            json!({"kind": "bug", "title": "Title", "details": "Details", "platform": "web", "appVersion": "   "}),
+            json!({"kind": "bug", "title": "😀".repeat(121), "details": "Details", "platform": "web", "appVersion": "1.0.0"}),
+            json!({"kind": "bug", "title": "Title", "details": "😀".repeat(4001), "platform": "web", "appVersion": "1.0.0"}),
+            json!({"kind": "bug", "title": "Title", "details": "Details", "platform": "web", "appVersion": "😀".repeat(33)}),
+            json!({"kind": "bug", "title": "Title\u{0000}", "details": "Details", "platform": "web", "appVersion": "1.0.0"}),
+            json!({"kind": "bug", "title": "Title", "details": "Details\u{0000}", "platform": "web", "appVersion": "1.0.0"}),
+            json!({"kind": "bug", "title": "Title", "details": "Details", "platform": "web", "appVersion": "1.0.0\u{0000}"}),
+        ];
+        for request in bad {
+            let service = signed_in_service(FakeHttp::with(Vec::new()));
+            let error = service
+                .feedback_submit(feedback_request(request))
+                .await
+                .err()
+                .expect("feedback error");
+            assert_eq!(error, ERR_INVALID);
+            assert!(service.http.posts.lock().unwrap().is_empty());
+            assert!(service.http.gets.lock().unwrap().is_empty());
+            assert!(service.http.methods.lock().unwrap().is_empty());
+            assert_eq!(service.tokens.token.lock().unwrap().as_deref(), Some(TOKEN));
+        }
+
+        let mut missing = valid_feedback_json();
+        missing.as_object_mut().unwrap().remove("appVersion");
+        assert!(serde_json::from_value::<FeedbackSubmitRequest>(missing).is_err());
+
+        let mut unknown = valid_feedback_json();
+        unknown
+            .as_object_mut()
+            .unwrap()
+            .insert("extra".to_string(), json!(true));
+        assert!(serde_json::from_value::<FeedbackSubmitRequest>(unknown).is_err());
+    }
+
+    #[tokio::test]
+    async fn feedback_submit_requires_keychain_session() {
+        let service = M1AuthService::new(FakeHttp::with(Vec::new()), FakeStore::default());
+        let error = service
+            .feedback_submit(feedback_request(valid_feedback_json()))
+            .await
+            .err()
+            .expect("feedback error");
+
+        assert_eq!(error, ERR_SIGNED_OUT);
+        assert!(service.http.posts.lock().unwrap().is_empty());
+        assert!(service.http.gets.lock().unwrap().is_empty());
+        assert!(service.http.methods.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn feedback_submit_401_clears_keychain_token() {
+        let service = signed_in_service(FakeHttp::with(vec![Reply::Json(
+            401,
+            json!({"error": "signed-out"}),
+        )]));
+        let error = service
+            .feedback_submit(feedback_request(valid_feedback_json()))
+            .await
+            .err()
+            .expect("feedback error");
+
+        assert_eq!(error, ERR_SIGNED_OUT);
+        assert!(!error.contains(TOKEN));
+        assert!(service.tokens.token.lock().unwrap().is_none());
+        assert_eq!(
+            service.http.posts.lock().unwrap().as_slice(),
+            [(FEEDBACK_PATH.to_string(), Some(TOKEN.to_string()))]
+        );
+    }
+
+    #[tokio::test]
+    async fn feedback_submit_returns_non_success_status() {
+        let service = signed_in_service(FakeHttp::with(vec![Reply::Json(
+            429,
+            json!({"error": "rate_limited"}),
+        )]));
+        let status = service
+            .feedback_submit(feedback_request(valid_feedback_json()))
+            .await
+            .unwrap();
+
+        assert_eq!(status, 429);
+        assert_eq!(service.tokens.token.lock().unwrap().as_deref(), Some(TOKEN));
     }
 
     const TEST_CERT: &str = "dc1.cGF5bG9hZA.c2ln";
