@@ -268,10 +268,10 @@ describe("planNavigationState", () => {
     expect(state.actionLabel).toBe("Manage");
   });
 
-  test("labels an active Team workspace as Team plan", () => {
+  test("labels an active Teams workspace as Teams plan", () => {
     const state = planNavigationState(teamActive());
-    expect(state.accountLabel).toBe("Team plan");
-    expect(state.label).toBe("Team plan");
+    expect(state.accountLabel).toBe("Teams plan");
+    expect(state.label).toBe("Teams plan");
     expect(state.actionLabel).toBe("Manage");
   });
 
@@ -565,15 +565,15 @@ describe("auth and referral offer selectors", () => {
     ).toBe(false);
   });
 
-  test("canonical Team overview with components still resolves Team plan and stays quiet", () => {
+  test("canonical Teams overview with components still resolves Teams plan and stays quiet", () => {
     const team = teamActive({
       plan: "pro",
       entitlementSource: "team",
       components: [{ source: "team", plan: "pro", state: "normal", resetsAt: END }]
     });
     expect(planNavigationState(team)).toMatchObject({
-      accountLabel: "Team plan",
-      label: "Team plan",
+      accountLabel: "Teams plan",
+      label: "Teams plan",
       actionLabel: "Manage"
     });
     expect(usageNoticeState(team)).toBeNull();

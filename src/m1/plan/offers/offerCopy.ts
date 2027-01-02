@@ -7,7 +7,7 @@ import type {
   BillingRewardSummary,
   BillingTrialSummary
 } from "@/ports/billing";
-import { defaultBillingCurrency, formatBillingMoney } from "../billingFormat";
+import { formatBillingMoney } from "../billingFormat";
 
 export const CHECKOUT_DISMISSED_COPY = "Checkout closed. You have not been charged.";
 
@@ -93,11 +93,18 @@ function formatMoment(iso: string, options: OfferCopyOptions): string {
   return formatOfferMoment(iso, options.locale ?? "en-US", options.timeZone);
 }
 
+function defaultOfferCurrency(options: OfferCopyOptions): BillingCurrency {
+  const zone = options.timeZone?.trim();
+  if (zone === "Asia/Kolkata" || zone === "Asia/Calcutta") return "INR";
+  if (options.locale !== undefined && /-in(?:-|$)/i.test(options.locale)) return "INR";
+  return "USD";
+}
+
 function proMonthlyPrice(overview: BillingOverview, options: OfferCopyOptions): string | null {
   const perPlan = overview.plans.find((plan) => plan.id === "pro");
   const prices = perPlan?.prices;
   if (prices === undefined || prices === null) return null;
-  const currency = options.currency ?? defaultBillingCurrency(options.locale, options.timeZone);
+  const currency = options.currency ?? defaultOfferCurrency(options);
   const price = prices[currency];
   if (price === undefined) return null;
   return formatBillingMoney(price.monthlyMinor, currency);
@@ -351,9 +358,9 @@ export function copyForAccess(
   if (activeTeamWorkspace(overview)) {
     return {
       state: "team",
-      name: "Team plan",
-      title: "Team plan",
-      detail: "Your Team plan is active."
+      name: "Teams plan",
+      title: "Teams plan",
+      detail: "Your Teams plan is active."
     };
   }
 

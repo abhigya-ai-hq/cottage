@@ -28,6 +28,38 @@ export interface BillingPlanPrices {
   readonly INR: BillingCurrencyPrice;
 }
 
+/** One inclusive bullet on a published plan card. */
+export interface BillingPlanFeature {
+  readonly label: string;
+  readonly included: boolean;
+}
+
+/** The Free card's trial note: a bold label and a plain detail line. */
+export interface BillingPlanTrialNote {
+  readonly label: string;
+  readonly detail: string;
+}
+
+/**
+ * Server-formatted price display for one currency. These strings are rendered
+ * verbatim; the client never recomputes price, savings, or approximate monthly
+ * figures from raw minor units for marketing surfaces.
+ */
+export interface BillingPriceDisplay {
+  readonly monthlyPrice: string;
+  readonly yearlyPrice: string;
+  readonly monthlyPeriod: string;
+  readonly yearlyPeriod: string;
+  readonly taxLabel: string | null;
+  readonly yearlyApprox: string | null;
+  readonly yearlySave: string | null;
+}
+
+export interface BillingPlanDisplay {
+  readonly USD: BillingPriceDisplay;
+  readonly INR: BillingPriceDisplay;
+}
+
 export interface BillingPlan {
   readonly id: BillingPlanId;
   readonly name: string;
@@ -36,6 +68,18 @@ export interface BillingPlan {
   /** Monthly allowance relative to Free, when the server publishes it. */
   readonly usageMultiplier?: number;
   readonly prices: BillingPlanPrices | null;
+  /** Model names newly added at this tier, when the server publishes them. */
+  readonly addedModels?: readonly string[];
+  /** Server-authored usage headline, e.g. "Higher Usage", "4× Pro usage". */
+  readonly usageHeadline?: string | null;
+  /** Server-authored compare-table usage cell, e.g. "Higher usage", "4× Pro". */
+  readonly usageCompareLabel?: string;
+  /** Ordered feature bullets (with inclusion) for the plan card. */
+  readonly features?: readonly BillingPlanFeature[];
+  /** Free-card trial note (Free plan only). */
+  readonly trialNote?: BillingPlanTrialNote | null;
+  /** Server-formatted price display strings for both currencies. */
+  readonly display?: BillingPlanDisplay;
 }
 
 export interface BillingSubscription {
@@ -75,6 +119,62 @@ export interface BillingTeamCatalog {
   readonly minSeats: number;
   readonly usageMultiplier: number;
   readonly prices: BillingPlanPrices;
+  /** Server-authored display name, e.g. "Teams". */
+  readonly name?: string;
+  /** Server-authored tagline, e.g. "For teams, priced per user". */
+  readonly tagline?: string;
+  /** Server-authored usage headline, e.g. "2× Pro usage per member". */
+  readonly usageHeadline?: string;
+  /** Ordered feature bullets (with inclusion) for the Teams card. */
+  readonly features?: readonly BillingPlanFeature[];
+  /** Server-formatted price display strings for both currencies. */
+  readonly display?: BillingPlanDisplay;
+}
+
+export interface BillingCompareGroupRow {
+  readonly label: string;
+  readonly values: readonly (string | boolean)[];
+}
+
+export interface BillingCompareGroup {
+  readonly label: string;
+  readonly rows: readonly BillingCompareGroupRow[];
+}
+
+export interface BillingCompareTable {
+  readonly title: string;
+  readonly hint: string;
+  readonly columns: readonly string[];
+  readonly groups: readonly BillingCompareGroup[];
+}
+
+export interface BillingEnterpriseInfo {
+  readonly name: string;
+  readonly note: string;
+  readonly ctaLabel: string;
+  readonly email: string;
+  readonly subject: string;
+}
+
+export interface BillingReferralReward {
+  readonly plan: string;
+  readonly reward: string;
+}
+
+export interface BillingReferrals {
+  readonly heading: string;
+  readonly nameColumn: string;
+  readonly rewardColumn: string;
+  readonly rewards: readonly BillingReferralReward[];
+}
+
+/** Server-authored pricing page copy and structured compare data. */
+export interface BillingPricingPage {
+  readonly lead: string;
+  readonly annualBadge: string;
+  readonly compare: BillingCompareTable;
+  readonly enterprise: BillingEnterpriseInfo;
+  readonly referrals: BillingReferrals;
 }
 
 export type BillingEntitlementSource = "team" | "paid" | "trial" | "reward" | "free";
@@ -179,6 +279,7 @@ export interface BillingOverview {
   readonly activeWorkspaceId?: string;
   readonly workspaces?: readonly BillingWorkspaceSummary[];
   readonly team?: BillingTeamCatalog | null;
+  readonly pricingPage?: BillingPricingPage;
   readonly billedPlan?: BillingPaidPlanId;
   readonly entitlementSource?: BillingEntitlementSource;
   readonly components?: readonly BillingUsageComponent[];

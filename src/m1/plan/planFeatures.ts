@@ -129,8 +129,8 @@ export function planNavigationState(
   switch (access.state) {
     case "team":
       state = {
-        accountLabel: "Team plan",
-        label: "Team plan",
+        accountLabel: "Teams plan",
+        label: "Teams plan",
         actionLabel: "Manage",
         attention: false
       };
@@ -231,7 +231,7 @@ function allowanceBase(component: BillingUsageComponent): string {
     case "trial":
       return "Trial allowance";
     case "team":
-      return "Team plan allowance";
+      return "Teams plan allowance";
     case "free":
       return "Free allowance";
     case "reward":

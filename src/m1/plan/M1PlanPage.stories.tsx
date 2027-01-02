@@ -6,6 +6,7 @@ import type {
   BillingTeamDetail,
   BillingTeamPort
 } from "@/ports/billing";
+import { WEBSITE_PLANS, WEBSITE_PRICING_PAGE } from "@/m1/fixtures/billingWebsite";
 import { M1PlanPage } from "./M1PlanPage";
 
 function priceSet(monthly: number, yearly: number) {
@@ -23,46 +24,39 @@ function priceSet(monthly: number, yearly: number) {
   };
 }
 
-const PLANS: BillingOverview["plans"] = [
-  {
-    id: "free",
-    name: "Free",
-    tagline: "Try Cottage",
-    models: ["GPT-OSS"],
-    usageMultiplier: 1,
-    prices: null
-  },
-  {
-    id: "pro",
-    name: "Pro",
-    tagline: "For everyday work",
-    models: ["GPT-OSS", "DeepSeek V4.1 Flash", "Gemma 4", "Inkling 2"],
-    usageMultiplier: 20,
-    prices: priceSet(2900, 29900)
-  },
-  {
-    id: "max",
-    name: "Max",
-    tagline: "For power users",
-    models: ["GPT-OSS", "DeepSeek V4.1 Flash", "Gemma 4", "Inkling 2", "Kimi K3.1 Pro", "GLM-5.3"],
-    usageMultiplier: 80,
-    prices: priceSet(9900, 99900)
-  },
-  {
-    id: "ultra",
-    name: "Ultra",
-    tagline: "For maximum throughput",
-    models: ["GPT-OSS", "DeepSeek V4.1 Flash", "Gemma 4", "Inkling 2", "Kimi K3.1 Pro", "GLM-5.3"],
-    usageMultiplier: 240,
-    prices: priceSet(19900, 199900)
-  }
-];
-
 const FREE: BillingOverview = {
   plan: "free",
   subscription: null,
   usage: { state: "normal", resetsAt: null },
-  plans: PLANS,
+  plans: WEBSITE_PLANS,
+  canPurchase: true,
+  manageProvider: null,
+  manageUrl: null,
+  pricingPage: WEBSITE_PRICING_PAGE
+};
+
+const LEGACY_FREE: BillingOverview = {
+  plan: "free",
+  subscription: null,
+  usage: { state: "normal", resetsAt: null },
+  plans: WEBSITE_PLANS.map((plan) => {
+    const {
+      addedModels: _a,
+      usageHeadline: _u,
+      usageCompareLabel: _c,
+      features: _f,
+      trialNote: _t,
+      display: _d,
+      ...legacy
+    } = plan;
+    void _a;
+    void _u;
+    void _c;
+    void _f;
+    void _t;
+    void _d;
+    return legacy;
+  }),
   canPurchase: true,
   manageProvider: null,
   manageUrl: null
@@ -693,6 +687,18 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Free: Story = {};
+
+export const FreeIndia: Story = {
+  args: {
+    initialCurrency: "INR"
+  }
+};
+
+export const LegacyFree: Story = {
+  args: {
+    billing: storyPort(LEGACY_FREE)
+  }
+};
 
 export const Active: Story = {
   args: {

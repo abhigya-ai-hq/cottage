@@ -51,7 +51,7 @@ export const TEAM_SUBSCRIPTION_LABELS: Readonly<Record<BillingTeamSubscriptionSt
 
 export const CYCLE_LABELS: Readonly<Record<BillingCycle, string>> = {
   monthly: "Monthly",
-  yearly: "Yearly"
+  yearly: "Annual"
 };
 
 /** The active workspace summary when it is a Team workspace, otherwise null. */
@@ -184,7 +184,7 @@ export function teamAckErrorMessage(kind: string, action: TeamActionKind): strin
     case "unauthenticated":
       return "Your session expired. Sign in again.";
     case "unavailable":
-      return "Team changes aren't available right now. Try again later.";
+      return "Teams changes aren't available right now. Try again later.";
     case "network":
       return "Couldn't reach the server. Check your connection and try again.";
     case "invalid":
@@ -198,9 +198,9 @@ export function teamAckErrorMessage(kind: string, action: TeamActionKind): strin
         case "remove":
           return "That member can't be removed.";
         case "seats":
-          return "Choose at least the seats in use and pending invites, and make sure the team plan is active.";
+          return "Choose at least the seats in use and pending invites, and make sure the Teams plan is active.";
         case "cancel":
-          return "Team billing isn't active.";
+          return "Teams billing isn't active.";
         default:
           return "That change conflicts with the team's current state. Refresh and try again.";
       }
@@ -248,17 +248,17 @@ export function teamCreateErrorMessage(kind: string): string {
     case "invalid":
       return "Check your team name and seats, then try again.";
     case "team-unavailable":
-      return "Team plans aren't available right now. Try again later.";
+      return "Teams plans aren't available right now. Try again later.";
     case "unavailable":
       return "Payments aren't available right now. Try again later.";
     case "already-subscribed":
-      return "You're already subscribed to a team plan. Refresh to see your team.";
+      return "You're already subscribed to a Teams plan. Refresh to see your team.";
     case "unauthenticated":
-      return "Sign in to create a team.";
+      return "Sign in to create a Teams plan.";
     case "network":
       return "Couldn't reach the server. Check your connection and try again.";
     default:
-      return "Couldn't start team checkout. Try again.";
+      return "Couldn't start Teams checkout. Try again.";
   }
 }
 

@@ -10,6 +10,11 @@ import type {
   BillingTeamPort,
   BillingTeamSubscription
 } from "@/ports/billing";
+import {
+  WEBSITE_PLANS,
+  WEBSITE_PRICING_PAGE,
+  WEBSITE_TEAM_CATALOG
+} from "@/m1/fixtures/billingWebsite";
 import { M1PlanPage } from "@/m1/plan/M1PlanPage";
 import { TeamConsole } from "./TeamConsole";
 import { TeamCreateSection } from "./TeamCreateSection";
@@ -19,23 +24,7 @@ const WORKSPACE_ID = "ws-fixture-team-1";
 /** Fixture-only placeholder; not a real invite, token, or credential. */
 const FIXTURE_INVITE = "fixture-invite-token-placeholder-000000000000";
 
-const CATALOG: BillingTeamCatalog = {
-  enabled: true,
-  minSeats: 2,
-  usageMultiplier: 20,
-  prices: {
-    USD: { monthlyMinor: 1000, yearlyMinor: 10000, taxIncluded: false },
-    INR: {
-      monthlyMinor: 118000,
-      yearlyMinor: 1180000,
-      baseMonthlyMinor: 100000,
-      taxMonthlyMinor: 18000,
-      baseYearlyMinor: 1000000,
-      taxYearlyMinor: 180000,
-      taxIncluded: true
-    }
-  }
-};
+const CATALOG: BillingTeamCatalog = WEBSITE_TEAM_CATALOG;
 
 function teamSubscription(
   overrides: Partial<BillingTeamSubscription> = {}
@@ -177,35 +166,7 @@ function teamOverview(activeWorkspaceId = "personal"): BillingOverview {
     plan: "free",
     subscription: null,
     usage: { state: "normal", resetsAt: null },
-    plans: [
-      {
-        id: "free",
-        name: "Free",
-        tagline: "Try Cottage",
-        models: ["GPT-OSS"],
-        usageMultiplier: 1,
-        prices: null
-      },
-      {
-        id: "pro",
-        name: "Pro",
-        tagline: "For everyday work",
-        models: ["GPT-OSS", "DeepSeek V4.1 Flash"],
-        usageMultiplier: 20,
-        prices: {
-          USD: { monthlyMinor: 2900, yearlyMinor: 29900, taxIncluded: false },
-          INR: {
-            monthlyMinor: 353900,
-            yearlyMinor: 3539900,
-            baseMonthlyMinor: 299900,
-            taxMonthlyMinor: 54000,
-            baseYearlyMinor: 2999900,
-            taxYearlyMinor: 540000,
-            taxIncluded: true
-          }
-        }
-      }
-    ],
+    plans: WEBSITE_PLANS,
     canPurchase: true,
     manageProvider: null,
     manageUrl: null,
@@ -228,7 +189,8 @@ function teamOverview(activeWorkspaceId = "personal"): BillingOverview {
         active: activeWorkspaceId === WORKSPACE_ID
       }
     ],
-    team: CATALOG
+    team: CATALOG,
+    pricingPage: WEBSITE_PRICING_PAGE
   };
 }
 
@@ -327,7 +289,8 @@ export const CreateTeamWeb: Story = {
       <TeamCreateSection
         billing={teamBilling()}
         overview={teamOverview()}
-        defaultCurrency="USD"
+        cycle="monthly"
+        currency="USD"
         onRefresh={async () => null}
       />
     )

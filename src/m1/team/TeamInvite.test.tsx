@@ -354,7 +354,7 @@ describe("TeamInvite", () => {
       { result: { kind: "expired" }, expected: "This invite has expired." },
       { result: { kind: "forbidden" }, expected: "different email address" },
       { result: { kind: "not-found" }, expected: "This invite is no longer available." },
-      { result: { kind: "unavailable" }, expected: "Team invitations aren't available" },
+      { result: { kind: "unavailable" }, expected: "Teams invitations aren't available" },
       { result: { kind: "email-unverified" }, expected: "Verify your email address" },
       { result: { kind: "network" }, expected: "Couldn't reach the server" },
       { result: { kind: "unknown" }, expected: "Couldn't accept this invite. Try again." }

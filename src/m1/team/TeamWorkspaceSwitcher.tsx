@@ -10,7 +10,7 @@ export interface TeamWorkspaceSwitcherProps {
   readonly overview: BillingOverview;
   readonly team?: BillingTeamPort | null;
   readonly onRefresh: () => Promise<BillingLoadState | null>;
-  /** Opens the Team console for a team workspace. */
+  /** Opens the Teams console for a team workspace. */
   readonly onOpenConsole?: (workspaceId: string) => void;
 }
 
@@ -21,7 +21,7 @@ function workspaceKindLabel(workspace: BillingWorkspaceSummary): string {
     workspace.seatCount === null
       ? null
       : `${workspace.seatCount} ${workspace.seatCount === 1 ? "seat" : "seats"}`;
-  return ["Team", role, seats].filter(Boolean).join(" · ");
+  return ["Teams", role, seats].filter(Boolean).join(" · ");
 }
 
 /**
@@ -138,7 +138,7 @@ export function TeamWorkspaceSwitcher({
                   disabled={busy}
                   onClick={() => onOpenConsole(workspace.id)}
                 >
-                  Manage team
+                  Manage Teams
                 </M1Button>
               ) : null}
             </li>
@@ -164,7 +164,7 @@ export function TeamWorkspaceSwitcher({
             data-testid="m1-team-open-console"
             onClick={() => onOpenConsole(activeWorkspace.id)}
           >
-            Open Team console
+            Open Teams console
           </M1Button>
         </div>
       ) : null}

@@ -10,77 +10,80 @@ import type {
   BillingOverview,
   BillingOverviewResult,
   BillingPaidPlanId,
+  BillingPlan,
   BillingPort,
   BillingPurchaseRequest,
   BillingPurchaseResult,
   BillingStoreOffer,
   BillingRazorpayOpenOptions,
   BillingRotateReferralResult,
-  BillingSubscription
+  BillingSubscription,
+  BillingTeamPort
 } from "@/ports/billing";
-import { defaultBillingCurrency, formatBillingMoney } from "./billingFormat";
+import {
+  WEBSITE_PLANS,
+  WEBSITE_PRICING_PAGE,
+  WEBSITE_TEAM_CATALOG
+} from "@/m1/fixtures/billingWebsite";
+import { formatBillingMoney } from "./billingFormat";
 import { M1PlanPage } from "./M1PlanPage";
-
-function priceSet(monthly: number, yearly: number) {
-  return {
-    USD: { monthlyMinor: monthly, yearlyMinor: yearly, taxIncluded: false },
-    INR: {
-      monthlyMinor: 353900,
-      yearlyMinor: 3539900,
-      baseMonthlyMinor: 299900,
-      taxMonthlyMinor: 54000,
-      baseYearlyMinor: 2999900,
-      taxYearlyMinor: 540000,
-      taxIncluded: true
-    }
-  };
-}
-
-const PLANS: BillingOverview["plans"] = [
-  {
-    id: "free",
-    name: "Free",
-    tagline: "Try Cottage",
-    models: ["GPT-OSS"],
-    usageMultiplier: 1,
-    prices: null
-  },
-  {
-    id: "pro",
-    name: "Pro",
-    tagline: "For everyday work",
-    models: ["GPT-OSS", "DeepSeek V4.1 Flash", "Gemma 4", "Inkling 2"],
-    usageMultiplier: 20,
-    prices: priceSet(2900, 29900)
-  },
-  {
-    id: "max",
-    name: "Max",
-    tagline: "For power users",
-    models: ["GPT-OSS", "DeepSeek V4.1 Flash", "Gemma 4", "Inkling 2", "Kimi K3.1 Pro", "GLM-5.3"],
-    usageMultiplier: 80,
-    prices: priceSet(9900, 99900)
-  },
-  {
-    id: "ultra",
-    name: "Ultra",
-    tagline: "For maximum throughput",
-    models: ["GPT-OSS", "DeepSeek V4.1 Flash", "Gemma 4", "Inkling 2", "Kimi K3.1 Pro", "GLM-5.3"],
-    usageMultiplier: 240,
-    prices: priceSet(19900, 199900)
-  }
-];
 
 function overview(overrides: Partial<BillingOverview> = {}): BillingOverview {
   return {
     plan: "free",
     subscription: null,
     usage: { state: "normal", resetsAt: null },
-    plans: PLANS,
+    plans: WEBSITE_PLANS,
     canPurchase: true,
     manageProvider: null,
     manageUrl: null,
+    team: WEBSITE_TEAM_CATALOG,
+    pricingPage: WEBSITE_PRICING_PAGE,
     ...overrides
+  };
+}
+
+function fakeTeamPort(): BillingTeamPort {
+  return {
+    async switchWorkspace(id) {
+      return { kind: "ok", activeWorkspaceId: id };
+    },
+    async createCheckout() {
+      return { kind: "team-unavailable" };
+    },
+    async getTeam() {
+      return { kind: "not-found" };
+    },
+    async inviteMember() {
+      return { kind: "not-found" };
+    },
+    async revokeInvite() {
+      return { kind: "not-found" };
+    },
+    async previewInvite() {
+      return { kind: "not-found" };
+    },
+    async acceptInvite() {
+      return { kind: "not-found" };
+    },
+    async updateMemberRole() {
+      return { kind: "not-found" };
+    },
+    async removeMember() {
+      return { kind: "not-found" };
+    },
+    async leaveTeam() {
+      return { kind: "not-found" };
+    },
+    async transferOwnership() {
+      return { kind: "not-found" };
+    },
+    async updateSeats() {
+      return { kind: "not-found" };
+    },
+    async cancelTeam() {
+      return { kind: "not-found" };
+    }
   };
 }
 
@@ -184,6 +187,7 @@ function fakePort(
         }
       : {}),
     ...(options.externalCheckout ? { externalCheckout: true } : {}),
+    team: fakeTeamPort(),
     ...(options.claimReferral
       ? {
           async claimReferral(code: string): Promise<BillingClaimReferralResult> {
@@ -210,6 +214,58 @@ function fakePort(
     overviewCalls: () => overviewCalls,
     cancelCalls: () => cancelCalls,
     rotateCalls: () => rotateCalls
+  };
+}
+
+function stubStorage(
+  initial: Record<string, string> = {},
+  options: { readonly throwOnRead?: boolean; readonly throwOnWrite?: boolean } = {}
+) {
+  const store = new Map(Object.entries(initial));
+  const wrote: Array<readonly [string, string]> = [];
+  const previous = (globalThis as { localStorage?: Storage }).localStorage;
+  const fake = {
+    getItem(key: string) {
+      if (options.throwOnRead) throw new Error("storage blocked");
+      return store.get(key) ?? null;
+    },
+    setItem(key: string, value: string) {
+      if (options.throwOnWrite) throw new Error("storage blocked");
+      wrote.push([key, value]);
+      store.set(key, value);
+    },
+    removeItem(key: string) {
+      store.delete(key);
+    },
+    clear() {
+      store.clear();
+    },
+    key(index: number) {
+      return [...store.keys()][index] ?? null;
+    },
+    get length() {
+      return store.size;
+    }
+  } as Storage;
+  Object.defineProperty(globalThis, "localStorage", {
+    value: fake,
+    configurable: true,
+    writable: true
+  });
+  return {
+    store,
+    wrote,
+    restore() {
+      if (previous === undefined) {
+        delete (globalThis as { localStorage?: Storage }).localStorage;
+      } else {
+        Object.defineProperty(globalThis, "localStorage", {
+          value: previous,
+          configurable: true,
+          writable: true
+        });
+      }
+    }
   };
 }
 
@@ -251,134 +307,460 @@ async function mount(
 ): Promise<ReactTestRenderer> {
   let root!: ReactTestRenderer;
   await act(async () => {
-    root = create(
-      <M1PlanPage
-        billing={port}
-        initialCurrency="USD"
-        navigate={() => {}}
-        onBack={() => {}}
-        {...props}
-      />
-    );
+    root = create(<M1PlanPage billing={port} navigate={() => {}} onBack={() => {}} {...props} />);
   });
   await flush();
   return root;
 }
 
-test("free plan renders the summary and all paid plans with prices, models, and tax lines", async () => {
+function setBillingCycle(root: ReactTestRenderer, cycle: "monthly" | "yearly"): Promise<void> {
+  return act(async () => {
+    root.root.findByProps({ "data-testid": `m1-plan-cycle-${cycle}` }).props.onClick();
+  });
+}
+
+function setRegion(root: ReactTestRenderer, region: "in" | "us"): Promise<void> {
+  return act(async () => {
+    root.root.findByProps({ "data-testid": `m1-plan-region-${region}` }).props.onClick();
+  });
+}
+
+function trialConsentInput(root: ReactTestRenderer): ReactTestInstance {
+  return root.root.findByProps({ type: "checkbox" });
+}
+
+test("free plan renders website parity pricing copy, order, and monthly defaults", async () => {
   const { port } = fakePort();
-  const root = await mount(port);
+  const root = await mount(port, { initialCurrency: "USD" });
   const copy = allText(root);
 
   expect(copy).toContain("Current plan");
-  expect(copy).toContain("Free");
   expect(root.root.findByProps({ "data-testid": "m1-plan-status" }).props.children).toBe("Free");
-  expect(copy).toContain("Pro");
-  expect(copy).toContain("For everyday work");
-  expect(copy).toContain("Max");
-  expect(copy).toContain("Ultra");
-  expect(copy).toContain("GPT-OSS");
-  expect(copy).toContain("DeepSeek V4.1 Flash");
-  expect(copy).toContain("Inkling 2");
-  expect(root.root.findByProps({ "data-testid": "m1-plan-price-pro" }).props.children).toBe("$299");
-  expect(copy).toContain("/year");
-  expect(
-    root.root.findByProps({ "data-testid": "m1-plan-original-price-pro" }).props.children
-  ).toBe("$348");
-  expect(root.root.findByProps({ "data-testid": "m1-plan-usage-pro" })).toBeDefined();
-  expect(copy).toContain("20× more usage");
-  expect(copy).toContain("All 6 models");
-  expect(copy).toContain("Yearly billing");
-  expect(copy).toContain("Plus applicable tax");
-  expect(copy).toContain("Access starts after payment is confirmed.");
-  expect(copy).not.toContain("2 months free");
-  expect(root.root.findAllByProps({ "data-testid": "m1-plan-currency" })).toHaveLength(0);
+  expect(copy).toContain("Every plan includes end-to-end encryption");
+
+  // Monthly is the default segmented control state; Annual carries the badge.
+  const monthly = root.root.findByProps({ "data-testid": "m1-plan-cycle-monthly" });
+  const annual = root.root.findByProps({ "data-testid": "m1-plan-cycle-yearly" });
+  expect(monthly.props["aria-pressed"]).toBe(true);
+  expect(annual.props["aria-pressed"]).toBe(false);
+  expect(text(annual)).toBe("Annual Save up to 17%");
+  expect(root.root.findByProps({ "data-testid": "m1-plan-annual-badge" })).toBeDefined();
+  expect(root.root.findByProps({ "data-testid": "m1-plan-cycle-toggle" }).props.role).toBe("group");
+
+  // Free card is informational: no checkout CTA.
+  const freeCard = root.root.findByProps({ "data-testid": "m1-plan-card-free" });
+  expect(text(freeCard)).toContain("Try cottage");
+  expect(text(freeCard)).toContain("$0");
+  expect(text(freeCard)).toContain("/ month");
+  expect(text(freeCard)).toContain("1-week Pro trial");
+  expect(text(freeCard)).toContain("after adding a payment method");
+  expect(text(freeCard)).toContain("Chat, connected tools, image & doc upload, web search");
+  expect(text(freeCard)).toContain("GPT-OSS");
+  expect(text(freeCard)).toContain("No card required");
+  expect(text(freeCard)).toContain(
+    "Included: Chat, connected tools, image & doc upload, web search"
+  );
+  expect(text(freeCard)).toContain("Not included: Voice");
+  expect(text(freeCard)).toContain("Not included: Remote Control");
+  expect(text(freeCard)).toContain("Not included: Remote Machine");
+  expect(freeCard.findAllByType("button")).toHaveLength(0);
+
+  // Paid cards use server display strings verbatim for the monthly period.
+  expect(root.root.findByProps({ "data-testid": "m1-plan-price-pro" }).props.children).toBe("$29");
+  expect(root.root.findByProps({ "data-testid": "m1-plan-price-max" }).props.children).toBe("$99");
+  expect(root.root.findByProps({ "data-testid": "m1-plan-price-ultra" }).props.children).toBe(
+    "$199"
+  );
+  expect(root.root.findByProps({ "data-testid": "m1-plan-period-pro" }).props.children).toBe(
+    "/ month"
+  );
+  for (const id of ["pro", "max", "ultra"]) {
+    expect(root.root.findAllByProps({ "data-testid": `m1-plan-tax-${id}` })).toHaveLength(0);
+    expect(root.root.findAllByProps({ "data-testid": `m1-plan-yearly-approx-${id}` })).toHaveLength(
+      0
+    );
+    expect(root.root.findAllByProps({ "data-testid": `m1-plan-yearly-save-${id}` })).toHaveLength(
+      0
+    );
+  }
+  for (const legacy of [
+    "Equivalent to",
+    "Save 14%",
+    "Save 16%",
+    "line-through",
+    "20× more usage",
+    "Starter usage"
+  ]) {
+    expect(copy).not.toContain(legacy);
+  }
+
+  expect(copy).toContain("Higher Usage");
+  expect(copy).toContain("4× Pro usage");
+  expect(copy).toContain("3× Max usage");
+  expect(copy).toContain("Everything in Free");
+  expect(copy).toContain("Adds DeepSeek V4.1 Flash 1214, Gemma 4, Inkling 2");
+  expect(copy).toContain("Everything in Pro");
+  expect(copy).toContain("Adds Kimi K3.1 Pro & GLM 5.3");
+  expect(copy).toContain("Everything in Max");
+  expect(copy).toContain("All six models included");
+
+  // Teams row renders website copy and prices per user.
+  const teams = root.root.findByProps({ "data-testid": "m1-team-create" });
+  const teamsText = text(teams);
+  expect(teamsText).toContain("Teams");
+  expect(teamsText).toContain("For teams, priced per user");
+  expect(teamsText).toContain("2× Pro usage per member");
+  expect(teamsText).toContain("Everything in Pro");
+  expect(teamsText).toContain("Credits pooled across the team");
+  expect(teamsText).toContain("One bill for the whole team");
+  expect(teamsText).toContain("$49");
+  expect(teamsText).toContain("/ month / user");
+  expect(button(root, "Create a Teams plan")).toBeDefined();
+
+  // Enterprises row and compare/referrals order.
+  expect(copy).toContain("Enterprises");
+  expect(copy).toContain("Contact our sales team to discuss enterprise pricing");
+  expect(copy).toContain("Contact Sales");
+  expect(copy).toContain("Compare plans");
+  expect(copy).toContain("Scroll sideways to see every plan");
+  expect(copy).toContain("Invite a friend and both of you get free Pro");
+  expect(copy).toContain("Your friend choose");
+  expect(copy).toContain("Both of you get");
+  expect(copy).toContain("15 days of Pro");
+  expect(copy).toContain("1 month of Pro");
+  expect(copy).toContain("2 months of Pro");
+
+  const chooserCopy = text(root.root.findByProps({ "data-testid": "m1-plan-chooser" }));
+  const leadAt = chooserCopy.indexOf("Every plan includes end-to-end encryption");
+  const freeAt = chooserCopy.indexOf("Try cottage");
+  const teamsAt = chooserCopy.indexOf("Create a Teams plan");
+  const enterpriseAt = chooserCopy.indexOf("Enterprises");
+  const compareAt = chooserCopy.indexOf("Compare plans");
+  const referralsAt = chooserCopy.indexOf("Invite a friend");
+  expect(leadAt).toBeLessThan(freeAt);
+  expect(freeAt).toBeLessThan(teamsAt);
+  expect(teamsAt).toBeLessThan(enterpriseAt);
+  expect(enterpriseAt).toBeLessThan(compareAt);
+  expect(compareAt).toBeLessThan(referralsAt);
+
   expect(button(root, "Choose Pro")).toBeDefined();
   expect(button(root, "Choose Max")).toBeDefined();
   expect(button(root, "Choose Ultra")).toBeDefined();
+  expect(root.root.findAllByProps({ "data-testid": "m1-plan-currency" })).toHaveLength(0);
 });
 
-test("yearly is the default with a struck original price, and switching to monthly removes the discount", async () => {
+test("switching to Annual reveals server annual metadata and hides it in Monthly", async () => {
   const { port } = fakePort();
-  const root = await mount(port);
+  const root = await mount(port, { initialCurrency: "USD" });
 
+  await setBillingCycle(root, "yearly");
+
+  expect(
+    root.root.findByProps({ "data-testid": "m1-plan-cycle-yearly" }).props["aria-pressed"]
+  ).toBe(true);
   expect(root.root.findByProps({ "data-testid": "m1-plan-price-pro" }).props.children).toBe("$299");
-  expect(
-    root.root.findByProps({ "data-testid": "m1-plan-original-price-pro" }).props.children
-  ).toBe("$348");
-  expect(
-    root.root.findByProps({ "data-testid": "m1-plan-original-price-pro" }).props.className
-  ).toContain("line-through");
-  const yearlyCopy = allText(root);
-  expect(yearlyCopy).toContain("Original yearly price if billed monthly:");
-  expect(yearlyCopy).toContain("/year");
-  expect(yearlyCopy).toContain("Save 14%");
-  expect(yearlyCopy).toContain("Equivalent to $25/month, billed yearly.");
-  expect(yearlyCopy).toContain("Yearly billing");
-  expect(yearlyCopy).not.toContain("2 months free");
-  expect(yearlyCopy).toContain(
-    "Billed yearly. Includes 12 monthly usage allowances, not all at once."
+  expect(root.root.findByProps({ "data-testid": "m1-plan-period-pro" }).props.children).toBe(
+    "/ year"
   );
-  expect(yearlyCopy).toContain("Auto-renews each year.");
+  expect(root.root.findByProps({ "data-testid": "m1-plan-yearly-approx-pro" }).props.children).toBe(
+    "≈ $24.92 / month"
+  );
+  expect(root.root.findByProps({ "data-testid": "m1-plan-yearly-save-pro" }).props.children).toBe(
+    "Save $49 a year"
+  );
+  expect(root.root.findByProps({ "data-testid": "m1-plan-yearly-approx-max" }).props.children).toBe(
+    "≈ $83.25 / month"
+  );
+  expect(root.root.findByProps({ "data-testid": "m1-plan-yearly-save-max" }).props.children).toBe(
+    "Save $189 a year"
+  );
+  expect(
+    root.root.findByProps({ "data-testid": "m1-plan-yearly-approx-ultra" }).props.children
+  ).toBe("≈ $166.58 / month");
+  expect(root.root.findByProps({ "data-testid": "m1-plan-yearly-save-ultra" }).props.children).toBe(
+    "Save $389 a year"
+  );
 
-  const toggle = root.root.findByProps({ "data-testid": "m1-plan-cycle-toggle" });
-  expect(text(toggle)).toBe("Switch to monthly");
-  await act(async () => {
-    toggle.props.onClick();
-  });
+  const annualCopy = allText(root);
+  expect(annualCopy).toContain("$499");
+  expect(annualCopy).toContain("/ year / user");
+  expect(annualCopy).toContain("≈ $41.58 / user / month");
+  expect(annualCopy).toContain("Save $89 a year");
+  expect(annualCopy).toContain("Billed annually. Includes 12 monthly usage allowances");
+  expect(annualCopy).toContain("Auto-renews annually.");
+  expect(annualCopy).not.toContain("Equivalent to");
+  expect(annualCopy).not.toContain("line-through");
+  expect(annualCopy).not.toContain("Save 14%");
 
+  await setBillingCycle(root, "monthly");
   expect(root.root.findByProps({ "data-testid": "m1-plan-price-pro" }).props.children).toBe("$29");
-  expect(root.root.findAllByProps({ "data-testid": "m1-plan-original-price-pro" })).toHaveLength(0);
-  const monthlyCopy = allText(root);
-  expect(monthlyCopy).toContain("Monthly billing");
-  expect(monthlyCopy).toContain("Billed monthly. Auto-renews each month.");
-  expect(monthlyCopy).not.toContain("Save 14%");
-  expect(text(root.root.findByProps({ "data-testid": "m1-plan-cycle-toggle" }))).toBe(
-    "Switch to yearly · Save up to 16%"
-  );
+  expect(root.root.findAllByProps({ "data-testid": "m1-plan-yearly-approx-pro" })).toHaveLength(0);
+  expect(root.root.findAllByProps({ "data-testid": "m1-plan-yearly-save-pro" })).toHaveLength(0);
+  expect(allText(root)).not.toContain("Save $49 a year");
+  expect(allText(root)).not.toContain("≈ $24.92 / month");
 });
 
-test("INR billing is guessed for India and shows the GST breakup with struck yearly prices", async () => {
-  const { port } = fakePort();
-  const root = await mount(port, { initialCurrency: "INR" });
+test("India/INR is the default region, renders GST copy, and a region change persists", async () => {
+  const storage = stubStorage();
+  try {
+    const root = await mount(fakePort().port);
+    const copy = allText(root);
+    expect(copy).toContain("Rs. 2,999");
+    expect(copy).not.toContain("$29");
+    expect(
+      root.root.findByProps({ "data-testid": "m1-plan-region-in" }).props["aria-pressed"]
+    ).toBe(true);
+    expect(
+      root.root.findByProps({ "data-testid": "m1-plan-region-us" }).props["aria-pressed"]
+    ).toBe(false);
 
-  expect(root.root.findByProps({ "data-testid": "m1-plan-price-pro" }).props.children).toBe(
-    "₹35,399"
-  );
-  expect(
-    root.root.findByProps({ "data-testid": "m1-plan-original-price-pro" }).props.children
-  ).toBe("₹42,468");
-  const yearlyCopy = allText(root);
-  expect(yearlyCopy).toContain("Includes 18% GST (₹29,999 + ₹5,400)");
-  expect(yearlyCopy).toContain(
-    "For large INR payments, your bank may ask you to approve each renewal."
-  );
-  expect(yearlyCopy).toContain("Save 16%");
+    // Monthly INR: period + tax label, no annual-only strings.
+    expect(root.root.findByProps({ "data-testid": "m1-plan-tax-pro" }).props.children).toBe(
+      "+ 18% GST"
+    );
+    expect(root.root.findAllByProps({ "data-testid": "m1-plan-yearly-approx-pro" })).toHaveLength(
+      0
+    );
+    expect(allText(root)).toContain("Billed monthly. Auto-renews each month.");
+    expect(allText(root)).not.toContain("your bank may ask you to approve");
 
-  await act(async () => {
-    root.root.findByProps({ "data-testid": "m1-plan-cycle-toggle" }).props.onClick();
+    // Annual INR shows approximate monthly and savings server strings.
+    await setBillingCycle(root, "yearly");
+    expect(root.root.findByProps({ "data-testid": "m1-plan-price-pro" }).props.children).toBe(
+      "Rs. 29,999"
+    );
+    expect(allText(root)).toContain("≈ Rs. 2,500 / month + 18% GST");
+    expect(allText(root)).toContain("Save Rs. 7,069 a year");
+    expect(allText(root)).toContain("≈ Rs. 4,167 / user / month + 18% GST");
+    expect(allText(root)).toContain("Save Rs. 11,789 a year");
+    expect(allText(root)).toContain("your bank may ask you to approve each renewal");
+
+    // Switching to the US region updates prices, tax copy, and stores the region.
+    await setRegion(root, "us");
+    expect(storage.wrote).toEqual([["cottage-region", "us"]]);
+    expect(root.root.findByProps({ "data-testid": "m1-plan-price-pro" }).props.children).toBe(
+      "$299"
+    );
+    expect(root.root.findAllByProps({ "data-testid": "m1-plan-tax-pro" })).toHaveLength(0);
+    expect(allText(root)).not.toContain("+ 18% GST");
+    expect(allText(root)).not.toContain("your bank may ask you to approve");
+
+    await setRegion(root, "in");
+    expect(storage.wrote.at(-1)).toEqual(["cottage-region", "in"]);
+    expect(root.root.findByProps({ "data-testid": "m1-plan-price-pro" }).props.children).toBe(
+      "Rs. 29,999"
+    );
+    root.unmount();
+  } finally {
+    storage.restore();
+  }
+});
+
+test("a stored US region starts in USD and the initialCurrency seam wins over storage", async () => {
+  const storage = stubStorage({ "cottage-region": "us" });
+  try {
+    const stored = await mount(fakePort().port);
+    expect(stored.root.findByProps({ "data-testid": "m1-plan-price-pro" }).props.children).toBe(
+      "$29"
+    );
+    expect(
+      stored.root.findByProps({ "data-testid": "m1-plan-region-us" }).props["aria-pressed"]
+    ).toBe(true);
+    stored.unmount();
+
+    const seam = await mount(fakePort().port, { initialCurrency: "INR" });
+    expect(seam.root.findByProps({ "data-testid": "m1-plan-price-pro" }).props.children).toBe(
+      "Rs. 2,999"
+    );
+    expect(
+      seam.root.findByProps({ "data-testid": "m1-plan-region-in" }).props["aria-pressed"]
+    ).toBe(true);
+    seam.unmount();
+  } finally {
+    storage.restore();
+  }
+});
+
+test("unavailable localStorage still defaults to India and never crashes region changes", async () => {
+  for (const options of [{ throwOnRead: true }, { throwOnRead: true, throwOnWrite: true }]) {
+    const storage = stubStorage({}, options);
+    try {
+      const root = await mount(fakePort().port);
+      expect(root.root.findByProps({ "data-testid": "m1-plan-price-pro" }).props.children).toBe(
+        "Rs. 2,999"
+      );
+      await setRegion(root, "us");
+      expect(root.root.findByProps({ "data-testid": "m1-plan-price-pro" }).props.children).toBe(
+        "$29"
+      );
+      root.unmount();
+    } finally {
+      storage.restore();
+    }
+  }
+});
+
+test("server display strings are rendered verbatim, never recomputed from raw prices", async () => {
+  const sentinelDisplay = {
+    USD: {
+      monthlyPrice: "US$ 29 sentinel",
+      yearlyPrice: "US$ 299 sentinel",
+      monthlyPeriod: "/ mo (server)",
+      yearlyPeriod: "/ yr (server)",
+      taxLabel: "TAX-USD-SENTINEL",
+      yearlyApprox: "APPROX-USD-SENTINEL",
+      yearlySave: "SAVE-USD-SENTINEL"
+    },
+    INR: {
+      monthlyPrice: "INR 2999 sentinel",
+      yearlyPrice: "INR 29999 sentinel",
+      monthlyPeriod: "/ maas (server)",
+      yearlyPeriod: "/ saal (server)",
+      taxLabel: "TAX-INR-SENTINEL",
+      yearlyApprox: "APPROX-INR-SENTINEL",
+      yearlySave: "SAVE-INR-SENTINEL"
+    }
+  };
+  const plans: readonly BillingPlan[] = WEBSITE_PLANS.map((plan) =>
+    plan.id === "pro"
+      ? {
+          ...plan,
+          display: sentinelDisplay,
+          prices: {
+            USD: { monthlyMinor: 999999, yearlyMinor: 9999999, taxIncluded: false },
+            INR: {
+              monthlyMinor: 999999,
+              yearlyMinor: 9999999,
+              baseMonthlyMinor: 111111,
+              taxMonthlyMinor: 888888,
+              baseYearlyMinor: 1111111,
+              taxYearlyMinor: 8888888,
+              taxIncluded: true
+            }
+          }
+        }
+      : plan
+  );
+  const root = await mount(fakePort({ overview: overview({ plans, team: null }) }).port, {
+    initialCurrency: "USD"
   });
-  expect(root.root.findByProps({ "data-testid": "m1-plan-price-pro" }).props.children).toBe(
-    "₹3,539"
-  );
-  const monthlyCopy = allText(root);
-  expect(monthlyCopy).toContain("Includes 18% GST (₹2,999 + ₹540)");
-  expect(monthlyCopy).toContain("/month");
-  expect(monthlyCopy).not.toContain("Save 16%");
+  const monthly = allText(root);
+  expect(monthly).toContain("US$ 29 sentinel");
+  expect(monthly).toContain("/ mo (server)");
+  expect(monthly).toContain("TAX-USD-SENTINEL");
+  expect(monthly).not.toContain("APPROX-USD-SENTINEL");
+  expect(monthly).not.toContain("SAVE-USD-SENTINEL");
+  expect(monthly).not.toContain("$9,999.99");
+
+  await setBillingCycle(root, "yearly");
+  const annual = allText(root);
+  expect(annual).toContain("US$ 299 sentinel");
+  expect(annual).toContain("/ yr (server)");
+  expect(annual).toContain("APPROX-USD-SENTINEL");
+  expect(annual).toContain("SAVE-USD-SENTINEL");
+  expect(annual).not.toContain("Equivalent to");
+  expect(annual).not.toContain("Save 14%");
+
+  await setRegion(root, "in");
+  expect(allText(root)).toContain("INR 29999 sentinel");
+  expect(allText(root)).toContain("TAX-INR-SENTINEL");
+  expect(allText(root)).toContain("APPROX-INR-SENTINEL");
+  expect(allText(root)).toContain("SAVE-INR-SENTINEL");
+  expect(allText(root)).not.toContain("₹");
+  root.unmount();
 });
 
-test("default currency guesses INR from any India locale or time zone and USD elsewhere", () => {
-  expect(defaultBillingCurrency("en-IN", "UTC")).toBe("INR");
-  expect(defaultBillingCurrency("hi-IN", "UTC")).toBe("INR");
-  expect(defaultBillingCurrency("en_US", "Asia/Kolkata")).toBe("INR");
-  expect(defaultBillingCurrency("en-US", "Asia/Calcutta")).toBe("INR");
-  expect(defaultBillingCurrency("en-US", "America/New_York")).toBe("USD");
-  expect(defaultBillingCurrency("in", "UTC")).toBe("USD");
-  expect(formatBillingMoney(353900, "INR")).toBe("₹3,539");
-  expect(formatBillingMoney(29900, "USD")).toBe("$299");
+test("compare table is an accessible table with grouped rows and text alternatives", async () => {
+  const root = await mount(fakePort().port, { initialCurrency: "USD" });
+  const section = root.root.findByProps({ "data-testid": "m1-plan-compare" });
+  const sectionText = text(section);
+  expect(sectionText).toContain("Compare plans");
+  expect(sectionText).toContain("Scroll sideways to see every plan");
+  expect(sectionText).toContain("Usage allowance");
+  expect(sectionText).toContain("Limited usage");
+  expect(sectionText).toContain("Higher usage");
+  expect(sectionText).toContain("4× Pro");
+  expect(sectionText).toContain("3× Max");
+  expect(sectionText).toContain("Chat, connected tools, uploads and web search");
+  expect(sectionText).toContain("Included");
+  expect(sectionText).toContain("Not included");
+
+  const table = section.findByType("table");
+  const headRows = table.findAllByType("thead")[0]!.findAllByType("tr");
+  const headCells = headRows[0]!.findAllByType("th");
+  expect(headCells.map((cell) => cell.props.scope)).toEqual(["col", "col", "col", "col", "col"]);
+  expect(headCells.slice(1).map((cell) => text(cell))).toEqual(["Free", "Pro", "Max", "Ultra"]);
+
+  const body = table.findByType("tbody");
+  const groupHeaders = body.findAllByType("th").filter((cell) => cell.props.scope === "colgroup");
+  expect(groupHeaders.map((cell) => text(cell))).toEqual(["Usage", "Models", "Workspace"]);
+  expect(groupHeaders.every((cell) => cell.props.colSpan === 5)).toBe(true);
+  const rowHeaders = body.findAllByType("th").filter((cell) => cell.props.scope === "row");
+  expect(rowHeaders.map((cell) => text(cell))).toContain("GPT-OSS");
+  expect(rowHeaders.map((cell) => text(cell))).toContain("Voice");
+  const includedCells = body.findAllByType("td").filter((cell) => text(cell).includes("Included"));
+  expect(includedCells.length).toBeGreaterThan(0);
+  for (const cell of includedCells) {
+    // The icon is decorative; the state is also readable as text.
+    expect(cell.findAllByType("svg").every((icon) => icon.props["aria-hidden"] === "true")).toBe(
+      true
+    );
+  }
+  const notIncludedCells = body
+    .findAllByType("td")
+    .filter((cell) => text(cell).includes("Not included"));
+  expect(notIncludedCells.length).toBeGreaterThan(0);
+
+  const scroller = root.root.findByProps({ "data-testid": "m1-plan-compare-scroll" });
+  expect(scroller.props.role).toBe("region");
+  expect(scroller.props.tabIndex).toBe(0);
+  expect(scroller.props.className).toContain("overflow-x-auto");
+  expect(table.props.className).toContain("min-w-[640px]");
+  const hint = root.root.findByProps({ "data-testid": "m1-plan-compare-hint" });
+  expect(sectionText).toContain(text(hint));
 });
 
-test("checkout posts the chosen plan, cycle, and currency, disables while pending, and navigates to the returned URL", async () => {
+test("enterprise CTA is a mailto link handed to the external URL opener", async () => {
+  const opened: string[] = [];
+  const global = globalThis as { window?: unknown };
+  const previousWindow = global.window;
+  global.window = {
+    open: (url: string) => {
+      opened.push(url);
+      return {};
+    }
+  };
+  const originalError = console.error;
+  console.error = () => {};
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const root = await mount(fakePort().port, { initialCurrency: "USD" });
+    const cta = root.root.findByProps({ "data-testid": "m1-plan-enterprise-cta" });
+    expect(cta.type).toBe("a");
+    expect(cta.props.href).toBe("mailto:sales@abhigya.ai?subject=cottage%20Enterprise");
+    expect(text(cta)).toContain("Contact Sales");
+    expect(cta.findAllByType("svg").every((icon) => icon.props["aria-hidden"] === "true")).toBe(
+      true
+    );
+    let prevented = false;
+    await act(async () => {
+      cta.props.onClick({ preventDefault: () => (prevented = true) });
+    });
+    await flush();
+    expect(prevented).toBe(true);
+    expect(opened).toEqual(["mailto:sales@abhigya.ai?subject=cottage%20Enterprise"]);
+    root.unmount();
+  } finally {
+    console.error = originalError;
+    if (previousWindow === undefined) {
+      delete global.window;
+    } else {
+      global.window = previousWindow;
+    }
+  }
+});
+
+test("checkout posts the selected plan, cycle, and currency, disables controls, then navigates", async () => {
   let resolveCheckout!: (result: BillingCheckoutResult) => void;
   const { port, requests } = fakePort({
     checkout: () =>
@@ -388,22 +770,24 @@ test("checkout posts the chosen plan, cycle, and currency, disables while pendin
   });
   const navigated: string[] = [];
   const root = await mount(port, {
-    initialCurrency: "INR",
+    initialCurrency: "USD",
     navigate: (url) => navigated.push(url)
   });
 
+  await setBillingCycle(root, "yearly");
   await act(async () => {
     button(root, "Choose Max")?.props.onClick();
   });
 
-  expect(requests).toEqual([{ plan: "max", cycle: "yearly", currency: "INR" }]);
+  expect(requests).toEqual([{ plan: "max", cycle: "yearly", currency: "USD" }]);
   const pending = buttonContaining(root, "Opening checkout");
   expect(pending).toBeDefined();
   expect(pending?.props.disabled).toBe(true);
   expect(button(root, "Choose Pro")?.props.disabled).toBe(true);
-  expect(root.root.findByProps({ "data-testid": "m1-plan-cycle-toggle" }).props.disabled).toBe(
+  expect(root.root.findByProps({ "data-testid": "m1-plan-cycle-monthly" }).props.disabled).toBe(
     true
   );
+  expect(root.root.findByProps({ "data-testid": "m1-plan-region-us" }).props.disabled).toBe(true);
   expect(navigated).toEqual([]);
 
   await act(async () => {
@@ -412,6 +796,15 @@ test("checkout posts the chosen plan, cycle, and currency, disables while pendin
   await flush();
   expect(navigated).toEqual(["https://checkout.example.test/session/xyz"]);
   expect(button(root, "Choose Max")).toBeDefined();
+
+  // Region also drives checkout currency.
+  const inr = fakePort();
+  const inrRoot = await mount(inr.port, { initialCurrency: "INR" });
+  await act(async () => {
+    button(inrRoot, "Choose Ultra")?.props.onClick();
+  });
+  await flush();
+  expect(inr.requests).toEqual([{ plan: "ultra", cycle: "monthly", currency: "INR" }]);
 });
 
 test("409 already_subscribed refreshes the overview instead of showing a checkout error", async () => {
@@ -427,7 +820,7 @@ test("409 already_subscribed refreshes the overview instead of showing a checkou
     ],
     checkout: async () => ({ kind: "already-subscribed" })
   });
-  const root = await mount(port);
+  const root = await mount(port, { initialCurrency: "USD" });
   expect(root.root.findByProps({ "data-testid": "m1-plan-card-pro" })).toBeDefined();
 
   await act(async () => {
@@ -444,7 +837,10 @@ test("409 already_subscribed refreshes the overview instead of showing a checkou
 test("503 billing_unavailable shows the inline message in a live region", async () => {
   const { port } = fakePort({ checkout: async () => ({ kind: "unavailable" }) });
   const navigated: string[] = [];
-  const root = await mount(port, { navigate: (url) => navigated.push(url) });
+  const root = await mount(port, {
+    initialCurrency: "USD",
+    navigate: (url) => navigated.push(url)
+  });
 
   await act(async () => {
     button(root, "Choose Pro")?.props.onClick();
@@ -486,17 +882,21 @@ test("web checkout opens Razorpay Checkout in-page, confirms through the API, an
     });
   };
   const navigated: string[] = [];
-  const root = await mount(port, { navigate: (url) => navigated.push(url) });
+  const root = await mount(port, {
+    initialCurrency: "USD",
+    navigate: (url) => navigated.push(url)
+  });
 
   await act(async () => {
     button(root, "Choose Pro")?.props.onClick();
   });
   await flush();
 
-  expect(checkoutRequests).toEqual([{ plan: "pro", cycle: "yearly", currency: "USD" }]);
+  expect(checkoutRequests).toEqual([{ plan: "pro", cycle: "monthly", currency: "USD" }]);
   expect(modalOptions).toBeDefined();
   expect(modalOptions?.keyId).toBe("rzp_test_checkout_123");
   expect(modalOptions?.subscriptionId).toBe("sub_UF123abc");
+  expect(modalOptions?.description).toBe("Pro plan, billed monthly");
   expect(navigated).toEqual([]);
 
   await act(async () => {
@@ -539,7 +939,10 @@ test("dismissing Razorpay Checkout re-enables checkout and says nothing was char
     }
   });
   const navigated: string[] = [];
-  const root = await mount(port, { navigate: (url) => navigated.push(url) });
+  const root = await mount(port, {
+    initialCurrency: "USD",
+    navigate: (url) => navigated.push(url)
+  });
 
   await act(async () => {
     button(root, "Choose Pro")?.props.onClick();
@@ -567,7 +970,10 @@ test("falls back to the hosted checkout URL when Razorpay Checkout cannot open",
     openRazorpayCheckout: async () => false
   });
   const navigated: string[] = [];
-  const root = await mount(port, { navigate: (url) => navigated.push(url) });
+  const root = await mount(port, {
+    initialCurrency: "USD",
+    navigate: (url) => navigated.push(url)
+  });
 
   await act(async () => {
     button(root, "Choose Pro")?.props.onClick();
@@ -603,8 +1009,12 @@ test("external checkout opens in the browser, keeps pending state, and confirms 
     });
   };
   const navigated: string[] = [];
-  const root = await mount(port, { navigate: (url) => navigated.push(url) });
+  const root = await mount(port, {
+    initialCurrency: "USD",
+    navigate: (url) => navigated.push(url)
+  });
 
+  await setBillingCycle(root, "yearly");
   await act(async () => {
     button(root, "Choose Pro")?.props.onClick();
   });
@@ -612,7 +1022,7 @@ test("external checkout opens in the browser, keeps pending state, and confirms 
 
   expect(openOptions?.keyId).toBe("rzp_test_checkout_123");
   expect(openOptions?.subscriptionId).toBe("sub_UF123abc");
-  expect(openOptions?.description).toBe("Pro plan, billed yearly");
+  expect(openOptions?.description).toBe("Pro plan, billed annually");
   expect(navigated).toEqual([]);
   expect(text(root.root.findByProps({ "data-testid": "m1-plan-checkout-status" }))).toBe(
     "Complete checkout in your browser, then return to Cottage."
@@ -664,7 +1074,10 @@ test("dismissing external checkout says nothing was charged without navigating",
     }
   });
   const navigated: string[] = [];
-  const root = await mount(port, { navigate: (url) => navigated.push(url) });
+  const root = await mount(port, {
+    initialCurrency: "USD",
+    navigate: (url) => navigated.push(url)
+  });
 
   await act(async () => {
     button(root, "Choose Pro")?.props.onClick();
@@ -703,7 +1116,10 @@ test("external checkout failure shows an inline error and never navigates the we
       openRazorpayCheckout: open
     });
     const navigated: string[] = [];
-    const root = await mount(port, { navigate: (url) => navigated.push(url) });
+    const root = await mount(port, {
+      initialCurrency: "USD",
+      navigate: (url) => navigated.push(url)
+    });
 
     await act(async () => {
       button(root, "Choose Pro")?.props.onClick();
@@ -731,7 +1147,10 @@ test("external checkout without Razorpay IDs shows an inline error and never nav
     }
   });
   const navigated: string[] = [];
-  const root = await mount(port, { navigate: (url) => navigated.push(url) });
+  const root = await mount(port, {
+    initialCurrency: "USD",
+    navigate: (url) => navigated.push(url)
+  });
 
   await act(async () => {
     button(root, "Choose Pro")?.props.onClick();
@@ -773,7 +1192,7 @@ test("confirmation polling ignores an earlier ended subscription and waits for a
       return true;
     }
   });
-  const root = await mount(port);
+  const root = await mount(port, { initialCurrency: "USD" });
 
   await act(async () => {
     button(root, "Choose Pro")?.props.onClick();
@@ -807,7 +1226,7 @@ test("active Razorpay subscription shows plan, renewal, price, and channel with 
       canPurchase: false
     })
   });
-  const root = await mount(port);
+  const root = await mount(port, { initialCurrency: "USD" });
   const copy = allText(root);
 
   expect(root.root.findByProps({ "data-testid": "m1-plan-status" }).props.children).toBe("Active");
@@ -824,6 +1243,23 @@ test("active Razorpay subscription shows plan, renewal, price, and channel with 
   expect(copy).not.toContain("Manage in App Store");
   expect(buttons(root).some((node) => /cancel/i.test(text(node)))).toBe(false);
   expect(root.root.findAllByProps({ "data-testid": "m1-plan-card-pro" })).toHaveLength(0);
+  expect(root.root.findAllByProps({ "data-testid": "m1-plan-chooser" })).toHaveLength(0);
+});
+
+test("page currency follows the region while the current plan keeps its actual subscription currency", async () => {
+  const { port } = fakePort({
+    overview: overview({
+      plan: "pro",
+      subscription: subscription({ currency: "INR" }),
+      usage: { state: "normal", resetsAt: null }
+    })
+  });
+  const root = await mount(port, { initialCurrency: "USD" });
+  expect(root.root.findByProps({ "data-testid": "m1-plan-price-max" }).props.children).toBe("$99");
+  expect(allText(root)).not.toContain("₹35,399");
+  const currentPrice = root.root.findByProps({ "data-testid": "m1-plan-current-price" });
+  expect(currentPrice.props.children).toBe("₹3,539");
+  root.unmount();
 });
 
 for (const store of [
@@ -848,7 +1284,7 @@ for (const store of [
         manageUrl: store.url
       })
     });
-    const root = await mount(port);
+    const root = await mount(port, { initialCurrency: "USD" });
     const link = root.root.findByProps({ "data-testid": "m1-plan-manage-link" });
 
     expect(link.type).toBe("a");
@@ -870,7 +1306,8 @@ test("trialing, past_due, cancelling, and ended subscriptions use the right stat
         }),
         canPurchase: false
       })
-    }).port
+    }).port,
+    { initialCurrency: "USD" }
   );
   expect(trialing.root.findByProps({ "data-testid": "m1-plan-status" }).props.children).toBe(
     "Pro trial"
@@ -887,7 +1324,8 @@ test("trialing, past_due, cancelling, and ended subscriptions use the right stat
         subscription: subscription({ status: "past_due" }),
         canPurchase: false
       })
-    }).port
+    }).port,
+    { initialCurrency: "USD" }
   );
   expect(pastDue.root.findByProps({ "data-testid": "m1-plan-status" }).props.children).toBe(
     "Payment issue"
@@ -902,7 +1340,8 @@ test("trialing, past_due, cancelling, and ended subscriptions use the right stat
         subscription: subscription({ cancelAtPeriodEnd: true }),
         canPurchase: false
       })
-    }).port
+    }).port,
+    { initialCurrency: "USD" }
   );
   expect(cancelling.root.findByProps({ "data-testid": "m1-plan-status" }).props.children).toBe(
     "Cancelling"
@@ -919,7 +1358,8 @@ test("trialing, past_due, cancelling, and ended subscriptions use the right stat
           subscription: subscription({ status }),
           canPurchase: true
         })
-      }).port
+      }).port,
+      { initialCurrency: "USD" }
     );
     expect(ended.root.findByProps({ "data-testid": "m1-plan-status" }).props.children).toBe(
       "Ended"
@@ -932,14 +1372,15 @@ test("trialing, past_due, cancelling, and ended subscriptions use the right stat
 });
 
 test("usage states are plain-language only: normal hides, low notes reset, exhausted banners with upgrade action", async () => {
-  const normal = await mount(fakePort().port);
+  const normal = await mount(fakePort().port, { initialCurrency: "USD" });
   expect(normal.root.findAllByProps({ "data-testid": "m1-plan-usage-low" })).toHaveLength(0);
   expect(normal.root.findAllByProps({ "data-testid": "m1-plan-usage-banner" })).toHaveLength(0);
 
   const low = await mount(
     fakePort({
       overview: overview({ usage: { state: "low", resetsAt: "2027-01-01T00:00:00.000Z" } })
-    }).port
+    }).port,
+    { initialCurrency: "USD" }
   );
   const lowText = text(low.root.findByProps({ "data-testid": "m1-plan-usage-low" }));
   expect(lowText).toContain("nearing this plan's usage limit");
@@ -950,7 +1391,8 @@ test("usage states are plain-language only: normal hides, low notes reset, exhau
   const exhausted = await mount(
     fakePort({
       overview: overview({ usage: { state: "exhausted", resetsAt: "2027-01-01T00:00:00.000Z" } })
-    }).port
+    }).port,
+    { initialCurrency: "USD" }
   );
   const banner = exhausted.root.findByProps({ "data-testid": "m1-plan-usage-banner" });
   const bannerText = text(banner);
@@ -966,7 +1408,8 @@ test("usage states are plain-language only: normal hides, low notes reset, exhau
         usage: { state: "exhausted", resetsAt: null },
         canPurchase: false
       })
-    }).port
+    }).port,
+    { initialCurrency: "USD" }
   );
   const ultraBanner = ultra.root.findByProps({ "data-testid": "m1-plan-usage-banner" });
   const ultraText = text(ultraBanner);
@@ -979,7 +1422,7 @@ test("network error retries, signed-out state, unknown error, and missing port a
   const retryPort = fakePort({
     overviews: [{ kind: "network" }, { kind: "ok", overview: overview() }]
   });
-  const root = await mount(retryPort.port);
+  const root = await mount(retryPort.port, { initialCurrency: "USD" });
   expect(allText(root)).toContain("Couldn't load your plan.");
   expect(allText(root)).toContain("Check your connection and try again.");
   await act(async () => {
@@ -989,13 +1432,15 @@ test("network error retries, signed-out state, unknown error, and missing port a
   expect(retryPort.overviewCalls()).toBe(2);
   expect(root.root.findByProps({ "data-testid": "m1-plan-status" }).props.children).toBe("Free");
 
-  const signedOut = await mount(fakePort({ overview: { kind: "unauthenticated" } }).port);
+  const signedOut = await mount(fakePort({ overview: { kind: "unauthenticated" } }).port, {
+    initialCurrency: "USD"
+  });
   expect(allText(signedOut)).toContain("Sign in to see your plan");
 
   const unknownPort = fakePort({
     overviews: [{ kind: "unknown" }, { kind: "ok", overview: overview() }]
   });
-  const unknown = await mount(unknownPort.port);
+  const unknown = await mount(unknownPort.port, { initialCurrency: "USD" });
   expect(allText(unknown)).toContain("Couldn't load your plan right now.");
   await act(async () => {
     button(unknown, "Retry")?.props.onClick();
@@ -1003,7 +1448,7 @@ test("network error retries, signed-out state, unknown error, and missing port a
   await flush();
   expect(unknown.root.findByProps({ "data-testid": "m1-plan-status" }).props.children).toBe("Free");
 
-  const noPort = await mount(null);
+  const noPort = await mount(null, { initialCurrency: "USD" });
   expect(allText(noPort)).toContain("Plan details aren't available in this build.");
 });
 
@@ -1022,109 +1467,61 @@ test("loading reserves height without a spinner and keeps the live status", asyn
   expect(allText(root)).toContain("Loading your plan…");
 });
 
-test("native store platforms never show web checkout and show the store manage link when available", async () => {
-  const android = await mount(fakePort().port, { storePlatform: "android" });
+test("native store surfaces hide web-only pricing, region, tax, Teams, Enterprise, and Free card", async () => {
+  const android = await mount(fakePort().port, {
+    storePlatform: "android",
+    initialCurrency: "USD"
+  });
   const androidCopy = allText(android);
   expect(androidCopy).toContain("Current plan");
+  expect(android.root.findAllByProps({ "data-testid": "m1-plan-chooser" })).toHaveLength(0);
   expect(androidCopy).toContain("Purchases aren't available here");
   expect(androidCopy).toContain("Google Play");
   expect(buttons(android).some((node) => text(node).includes("Choose"))).toBe(false);
   expect(android.root.findAllByProps({ "data-testid": "m1-plan-cycle-toggle" })).toHaveLength(0);
-  expect(android.root.findAllByProps({ "data-testid": "m1-plan-currency" })).toHaveLength(0);
+  expect(android.root.findAllByProps({ "data-testid": "m1-plan-region" })).toHaveLength(0);
 
-  const iosSubscribed = await mount(
-    fakePort({
-      overview: overview({
-        plan: "pro",
-        subscription: subscription({ channel: "app_store" }),
-        canPurchase: false,
-        manageProvider: "app_store",
-        manageUrl: "https://apps.apple.com/account/subscriptions"
-      })
-    }).port,
-    { storePlatform: "ios" }
-  );
-  expect(allText(iosSubscribed)).toContain("Manage in App Store");
-  expect(buttons(iosSubscribed).some((node) => text(node).includes("Choose"))).toBe(false);
-});
-
-test("no internal accounting strings are rendered; billing toggle and plan features fill the cards", async () => {
-  const { port } = fakePort({
-    overview: overview({
-      usage: { state: "low", resetsAt: "2027-01-01T00:00:00.000Z" }
-    })
+  const ios = await mount(fakePort({ purchase: async () => ({ kind: "cancelled" }) }).port, {
+    storePlatform: "ios",
+    initialCurrency: "INR"
   });
-  const root = await mount(port);
-  const copy = allText(root);
-  expect(copy).not.toMatch(/cogs|budget|micros|internal|credit/i);
-  expect(copy).not.toContain("--");
-
-  const section = root.root.findByProps({ "data-testid": "m1-plan-section" });
-  expect(section.props.className).toContain("flex-col");
-  expect(section.props.className).toContain("gap-4");
-
-  const cardGrid = root.root.findByProps({ "data-testid": "m1-plan-cards" });
-  expect(cardGrid.props.className).toContain("grid-cols-1");
-  expect(cardGrid.props.className).toContain("md:grid-cols-3");
-  expect(root.root.findAllByType("article")).toHaveLength(3);
-
-  expect(root.root.findAllByProps({ "data-testid": "m1-plan-cycle" })).toHaveLength(0);
-  expect(root.root.findAllByProps({ "data-testid": "m1-plan-currency" })).toHaveLength(0);
-  expect(text(root.root.findByProps({ "data-testid": "m1-plan-billing-summary" }))).toBe(
-    "Yearly billing"
-  );
-  expect(
-    root.root.findByProps({ "data-testid": "m1-plan-billing-summary" }).props["aria-live"]
-  ).toBe("polite");
-  expect(text(root.root.findByProps({ "data-testid": "m1-plan-cycle-toggle" }))).toBe(
-    "Switch to monthly"
-  );
-  expect(copy).toContain("20× more usage");
-  expect(copy).toContain("80× more usage");
-  expect(copy).toContain("240× more usage");
-  expect(copy).toContain("240× the monthly usage allowance of Free.");
-  expect(copy).toContain("4 models");
-  expect(copy).toContain("All 6 models");
-
-  const chooseButtons = buttons(root).filter((node) => text(node).includes("Choose"));
-  expect(chooseButtons).toHaveLength(3);
-  for (const choose of chooseButtons) {
-    expect(choose.props.className).toContain("h-11");
-    expect(choose.props.className).toContain("w-full");
-  }
-});
-
-test("native iOS chooser shows store copy, no web prices or currency selector, and accessible plan CTAs", async () => {
-  const { port, purchaseRequests } = fakePort({
-    purchase: async () => ({ kind: "cancelled" })
-  });
-  const root = await mount(port, { storePlatform: "ios" });
-  const copy = allText(root);
-
+  const copy = allText(ios);
   expect(copy).toContain("Current plan");
-  expect(copy).toContain("For everyday work");
-  expect(copy).toContain("For power users");
-  expect(copy).toContain("For maximum throughput");
-  expect(copy).toContain("GPT-OSS");
-  expect(copy).toContain("DeepSeek V4.1 Flash");
-  expect(copy).toContain("Inkling 2");
   expect(copy).toContain("Price is shown in App Store before you confirm.");
   expect(copy).toContain(
-    "Billed yearly through App Store. Includes 12 monthly usage allowances, not all at once. Auto-renews each year through App Store."
+    "Billed monthly through App Store. Auto-renews each month through App Store."
   );
   expect(copy).not.toContain("Purchases aren't available here");
   expect(copy).not.toContain("$");
+  expect(copy).not.toContain("Rs.");
   expect(copy).not.toMatch(/cogs|budget|micros|internal|credit|\bUSD\b|\bINR\b/i);
-  expect(root.root.findAllByProps({ "data-testid": "m1-plan-price-pro" })).toHaveLength(0);
-  expect(root.root.findAllByProps({ "data-testid": "m1-plan-currency" })).toHaveLength(0);
-  expect(root.root.findAllByProps({ "data-testid": "m1-plan-card-pro" })).toHaveLength(0);
-  expect(root.root.findAllByProps({ "data-testid": "m1-plan-native-chooser" })).toHaveLength(1);
-  expect(root.root.findAllByType("article")).toHaveLength(3);
-  expect(text(root.root.findByProps({ "data-testid": "m1-plan-billing-summary" }))).toBe(
-    "Yearly billing"
-  );
+  expect(copy).not.toContain("Every plan includes end-to-end encryption");
+  expect(copy).not.toContain("Save up to 17%");
+  expect(copy).not.toContain("Teams");
+  expect(copy).not.toContain("Enterprises");
+  expect(copy).not.toContain("Contact Sales");
+  expect(copy).not.toContain("+ 18% GST");
+  expect(copy).not.toContain("Compare plans");
+  expect(copy).not.toContain("Invite a friend");
+  expect(ios.root.findAllByProps({ "data-testid": "m1-plan-region" })).toHaveLength(0);
+  expect(ios.root.findAllByProps({ "data-testid": "m1-plan-card-free" })).toHaveLength(0);
+  expect(ios.root.findAllByProps({ "data-testid": "m1-plan-tax-pro" })).toHaveLength(0);
+  expect(ios.root.findAllByProps({ "data-testid": "m1-plan-price-pro" })).toHaveLength(0);
+  expect(ios.root.findAllByProps({ "data-testid": "m1-plan-enterprise" })).toHaveLength(0);
+  expect(ios.root.findAllByProps({ "data-testid": "m1-team-create" })).toHaveLength(0);
+  expect(ios.root.findAllByProps({ "data-testid": "m1-plan-compare" })).toHaveLength(0);
+  expect(ios.root.findAllByProps({ "data-testid": "m1-plan-referrals" })).toHaveLength(0);
 
-  const ctas = buttons(root).filter((node) => text(node).trim() === "Continue in App Store");
+  // Native cards remain paid plans only and use metadata usage/features.
+  expect(ios.root.findAllByProps({ "data-testid": "m1-plan-native-chooser" })).toHaveLength(1);
+  expect(ios.root.findAllByType("article")).toHaveLength(3);
+  expect(copy).toContain("For everyday work");
+  expect(copy).toContain("Higher Usage");
+  expect(copy).toContain("4× Pro usage");
+  expect(copy).toContain("Everything in Free");
+  expect(copy).toContain("Adds Kimi K3.1 Pro & GLM 5.3");
+
+  const ctas = buttons(ios).filter((node) => text(node).trim() === "Continue in App Store");
   expect(ctas).toHaveLength(3);
   expect(ctas.map((node) => node.props["aria-label"])).toEqual([
     "Continue in App Store for Pro",
@@ -1136,55 +1533,27 @@ test("native iOS chooser shows store copy, no web prices or currency selector, a
     expect(cta.props.className).toContain("w-full");
     expect(cta.props.disabled).toBe(false);
   }
-  for (const id of ["pro", "max", "ultra"]) {
-    const card = root.root.findByProps({ "data-testid": `m1-plan-native-card-${id}` });
-    expect(card.props.className).toContain("min-w-0");
-  }
-  expect(root.root.findByProps({ "data-testid": "m1-plan-cards" }).props.className).toContain(
-    "grid-cols-1"
-  );
 
-  await act(async () => {
-    root.root.findByProps({ "data-testid": "m1-plan-cycle-toggle" }).props.onClick();
-  });
-  expect(allText(root)).toContain(
-    "Billed monthly through App Store. Auto-renews each month through App Store."
+  await setBillingCycle(ios, "yearly");
+  expect(allText(ios)).toContain(
+    "Billed annually through App Store. Includes 12 monthly usage allowances, not all at once. Auto-renews annually through App Store."
   );
-  expect(text(root.root.findByProps({ "data-testid": "m1-plan-cycle-toggle" }))).toBe(
-    "Switch to yearly"
-  );
-  expect(allText(root)).not.toContain("Save up to");
-  expect(purchaseRequests).toEqual([]);
-  expect(root.root.findAllByProps({ role: "status" }).map((node) => text(node))).toContain("");
+  expect(
+    ios.root.findByProps({ "data-testid": "m1-plan-cycle-yearly" }).props["aria-pressed"]
+  ).toBe(true);
+  expect(allText(ios)).not.toContain("Save up to 17%");
+  expect(allText(ios)).not.toContain("$");
 });
 
-test("native Android chooser uses Google Play copy and no web prices or currency selector", async () => {
-  const { port } = fakePort({ purchase: async () => ({ kind: "cancelled" }) });
-  const root = await mount(port, { storePlatform: "android" });
-  const copy = allText(root);
-
-  expect(copy).toContain("Price is shown in Google Play before you confirm.");
-  expect(copy).toContain(
-    "Billed yearly through Google Play. Includes 12 monthly usage allowances, not all at once. Auto-renews each year through Google Play."
-  );
-  expect(copy).not.toContain("Purchases aren't available here");
-  expect(copy).not.toContain("$");
-  expect(root.root.findAllByProps({ "data-testid": "m1-plan-currency" })).toHaveLength(0);
-  expect(root.root.findAllByProps({ "data-testid": "m1-plan-price-pro" })).toHaveLength(0);
-
-  const ctas = buttons(root).filter((node) => text(node).trim() === "Continue in Google Play");
-  expect(ctas.map((node) => node.props["aria-label"])).toEqual([
-    "Continue in Google Play for Pro",
-    "Continue in Google Play for Max",
-    "Continue in Google Play for Ultra"
-  ]);
-
+test("native chooser posts the selected annual cycle for purchase", async () => {
+  const { port, purchaseRequests } = fakePort({ purchase: async () => ({ kind: "cancelled" }) });
+  const root = await mount(port, { storePlatform: "ios", initialCurrency: "USD" });
+  await setBillingCycle(root, "yearly");
   await act(async () => {
-    root.root.findByProps({ "data-testid": "m1-plan-cycle-toggle" }).props.onClick();
+    button(root, "Continue in App Store")?.props.onClick();
   });
-  expect(allText(root)).toContain(
-    "Billed monthly through Google Play. Auto-renews each month through Google Play."
-  );
+  await flush();
+  expect(purchaseRequests[0]).toEqual({ plan: "pro", cycle: "yearly" });
 });
 
 function settledStoreOffer(
@@ -1217,11 +1586,12 @@ test("native store trial pill and disclosure use localized monthly terms and pur
     await flush();
 
     expect(storeOfferRequests).toEqual([{ plan: "pro", cycle: "monthly" }]);
-    const summary = root.root.findByProps({ "data-testid": "m1-plan-billing-summary" });
-    const toggle = root.root.findByProps({ "data-testid": "m1-plan-cycle-toggle" });
-    expect(text(summary)).toBe("Monthly billing");
-    expect(text(toggle)).toBe("Switch to yearly");
-    expect(toggle.props.disabled).toBe(true);
+    const monthly = root.root.findByProps({ "data-testid": "m1-plan-cycle-monthly" });
+    const yearly = root.root.findByProps({ "data-testid": "m1-plan-cycle-yearly" });
+    expect(monthly.props["aria-pressed"]).toBe(true);
+    expect(yearly.props["aria-pressed"]).toBe(false);
+    expect(yearly.props.disabled).toBe(true);
+    expect(monthly.props.disabled).toBe(true);
     const proCard = root.root.findByProps({ "data-testid": "m1-plan-native-card-pro" });
     const maxCard = root.root.findByProps({ "data-testid": "m1-plan-native-card-max" });
     expect(text(root.root.findByProps({ "data-testid": "m1-plan-pill-pro" })).trim()).toBe(
@@ -1236,12 +1606,12 @@ test("native store trial pill and disclosure use localized monthly terms and pur
     expect(root.root.findAllByProps({ "data-testid": "m1-plan-store-trial-max" })).toHaveLength(0);
 
     await act(async () => {
-      toggle.props.onClick();
+      yearly.props.onClick();
     });
     await flush();
-    expect(text(summary)).toBe("Monthly billing");
-    expect(text(toggle)).toBe("Switch to yearly");
-    expect(toggle.props.disabled).toBe(true);
+    expect(monthly.props["aria-pressed"]).toBe(true);
+    expect(yearly.props["aria-pressed"]).toBe(false);
+    expect(yearly.props.disabled).toBe(true);
     expect(storeOfferRequests).toEqual([{ plan: "pro", cycle: "monthly" }]);
     expect(allText(root)).not.toContain("$299.00");
     expect(allText(root)).not.toContain("per year");
@@ -1276,16 +1646,17 @@ test("store trial confirmation switches a previously yearly selection to monthly
   await flush();
 
   expect(storeOfferRequests).toEqual([{ plan: "pro", cycle: "monthly" }]);
-  const summary = root.root.findByProps({ "data-testid": "m1-plan-billing-summary" });
-  const toggle = root.root.findByProps({ "data-testid": "m1-plan-cycle-toggle" });
-  expect(text(summary)).toBe("Monthly billing");
-  expect(toggle.props.disabled).toBe(false);
+  const monthly = root.root.findByProps({ "data-testid": "m1-plan-cycle-monthly" });
+  const yearly = root.root.findByProps({ "data-testid": "m1-plan-cycle-yearly" });
+  expect(monthly.props["aria-pressed"]).toBe(true);
+  expect(yearly.props["aria-pressed"]).toBe(false);
+  expect(yearly.props.disabled).toBe(false);
 
   await act(async () => {
-    toggle.props.onClick();
+    yearly.props.onClick();
   });
-  expect(text(summary)).toBe("Yearly billing");
-  expect(text(toggle)).toBe("Switch to monthly");
+  expect(monthly.props["aria-pressed"]).toBe(false);
+  expect(yearly.props["aria-pressed"]).toBe(true);
   expect(storeOfferRequests).toEqual([{ plan: "pro", cycle: "monthly" }]);
 
   await act(async () => {
@@ -1293,9 +1664,9 @@ test("store trial confirmation switches a previously yearly selection to monthly
   });
   await flush();
 
-  expect(text(summary)).toBe("Monthly billing");
-  expect(text(toggle)).toBe("Switch to yearly");
-  expect(toggle.props.disabled).toBe(true);
+  expect(monthly.props["aria-pressed"]).toBe(true);
+  expect(yearly.props["aria-pressed"]).toBe(false);
+  expect(yearly.props.disabled).toBe(true);
   expect(storeOfferRequests).toEqual([{ plan: "pro", cycle: "monthly" }]);
   const proCard = root.root.findByProps({ "data-testid": "m1-plan-native-card-pro" });
   expect(text(root.root.findByProps({ "data-testid": "m1-plan-pill-pro" })).trim()).toBe(
@@ -1306,10 +1677,10 @@ test("store trial confirmation switches a previously yearly selection to monthly
   expect(allText(root)).not.toContain("per year");
 
   await act(async () => {
-    toggle.props.onClick();
+    yearly.props.onClick();
   });
   await flush();
-  expect(text(summary)).toBe("Monthly billing");
+  expect(monthly.props["aria-pressed"]).toBe(true);
   expect(storeOfferRequests).toEqual([{ plan: "pro", cycle: "monthly" }]);
 
   await act(async () => buttonIn(proCard, "Continue in App Store")?.props.onClick());
@@ -1488,14 +1859,14 @@ test("native purchase disables controls while awaiting Google Play and shows pen
         resolvePurchase = resolve;
       })
   });
-  const root = await mount(port, { storePlatform: "android" });
+  const root = await mount(port, { storePlatform: "android", initialCurrency: "USD" });
   const proCard = () => root.root.findByProps({ "data-testid": "m1-plan-native-card-pro" });
 
   await act(async () => {
     buttonIn(proCard(), "Continue in Google Play")?.props.onClick();
   });
 
-  expect(purchaseRequests).toEqual([{ plan: "pro", cycle: "yearly" }]);
+  expect(purchaseRequests).toEqual([{ plan: "pro", cycle: "monthly" }]);
   const opening = buttonIn(proCard(), "Opening Google Play…");
   expect(opening).toBeDefined();
   expect(opening?.props.disabled).toBe(true);
@@ -1506,7 +1877,7 @@ test("native purchase disables controls while awaiting Google Play and shows pen
     "Continue in Google Play"
   );
   expect(maxButton?.props.disabled).toBe(true);
-  expect(root.root.findByProps({ "data-testid": "m1-plan-cycle-toggle" }).props.disabled).toBe(
+  expect(root.root.findByProps({ "data-testid": "m1-plan-cycle-monthly" }).props.disabled).toBe(
     true
   );
   expect(text(root.root.findByProps({ "data-testid": "m1-plan-purchase-status" }))).toBe("");
@@ -1523,7 +1894,7 @@ test("native purchase disables controls while awaiting Google Play and shows pen
     "Purchase is pending approval in Google Play. Your plan will update after it's confirmed."
   );
   expect(buttonIn(proCard(), "Continue in Google Play")?.props.disabled).toBe(false);
-  expect(root.root.findByProps({ "data-testid": "m1-plan-cycle-toggle" }).props.disabled).toBe(
+  expect(root.root.findByProps({ "data-testid": "m1-plan-cycle-monthly" }).props.disabled).toBe(
     false
   );
   expect(overviewCalls()).toBe(1);
@@ -1559,7 +1930,7 @@ test("native iOS purchase shows awaiting copy, confirms while refreshing, then s
       });
     }
   };
-  const root = await mount(port, { storePlatform: "ios" });
+  const root = await mount(port, { storePlatform: "ios", initialCurrency: "USD" });
   const proCard = () => root.root.findByProps({ "data-testid": "m1-plan-native-card-pro" });
 
   await act(async () => {
@@ -1577,7 +1948,7 @@ test("native iOS purchase shows awaiting copy, confirms while refreshing, then s
   const status = root.root.findByProps({ "data-testid": "m1-plan-purchase-status" });
   expect(text(status)).toBe("Purchase confirmed. Updating your plan…");
   expect(buttonIn(proCard(), "Continue in App Store")?.props.disabled).toBe(true);
-  expect(root.root.findByProps({ "data-testid": "m1-plan-cycle-toggle" }).props.disabled).toBe(
+  expect(root.root.findByProps({ "data-testid": "m1-plan-cycle-monthly" }).props.disabled).toBe(
     true
   );
 
@@ -1607,14 +1978,14 @@ test("native purchase already-subscribed refreshes the overview and clears the c
     ],
     purchase: async () => ({ kind: "already-subscribed" })
   });
-  const root = await mount(port, { storePlatform: "android" });
+  const root = await mount(port, { storePlatform: "android", initialCurrency: "USD" });
 
   await act(async () => {
     button(root, "Continue in Google Play")?.props.onClick();
   });
   await flush();
 
-  expect(purchaseRequests).toEqual([{ plan: "pro", cycle: "yearly" }]);
+  expect(purchaseRequests).toEqual([{ plan: "pro", cycle: "monthly" }]);
   expect(overviewCalls()).toBe(2);
   expect(root.root.findByProps({ "data-testid": "m1-plan-status" }).props.children).toBe("Active");
   expect(root.root.findAllByProps({ "data-testid": "m1-plan-native-chooser" })).toHaveLength(0);
@@ -1629,7 +2000,7 @@ test("native purchase cancellation clears pending state and shows no error or no
         resolvePurchase = resolve;
       })
   });
-  const root = await mount(port, { storePlatform: "ios" });
+  const root = await mount(port, { storePlatform: "ios", initialCurrency: "USD" });
   const proCard = () => root.root.findByProps({ "data-testid": "m1-plan-native-card-pro" });
 
   await act(async () => {
@@ -1662,7 +2033,7 @@ test("native purchase failures map to fixed copy and re-enable the controls", as
     const { port, overviewCalls } = fakePort({
       purchase: async () => ({ kind }) as BillingPurchaseResult
     });
-    const root = await mount(port, { storePlatform: "ios" });
+    const root = await mount(port, { storePlatform: "ios", initialCurrency: "USD" });
     await act(async () => {
       button(root, "Continue in App Store")?.props.onClick();
     });
@@ -1681,7 +2052,7 @@ test("native purchase failures map to fixed copy and re-enable the controls", as
       throw new Error("transport exploded");
     }
   });
-  const root = await mount(thrown.port, { storePlatform: "android" });
+  const root = await mount(thrown.port, { storePlatform: "android", initialCurrency: "USD" });
   await act(async () => {
     button(root, "Continue in Google Play")?.props.onClick();
   });
@@ -1703,7 +2074,7 @@ test("native active subscribers keep the summary and manage link with no chooser
     }),
     purchase: async () => ({ kind: "cancelled" })
   });
-  const root = await mount(port, { storePlatform: "ios" });
+  const root = await mount(port, { storePlatform: "ios", initialCurrency: "USD" });
 
   expect(root.root.findByProps({ "data-testid": "m1-plan-status" }).props.children).toBe("Active");
   expect(allText(root)).toContain("Manage in App Store");
@@ -1711,35 +2082,85 @@ test("native active subscribers keep the summary and manage link with no chooser
   expect(buttons(root).some((node) => text(node).includes("Continue in"))).toBe(false);
 });
 
-test("an active subscription's currency wins over the device guess", async () => {
+test("older servers without optional metadata keep a working legacy fallback", async () => {
+  const legacyPlans: readonly BillingPlan[] = WEBSITE_PLANS.map((plan) => {
+    const {
+      addedModels: _addedModels,
+      usageHeadline: _usageHeadline,
+      usageCompareLabel: _usageCompareLabel,
+      features: _features,
+      trialNote: _trialNote,
+      display: _display,
+      ...legacy
+    } = plan;
+    void _addedModels;
+    void _usageHeadline;
+    void _usageCompareLabel;
+    void _features;
+    void _trialNote;
+    void _display;
+    return legacy;
+  });
   const { port } = fakePort({
     overview: overview({
-      plan: "pro",
-      subscription: subscription({ currency: "INR" }),
-      usage: { state: "normal", resetsAt: null }
+      plans: legacyPlans,
+      pricingPage: undefined
     })
   });
   const root = await mount(port, { initialCurrency: "USD" });
-  expect(root.root.findByProps({ "data-testid": "m1-plan-price-max" }).props.children).toBe(
-    "₹35,399"
-  );
-  expect(allText(root)).not.toContain("$99");
+  const copy = allText(root);
+
+  expect(copy).toContain("Every plan includes end-to-end encryption");
+  expect(copy).toContain("Save up to 17%");
+  expect(
+    root.root.findByProps({ "data-testid": "m1-plan-cycle-monthly" }).props["aria-pressed"]
+  ).toBe(true);
+  expect(root.root.findByProps({ "data-testid": "m1-plan-price-pro" }).props.children).toBe("$29");
+  expect(copy).toContain("/ month");
+  expect(copy).toContain("20× more usage");
+  expect(copy).toContain("80× more usage");
+  expect(copy).toContain("4 models");
+  expect(copy).toContain("All 6 models");
+  expect(copy).toContain("New");
+  expect(copy).toContain("GPT-OSS");
+  expect(root.root.findAllByProps({ "data-testid": "m1-plan-compare" })).toHaveLength(0);
+  expect(root.root.findAllByProps({ "data-testid": "m1-plan-referrals" })).toHaveLength(0);
+  expect(root.root.findAllByProps({ "data-testid": "m1-plan-enterprise" })).toHaveLength(0);
+  expect(copy).not.toContain("Contact Sales");
+  const teams = text(root.root.findByProps({ "data-testid": "m1-team-create" }));
+  expect(teams).toContain("Teams");
+  expect(teams).toContain("For teams, priced per user");
+  expect(teams).toContain("2× Pro usage per member");
+  expect(teams).toContain("Credits pooled across the team");
+  expect(teams).toContain("$49");
+
+  await setBillingCycle(root, "yearly");
+  expect(root.root.findByProps({ "data-testid": "m1-plan-price-pro" }).props.children).toBe("$299");
+  expect(allText(root)).toContain("Plus applicable tax");
 });
 
-test("plans without a server usage multiplier omit the usage block", async () => {
-  const plans = PLANS.map((plan) => {
-    if (plan.id !== "pro") return plan;
-    const { usageMultiplier: _omit, ...rest } = plan;
-    void _omit;
-    return rest;
+test("plans without usage metadata omit the usage block", async () => {
+  const plans: readonly BillingPlan[] = WEBSITE_PLANS.map((plan) => {
+    if (plan.id === "pro") {
+      const { usageHeadline: _omit, usageMultiplier: _multiplier, ...rest } = plan;
+      void _omit;
+      void _multiplier;
+      return rest;
+    }
+    if (plan.id === "max") {
+      const { usageHeadline: _omit, ...rest } = plan;
+      void _omit;
+      return rest;
+    }
+    return plan;
   });
   const { port } = fakePort({ overview: overview({ plans }) });
-  const root = await mount(port);
+  const root = await mount(port, { initialCurrency: "USD" });
   expect(root.root.findAllByProps({ "data-testid": "m1-plan-usage-pro" })).toHaveLength(0);
   expect(root.root.findAllByProps({ "data-testid": "m1-plan-usage-max" })).toHaveLength(1);
 });
 
-test("paid subscribers see the current plan, the next plan recommended, and new models marked", async () => {
+test("paid subscribers see the current plan, the next plan recommended, and server metadata", async () => {
   const { port } = fakePort({
     overview: overview({
       plan: "pro",
@@ -1747,22 +2168,22 @@ test("paid subscribers see the current plan, the next plan recommended, and new 
       usage: { state: "normal", resetsAt: null }
     })
   });
-  const root = await mount(port);
+  const root = await mount(port, { initialCurrency: "USD" });
 
   const proCard = root.root.findByProps({ "data-testid": "m1-plan-card-pro" });
   const maxCard = root.root.findByProps({ "data-testid": "m1-plan-card-max" });
   expect(text(proCard)).toContain("Current");
-  expect(text(proCard)).toContain("Current plan");
   expect(buttonIn(proCard, "Current plan")?.props.disabled).toBe(true);
   expect(text(maxCard)).toContain("Recommended");
   expect(buttonIn(maxCard, "Upgrade to Max")).toBeDefined();
-  expect(text(maxCard)).toContain("Inkling 2");
-  expect(text(maxCard)).toContain("New");
+  expect(text(maxCard)).toContain("Adds Kimi K3.1 Pro & GLM 5.3");
+  expect(text(maxCard)).toContain("4× Pro usage");
   expect(button(root, "Upgrade to Ultra")).toBeDefined();
-
-  expect(allText(root)).toContain("Equivalent to ₹2,950/month, billed yearly.");
-  expect(allText(root)).toContain("Save 16%");
-  expect(allText(root)).toContain("80× more usage");
+  expect(text(root.root.findByProps({ "data-testid": "m1-plan-card-ultra" }))).toContain(
+    "All six models included"
+  );
+  expect(allText(root)).toContain("₹3,539");
+  expect(formatBillingMoney(353900, "INR")).toBe("₹3,539");
 });
 
 const TRIAL_ENDS = "2027-01-08T10:30:00.000Z";
@@ -1828,6 +2249,7 @@ test("eligible trial defaults to monthly and gates checkout behind inline, unche
   const navigate: string[] = [];
   const { port, requests } = fakePort({ overview: trialOverview() });
   const root = await mount(port, {
+    initialCurrency: "USD",
     locale: "en-US",
     timeZone: "UTC",
     navigate: (url) => navigate.push(url)
@@ -1838,8 +2260,12 @@ test("eligible trial defaults to monthly and gates checkout behind inline, unche
   );
   expect(root.root.findByProps({ "data-testid": "m1-plan-price-pro" }).props.children).toBe("$29");
   expect(allText(root)).toContain("7 days free, then $29/month.");
-  expect(allText(root)).not.toContain("Yearly billing");
-  expect(allText(root)).toContain("Monthly billing");
+  expect(
+    root.root.findByProps({ "data-testid": "m1-plan-cycle-monthly" }).props["aria-pressed"]
+  ).toBe(true);
+  expect(
+    root.root.findByProps({ "data-testid": "m1-plan-cycle-yearly" }).props["aria-pressed"]
+  ).toBe(false);
 
   const proCard = root.root.findByProps({ "data-testid": "m1-plan-card-pro" });
   const start = buttonIn(proCard, "Start 7-day Pro trial");
@@ -1852,8 +2278,7 @@ test("eligible trial defaults to monthly and gates checkout behind inline, unche
   expect(text(root.root.findByProps({ "data-testid": "m1-plan-trial-price" }))).toContain(
     "$29/month · Plus applicable tax"
   );
-  const checkbox = root.root.findByType("input");
-  expect(checkbox.props.type).toBe("checkbox");
+  const checkbox = trialConsentInput(root);
   expect(checkbox.props.checked).toBe(false);
   expect(allText(root)).toContain(
     "I understand Pro continues at $29/month after the trial unless I cancel."
@@ -1890,14 +2315,20 @@ test("channel trial kill switch hides the trial CTA, consent, and checkout when 
     }
   });
   const { port, requests } = fakePort({ overview: disabled });
-  const root = await mount(port, { locale: "en-US", timeZone: "UTC" });
+  const root = await mount(port, {
+    initialCurrency: "USD",
+    locale: "en-US",
+    timeZone: "UTC"
+  });
   const copy = allText(root);
   expect(copy).not.toContain("Start 7-day Pro trial");
   expect(copy).not.toContain("7 days free");
   expect(copy).not.toContain("Your 7-day Pro trial is available.");
   expect(copy).not.toContain("I understand Pro continues");
   expect(root.root.findAllByProps({ "data-testid": "m1-plan-trial-disclosure" })).toHaveLength(0);
-  expect(root.root.findAllByType("input")).toHaveLength(0);
+  expect(
+    root.root.findAllByType("input").filter((node) => node.props.type === "checkbox")
+  ).toHaveLength(0);
   const choose = buttonIn(
     root.root.findByProps({ "data-testid": "m1-plan-card-pro" }),
     "Choose Pro"
@@ -1917,6 +2348,7 @@ test("channel trial kill switch hides the trial CTA, consent, and checkout when 
     }
   });
   const enabledRoot = await mount(fakePort({ overview: enabled }).port, {
+    initialCurrency: "USD",
     locale: "en-US",
     timeZone: "UTC"
   });
@@ -2080,6 +2512,7 @@ test("trial exhausted shows Continue with Pro and allows normal paid checkout wi
   });
   const { port, requests } = fakePort({ overview: exhausted });
   const root = await mount(port, {
+    initialCurrency: "USD",
     locale: "en-US",
     timeZone: "UTC",
     navigate: (url) => navigate.push(url)
@@ -2289,6 +2722,7 @@ test("pending checkout opens provider URL without duplicate checkout and retries
   });
   const expiredPort = fakePort({ overview: expired });
   const expiredRoot = await mount(expiredPort.port, {
+    initialCurrency: "USD",
     locale: "en-US",
     timeZone: "UTC",
     navigate: () => {}
@@ -2350,17 +2784,19 @@ test("store platforms render pending trial as information only", async () => {
 
 test("annual toggle while trial is offered still checks out a monthly trial", async () => {
   const { port, requests } = fakePort({ overview: trialOverview() });
-  const root = await mount(port, { locale: "en-US", timeZone: "UTC" });
-  const toggle = root.root.findByProps({ "data-testid": "m1-plan-cycle-toggle" });
-  expect(text(toggle)).toBe("Switch to yearly · Save up to 16%");
-  await act(async () => toggle.props.onClick());
-  expect(text(root.root.findByProps({ "data-testid": "m1-plan-cycle-toggle" }))).toBe(
-    "Switch to monthly"
-  );
+  const root = await mount(port, {
+    initialCurrency: "USD",
+    locale: "en-US",
+    timeZone: "UTC"
+  });
+  const annual = root.root.findByProps({ "data-testid": "m1-plan-cycle-yearly" });
+  expect(text(annual)).toBe("Annual Save up to 17%");
+  await act(async () => annual.props.onClick());
+  expect(annual.props["aria-pressed"]).toBe(true);
   const proCard = root.root.findByProps({ "data-testid": "m1-plan-card-pro" });
   expect(root.root.findByProps({ "data-testid": "m1-plan-price-pro" }).props.children).toBe("$29");
   await act(async () => buttonIn(proCard, "Start 7-day Pro trial")?.props.onClick());
-  const checkbox = root.root.findByType("input");
+  const checkbox = trialConsentInput(root);
   await act(async () => checkbox.props.onChange({ target: { checked: true } }));
   await act(async () => buttonIn(proCard, "Start 7-day Pro trial")?.props.onClick());
   await flush();
@@ -2392,7 +2828,11 @@ test("after a trial ends the page shows Free and an enabled Pro chooser", async 
     })
   ]) {
     const { port, requests } = fakePort({ overview: ended });
-    const root = await mount(port, { locale: "en-US", timeZone: "UTC" });
+    const root = await mount(port, {
+      initialCurrency: "USD",
+      locale: "en-US",
+      timeZone: "UTC"
+    });
     expect(text(root.root.findByProps({ "data-testid": "m1-plan-access-name" })).trim()).toBe(
       "Free"
     );
@@ -2533,12 +2973,19 @@ test("invitee claim entry is gated by canClaim and keeps its neutral result afte
   const root = await mount(port);
   expect(button(root, "Have a code?")).toBeDefined();
   await act(async () => button(root, "Have a code?")?.props.onClick());
-  const input = root.root.findByType("input");
+  const input = root.root
+    .findAllByType("input")
+    .find((node) => node.props.id !== "m1-team-create-name" && node.props.type !== "checkbox");
+  expect(input).toBeDefined();
   await act(async () => {
-    input.props.onChange({ target: { value: "  FRIEND-CODE-1234  " } });
+    input!.props.onChange({ target: { value: "  FRIEND-CODE-1234  " } });
   });
+  const claimForm = root.root
+    .findAllByType("form")
+    .find((form) => form.findAllByType("input").some((node) => node === input));
+  expect(claimForm).toBeDefined();
   await act(async () => {
-    root.root.findByType("form").props.onSubmit({ preventDefault: () => {} });
+    claimForm!.props.onSubmit({ preventDefault: () => {} });
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
   expect(claimCodes).toEqual(["FRIEND-CODE-1234"]);

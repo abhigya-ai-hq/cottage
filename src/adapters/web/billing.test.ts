@@ -1491,6 +1491,262 @@ test("never logs Team request payloads, tokens, or backend errors", async () => 
   }
 });
 
+function priceDisplay(currency: "USD" | "INR") {
+  if (currency === "USD") {
+    return {
+      monthlyPrice: "$29",
+      yearlyPrice: "$299",
+      monthlyPeriod: "/ month",
+      yearlyPeriod: "/ year",
+      taxLabel: null,
+      yearlyApprox: "≈ $24.92 / month",
+      yearlySave: "Save $49 a year"
+    };
+  }
+  return {
+    monthlyPrice: "Rs. 2,999",
+    yearlyPrice: "Rs. 29,999",
+    monthlyPeriod: "/ month",
+    yearlyPeriod: "/ year",
+    taxLabel: "+ 18% GST",
+    yearlyApprox: "≈ Rs. 2,500 / month + 18% GST",
+    yearlySave: "Save Rs. 7,069 a year"
+  };
+}
+
+function planDisplay() {
+  return { USD: priceDisplay("USD"), INR: priceDisplay("INR") };
+}
+
+function pricingPageBody() {
+  return {
+    lead: "Every plan includes end-to-end encryption",
+    annualBadge: "Save up to 17%",
+    compare: {
+      title: "Compare plans",
+      hint: "Scroll sideways to see every plan",
+      columns: ["Free", "Pro", "Max", "Ultra"],
+      groups: [
+        {
+          label: "Usage",
+          rows: [
+            {
+              label: "Usage allowance",
+              values: ["Limited usage", "Higher usage", "4× Pro", "3× Max"]
+            }
+          ]
+        },
+        {
+          label: "Models",
+          rows: [{ label: "GPT-OSS", values: [true, true, true, true] }]
+        }
+      ]
+    },
+    enterprise: {
+      name: "Enterprises",
+      note: "Contact our sales team to discuss enterprise pricing",
+      ctaLabel: "Contact Sales",
+      email: "sales@abhigya.ai",
+      subject: "cottage Enterprise"
+    },
+    referrals: {
+      heading: "Invite a friend and both of you get free Pro",
+      nameColumn: "Your friend choose",
+      rewardColumn: "Both of you get",
+      rewards: [
+        { plan: "Pro", reward: "15 days of Pro" },
+        { plan: "Max", reward: "1 month of Pro" },
+        { plan: "Ultra", reward: "2 months of Pro" }
+      ]
+    }
+  };
+}
+
+test("parses optional plan, Teams catalog, and pricingPage metadata and strips unknown fields", async () => {
+  const display = planDisplay();
+  const features = [
+    { label: "Chat, connected tools, image & doc upload, web search", included: true },
+    { label: "Voice", included: false }
+  ];
+  const catalogDisplay = planDisplay();
+  const body = overviewBody();
+  body.plans[0] = {
+    ...body.plans[0],
+    tagline: "Try cottage",
+    trialNote: { label: "1-week Pro trial", detail: "after adding a payment method" },
+    features,
+    display,
+    internalBudgetMicros: 1
+  } as never;
+  body.plans[1] = {
+    ...body.plans[1],
+    addedModels: ["DeepSeek V4.1 Flash 1214", "Gemma 4"],
+    usageHeadline: "Higher Usage",
+    usageCompareLabel: "Higher usage",
+    features,
+    trialNote: null,
+    display,
+    internalBudgetMicros: 2
+  } as never;
+  const { port } = stub(() =>
+    json({
+      ...body,
+      team: {
+        ...teamCatalog(),
+        name: "Teams",
+        tagline: "For teams, priced per user",
+        usageHeadline: "2× Pro usage per member",
+        features,
+        display: catalogDisplay,
+        internalBudgetMicros: 3
+      },
+      pricingPage: { ...pricingPageBody(), internalBudgetMicros: 4 },
+      internalBudgetMicros: 99
+    })
+  );
+  const result = await port.getOverview();
+  expect(result.kind).toBe("ok");
+  if (result.kind !== "ok") return;
+  const free = result.overview.plans[0];
+  const pro = result.overview.plans[1];
+  expect(free?.tagline).toBe("Try cottage");
+  expect(free?.trialNote).toEqual({
+    label: "1-week Pro trial",
+    detail: "after adding a payment method"
+  });
+  expect(free?.features).toEqual(features);
+  expect(free?.display).toEqual(display);
+  expect(pro?.addedModels).toEqual(["DeepSeek V4.1 Flash 1214", "Gemma 4"]);
+  expect(pro?.usageHeadline).toBe("Higher Usage");
+  expect(pro?.usageCompareLabel).toBe("Higher usage");
+  expect(pro?.trialNote).toBeNull();
+  expect(result.overview.team).toEqual({
+    ...teamCatalog(),
+    name: "Teams",
+    tagline: "For teams, priced per user",
+    usageHeadline: "2× Pro usage per member",
+    features,
+    display: catalogDisplay
+  });
+  expect(result.overview.pricingPage).toEqual(pricingPageBody());
+  const serialized = JSON.stringify(result);
+  expect(serialized).not.toContain("internalBudget");
+});
+
+test("keeps optional plan, catalog, and pricingPage metadata undefined when absent", async () => {
+  const { port } = stub(() => json(overviewBody()));
+  const result = await port.getOverview();
+  expect(result.kind).toBe("ok");
+  if (result.kind !== "ok") return;
+  for (const plan of result.overview.plans) {
+    expect(plan.addedModels).toBeUndefined();
+    expect(plan.usageHeadline).toBeUndefined();
+    expect(plan.usageCompareLabel).toBeUndefined();
+    expect(plan.features).toBeUndefined();
+    expect(plan.trialNote).toBeUndefined();
+    expect(plan.display).toBeUndefined();
+  }
+  expect(result.overview.pricingPage).toBeUndefined();
+});
+
+test("rejects malformed present plan metadata", async () => {
+  const valid = overviewBody().plans[1]!;
+  const display = planDisplay();
+  const malformed: unknown[] = [
+    { ...valid, addedModels: "DeepSeek" },
+    { ...valid, addedModels: [1] },
+    { ...valid, addedModels: [""] },
+    { ...valid, usageHeadline: 42 },
+    { ...valid, usageHeadline: "" },
+    { ...valid, usageCompareLabel: 42 },
+    { ...valid, usageCompareLabel: "   " },
+    { ...valid, features: "Voice" },
+    { ...valid, features: [{ label: "Voice" }] },
+    { ...valid, features: [{ label: "", included: true }] },
+    { ...valid, features: [{ label: "Voice", included: "yes" }] },
+    { ...valid, trialNote: "1-week Pro trial" },
+    { ...valid, trialNote: { label: "1-week Pro trial" } },
+    { ...valid, trialNote: { label: "1-week Pro trial", detail: "" } },
+    { ...valid, display: null },
+    { ...valid, display: { USD: display.USD } },
+    { ...valid, display: { USD: { ...display.USD, monthlyPrice: 29 }, INR: display.INR } },
+    { ...valid, display: { USD: { ...display.USD, taxLabel: 5 }, INR: display.INR } },
+    { ...valid, display: { USD: display.USD, INR: { ...display.INR, yearlySave: "" } } }
+  ];
+  for (const plan of malformed) {
+    const body = overviewBody();
+    body.plans[1] = plan as never;
+    const { port } = stub(() => json(body));
+    expect(await port.getOverview()).toEqual({ kind: "unknown" });
+  }
+});
+
+test("rejects malformed present Teams catalog metadata", async () => {
+  const catalog = teamCatalog();
+  const display = planDisplay();
+  const malformed: unknown[] = [
+    { ...catalog, name: 5 },
+    { ...catalog, name: "" },
+    { ...catalog, tagline: "" },
+    { ...catalog, usageHeadline: 9 },
+    { ...catalog, features: [{ label: "Everything in Pro" }] },
+    { ...catalog, features: "Everything in Pro" },
+    { ...catalog, display: { USD: display.USD } },
+    { ...catalog, display: { USD: { ...display.USD, monthlyPeriod: "" }, INR: display.INR } }
+  ];
+  for (const team of malformed) {
+    const { port } = stub(() => json({ ...overviewBody(), team }));
+    expect(await port.getOverview()).toEqual({ kind: "unknown" });
+  }
+});
+
+test("rejects malformed present pricingPage data", async () => {
+  const page = pricingPageBody();
+  const malformed: unknown[] = [
+    null,
+    "pricing",
+    { ...page, lead: "" },
+    { ...page, annualBadge: 17 },
+    { ...page, compare: null },
+    { ...page, compare: { ...page.compare, title: "" } },
+    { ...page, compare: { ...page.compare, hint: "" } },
+    { ...page, compare: { ...page.compare, columns: [] } },
+    { ...page, compare: { ...page.compare, columns: ["Free", 4] } },
+    { ...page, compare: { ...page.compare, groups: "Usage" } },
+    { ...page, compare: { ...page.compare, groups: [{ label: "", rows: [] }] } },
+    {
+      ...page,
+      compare: {
+        ...page.compare,
+        groups: [
+          {
+            label: "Usage",
+            rows: [{ label: "Usage allowance", values: ["Limited usage", true] }]
+          }
+        ]
+      }
+    },
+    {
+      ...page,
+      compare: {
+        ...page.compare,
+        groups: [{ label: "Usage", rows: [{ label: "Usage allowance", values: [1, 2, 3, 4] }] }]
+      }
+    },
+    { ...page, enterprise: null },
+    { ...page, enterprise: { ...page.enterprise, email: "not-an-email" } },
+    { ...page, enterprise: { ...page.enterprise, ctaLabel: "" } },
+    { ...page, enterprise: { ...page.enterprise, subject: "" } },
+    { ...page, referrals: null },
+    { ...page, referrals: { ...page.referrals, rewards: null } },
+    { ...page, referrals: { ...page.referrals, rewards: [{ plan: "Pro" }] } },
+    { ...page, referrals: { ...page.referrals, rewards: [{ plan: "", reward: "15 days of Pro" }] } }
+  ];
+  for (const pricingPage of malformed) {
+    const { port } = stub(() => json({ ...overviewBody(), pricingPage }));
+    expect(await port.getOverview()).toEqual({ kind: "unknown" });
+  }
+});
 const OFFER_END = "2027-01-08T10:30:00.000Z";
 const OFFER_CHARGE = "2027-01-15T10:30:00.000Z";
 

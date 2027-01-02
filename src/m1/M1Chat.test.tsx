@@ -12654,7 +12654,7 @@ function offerBilling(overview: BillingOverview): BillingPort {
   };
 }
 
-test("an active Team workspace shows a Team plan row and opens the Team plan summary", async () => {
+test("an active Teams workspace shows a Teams plan row and opens the Teams plan summary", async () => {
   const detail = {
     workspace: {
       id: "ws-team-1",
@@ -12725,7 +12725,7 @@ test("an active Team workspace shows a Team plan row and opens the Team plan sum
   const tree = await render({ billing, storage: null, conversationStorage: null });
   await settle();
   const row = tree.root.findByProps({ "data-testid": "m1-sidebar-plan" });
-  expect(visibleText(row)).toContain("Team plan");
+  expect(visibleText(row)).toContain("Teams plan");
   expect(visibleText(row)).toContain("Manage");
   expect(visibleText(row)).not.toMatch(/Free plan|Upgrade/);
   expect(tree.root.findAllByProps({ "data-testid": "m1-usage-notice" })).toHaveLength(0);

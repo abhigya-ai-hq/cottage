@@ -237,7 +237,7 @@ test("Max with a banked reward says 30 Pro days saved and when they start", () =
   expect(copy).toContain("Starts after your current plan ends.");
 });
 
-test("Team member names Team plan", () => {
+test("Teams member names Teams plan", () => {
   const root = render(
     overview({
       plan: "pro",
@@ -256,7 +256,7 @@ test("Team member names Team plan", () => {
     })
   );
   expect(text(root.root.findByProps({ "data-testid": "m1-plan-access-name" })).trim()).toBe(
-    "Team plan"
+    "Teams plan"
   );
 });
 

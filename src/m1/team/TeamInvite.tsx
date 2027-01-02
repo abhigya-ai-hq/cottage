@@ -95,7 +95,7 @@ export function TeamInvite(props: TeamInviteProps) {
   useEffect(() => {
     if (typeof document === "undefined") return;
     const previous = document.title;
-    document.title = "Team invite · Cottage";
+    document.title = "Teams invite · Cottage";
     return () => {
       document.title = previous;
     };
@@ -263,7 +263,7 @@ function TeamInviteFlow({
         );
         break;
       case "unavailable":
-        setAcceptError("Team invitations aren't available right now. Try again later.");
+        setAcceptError("Teams invitations aren't available right now. Try again later.");
         break;
       case "email-unverified":
         setAcceptError(
@@ -591,7 +591,8 @@ function TeamInviteFlow({
         </div>
 
         <p className="text-m1-sm leading-5 text-m1-ink-2">
-          Team members share one Team plan and its seats. Your chats and memory stay private to you.
+          Team members share one Teams plan and its seats. Your chats and memory stay private to
+          you.
         </p>
 
         <TeamNotice tone="error" testId="team-invite-accept-error">

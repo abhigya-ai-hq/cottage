@@ -178,7 +178,7 @@ describe("copyForAccess", () => {
     ).toMatchObject({ name: "Ultra" });
     expect(
       copyForAccess(overview({ plan: "pro", entitlementSource: "team" }), OPTIONS)
-    ).toMatchObject({ name: "Team plan", state: "team" });
+    ).toMatchObject({ name: "Teams plan", state: "team" });
   });
 
   test("names Free plus an active reward as Pro from referral, never Free", () => {
@@ -398,7 +398,7 @@ describe("copyForAccess", () => {
       }),
       OPTIONS
     );
-    expect(team).toMatchObject({ name: "Team plan", state: "team" });
+    expect(team).toMatchObject({ name: "Teams plan", state: "team" });
 
     for (const status of ["banked", "active", "expired", "reversed", "review"] as const) {
       const copy = copyForReward(

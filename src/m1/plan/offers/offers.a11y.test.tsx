@@ -698,7 +698,7 @@ const STATE_MATRIX: readonly {
   {
     name: "TrialConverted",
     present: ["Pro", "Your plan renews January 21, 2027 at 12:00 AM Coordinated Universal Time."],
-    absent: ["Pro trial", "Start 7-day Pro trial"]
+    absent: ["Your 7-day Pro trial is active.", "Pro trial ends", "Start 7-day Pro trial"]
   },
   {
     name: "TrialExhausted",
@@ -735,7 +735,7 @@ const STATE_MATRIX: readonly {
   },
   {
     name: "TeamMember",
-    present: ["Team plan", "Acme Team", "1 of 3 seats in use", "Current plan"]
+    present: ["Teams plan", "Acme Team", "1 of 3 seats in use", "Current plan"]
   },
   {
     name: "ReferralDisabled",

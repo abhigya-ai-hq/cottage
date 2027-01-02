@@ -92,7 +92,7 @@ test("low and exhausted labels include plan and source text", () => {
   expect(copy).toContain("Pro from referral allowance running low");
   expect(copy).toContain("Max allowance reached");
   expect(copy).toContain("Pro trial allowance reached");
-  expect(copy).toContain("Team plan allowance running low");
+  expect(copy).toContain("Teams plan allowance running low");
 });
 
 test("a reward component is named Pro from referral, not Free", () => {

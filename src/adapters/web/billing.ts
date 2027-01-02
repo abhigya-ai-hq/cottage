@@ -24,8 +24,12 @@ import {
   type BillingPaidPlanId,
   type BillingPendingCheckout,
   type BillingPlan,
+  type BillingPlanDisplay,
+  type BillingPlanFeature,
   type BillingPlanId,
   type BillingPlanPrices,
+  type BillingPriceDisplay,
+  type BillingPricingPage,
   type BillingPort,
   type BillingRazorpayCheckout,
   type BillingRazorpayOpenOptions,
@@ -267,6 +271,203 @@ function parsePrices(raw: unknown): BillingPlanPrices | null {
   return USD === null || INR === null ? null : { USD, INR };
 }
 
+/** A nullable text field; null stays null, a present value must be valid text. */
+function nullableTextField(value: unknown, max = 160): string | null | undefined {
+  if (value === null) return null;
+  return textField(value, max) ?? undefined;
+}
+
+/** A string array bounded in count and per-entry length; rejects malformed entries. */
+function stringArrayField(
+  value: unknown,
+  maxEntries = 12,
+  maxLength = 80
+): readonly string[] | null {
+  if (!Array.isArray(value)) return null;
+  const out: string[] = [];
+  for (const entry of value) {
+    const item = textField(entry, maxLength);
+    if (item === null || out.length >= maxEntries) return null;
+    out.push(item);
+  }
+  return out;
+}
+
+function parsePlanFeature(raw: unknown): BillingPlanFeature | null {
+  if (!isRecord(raw)) return null;
+  const label = textField(raw.label, 200);
+  const included = booleanField(raw.included);
+  return label === null || included === null ? null : { label, included };
+}
+
+function parsePlanFeatures(raw: unknown): readonly BillingPlanFeature[] | null {
+  if (!Array.isArray(raw)) return null;
+  const out: BillingPlanFeature[] = [];
+  for (const entry of raw) {
+    const feature = parsePlanFeature(entry);
+    if (feature === null || out.length >= 24) return null;
+    out.push(feature);
+  }
+  return out;
+}
+
+function parsePriceDisplay(raw: unknown): BillingPriceDisplay | null {
+  if (!isRecord(raw)) return null;
+  const monthlyPrice = textField(raw.monthlyPrice, 40);
+  const yearlyPrice = textField(raw.yearlyPrice, 40);
+  const monthlyPeriod = textField(raw.monthlyPeriod, 40);
+  const yearlyPeriod = textField(raw.yearlyPeriod, 40);
+  if (
+    monthlyPrice === null ||
+    yearlyPrice === null ||
+    monthlyPeriod === null ||
+    yearlyPeriod === null
+  ) {
+    return null;
+  }
+  const taxLabel = raw.taxLabel === null ? null : textField(raw.taxLabel, 80);
+  const yearlyApprox = raw.yearlyApprox === null ? null : textField(raw.yearlyApprox, 80);
+  const yearlySave = raw.yearlySave === null ? null : textField(raw.yearlySave, 80);
+  if (
+    (raw.taxLabel !== null && taxLabel === null) ||
+    (raw.yearlyApprox !== null && yearlyApprox === null) ||
+    (raw.yearlySave !== null && yearlySave === null)
+  ) {
+    return null;
+  }
+  return {
+    monthlyPrice,
+    yearlyPrice,
+    monthlyPeriod,
+    yearlyPeriod,
+    taxLabel,
+    yearlyApprox,
+    yearlySave
+  };
+}
+
+function parsePlanDisplay(raw: unknown): BillingPlanDisplay | null {
+  if (!isRecord(raw)) return null;
+  const USD = parsePriceDisplay(raw.USD);
+  const INR = parsePriceDisplay(raw.INR);
+  return USD === null || INR === null ? null : { USD, INR };
+}
+
+function parseCompareGroupRow(
+  raw: unknown,
+  columns: number
+): { readonly label: string; readonly values: readonly (string | boolean)[] } | null {
+  if (!isRecord(raw)) return null;
+  const label = textField(raw.label, 200);
+  if (label === null || !Array.isArray(raw.values) || raw.values.length !== columns) return null;
+  const values: (string | boolean)[] = [];
+  for (const entry of raw.values) {
+    if (typeof entry === "boolean") {
+      values.push(entry);
+    } else {
+      const item = textField(entry, 80);
+      if (item === null) return null;
+      values.push(item);
+    }
+  }
+  return { label, values };
+}
+
+function parseCompareTable(raw: unknown): {
+  readonly title: string;
+  readonly hint: string;
+  readonly columns: readonly string[];
+  readonly groups: readonly {
+    readonly label: string;
+    readonly rows: readonly {
+      readonly label: string;
+      readonly values: readonly (string | boolean)[];
+    }[];
+  }[];
+} | null {
+  if (!isRecord(raw)) return null;
+  const title = textField(raw.title, 160);
+  const hint = textField(raw.hint, 160);
+  if (title === null || hint === null || !Array.isArray(raw.columns)) return null;
+  const columns = stringArrayField(raw.columns, 8, 40);
+  if (columns === null || columns.length === 0) return null;
+  if (!Array.isArray(raw.groups)) return null;
+  const groups: {
+    readonly label: string;
+    readonly rows: readonly {
+      readonly label: string;
+      readonly values: readonly (string | boolean)[];
+    }[];
+  }[] = [];
+  for (const group of raw.groups) {
+    if (!isRecord(group)) return null;
+    const label = textField(group.label, 80);
+    if (label === null || !Array.isArray(group.rows)) return null;
+    const rows: { readonly label: string; readonly values: readonly (string | boolean)[] }[] = [];
+    for (const row of group.rows) {
+      const parsed = parseCompareGroupRow(row, columns.length);
+      if (parsed === null || rows.length >= 32) return null;
+      rows.push(parsed);
+    }
+    if (groups.length >= 16) return null;
+    groups.push({ label, rows });
+  }
+  return { title, hint, columns, groups };
+}
+
+function parsePricingPage(raw: unknown): BillingPricingPage | null {
+  if (!isRecord(raw)) return null;
+  const lead = textField(raw.lead, 200);
+  const annualBadge = textField(raw.annualBadge, 40);
+  if (lead === null || annualBadge === null) return null;
+  const compare = raw.compare === undefined ? null : parseCompareTable(raw.compare);
+  if (compare === null) return null;
+  const enterpriseRaw = isRecord(raw.enterprise) ? raw.enterprise : null;
+  if (enterpriseRaw === null) return null;
+  const enterpriseName = textField(enterpriseRaw.name, 40);
+  const enterpriseNote = textField(enterpriseRaw.note, 200);
+  const enterpriseCta = textField(enterpriseRaw.ctaLabel, 40);
+  const enterpriseEmail = emailField(enterpriseRaw.email);
+  const enterpriseSubject = textField(enterpriseRaw.subject, 160);
+  if (
+    enterpriseName === null ||
+    enterpriseNote === null ||
+    enterpriseCta === null ||
+    enterpriseEmail === null ||
+    enterpriseSubject === null
+  ) {
+    return null;
+  }
+  const referralsRaw = isRecord(raw.referrals) ? raw.referrals : null;
+  if (referralsRaw === null) return null;
+  const refHeading = textField(referralsRaw.heading, 160);
+  const refName = textField(referralsRaw.nameColumn, 40);
+  const refReward = textField(referralsRaw.rewardColumn, 40);
+  if (refHeading === null || refName === null || refReward === null) return null;
+  if (!Array.isArray(referralsRaw.rewards)) return null;
+  const rewards: { readonly plan: string; readonly reward: string }[] = [];
+  for (const rewardRaw of referralsRaw.rewards) {
+    if (!isRecord(rewardRaw)) return null;
+    const plan = textField(rewardRaw.plan, 40);
+    const reward = textField(rewardRaw.reward, 160);
+    if (plan === null || reward === null || rewards.length >= 16) return null;
+    rewards.push({ plan, reward });
+  }
+  return {
+    lead,
+    annualBadge,
+    compare,
+    enterprise: {
+      name: enterpriseName,
+      note: enterpriseNote,
+      ctaLabel: enterpriseCta,
+      email: enterpriseEmail,
+      subject: enterpriseSubject
+    },
+    referrals: { heading: refHeading, nameColumn: refName, rewardColumn: refReward, rewards }
+  };
+}
+
 /** A checkout target is only ever an http(s) URL, never a script or data URL. */
 function parseUrl(raw: unknown): string | null {
   const text = textField(raw, 2048);
@@ -310,14 +511,74 @@ function parsePlan(raw: unknown): BillingPlan | null {
   if (raw.prices !== null && prices === null) return null;
   if (id !== "free" && prices === null) return null;
 
+  // Optional marketing metadata; absent stays undefined, present must be valid.
+  let addedModels: readonly string[] | undefined;
+  if (raw.addedModels !== undefined) {
+    const parsed = stringArrayField(raw.addedModels, 12, 80);
+    if (parsed === null) return null;
+    addedModels = parsed;
+  }
+
+  let usageHeadline: string | null | undefined;
+  if (raw.usageHeadline !== undefined) {
+    const parsed = nullableTextField(raw.usageHeadline, 160);
+    if (parsed === undefined) return null;
+    usageHeadline = parsed;
+  }
+
+  let usageCompareLabel: string | undefined;
+  if (raw.usageCompareLabel !== undefined) {
+    const parsed = textField(raw.usageCompareLabel, 160);
+    if (parsed === null) return null;
+    usageCompareLabel = parsed;
+  }
+
+  let features: readonly BillingPlanFeature[] | undefined;
+  if (raw.features !== undefined) {
+    const parsed = parsePlanFeatures(raw.features);
+    if (parsed === null) return null;
+    features = parsed;
+  }
+
+  let trialNote: { readonly label: string; readonly detail: string } | null | undefined;
+  if (raw.trialNote !== undefined) {
+    if (raw.trialNote === null) {
+      trialNote = null;
+    } else {
+      const parsed = isRecord(raw.trialNote) ? parseTrialNote(raw.trialNote) : null;
+      if (parsed === null) return null;
+      trialNote = parsed;
+    }
+  }
+
+  let display: BillingPlanDisplay | undefined;
+  if (raw.display !== undefined) {
+    const parsed = parsePlanDisplay(raw.display);
+    if (parsed === null) return null;
+    display = parsed;
+  }
+
   return {
     id,
     name,
     tagline,
     models,
     ...(usageMultiplier === undefined ? {} : { usageMultiplier }),
-    prices
+    prices,
+    ...(addedModels === undefined ? {} : { addedModels }),
+    ...(usageHeadline === undefined ? {} : { usageHeadline }),
+    ...(usageCompareLabel === undefined ? {} : { usageCompareLabel }),
+    ...(features === undefined ? {} : { features }),
+    ...(trialNote === undefined ? {} : { trialNote }),
+    ...(display === undefined ? {} : { display })
   };
+}
+
+function parseTrialNote(raw: unknown): { readonly label: string; readonly detail: string } | null {
+  if (!isRecord(raw)) return null;
+  const label = textField(raw.label, 80);
+  const detail = textField(raw.detail, 200);
+  return label === null || detail === null ? null : { label, detail };
 }
 
 function parseSubscription(raw: unknown): BillingSubscription | null {
@@ -440,7 +701,53 @@ function parseTeamCatalog(raw: unknown): BillingTeamCatalog | null {
       : null;
   const prices = parsePrices(raw.prices);
   if (minSeats === null || usageMultiplier === null || prices === null) return null;
-  return { enabled: true, minSeats, usageMultiplier, prices };
+
+  let name: string | undefined;
+  if (raw.name !== undefined) {
+    const parsed = textField(raw.name, 64);
+    if (parsed === null) return null;
+    name = parsed;
+  }
+
+  let tagline: string | undefined;
+  if (raw.tagline !== undefined) {
+    const parsed = textField(raw.tagline, 160);
+    if (parsed === null) return null;
+    tagline = parsed;
+  }
+
+  let usageHeadline: string | undefined;
+  if (raw.usageHeadline !== undefined) {
+    const parsed = textField(raw.usageHeadline, 160);
+    if (parsed === null) return null;
+    usageHeadline = parsed;
+  }
+
+  let features: readonly BillingPlanFeature[] | undefined;
+  if (raw.features !== undefined) {
+    const parsed = parsePlanFeatures(raw.features);
+    if (parsed === null) return null;
+    features = parsed;
+  }
+
+  let display: BillingPlanDisplay | undefined;
+  if (raw.display !== undefined) {
+    const parsed = parsePlanDisplay(raw.display);
+    if (parsed === null) return null;
+    display = parsed;
+  }
+
+  return {
+    enabled: true,
+    minSeats,
+    usageMultiplier,
+    prices,
+    ...(name === undefined ? {} : { name }),
+    ...(tagline === undefined ? {} : { tagline }),
+    ...(usageHeadline === undefined ? {} : { usageHeadline }),
+    ...(features === undefined ? {} : { features }),
+    ...(display === undefined ? {} : { display })
+  };
 }
 
 function parseWorkspaceSummary(raw: unknown): BillingWorkspaceSummary | null {
@@ -956,6 +1263,13 @@ function parseOverview(body: unknown): BillingOverview | null {
     }
   }
 
+  let pricingPage: BillingPricingPage | undefined;
+  if (body.pricingPage !== undefined) {
+    const parsed = parsePricingPage(body.pricingPage);
+    if (parsed === null) return null;
+    pricingPage = parsed;
+  }
+
   return {
     plan,
     subscription,
@@ -967,6 +1281,7 @@ function parseOverview(body: unknown): BillingOverview | null {
     ...(activeWorkspaceId === undefined ? {} : { activeWorkspaceId }),
     ...(workspaces === undefined ? {} : { workspaces }),
     ...(team === undefined ? {} : { team }),
+    ...(pricingPage === undefined ? {} : { pricingPage }),
     ...parseOptionalOfferFields(body)
   };
 }
