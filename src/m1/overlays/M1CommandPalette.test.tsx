@@ -665,6 +665,26 @@ test("renders nothing while closed", () => {
   root.unmount();
 });
 
+test("focuses the combobox when opened from closed", () => {
+  const focused: string[] = [];
+  let root!: ReactTestRenderer;
+  act(() => {
+    root = create(paletteElement({ open: false }), {
+      createNodeMock: (element) =>
+        element.type === "input"
+          ? ({ focus: () => focused.push("input") } as unknown as HTMLElement)
+          : null
+    });
+  });
+
+  act(() => {
+    root.update(paletteElement({ open: true }));
+  });
+
+  expect(focused).toEqual(["input"]);
+  root.unmount();
+});
+
 test("holds a closing frame then unmounts", async () => {
   const root = renderPalette();
   expect(root.toJSON()).not.toBeNull();

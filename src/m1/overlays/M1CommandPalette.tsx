@@ -423,14 +423,13 @@ export function M1CommandPalette({
     };
   }, [initialQuery, open]);
 
-  // The combobox exists in the same commit as `open`, so one effect covers both
-  // a first open and a reopen: without it the palette opens with focus still on
-  // the trigger, and typing, the arrow keys, and Escape all go to the app
-  // behind it.
+  // The palette mounts only after presence catches up with `open`, so a first
+  // open has no combobox when `open` changes. Move focus once it exists;
+  // otherwise typing, the arrow keys, and Escape all go to the app behind it.
   useEffect(() => {
-    if (!open) return;
+    if (!open || !mounted) return;
     inputRef.current?.focus();
-  }, [open]);
+  }, [mounted, open]);
 
   // The scroll lock lives only while the palette is open: a scrollbar that
   // reappears under it would be a layout shift behind the scrim.
