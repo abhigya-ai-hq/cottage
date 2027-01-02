@@ -31,7 +31,7 @@
     "values": ["4px", "8px"]
   },
   "margin-spacing|src/m1/M1App.tsx": {
-    "count": 30,
+    "count": 29,
     "values": ["2px", "6px", "8px", "12px", "16px", "20px", "24px", "32px"]
   },
   "margin-spacing|src/m1/M1AuthGate.tsx": {
@@ -44,10 +44,6 @@
   },
   "margin-spacing|src/m1/M1Sidebar.tsx": {
     "count": 2,
-    "values": ["8px"]
-  },
-  "margin-spacing|src/m1/onboarding/M1StepIndicator.tsx": {
-    "count": 1,
     "values": ["8px"]
   },
   "margin-spacing|src/m1/overlays/M1CommandPalette.tsx": {

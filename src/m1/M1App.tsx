@@ -29,7 +29,6 @@ import { M1Button } from "./ui/M1Button";
 import { M1Wordmark } from "./ui/M1Wordmark";
 import { useBackDismiss } from "./backLayers";
 import { installNativeBack } from "@/platform/nativeBack";
-import { M1StepIndicator } from "./onboarding/M1StepIndicator";
 import { APP_ORIGIN } from "@/config/domains";
 import { betterAuthClient } from "@/adapters/better-auth/http";
 import { cn } from "@/utils/utils";
@@ -367,11 +366,13 @@ function useSlowGate(delayMs: number, resetKey: string | number): boolean {
 function GateSurface({
   children,
   testId,
-  className
+  className,
+  ariaLabel
 }: {
   children: ReactNode;
   testId?: string;
   className: string;
+  ariaLabel?: string;
 }) {
   const surfaceRef = useRef<HTMLDivElement>(null);
   const restoreFocusRef = useRef<HTMLElement | null>(null);
@@ -410,6 +411,8 @@ function GateSurface({
       ref={surfaceRef}
       data-testid={testId}
       data-m1-app
+      role={ariaLabel === undefined ? undefined : "region"}
+      aria-label={ariaLabel}
       tabIndex={-1}
       onKeyDown={(event) => {
         const surface = surfaceRef.current;
@@ -1471,11 +1474,13 @@ export function Onboarding({
     );
   }
 
+  if (mode === "create") {
+    return <CreateAccountOnboarding busy={busy} error={error} onRetry={onCreated} />;
+  }
+
   return (
     <OwnerPage>
       <section data-testid="m1-workspace-gate" className="w-full">
-        <M1StepIndicator current={0} className="mb-8" />
-
         <div className="flex flex-col gap-2">
           <h1 className="text-balance font-sans text-m1-display font-semibold leading-[2.375rem] tracking-[-0.022em] text-m1-ink">
             Start using Cottage
@@ -1666,6 +1671,63 @@ function RecoveryChatBackdrop() {
       </div>
       <div className="absolute inset-0 bg-[hsl(var(--m1-scrim))] opacity-40" />
     </div>
+  );
+}
+
+/**
+ * Production create onboarding: the account is created automatically, so the
+ * only states are a quiet loading card and an error card with retry, both over
+ * the same blurred chat backdrop as the recovery-key card.
+ */
+function CreateAccountOnboarding({
+  busy,
+  error,
+  onRetry
+}: {
+  busy: boolean;
+  error?: string | null;
+  onRetry: () => void;
+}) {
+  const failed = !busy && error !== undefined && error !== null;
+  const statusCopy = failed ? "Account setup failed" : "Creating your account";
+  return (
+    <GateSurface
+      testId="m1-create-onboarding"
+      ariaLabel={statusCopy}
+      className="fixed inset-0 z-40 overflow-y-auto bg-m1-canvas text-m1-ink"
+    >
+      <RecoveryChatBackdrop />
+      <p role="status" className="m1-sr-only">
+        {statusCopy}
+      </p>
+      <div className="relative flex min-h-full items-center justify-center px-4 py-6">
+        <section
+          data-testid="m1-create-card"
+          aria-busy={failed ? undefined : true}
+          className="w-full max-w-[30rem] animate-in fade-in-0 slide-in-from-bottom-1 rounded-m1-2xl border border-m1-line bg-m1-surface p-6 shadow-m1-dialog duration-260 ease-m1-out motion-reduce:animate-none dark:shadow-none"
+        >
+          {failed ? (
+            <div className="flex flex-col gap-4">
+              <InlineError>{error}</InlineError>
+              <M1Button
+                type="button"
+                variant="primary"
+                size="lg"
+                className="w-full"
+                onClick={onRetry}
+                disabled={busy}
+              >
+                Try again
+              </M1Button>
+            </div>
+          ) : (
+            <span aria-hidden="true" className="block h-px w-full overflow-hidden bg-m1-line">
+              <span className="block h-px w-1/3 bg-m1-signal motion-safe:animate-pulse" />
+            </span>
+          )}
+        </section>
+      </div>
+    </GateSurface>
   );
 }
 
@@ -2273,6 +2335,7 @@ export function M1App({
   const [joinResetError, setJoinResetError] = useState<string | null>(null);
   const joinResetReturnFocusRef = useRef<HTMLElement | null>(null);
   const [autoCreateAttempt, setAutoCreateAttempt] = useState(0);
+  const autoCreateRef = useRef<string | null>(null);
   const afterResetCreateRef = useRef<string | null>(null);
   const accessResetDoneRef = useRef<string | null>(null);
   const enterWorkspaceReset = useCallback(() => {
@@ -2286,12 +2349,17 @@ export function M1App({
   const syncDialogReturnFocusRef = useRef<HTMLElement | null>(null);
   const ownerUserId = ownerView.status === "idle" ? null : ownerView.userId;
 
+  const requestAutoCreate = useCallback((userId: string) => {
+    autoCreateRef.current = userId;
+    setOwnerView({ status: "onboarding", userId, mode: "create" });
+    setAutoCreateAttempt((attempt) => attempt + 1);
+  }, []);
   // One-workspace pre-onboarding check: ask the backend what state this account
   // is in before rendering a create or join screen. Only runs when a workspace
   // access port exists (web, cookie session); native/test fall back to the
   // legacy flow.
   const refreshWorkspace = useCallback(
-    async (runUserId: string) => {
+    async (runUserId: string, options: { autoCreate?: boolean } = {}) => {
       const access = ports.workspaceAccess;
       if (access === undefined) return;
       const epoch = authEpochRef.current;
@@ -2308,12 +2376,22 @@ export function M1App({
         setOwnerView({ status: "workspace-check-error", userId: runUserId });
         return;
       }
+      const enterCreate = () => {
+        if (options.autoCreate === false) {
+          // A failed create that re-checks and still sees no workspace must not
+          // loop: land on the create error surface and wait for a retry.
+          setActionError("Couldn't create your account. Try again.");
+          setOwnerView({ status: "onboarding", userId: runUserId, mode: "create" });
+          return;
+        }
+        requestAutoCreate(runUserId);
+      };
       if (result.kind === "error") {
         const code = result.error.code;
         // `scope_deleted` / `workspace_reset` mean the old workspace is gone:
         // drop straight to create instead of showing a misleading check error.
         if (code === "scope_deleted" || code === "workspace_reset") {
-          setOwnerView({ status: "onboarding", userId: runUserId, mode: "create" });
+          enterCreate();
           return;
         }
         setOwnerView({
@@ -2325,7 +2403,7 @@ export function M1App({
       }
       const state = result.state;
       if (state.kind === "none") {
-        setOwnerView({ status: "onboarding", userId: runUserId, mode: "create" });
+        enterCreate();
       } else if (state.kind === "exists") {
         setOwnerView({
           status: "onboarding",
@@ -2347,7 +2425,7 @@ export function M1App({
         });
       }
     },
-    [ports.workspaceAccess]
+    [ports.workspaceAccess, requestAutoCreate]
   );
   const callAccessReset = useCallback(async (): Promise<WorkspaceAccessError | null> => {
     const access = ports.workspaceAccess;
@@ -2359,11 +2437,13 @@ export function M1App({
       return new WorkspaceAccessError("unavailable", "Cottage's service could not be reached.");
     }
   }, [ports.workspaceAccess]);
-  const startAutoCreate = useCallback((userId: string) => {
-    afterResetCreateRef.current = userId;
-    setOwnerView({ status: "onboarding", userId, mode: "create" });
-    setAutoCreateAttempt((attempt) => attempt + 1);
-  }, []);
+  const startAutoCreate = useCallback(
+    (userId: string) => {
+      afterResetCreateRef.current = userId;
+      requestAutoCreate(userId);
+    },
+    [requestAutoCreate]
+  );
   // Linking runs through the relay, so hiding the action when the relay is not
   // admitted or configured is better than opening a screen that can only say
   // "both devices need to be online".
@@ -3121,6 +3201,7 @@ export function M1App({
       setJoinResetOpen(false);
       setJoinResetBusy(false);
       setJoinResetError(null);
+      autoCreateRef.current = null;
       afterResetCreateRef.current = null;
       accessResetDoneRef.current = null;
       reportAttemptedRef.current = null;
@@ -3176,6 +3257,7 @@ export function M1App({
     setJoinResetOpen(false);
     setJoinResetBusy(false);
     setJoinResetError(null);
+    autoCreateRef.current = null;
     afterResetCreateRef.current = null;
     accessResetDoneRef.current = null;
     reportAttemptedRef.current = null;
@@ -3980,7 +4062,7 @@ export function M1App({
           if (authEpochRef.current !== epoch) return;
           if (claim.error.code === "workspace_exists" && !afterResetCreate) {
             setActionError(null);
-            await refreshWorkspace(userId);
+            await refreshWorkspace(userId, { autoCreate: false });
             return;
           }
           if (afterResetCreate) {
@@ -4066,7 +4148,7 @@ export function M1App({
         if (persisted.scopeDeleted === true) {
           await storeState.store.clear().catch(() => {});
           forgetM1WorkspaceOwner(userId);
-          await refreshWorkspace(userId);
+          await refreshWorkspace(userId, { autoCreate: false });
           return;
         }
         setActionError("Couldn't finish setup. Try again.");
@@ -4101,7 +4183,7 @@ export function M1App({
       if (report !== null && report.kind === "workspace_reset") {
         await storeState.store.clear().catch(() => {});
         forgetM1WorkspaceOwner(userId);
-        await refreshWorkspace(userId);
+        await refreshWorkspace(userId, { autoCreate: false });
         return;
       }
       if (report === null || report.kind !== "active") {
@@ -4175,16 +4257,18 @@ export function M1App({
   useEffect(() => {
     if (autoCreateAttempt === 0) return;
     const userId = authUserId;
-    if (userId === null || afterResetCreateRef.current !== userId) return;
+    if (userId === null || autoCreateRef.current !== userId) return;
+    if (storeState.status !== "ready" || storeState.userId !== userId) return;
     if (
       ownerView.status !== "onboarding" ||
       ownerView.userId !== userId ||
-      ownerView.mode === "join"
+      ownerView.mode !== "create"
     ) {
       return;
     }
+    autoCreateRef.current = null;
     create();
-  }, [autoCreateAttempt, authUserId, create, ownerView]);
+  }, [autoCreateAttempt, authUserId, create, ownerView, storeState]);
 
   const retryEnvelope = useCallback(() => {
     if (ownerView.status !== "reveal") return;
@@ -4269,7 +4353,7 @@ export function M1App({
           if (persisted.scopeDeleted === true) {
             await storeState.store.clear().catch(() => {});
             forgetM1WorkspaceOwner(view.userId);
-            await refreshWorkspace(view.userId);
+            await refreshWorkspace(view.userId, { autoCreate: false });
             return;
           }
           setActionError("Couldn't finish setup. Try again.");
@@ -4290,7 +4374,7 @@ export function M1App({
         if (report !== null && report.kind === "workspace_reset") {
           await storeState.store.clear().catch(() => {});
           forgetM1WorkspaceOwner(view.userId);
-          await refreshWorkspace(view.userId);
+          await refreshWorkspace(view.userId, { autoCreate: false });
           return;
         }
         if (report === null || report.kind !== "active") {
@@ -4433,7 +4517,7 @@ export function M1App({
           if (persisted.scopeDeleted === true) {
             await storeState.store.clear().catch(() => {});
             forgetM1WorkspaceOwner(runUserId);
-            await refreshWorkspace(runUserId);
+            await refreshWorkspace(runUserId, { autoCreate: false });
             return;
           }
           setActionError("Couldn't finish setup. Try again.");
@@ -4455,7 +4539,7 @@ export function M1App({
         if (report !== null && report.kind === "workspace_reset") {
           await storeState.store.clear().catch(() => {});
           forgetM1WorkspaceOwner(runUserId);
-          await refreshWorkspace(runUserId);
+          await refreshWorkspace(runUserId, { autoCreate: false });
           return;
         }
         if (report === null || report.kind !== "active") {

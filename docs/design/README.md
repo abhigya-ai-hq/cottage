@@ -68,8 +68,8 @@ is exactly the review signal a silent restyle should generate.
 
 ## Coverage
 
-The reference set captures 102 M1 stories, two themes (light and dark), two
-widths (390 and 1280) — 408 images:
+The reference set captures 104 M1 stories, two themes (light and dark), two
+widths (390 and 1280) — 416 images:
 
 - chat: empty, conversation, two days, short exchanges, branched, branched with
   files, regenerated, regenerated later, regenerate failed, failed turn, agent
@@ -84,8 +84,8 @@ widths (390 and 1280) — 408 images:
 - turn: actions revealed
 - auth: signed out, password step, sign up, Google pending, Google error, verify
   email, native trouble, native forgot password (initial and sent), native
-  waiting, recovery key (initial, saved, refused), devices and sessions,
-  unavailable
+  waiting, create account (loading and error), recovery key (initial, saved,
+  refused), devices and sessions, unavailable
 - settings: default, larger text, local failure, instructions, data, trust,
   export
 - sidebar: settings, account menu, archived, pinned and archived, projects

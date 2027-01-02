@@ -1691,8 +1691,8 @@ test("enrollment stores the Account Secret, shows the recovery key once, and con
     expect(text(root)).toContain(
       "Your threads are private. Next you'll get a recovery key that brings them back on a new device."
     );
-    expect(root.root.findAllByProps({ "aria-label": "Step 1 of 3" })).toHaveLength(1);
-    expect(visibleText(root.root.findByProps({ "aria-current": "step" }))).toContain("Start");
+    expect(root.root.findAllByProps({ "aria-current": "step" })).toHaveLength(0);
+    expect(text(root)).not.toContain("Start\nRecovery key\nDone");
     await act(async () => {
       buttonContaining(root, "Create account")?.props.onClick();
     });
@@ -1701,7 +1701,7 @@ test("enrollment stores the Account Secret, shows the recovery key once, and con
     expect(text(root)).toContain("Save your recovery key");
     expect(text(root)).toContain("This file is not encrypted. Keep the recovery key offline.");
     expect(text(root)).not.toContain("Save this key. You'll need it if you lose your devices.");
-    expect(root.root.findAllByProps({ "aria-label": "Step 2 of 3" })).toHaveLength(0);
+    expect(root.root.findAllByProps({ "aria-current": "step" })).toHaveLength(0);
     expect(text(root)).not.toContain("Start over");
     expect(text(root)).not.toContain("Signed in as");
     expect(recoveryKeyText(root)).toBe(formatRecoveryKey(encodeRecoveryKey(recovery)));
@@ -4546,7 +4546,7 @@ test("the recovery-key save card drops onboarding chrome over the blurred chat b
     expect(rendered).not.toContain("Start over");
     expect(rendered).not.toContain("Signed in as");
     expect(rendered).not.toContain("Save this key. You'll need it if you lose your devices.");
-    expect(root.root.findAllByProps({ "aria-label": "Step 2 of 3" })).toHaveLength(0);
+    expect(root.root.findAllByProps({ "aria-current": "step" })).toHaveLength(0);
     const backdrop = root.root.findByProps({ "data-testid": "m1-recovery-backdrop" });
     expect(backdrop.props["aria-hidden"]).toBe("true");
     expect(visibleText(backdrop).trim()).toBe("");
@@ -7367,14 +7367,146 @@ describe("one-workspace onboarding gate", () => {
     };
   }
 
-  test("none state shows Create account without link or recovery", async () => {
+  test("none state auto-creates and shows only the recovery key card", async () => {
+    const values = createMemoryAccountSecretKeyValueStore();
+    const envelopes = memoryEnvelopeClient();
     const access = createFakeWorkspaceAccess({ state: { kind: "none" } });
-    const { root } = await renderGate(access);
+    const root = await renderM1App(
+      createPorts({
+        access,
+        values,
+        envelopes,
+        secret: fixedBytes(31),
+        recovery: fixedBytes(32),
+        acquired: []
+      })
+    );
+    await pollUntil(
+      () => text(root).includes("Save your recovery key"),
+      "the auto-created recovery key reveal"
+    );
     const t = text(root);
-    expect(t).toContain("Start using Cottage");
-    expect(t).toContain("Create account");
+    expect(t).toContain("Save your recovery key");
+    expect(t).not.toContain("Start using Cottage");
+    expect(t).not.toContain("Create account");
     expect(t).not.toContain("Link this device");
     expect(t).not.toContain("Use recovery key");
+    expect(root.root.findAllByProps({ "aria-current": "step" })).toHaveLength(0);
+    expect(access.claimCalls.length).toBe(1);
+  });
+
+  test("create loading is a quiet status over the blurred backdrop without step chrome", async () => {
+    const values = createMemoryAccountSecretKeyValueStore();
+    const envelopes = memoryEnvelopeClient();
+    const access = createFakeWorkspaceAccess({ state: { kind: "none" } });
+    const gate = deferred();
+    const originalClaim = access.claim.bind(access);
+    let claimStarted = false;
+    access.claim = async (input) => {
+      claimStarted = true;
+      await gate.promise;
+      return originalClaim(input);
+    };
+    const root = await renderM1App(
+      createPorts({
+        access,
+        values,
+        envelopes,
+        secret: fixedBytes(31),
+        recovery: fixedBytes(32),
+        acquired: []
+      })
+    );
+    await pollUntil(() => claimStarted, "the automatic claim");
+    await flush(10);
+
+    const surface = root.root.findByProps({ "data-testid": "m1-create-onboarding" });
+    expect(surface.props.tabIndex).toBe(-1);
+    expect(surface.props.role).toBe("region");
+    expect(surface.props["aria-label"]).toBe("Creating your account");
+    expect(typeof surface.props.onKeyDown).toBe("function");
+    const status = surface.findAllByProps({ role: "status" });
+    expect(status).toHaveLength(1);
+    expect(visibleText(status[0]).trim()).toBe("Creating your account");
+    const card = root.root.findByProps({ "data-testid": "m1-create-card" });
+    expect(card.props["aria-busy"]).toBe(true);
+    expect(card.findAllByType("button")).toHaveLength(0);
+    expect(text(root)).toContain("Creating your account");
+    const t = text(root);
+    expect(t).not.toContain("Start using Cottage");
+    expect(t).not.toContain("Create account");
+    expect(t).not.toContain("Start");
+    expect(t).not.toContain("Recovery key");
+    expect(t).not.toContain("Done");
+    const backdrop = root.root.findByProps({ "data-testid": "m1-recovery-backdrop" });
+    expect(backdrop.props["aria-hidden"]).toBe("true");
+    expect(visibleText(backdrop).trim()).toBe("");
+    expect(root.root.findAllByProps({ "aria-current": "step" })).toHaveLength(0);
+
+    await act(async () => {
+      gate.resolve();
+    });
+    await pollUntil(
+      () => text(root).includes("Save your recovery key"),
+      "the recovery key reveal after loading"
+    );
+  });
+
+  test("create failure offers retry over the backdrop and does not loop until retried", async () => {
+    const values = createMemoryAccountSecretKeyValueStore();
+    const envelopes = memoryEnvelopeClient();
+    const access = createFakeWorkspaceAccess({ state: { kind: "none" } });
+    access.claimError = new WorkspaceAccessError("unavailable", "down");
+    const root = await renderM1App(
+      createPorts({
+        access,
+        values,
+        envelopes,
+        secret: fixedBytes(31),
+        recovery: fixedBytes(32),
+        acquired: []
+      })
+    );
+    await pollUntil(
+      () => text(root).includes("Couldn't create your account. Try again."),
+      "the create error surface"
+    );
+    await flush(80);
+    expect(access.claimCalls.length).toBe(1);
+    const t = text(root);
+    expect(t).toContain("Couldn't create your account. Try again.");
+    expect(t).toContain("Try again");
+    expect(t).not.toContain("Start using Cottage");
+    expect(t).not.toContain("Create account");
+    expect(t).not.toContain("Link this device");
+    expect(t).not.toContain("Use recovery key");
+    expect(t).not.toContain("Start");
+    expect(t).not.toContain("Recovery key");
+    expect(t).not.toContain("Done");
+    expect(root.root.findAllByProps({ "aria-current": "step" })).toHaveLength(0);
+    const surface = root.root.findByProps({ "data-testid": "m1-create-onboarding" });
+    expect(surface.props.tabIndex).toBe(-1);
+    expect(surface.props.role).toBe("region");
+    expect(surface.props["aria-label"]).toBe("Account setup failed");
+    const status = surface.findAllByProps({ role: "status" });
+    expect(status).toHaveLength(1);
+    expect(visibleText(status[0]).trim()).toBe("Account setup failed");
+    const card = root.root.findByProps({ "data-testid": "m1-create-card" });
+    expect(card.props["aria-busy"]).toBeUndefined();
+    expect(card.findAllByProps({ role: "alert" })).toHaveLength(1);
+    const backdrop = root.root.findByProps({ "data-testid": "m1-recovery-backdrop" });
+    expect(backdrop.props["aria-hidden"]).toBe("true");
+    expect(visibleText(backdrop).trim()).toBe("");
+
+    access.claimError = null;
+    await act(async () => {
+      buttonContaining(root, "Try again")?.props.onClick();
+    });
+    await pollUntil(
+      () => text(root).includes("Save your recovery key"),
+      "the recovery key reveal after retry"
+    );
+    expect(access.claimCalls.length).toBe(2);
   });
 
   test("exists state shows join without create", async () => {
@@ -7445,10 +7577,10 @@ describe("one-workspace onboarding gate", () => {
     const root = await renderM1App(
       createPorts({ access, values, envelopes, secret, recovery, acquired })
     );
-    await act(async () => {
-      buttonContaining(root, "Create account")?.props.onClick();
-    });
-    await flush(50);
+    await pollUntil(
+      () => text(root).includes("Save your recovery key"),
+      "the automatic recovery key reveal"
+    );
 
     expect(access.claimCalls.length).toBe(1);
     expect(access.reportCalls.length).toBe(1);
@@ -7474,15 +7606,18 @@ describe("one-workspace onboarding gate", () => {
     const root = await renderM1App(
       createPorts({ access, values, envelopes, secret, recovery, acquired })
     );
-    await act(async () => {
-      buttonContaining(root, "Create account")?.props.onClick();
-    });
-    await flush(50);
+    await pollUntil(
+      () => text(root).includes("Couldn't create your account. Try again."),
+      "the create error after a workspace_reset report"
+    );
+    await flush(80);
 
     expect(access.claimCalls.length).toBe(1);
     expect(access.reportCalls.length).toBe(1);
     expect(await createAccountSecretStore(values, "user-a").load()).toBeNull();
-    expect(text(root)).toContain("Create account");
+    expect(text(root)).toContain("Try again");
+    expect(text(root)).not.toContain("Start using Cottage");
+    expect(text(root)).not.toContain("Create account");
   });
 
   test("a PUT failure after claim keeps the pending record without re-claiming", async () => {
@@ -7495,10 +7630,10 @@ describe("one-workspace onboarding gate", () => {
     const root = await renderM1App(
       createPorts({ access, values, envelopes, secret, recovery, acquired })
     );
-    await act(async () => {
-      buttonContaining(root, "Create account")?.props.onClick();
-    });
-    await flush(50);
+    await pollUntil(
+      () => text(root).includes("Couldn't finish setup. Try again."),
+      "the pending setup card"
+    );
 
     expect(text(root)).toContain("Couldn't finish setup. Try again.");
     expect(access.claimCalls.length).toBe(1);
@@ -7517,15 +7652,17 @@ describe("one-workspace onboarding gate", () => {
     const root = await renderM1App(
       createPorts({ access, values, envelopes, secret, recovery, acquired })
     );
-    await act(async () => {
-      buttonContaining(root, "Create account")?.props.onClick();
-    });
-    await flush(50);
+    await pollUntil(
+      () => text(root).includes("Couldn't create your account. Try again."),
+      "the create error after a scope-deleted PUT"
+    );
+    await flush(80);
 
     expect(access.claimCalls.length).toBe(1);
     expect(access.reportCalls.length).toBe(0);
     expect(await createAccountSecretStore(values, "user-a").load()).toBeNull();
-    expect(text(root)).toContain("Create account");
+    expect(text(root)).toContain("Try again");
+    expect(text(root)).not.toContain("Create account");
     expect(text(root)).not.toContain("Couldn't finish setup. Try again.");
   });
 
@@ -7632,7 +7769,8 @@ describe("one-workspace onboarding gate", () => {
     expect(envelopes.puts).toBe(1);
     expect(access.reportCalls.length).toBe(0);
     expect(await createAccountSecretStore(values, "user-a").load()).toBeNull();
-    expect(text(root)).toContain("Create account");
+    expect(text(root)).toContain("Couldn't create your account. Try again.");
+    expect(text(root)).not.toContain("Create account");
     expect(text(root)).not.toContain("Your setup didn't finish.");
   });
 });
@@ -8237,9 +8375,12 @@ describe("workspace destructive reset", () => {
     await act(async () => {
       exactButton(root, "Try again")?.props.onClick();
     });
-    await flush(60);
+    await pollUntil(
+      () => screenText(root).includes("Save your recovery key"),
+      "the reset recovery key reveal"
+    );
     expect(access.resetCalls).toBe(2);
-    expect(screenText(root)).toContain("Start using Cottage");
+    expect(access.claimCalls.length).toBe(1);
     root.unmount();
   });
 
@@ -8295,19 +8436,20 @@ describe("workspace destructive reset", () => {
       access.resetError = new WorkspaceAccessError("unavailable", "down");
       const values = createMemoryAccountSecretKeyValueStore();
       const root = await renderM1App(resetPorts({ access, values }));
-      await pollUntil(() => screenText(root).includes("Create account"), "onboarding create");
-      await act(async () => {
-        exactButton(root, "Create account")?.props.onClick();
-      });
+      await pollUntil(
+        () => screenText(root).includes("Reset didn't finish. Try again."),
+        "the create error surface"
+      );
       await flush(40);
       expect(access.resetCalls).toBe(1);
       expect(access.claimCalls.length).toBe(0);
       expect(screenText(root)).toContain("Reset didn't finish. Try again.");
+      expect(screenText(root)).not.toContain("Create account");
       expect(session.store.getItem(REPLACE_INTENT_KEY)).not.toBeNull();
 
       access.resetError = null;
       await act(async () => {
-        exactButton(root, "Create account")?.props.onClick();
+        exactButton(root, "Try again")?.props.onClick();
       });
       await flush(80);
       expect(access.resetCalls).toBe(2);
