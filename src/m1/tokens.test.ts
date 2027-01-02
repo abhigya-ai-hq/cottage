@@ -260,10 +260,11 @@ describe("the type roles", () => {
       expect(titles.filter((tag) => !/\btext-m1-display\b/.test(tag))).toEqual([]);
     }
 
-    // Settings is the one documented scale exception: its own 15/13 scale
-    // with no page <h1>; each tab starts at its section heading.
+    // Settings is the one documented scale exception: its own 22/15/13 scale
+    // with no page <h1>; each tab starts at its 22px section heading.
     const settings = source("src/m1/settings/M1SettingsPage.tsx");
     expect(settings).not.toMatch(/<h1\b/);
+    expect(source("src/m1/settings/settingsChrome.tsx")).toContain("text-m1-heading");
   });
 
   test("a sheet, dialog or alert title uses the title step", () => {
