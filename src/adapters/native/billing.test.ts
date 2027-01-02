@@ -863,3 +863,98 @@ describe("createNativeBillingClient purchase", () => {
     }
   });
 });
+
+describe("createNativeBillingClient shared offer overview parser", () => {
+  test("parses new offer fields through the shared parser and drops internal fields", async () => {
+    const offerOverview = {
+      ...overviewBody(),
+      plan: "pro",
+      billedPlan: "pro",
+      entitlementSource: "trial",
+      components: [
+        {
+          source: "trial",
+          plan: "pro",
+          state: "normal",
+          resetsAt: "2027-01-08T10:30:00.000Z"
+        }
+      ],
+      trial: {
+        status: "active",
+        eligible: true,
+        days: 7,
+        plan: "pro",
+        consentVersion: "trial-2026-01",
+        endsAt: "2027-01-08T10:30:00.000Z",
+        firstChargeAt: "2027-01-15T10:30:00.000Z"
+      },
+      referral: {
+        enabled: true,
+        canClaim: false,
+        code: "COTTAGE1234",
+        sharePath: "/refer/COTTAGE1234",
+        rewards: [],
+        rewardDays: { pro: 15, max: 30, ultra: 60 }
+      },
+      capabilities: {
+        trial: { web: true, desktop: true, phone: false },
+        referralAcquisition: false
+      },
+      notices: [{ id: "notice_1", kind: "payment_failed", dueAt: "2027-01-08T10:30:00.000Z" }],
+      supportUrl: null
+    };
+    const { client } = harness("android", (command) => {
+      if (command === "plugin:android-iap|query_purchases") return { purchases: [] };
+      if (command === "m1_billing_overview") {
+        return {
+          status: 200,
+          body: JSON.stringify({
+            ...offerOverview,
+            fraudReason: "internal fraud reason",
+            providerSecret: "must-not-leak",
+            trial: { ...offerOverview.trial, paymentHash: "must-not-leak" }
+          })
+        };
+      }
+      throw new Error(`unexpected ${command}`);
+    });
+
+    const result = await client.getOverview();
+    expect(result).toEqual({ kind: "ok", overview: offerOverview } as never);
+    const serialized = JSON.stringify(result);
+    expect(serialized).not.toContain("fraudReason");
+    expect(serialized).not.toContain("providerSecret");
+    expect(serialized).not.toContain("paymentHash");
+    expect(serialized).not.toContain("must-not-leak");
+  });
+
+  test("malformed optional offer blocks are hidden without failing the native overview", async () => {
+    const { client } = harness("android", (command) => {
+      if (command === "plugin:android-iap|query_purchases") return { purchases: [] };
+      if (command === "m1_billing_overview") {
+        return {
+          status: 200,
+          body: JSON.stringify({
+            ...overviewBody(),
+            trial: { status: "active", endsAt: "not-a-date" },
+            referral: { enabled: true },
+            components: [{ source: "bad" }],
+            capabilities: { trial: { web: true } },
+            supportUrl: "javascript:alert(1)"
+          })
+        };
+      }
+      throw new Error(`unexpected ${command}`);
+    });
+
+    const result = await client.getOverview();
+    expect(result.kind).toBe("ok");
+    if (result.kind !== "ok") return;
+    expect(result.overview.plan).toBe("free");
+    expect(result.overview.trial).toBeUndefined();
+    expect(result.overview.referral).toBeUndefined();
+    expect(result.overview.components).toBeUndefined();
+    expect(result.overview.capabilities).toBeUndefined();
+    expect(result.overview.supportUrl).toBeUndefined();
+  });
+});

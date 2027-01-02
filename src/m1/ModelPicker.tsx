@@ -48,6 +48,8 @@ export interface M1ModelPickerProps {
   readonly onSelectThinking?: (choice: M1ThinkingChoice) => void;
   /** Opens the Plan page. Absent leaves the footer link out. */
   readonly onOpenPlans?: (trigger?: HTMLButtonElement | null) => void;
+  /** Quiet inline note for Pro-only models; absent leaves the list unchanged. */
+  readonly proModelHint?: string | null;
 }
 
 const MODEL_LIST_LABEL = "Model";
@@ -93,7 +95,8 @@ export function M1ModelPicker({
   reasoning = null,
   thinking = "default",
   onSelectThinking,
-  onOpenPlans
+  onOpenPlans,
+  proModelHint = null
 }: M1ModelPickerProps) {
   const [open, setOpen] = useState(defaultOpen);
   const { mounted, exiting } = useM1Presence(open, 120);
@@ -452,6 +455,16 @@ export function M1ModelPicker({
                 );
               })}
             </div>
+
+            {proModelHint === null || proModelHint === "" ? null : (
+              <p
+                role="note"
+                data-testid="m1-model-hint"
+                className="max-w-[18rem] px-2 py-1 text-m1-sm font-normal leading-5 text-m1-ink-2"
+              >
+                {proModelHint}
+              </p>
+            )}
 
             {onOpenPlans === undefined ? null : (
               <div className="border-t border-m1-line pt-2">

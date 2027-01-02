@@ -42,6 +42,7 @@
  */
 
 import { configuredAuthBaseUrl, type AuthFetch } from "./http";
+import { parseReferralCode, REFERRAL_PARAM } from "@/m1/referral/attribution";
 
 /** The one provider this gate offers. */
 export const GOOGLE_PROVIDER = "google";
@@ -115,12 +116,21 @@ export class SocialUnavailableFailure extends SocialSignInFailure {
   }
 }
 
+export interface GoogleSignInBeginOptions {
+  /**
+   * A validated referral code to carry on the return leg. It rides the
+   * same-origin callback URL through the full-page round trip so module memory
+   * does not have to survive the provider redirect.
+   */
+  readonly referralCode?: string;
+}
+
 export interface GoogleSignInPort {
   /**
    * Starts the round trip. Resolves after the page has been sent to the
    * provider, so a caller only needs to handle the throw.
    */
-  begin(): Promise<void>;
+  begin(options?: GoogleSignInBeginOptions): Promise<void>;
 }
 
 export interface GoogleSignInClientOptions {
@@ -196,7 +206,7 @@ function randomState(): string | null {
  * the query the page already had, and the nonce. The hash is dropped because
  * nothing in M1 routes on one.
  */
-function returnUrl(state: string): string | null {
+function returnUrl(state: string, referralCode?: string): string | null {
   if (typeof window === "undefined") return null;
   const href = window.location?.href;
   if (typeof href !== "string" || href === "") return null;
@@ -213,6 +223,9 @@ function returnUrl(state: string): string | null {
 
   url.searchParams.delete(OAUTH_RETURN_PARAM);
   url.searchParams.delete(OAUTH_ERROR_PARAM);
+  url.searchParams.delete(REFERRAL_PARAM);
+  const code = parseReferralCode(referralCode);
+  if (code !== null) url.searchParams.set(REFERRAL_PARAM, code);
   url.searchParams.set(OAUTH_RETURN_PARAM, state);
   url.hash = "";
   return url.toString();
@@ -291,11 +304,11 @@ export function createGoogleSignInClient(
   const fetchImpl: AuthFetch = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
 
   return {
-    async begin(): Promise<void> {
+    async begin(options: GoogleSignInBeginOptions = {}): Promise<void> {
       const state = randomState();
       if (state === null || !writeState(state)) throw new SocialSignInFailure();
 
-      const callbackURL = returnUrl(state);
+      const callbackURL = returnUrl(state, options.referralCode);
       if (callbackURL === null) {
         clearState();
         throw new SocialSignInFailure();

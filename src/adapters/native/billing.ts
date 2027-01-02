@@ -17,7 +17,8 @@ import {
   type BillingPaidPlanId,
   type BillingPort,
   type BillingPurchaseRequest,
-  type BillingPurchaseResult
+  type BillingPurchaseResult,
+  type BillingStoreOffer
 } from "@/ports/billing";
 import { defaultInvoke } from "@/platform/invoke";
 import { parseBillingOverviewBody } from "@/adapters/web/billing";
@@ -380,6 +381,17 @@ export function createNativeBillingClient(options: NativeBillingClientOptions): 
 
     async checkout(): Promise<BillingCheckoutResult> {
       return { kind: "unavailable" };
+    },
+
+    /**
+     * The installed iOS plugin's `get_products` command omits intro-offer
+     * eligibility, and the Android plugin only exposes purchase/query with no
+     * product-detail or offer eligibility command. Keep the phone surface
+     * neutral until the native plugins can return local StoreKit/Play offer
+     * metadata; never infer trial eligibility from the backend overview.
+     */
+    async getStoreOffer(): Promise<BillingStoreOffer | null> {
+      return null;
     },
 
     async purchase(request: BillingPurchaseRequest): Promise<BillingPurchaseResult> {
