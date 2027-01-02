@@ -131,7 +131,6 @@ function props(overrides: Partial<M1SidebarProps> = {}): M1SidebarProps {
     onSelectConversation: () => {},
     onDeleteConversation: () => {},
     accountEmail: "person@example.test",
-    statusTone: "ok",
     statusLabel: "Saved on this device",
     onOpenSettings: () => {},
     onOpenCommandPalette: () => {},
@@ -685,7 +684,7 @@ test("the collapsed rail opens history on focus, not on hover", () => {
   root.unmount();
 });
 
-test("the account footer prints the email and status line and opens the account menu", () => {
+test("the account footer prints the email without a visible status line and opens the account menu", () => {
   const opened: Array<string | undefined> = [];
   const healthy = renderSidebar({
     onOpenSettings: (tab) => opened.push(tab),
@@ -701,13 +700,13 @@ test("the account footer prints the email and status line and opens the account 
   const status = healthy.root.findByProps({ "data-testid": "m1-account-status" });
   expect(status.props["aria-label"]).toBe("Saved on this device");
   expect(visibleText(status)).toBe("Saved on this device");
-  expect(status.props.className).toContain("text-m1-ink-3");
-  expect(status.props.className).not.toContain("m1-sr-only");
+  expect(status.props.className).toBe("sr-only");
   expect(JSON.stringify(healthy.toJSON())).toContain("person@example.test");
 
   const trigger = button(healthy, "Account and settings");
   expect(trigger?.props["aria-haspopup"]).toBe("menu");
   expect(trigger?.props["aria-expanded"]).toBe(false);
+  expect(trigger?.props["aria-describedby"]).toContain(status.props.id);
 
   act(() => {
     trigger?.props.onClick();
@@ -722,10 +721,10 @@ test("the account footer prints the email and status line and opens the account 
   expect(healthy.root.findAllByProps({ "data-testid": "m1-account-menu-status" })).toHaveLength(0);
   healthy.unmount();
 
-  const failed = renderSidebar({ statusTone: "error", statusLabel: "Security check failed" });
+  const failed = renderSidebar({ statusLabel: "Security check failed" });
   const failedStatus = failed.root.findByProps({ "data-testid": "m1-account-status" });
   expect(failedStatus.props["aria-label"]).toBe("Security check failed");
-  expect(failedStatus.props.className).toContain("text-m1-danger");
+  expect(failedStatus.props.className).toBe("sr-only");
   failed.unmount();
 });
 

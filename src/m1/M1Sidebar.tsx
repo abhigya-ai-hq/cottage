@@ -209,8 +209,7 @@ export type M1SidebarProps = {
   accountEmail: string | null;
   /** The provider's avatar URL, when the session carried one. */
   accountImage?: string | null;
-  /** Trust + sync as one visible status line on the account footer. */
-  statusTone: "ok" | "pending" | "error";
+  /** Trust + sync state for the account trigger's accessible description. */
   statusLabel: string;
   /** Full diagnostic for the accessible name and tooltip; defaults to the label. */
   statusDetail?: string;
@@ -2007,7 +2006,6 @@ export function M1Sidebar({
   onDeleteProject,
   accountEmail,
   accountImage,
-  statusTone,
   statusLabel,
   statusDetail,
   onOpenSettings,
@@ -3189,7 +3187,6 @@ export function M1Sidebar({
           <M1AccountMenu
             email={accountEmail}
             image={accountImage}
-            statusTone={statusTone}
             statusLabel={statusLabel}
             statusDetail={statusDetail}
             historyMode={historyMode}

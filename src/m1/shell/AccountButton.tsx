@@ -2,17 +2,6 @@ import * as React from "react";
 import { ChevronUp, UserRound } from "lucide-react";
 import { cn } from "@/utils/utils";
 
-export type M1AccountStatusTone = "ok" | "pending" | "error";
-
-/** The one colour rule for sync and trust, shared by the trigger and the menu. */
-export function accountStatusToneClass(tone: M1AccountStatusTone): string {
-  return tone === "error"
-    ? "text-m1-danger"
-    : tone === "pending"
-      ? "text-m1-warning"
-      : "text-m1-ink-3";
-}
-
 export interface M1AccountAvatarProps {
   email: string | null;
   /** The provider's avatar URL; the monogram stands in when absent or broken. */
@@ -67,8 +56,7 @@ export interface M1AccountButtonProps {
   email: string | null;
   /** The provider's avatar URL, when the session carried one. */
   image?: string | null;
-  statusTone: M1AccountStatusTone;
-  /** Always visible: storage or sync state is text, never a dot alone. */
+  /** Sync and trust state for assistive technology; not shown in the footer. */
   statusLabel: string;
   /** Full diagnostic for the accessible name and tooltip; defaults to the label. */
   statusDetail?: string;
@@ -85,14 +73,13 @@ export interface M1AccountButtonProps {
 
 /**
  * The account footer trigger. It opens the account menu, which owns the
- * destinations; the email and status stay visible, and `aria-describedby`
- * keeps them in the trigger's description because the accessible name is the
- * fixed "Account and settings" action label.
+ * destinations. The footer shows the avatar, the email and the chevron only;
+ * the status stays in the trigger's description for assistive technology so
+ * the accessible name remains the fixed "Account and settings" action label.
  */
 export function M1AccountButton({
   email,
   image,
-  statusTone,
   statusLabel,
   statusDetail,
   onClick,
@@ -125,22 +112,20 @@ export function M1AccountButton({
     >
       <M1AccountAvatar email={email} image={image} />
 
-      <span className="flex min-w-0 flex-1 flex-col justify-center">
+      <span className="flex min-w-0 flex-1 items-center">
         <span id={`${id}-email`} className="truncate text-m1-sm font-medium leading-4 text-m1-ink">
           {accountName}
         </span>
-        <span
-          id={`${id}-status`}
-          data-testid="m1-account-status"
-          aria-label={detail}
-          title={detail}
-          className={cn(
-            "truncate text-m1-2xs font-normal leading-4",
-            accountStatusToneClass(statusTone)
-          )}
-        >
-          {statusLabel}
-        </span>
+      </span>
+
+      <span
+        id={`${id}-status`}
+        data-testid="m1-account-status"
+        aria-label={detail}
+        title={detail}
+        className="sr-only"
+      >
+        {statusLabel}
       </span>
 
       <ChevronUp

@@ -462,9 +462,10 @@ until the schema defines it.
   Registration is status-first per relay. One admitted relay syncs the
   workspace while the others remain pending and are retried in the background.
   A relay that answers with a blocked verdict is listed in `blockedRelays` and
-  surfaced in the composer notice and the "Partly synced" status line; it is not
-  ignored, but it does not pause sync through an admitted relay. A dead admitted
-  relay still reads "Can't reach sync", with the blocked reasons appended.
+  surfaced in the composer notice and the footer's accessible status
+  description; it is not ignored, but it does not pause sync through an admitted
+  relay. A dead admitted relay still reads "Can't reach sync", with the blocked
+  reasons appended.
 - Vite must exclude `@evolu/web`, `@evolu/common`, and `@evolu/sqlite-wasm`
   from `optimizeDeps`. Excluding only the WASM package leaves the worker URLs
   pointing at `.vite/deps`, where `Shared.worker.js` and `Db.worker.js` are not
@@ -500,8 +501,9 @@ The client checks admission in the background:
    relay; one admitted relay is enough to sync the workspace. A relay that is
    down stays pending and is retried in the background. A relay that answers
    with a blocked verdict is listed in `blockedRelays` and surfaced in the
-   composer notice and the "Partly synced" status line: it is not ignored, but
-   it does not pause sync through an admitted relay. If every admitted transport
+   composer notice and the footer's accessible status description: it is not
+   ignored, but it does not pause sync through an admitted relay. If every
+   admitted transport
    is dead, the line stays "Can't reach sync" and the blocked reasons are
    appended. Resolve the refusal or remove that relay from `VITE_RELAY_WS_URLS`
    and `VITE_RELAY_HTTP_URLS`. When no relay admits the owner, a blocked verdict

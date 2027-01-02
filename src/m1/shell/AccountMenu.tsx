@@ -11,14 +11,13 @@ import { useBackDismiss } from "../backLayers";
 import { useM1Presence } from "../motion/useM1Presence";
 import type { SettingsTab } from "../settings/settingsTabs";
 import { M1Button } from "../ui/M1Button";
-import { M1AccountButton, type M1AccountStatusTone } from "./AccountButton";
+import { M1AccountButton } from "./AccountButton";
 import { moveMenuFocus } from "./menuFocus";
 
 export interface M1AccountMenuProps {
   email: string | null;
   /** The provider's avatar URL, when the session carried one. */
   image?: string | null;
-  statusTone: M1AccountStatusTone;
   statusLabel: string;
   statusDetail?: string;
   /** Whether a sign-out would keep the synced history or remove this device's copy. */
@@ -58,14 +57,13 @@ const dangerRowClass = cn(
  * non-item inside `role="menu"`. Opening focuses the first destination: Plan
  * when a plan callback exists, otherwise Settings.
  *
- * The trigger is the same footer button as before, so the email and ambient
- * sync line never move. The menu is a sibling of that trigger, anchored to the
- * footer's top edge, which keeps it out of the conversation list's scroll port.
+ * The trigger is the same footer button as before, so the email never moves.
+ * The menu is a sibling of that trigger, anchored to the footer's top edge,
+ * which keeps it out of the conversation list's scroll port.
  */
 export function M1AccountMenu({
   email,
   image,
-  statusTone,
   statusLabel,
   statusDetail,
   historyMode = "synced",
@@ -227,7 +225,6 @@ export function M1AccountMenu({
         <M1AccountButton
           email={email}
           image={image}
-          statusTone={statusTone}
           statusLabel={statusLabel}
           statusDetail={statusDetail}
           onClick={() => (open && !confirming ? close() : openMenu())}

@@ -9824,33 +9824,9 @@ export function M1Chat({
     linkedWorkspace && admission !== null && admission.status !== "admitted" && history !== null;
   const admitted = admission === null || admission.status === "admitted";
   const syncedViaRelay = admitted && history !== null && history.syncStatus?.type === "Synced";
-  const syncTone: "ok" | "pending" | "error" =
-    history === null
-      ? persistenceOk
-        ? "ok"
-        : "error"
-      : history.status !== "ready"
-        ? "pending"
-        : syncedViaRelay
-          ? "ok"
-          : history.syncStatus?.type === "Error"
-            ? "error"
-            : "pending";
-  // The account footer prints this line. Precedence is the connectivity
-  // model's: a real failure, then the quiet connection or local-only line,
-  // then the trust check, then sync.
-  const statusTone: "ok" | "pending" | "error" =
-    accountNotice !== null
-      ? "error"
-      : trust.status === "failed"
-        ? "error"
-        : digestBlocked
-          ? "error"
-          : connectivity !== null
-            ? connectivity.tone
-            : trust.status === "connecting" || trust.status === "unreachable"
-              ? "pending"
-              : syncTone;
+  // The account footer keeps this line for assistive technology instead of
+  // printing it. Precedence is the connectivity model's: a real failure, then
+  // the quiet connection or local-only line, then the trust check, then sync.
   const statusLabel =
     accountNotice !== null
       ? "Check failed"
@@ -9873,7 +9849,7 @@ export function M1Chat({
                     : syncedViaRelay
                       ? "Saved to your account"
                       : "Saving to your account";
-  // The footer prints the short label; the full diagnostic stays in the
+  // The footer hides the short label; the full diagnostic stays in the
   // accessible name and tooltip so the notice slot remains its only visible home.
   const statusDetail =
     accountNotice ??
@@ -10255,7 +10231,6 @@ export function M1Chat({
             onDeleteProject={history === null ? undefined : deleteProjectEverywhere}
             accountEmail={auth.email}
             accountImage={auth.image}
-            statusTone={statusTone}
             statusLabel={statusLabel}
             statusDetail={statusDetail}
             onOpenSettings={(tab) =>
