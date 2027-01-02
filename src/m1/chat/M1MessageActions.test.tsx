@@ -563,6 +563,24 @@ test("a read-aloud usage denial maps to the Pro hint, not a sign-out", () => {
   renderer.unmount();
 });
 
+test("a native read-aloud plan code maps to the Pro hint", () => {
+  for (const code of ["tts-plan-required", "plan-required"]) {
+    const platform = fakeSpeech();
+    const engine = createReadAloud(() => platform.synth);
+    let renderer!: ReactTestRenderer;
+    act(() => {
+      renderer = create(<M1MessageActions text="A reply worth hearing." engine={engine} />);
+    });
+    act(() => speaker(renderer).props.onClick());
+    act(() => {
+      platform.spoken[0]?.onerror?.({ error: code });
+    });
+    expect(engine.snapshot().status).toBe("plan-required");
+    expect(engine.snapshot().state).toBe("idle");
+    renderer.unmount();
+  }
+});
+
 test("a read-aloud auth denial maps to entitlement, not the Pro plan hint", () => {
   const platform = fakeSpeech();
   const engine = createReadAloud(() => platform.synth);

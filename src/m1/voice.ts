@@ -1093,7 +1093,11 @@ export function createReadAloud(
             ? (error as { message: string }).message
             : "";
     const lower = message.toLowerCase();
-    if (lower.includes("usage_denied")) {
+    if (
+      lower.includes("usage_denied") ||
+      lower.includes("tts-plan-required") ||
+      lower.includes("plan-required")
+    ) {
       return "plan-required";
     }
     if (lower.includes("entitlement_required") || lower.includes("tts-entitlement-required")) {
