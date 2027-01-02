@@ -97,6 +97,8 @@ export const REFERENCE_STORIES: readonly string[] = [
   "m1-auth--native-forgot-password",
   "m1-auth--native-forgot-password-sent",
   "m1-auth--native-waiting",
+  "m1-auth--create-account",
+  "m1-auth--create-account-error",
   "m1-auth--recovery-key",
   "m1-auth--recovery-key-saved",
   "m1-auth--recovery-key-refused",

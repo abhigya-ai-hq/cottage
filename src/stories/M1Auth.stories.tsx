@@ -361,6 +361,64 @@ export const DarkWelcome: Story = {
   )
 };
 
+export const CreateAccount: Story = {
+  name: "Create account (loading)",
+  render: () => (
+    <Onboarding
+      mode="create"
+      onCreated={() => {}}
+      onRestored={() => {}}
+      onLink={() => {}}
+      busy={false}
+    />
+  )
+};
+
+export const CreateAccountError: Story = {
+  name: "Create account (error)",
+  render: () => (
+    <Onboarding
+      mode="create"
+      onCreated={() => {}}
+      onRestored={() => {}}
+      onLink={() => {}}
+      busy={false}
+      error="Couldn't create your account. Try again."
+    />
+  )
+};
+
+export const DarkCreateAccount: Story = {
+  name: "Create account (loading, dark)",
+  render: () => (
+    <div className="contents dark">
+      <Onboarding
+        mode="create"
+        onCreated={() => {}}
+        onRestored={() => {}}
+        onLink={() => {}}
+        busy={false}
+      />
+    </div>
+  )
+};
+
+export const DarkCreateAccountError: Story = {
+  name: "Create account (error, dark)",
+  render: () => (
+    <div className="contents dark">
+      <Onboarding
+        mode="create"
+        onCreated={() => {}}
+        onRestored={() => {}}
+        onLink={() => {}}
+        busy={false}
+        error="Couldn't create your account. Try again."
+      />
+    </div>
+  )
+};
+
 export const RecoveryKey: Story = {
   render: () => (
     <RecoveryKeyReveal
