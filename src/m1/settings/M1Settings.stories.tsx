@@ -381,9 +381,8 @@ const DEVICE_STORY_ENFORCEMENT: DeviceEnforcementPort = {
  * The Settings frame runs on the bundled engine: the names are the eight
  * curated presets the shell reports, with their indices in the shipped
  * `voices.bin`, because a story cannot load the model and stands in for its
- * answer. A phone has no model and no presets, so its row names the one voice it
- * has, the sealed service's, instead of offering a choice; this frame is the
- * desktop one.
+ * answer. A phone has no model and no presets, so it has no voice picker to
+ * show and renders no voice row; this frame is the desktop one.
  */
 const STORY_BUNDLED: SpeechOutput = {
   availability: async () => ({
