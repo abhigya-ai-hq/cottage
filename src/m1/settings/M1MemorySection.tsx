@@ -28,10 +28,10 @@ import { M1Button } from "../ui/M1Button";
 import { M1Textarea } from "../ui/M1Field";
 import {
   Panel,
+  SegmentedChoice,
   SettingRow,
   dangerAction,
   rowHint,
-  sectionNote,
   textAction
 } from "./settingsChrome";
 
@@ -50,6 +50,14 @@ const TOGGLE_STATUS_ID = "m1-settings-memory-toggle-status";
 const EDIT_INPUT_ID = "m1-settings-memory-edit-input";
 
 const DISABLED_ACTION = "disabled:text-m1-disabled-ink";
+
+const MEMORY_TOGGLE_OPTIONS: ReadonlyArray<{
+  readonly value: "off" | "on";
+  readonly label: string;
+}> = [
+  { value: "off", label: "Off" },
+  { value: "on", label: "On" }
+];
 
 function refusalMessage(reason: "blank" | "too-long", hadMemories: boolean): string {
   if (reason === "blank") {
@@ -82,8 +90,9 @@ export function M1MemorySection({ repository, storage, root }: M1MemorySectionPr
   const hasMemories = ready && memories.length > 0;
   const paragraph = formatMemoryParagraph(memories);
 
-  function toggle(): void {
-    if (writeMemoryEnabled(!enabled, storage, root)) {
+  function setEnabled(next: boolean): void {
+    if (next === enabled) return;
+    if (writeMemoryEnabled(next, storage, root)) {
       setToggleFailed(false);
     } else {
       setToggleFailed(true);
@@ -205,19 +214,15 @@ export function M1MemorySection({ repository, storage, root }: M1MemorySectionPr
             </span>
           }
         >
-          <M1Button
-            type="button"
-            role="switch"
-            aria-checked={enabled}
-            aria-labelledby={TOGGLE_LABEL_ID}
-            aria-describedby={TOGGLE_HINT_ID}
-            data-testid="m1-settings-memory-toggle"
-            variant={enabled ? "primary" : "secondary"}
-            size="md"
-            onClick={toggle}
-          >
-            {enabled ? "On" : "Off"}
-          </M1Button>
+          <SegmentedChoice
+            testId="m1-settings-memory-toggle"
+            labelId={TOGGLE_LABEL_ID}
+            descriptionId={TOGGLE_HINT_ID}
+            options={MEMORY_TOGGLE_OPTIONS}
+            value={enabled ? "on" : "off"}
+            onChange={(next) => setEnabled(next === "on")}
+            className="w-full"
+          />
         </SettingRow>
       </Panel>
 
@@ -283,14 +288,10 @@ export function M1MemorySection({ repository, storage, root }: M1MemorySectionPr
         )}
       </Panel>
 
-      <Panel>
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
-          <p className={sectionNote}>
-            Deleting a memory removes it from all your devices. Like a deleted chat, an encrypted
-            copy can remain on our servers.
-          </p>
-          {hasMemories && !editing ? (
-            confirmingClear ? (
+      {hasMemories && !editing ? (
+        <Panel>
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            {confirmingClear ? (
               <div
                 role="group"
                 aria-label="Clear all memories"
@@ -325,10 +326,10 @@ export function M1MemorySection({ repository, storage, root }: M1MemorySectionPr
               >
                 Clear all
               </button>
-            )
-          ) : null}
-        </div>
-      </Panel>
+            )}
+          </div>
+        </Panel>
+      ) : null}
 
       {actionError === null ? null : (
         <p aria-live="polite" data-testid="m1-settings-memory-action-error" className={rowHint}>

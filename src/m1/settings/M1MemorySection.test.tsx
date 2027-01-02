@@ -144,10 +144,16 @@ function hosts(root: ReactTestRenderer, testId: string): ReactTestInstance[] {
   );
 }
 
-function toggleOf(root: ReactTestRenderer): ReactTestInstance {
-  return root.root.find(
-    (node) => node.type === "button" && node.props["data-testid"] === "m1-settings-memory-toggle"
-  );
+function toggleGroup(root: ReactTestRenderer): ReactTestInstance {
+  return host(root, "m1-settings-memory-toggle");
+}
+
+function toggleOption(root: ReactTestRenderer, label: "On" | "Off"): ReactTestInstance {
+  const option = toggleGroup(root)
+    .findAll((node) => node.type === "button")
+    .find((node) => textContent(node) === label);
+  if (option === undefined) throw new Error(`missing ${label} memory toggle option`);
+  return option;
 }
 
 async function renderSection(
@@ -195,25 +201,29 @@ describe("the local memory switch", () => {
       fakeRepository().repository
     );
 
-    expect(toggleOf(root).props["aria-checked"]).toBe(true);
-    expect(textContent(toggleOf(root))).toBe("On");
+    expect(toggleGroup(root).props.role).toBe("radiogroup");
+    expect(toggleGroup(root).props["aria-labelledby"]).toBe("m1-settings-memory-toggle-label");
+    expect(toggleGroup(root).props["aria-describedby"]).toBe("m1-settings-memory-toggle-hint");
+    expect(JSON.stringify(root.toJSON())).not.toContain("Deleting a memory");
+    expect(toggleOption(root, "On").props["aria-checked"]).toBe(true);
+    expect(toggleOption(root, "Off").props["aria-checked"]).toBe(false);
 
     await act(async () => {
-      toggleOf(root).props.onClick();
+      toggleOption(root, "Off").props.onClick();
     });
     expect(storage.values.get(MEMORY_ENABLED_STORAGE_KEY)).toBe(
       JSON.stringify({ schema: 1, enabled: false })
     );
-    expect(toggleOf(root).props["aria-checked"]).toBe(false);
-    expect(textContent(toggleOf(root))).toBe("Off");
+    expect(toggleOption(root, "Off").props["aria-checked"]).toBe(true);
+    expect(toggleOption(root, "On").props["aria-checked"]).toBe(false);
 
     await act(async () => {
-      toggleOf(root).props.onClick();
+      toggleOption(root, "On").props.onClick();
     });
     expect(storage.values.get(MEMORY_ENABLED_STORAGE_KEY)).toBe(
       JSON.stringify({ schema: 1, enabled: true })
     );
-    expect(toggleOf(root).props["aria-checked"]).toBe(true);
+    expect(toggleOption(root, "On").props["aria-checked"]).toBe(true);
 
     root.unmount();
   });
@@ -227,10 +237,10 @@ describe("the local memory switch", () => {
     );
 
     await act(async () => {
-      toggleOf(root).props.onClick();
+      toggleOption(root, "Off").props.onClick();
     });
 
-    expect(toggleOf(root).props["aria-checked"]).toBe(true);
+    expect(toggleOption(root, "On").props["aria-checked"]).toBe(true);
     expect(storage.values.get(MEMORY_ENABLED_STORAGE_KEY)).toBe(
       JSON.stringify({ schema: 1, enabled: true })
     );
@@ -247,15 +257,15 @@ describe("the local memory switch", () => {
     const storage = fakeStorage(true);
     const target = new EventTarget();
     const root = await renderSection({ storage, root: target }, fakeRepository().repository);
-    expect(toggleOf(root).props["aria-checked"]).toBe(true);
+    expect(toggleOption(root, "On").props["aria-checked"]).toBe(true);
 
     act(() => {
       storage.values.set(MEMORY_ENABLED_STORAGE_KEY, JSON.stringify({ schema: 1, enabled: false }));
       target.dispatchEvent(new Event("cottage:memory-enabled"));
     });
 
-    expect(toggleOf(root).props["aria-checked"]).toBe(false);
-    expect(textContent(toggleOf(root))).toBe("Off");
+    expect(toggleOption(root, "On").props["aria-checked"]).toBe(false);
+    expect(toggleOption(root, "Off").props["aria-checked"]).toBe(true);
     root.unmount();
   });
 });
@@ -347,7 +357,7 @@ describe("the memory paragraph", () => {
       "Memories aren't available in this version."
     );
     expect(hosts(unavailable, "m1-settings-memory-edit")).toHaveLength(0);
-    expect(toggleOf(unavailable).props["aria-checked"]).toBe(true);
+    expect(toggleOption(unavailable, "On").props["aria-checked"]).toBe(true);
     unavailable.unmount();
   });
 
@@ -358,7 +368,7 @@ describe("the memory paragraph", () => {
       repo.repository
     );
 
-    expect(toggleOf(root).props["aria-checked"]).toBe(false);
+    expect(toggleOption(root, "Off").props["aria-checked"]).toBe(true);
     expect(
       textContent(root.root.find((node) => node.props.id === "m1-settings-memory-toggle-hint"))
     ).toBe("Existing memories stay until you delete them, and none are used while this is off.");
