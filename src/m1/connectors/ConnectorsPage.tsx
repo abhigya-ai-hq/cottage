@@ -75,18 +75,14 @@ function TileFace({
   id,
   name,
   state,
-  summary,
   trailing
 }: {
   id: string;
   name: string;
   state: string | null;
-  summary: string | null;
   trailing: ReactNode;
 }) {
   const needsAction = state === "Reconnect needed";
-  // A saved account writes its state. A catalog entry writes what it is for.
-  const secondary = state ?? summary;
   return (
     <>
       <ConnectorMark id={id} name={name} variant="housing" />
@@ -97,18 +93,15 @@ function TileFace({
         >
           {name}
         </span>
-        {secondary === null || secondary === "" ? null : (
+        {state === null || state === "" ? null : (
           <span
-            title={secondary}
+            title={state}
             className={cn(
-              "min-w-0 text-m1-xs leading-5",
-              // A summary truncates; a written state may wrap so the words stay
-              // readable at the narrowest tile.
-              state === null ? "truncate" : "text-pretty",
+              "min-w-0 text-pretty text-m1-xs leading-5",
               needsAction ? "text-m1-warning" : "text-m1-ink-2"
             )}
           >
-            {secondary}
+            {state}
           </span>
         )}
       </span>
@@ -124,7 +117,6 @@ function ConnectorTile({
   name,
   state,
   action,
-  summary,
   busy = false,
   buttonRef,
   onActivate,
@@ -135,7 +127,6 @@ function ConnectorTile({
   name: string;
   state: string | null;
   action: string | null;
-  summary: string | null;
   busy?: boolean;
   buttonRef?: (node: HTMLButtonElement | null) => void;
   onActivate?: () => void;
@@ -163,7 +154,7 @@ function ConnectorTile({
         {action}
       </button>
     );
-  const face = <TileFace id={id} name={name} state={state} summary={summary} trailing={trailing} />;
+  const face = <TileFace id={id} name={name} state={state} trailing={trailing} />;
   if (onActivate === undefined) {
     return (
       <div data-testid={testId} className={TILE_CLASS}>
@@ -426,7 +417,6 @@ export function ConnectorsPage({
                     name={name}
                     state={statusState(status)}
                     action={account === null ? null : busy ? "Disconnecting…" : "Disconnect"}
-                    summary={null}
                     busy={busy}
                     buttonRef={
                       account === null
@@ -469,7 +459,6 @@ export function ConnectorsPage({
                         name={entry.name}
                         state={state}
                         action={connectable ? "Connect" : null}
-                        summary={entry.summary}
                         buttonRef={
                           connectable
                             ? (node) => {
