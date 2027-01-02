@@ -245,7 +245,11 @@ test("a collapsed rail keeps a 44px way back", async ({ page }) => {
     });
 
     expect(measured, `${width}px`).not.toBeNull();
-    expect(measured!.labels).toEqual(["Search threads and commands", "Open sidebar"]);
+    expect(measured!.labels).toEqual([
+      "Search threads and commands",
+      "Open sidebar",
+      "Account and settings"
+    ]);
     // The rail is the 64px column; it is flush, so the icon column still
     // lands on x = 32 without a gutter or a card. The inner surface is 63px
     // because the 1px hairline sits inside the 64px box.

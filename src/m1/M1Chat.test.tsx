@@ -1827,7 +1827,8 @@ test("the header keeps one title and no duplicate new-chat action", async () => 
   const collapsedRail = root.root.findByProps({ "data-testid": "m1-sidebar-rail" });
   expect(collapsedRail.findAllByType("button").map((node) => node.props["aria-label"])).toEqual([
     "Search threads and commands",
-    "Open sidebar"
+    "Open sidebar",
+    "Account and settings"
   ]);
 
   await act(async () => {
