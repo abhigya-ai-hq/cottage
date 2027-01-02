@@ -8852,6 +8852,61 @@ test("a chat row closes the project page and opens that conversation", async () 
   root.unmount();
 });
 
+test("opening a project page leaves only that project selected in the rail", async () => {
+  const record = projectConversation("chat-a", "pilot", "Renewal clause 4.2");
+  const root = await render({
+    connect: async () => connection,
+    streamChat: fixtureStream,
+    storage: null,
+    conversationStorage: null,
+    history: projectHistory([record], [PROJECT_A]),
+    now: () => NOW
+  });
+  const toggle = root.root.findByProps({ "data-testid": "m1-sidebar-project-toggle" });
+  if (toggle.props["aria-expanded"] !== true) {
+    await act(async () => {
+      toggle.props.onClick();
+    });
+  }
+  expect(activeRowTitle(root)).toBe("Renewal clause 4.2");
+
+  await openProjectPage(root, "Pilot renewal");
+
+  expect(activeRowTitle(root)).toBe("");
+  const open = root.root.findByProps({ "data-testid": "m1-sidebar-project-open" });
+  expect(open.props["aria-current"]).toBe("page");
+  expect(open.props["data-active"]).toBe("true");
+  root.unmount();
+});
+
+test("starting a new thread in a project selects that project in the rail", async () => {
+  const record = projectConversation("chat-a", "pilot", "Renewal clause 4.2");
+  const root = await render({
+    connect: async () => connection,
+    streamChat: fixtureStream,
+    storage: null,
+    conversationStorage: null,
+    history: projectHistory([record], [PROJECT_A, PROJECT_B]),
+    now: () => NOW
+  });
+
+  await act(async () => {
+    root.root.findByProps({ "data-project-new-chat": "pilot" }).props.onClick();
+  });
+  await settle();
+
+  expect(activeRowTitle(root)).toBe("");
+  const open = root.root
+    .findAllByProps({ "data-testid": "m1-sidebar-project-open" })
+    .find((node) => node.props["aria-label"] === "Open project Pilot renewal");
+  expect(open?.props["aria-current"]).toBe("page");
+  expect(open?.props["data-active"]).toBe("true");
+  expect(
+    root.root.findByProps({ "data-testid": "m1-new-chat" }).props["aria-current"]
+  ).toBeUndefined();
+  root.unmount();
+});
+
 test("New chat on the project page closes it", async () => {
   const root = await render({
     connect: async () => connection,
