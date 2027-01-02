@@ -473,7 +473,8 @@ test("text size is stored per device and scales the document root", () => {
 
   const radios = group.findAllByProps({ role: "radio" });
   expect(radios.map((radio) => textContent(radio).trim())).toEqual(["Small", "Medium", "Large"]);
-  expect(radios.map((radio) => radio.props["aria-checked"])).toEqual([true, false, false]);
+  expect(radios.map((radio) => radio.props["aria-checked"])).toEqual([false, true, false]);
+  expect(target.style.fontSize).toBe("106.25%");
 
   // At rest the line describes the scope. A blocked store must not be reported
   // as saved before the first write.
@@ -557,7 +558,10 @@ test("changing the text size keeps the voice the reader chose", () => {
 
 test("a refused save still applies the size and says it will not survive a restart", () => {
   const blocked: M1PreferenceStorage = {
-    getItem: () => null,
+    getItem: (key) =>
+      key === M1_PREFERENCES_STORAGE_KEY
+        ? JSON.stringify({ schema: 1, textSize: "standard" })
+        : null,
     setItem: () => {
       throw new Error("quota");
     }
