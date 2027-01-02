@@ -447,6 +447,32 @@ test("applies theme changes without leaving the page", () => {
   root.unmount();
 });
 
+test("the selected segment carries the signal fill while unselected segments do not", () => {
+  const root = renderSettings();
+
+  for (const labelId of ["m1-settings-theme", "m1-settings-text-size", "m1-settings-tool-detail"]) {
+    const group = root.root
+      .findAllByProps({ role: "radiogroup" })
+      .find((node) => node.props["aria-labelledby"] === labelId);
+    expect(group).toBeDefined();
+    const radios = group?.findAllByProps({ role: "radio" }) ?? [];
+    const selected = radios.filter((radio) => radio.props["aria-checked"] === true);
+    expect(selected).toHaveLength(1);
+
+    const selectedClass: string = selected[0]?.props.className ?? "";
+    expect(selectedClass).toContain("bg-m1-signal");
+    expect(selectedClass).toContain("text-m1-on-signal");
+
+    for (const radio of radios.filter((node) => node.props["aria-checked"] !== true)) {
+      const className: string = radio.props.className ?? "";
+      expect(className).not.toContain("bg-m1-signal");
+      expect(className).not.toContain("text-m1-on-signal");
+    }
+  }
+
+  root.unmount();
+});
+
 test("text size is stored per device and scales the document root", () => {
   const storage = memoryPreferenceStorage();
   const target = memoryPreferenceRoot();

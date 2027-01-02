@@ -330,7 +330,11 @@ function SegmentedChoice<T extends string>({
               // fighting over the same pixel.
               "relative h-7 rounded-m1-xs text-m1-sm leading-4 transition-[background-color,color] duration-120 ease-m1-out after:absolute after:left-1/2 after:top-1/2 after:h-11 after:w-full after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-m1-signal-text focus-visible:ring-offset-1 focus-visible:ring-offset-m1-surface-2 disabled:pointer-events-none",
               active
-                ? "bg-m1-surface font-semibold text-m1-ink"
+                ? disabled
+                  ? // Disabled uses the disabled fill and ink; the signal fill
+                    // with muted disabled text would lose contrast.
+                    "bg-m1-disabled font-semibold text-m1-disabled-ink"
+                  : "bg-m1-signal font-semibold text-m1-on-signal"
                 : // A phone has no hover, so the press is the only cue this
                   // segment can give before the fill moves. The fill itself is
                   // the selected state, so the label darkens on press instead.
