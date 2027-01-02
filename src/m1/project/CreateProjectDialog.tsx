@@ -49,8 +49,9 @@ export function CreateProjectDialog({
   const [picking, setPicking] = useState(false);
   const [creating, setCreating] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  const hintId = useId();
-  const errorId = `${hintId}-error`;
+  const fieldId = useId();
+  const errorId = `${fieldId}-error`;
+  const pathHintId = `${fieldId}-path-hint`;
 
   // A fresh surface for each visit: a refused name should not be waiting the
   // next time the reader asks to create a project.
@@ -125,11 +126,6 @@ export function CreateProjectDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Create project"
-      description={
-        remoteAlias === null
-          ? "Give the project a name. A folder is optional."
-          : `Create a project on ${remoteAlias}.`
-      }
       side="center"
       width={448}
       returnFocusRef={returnFocusRef}
@@ -156,17 +152,17 @@ export function CreateProjectDialog({
         </div>
       }
     >
-      <div className="flex flex-col gap-5">
-        <div className="flex flex-col gap-1">
-          <label htmlFor={`${hintId}-name`} className="text-m1-sm font-medium text-m1-ink">
+      <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-2">
+          <label htmlFor={`${fieldId}-name`} className="text-m1-xs font-medium text-m1-ink-2">
             Project name
           </label>
           <input
             ref={inputRef}
-            id={`${hintId}-name`}
+            id={`${fieldId}-name`}
             type="text"
             data-testid="m1-create-project-name"
-            aria-describedby={shownError === null ? hintId : `${hintId} ${errorId}`}
+            aria-describedby={shownError === null ? undefined : errorId}
             maxLength={PROJECT_NAME_MAX_LENGTH}
             value={name}
             autoComplete="off"
@@ -177,25 +173,20 @@ export function CreateProjectDialog({
               event.preventDefault();
               void submit();
             }}
-            className="h-11 w-full min-w-0 rounded-m1-xs border border-m1-line-strong bg-m1-surface px-2 text-m1-sm font-medium text-m1-ink outline-none focus-visible:ring-2 focus-visible:ring-m1-signal-text md:h-8"
+            className="m1-field-input h-11 w-full min-w-0 sm:h-10"
           />
-          <p id={hintId} className="text-m1-xs leading-5 text-m1-ink-3">
-            {`Up to ${PROJECT_NAME_MAX_LENGTH} characters.`}
-          </p>
         </div>
 
         {remoteAlias !== null ? (
-          <div className="flex flex-col gap-1">
-            <label htmlFor={`${hintId}-path`} className="text-m1-sm font-medium text-m1-ink">
+          <div className="flex flex-col gap-2">
+            <label htmlFor={`${fieldId}-path`} className="text-m1-xs font-medium text-m1-ink-2">
               Folder on {remoteAlias}
             </label>
             <input
-              id={`${hintId}-path`}
+              id={`${fieldId}-path`}
               type="text"
               data-testid="m1-create-project-remote-path"
-              aria-describedby={
-                shownError === null ? `${hintId}-path-hint` : `${hintId}-path-hint ${errorId}`
-              }
+              aria-describedby={shownError === null ? pathHintId : `${pathHintId} ${errorId}`}
               value={remotePath}
               autoComplete="off"
               spellCheck={false}
@@ -206,51 +197,37 @@ export function CreateProjectDialog({
                 event.preventDefault();
                 void submit();
               }}
-              className="h-11 w-full min-w-0 rounded-m1-xs border border-m1-line-strong bg-m1-surface px-2 text-m1-sm font-medium text-m1-ink outline-none focus-visible:ring-2 focus-visible:ring-m1-signal-text md:h-8"
+              className="m1-field-input h-11 w-full min-w-0 sm:h-10"
             />
-            <p id={`${hintId}-path-hint`} className="text-m1-xs leading-5 text-m1-ink-3">
-              The absolute path to this project on {remoteAlias}, for example
-              /home/you/work/project.
+            <p id={pathHintId} className="text-m1-xs leading-5 text-m1-ink-3">
+              Absolute path, like /home/you/work/project.
             </p>
           </div>
         ) : remoteHostName !== null ? (
           <p className="text-m1-xs leading-5 text-m1-ink-3">
-            This project starts on {remoteHostName} without a folder. Choose its folder from the
-            thread if you need one.
+            Starts on {remoteHostName} without a folder. Add one later from the thread.
           </p>
-        ) : (
-          <div className="flex flex-col gap-1">
-            <p className="text-m1-sm font-medium text-m1-ink">Source folder</p>
-            {canChooseFolder ? (
-              <>
-                <button
-                  type="button"
-                  data-testid="m1-create-project-folder"
-                  disabled={picking || creating}
-                  onClick={() => void chooseFolder()}
-                  title={folder ?? undefined}
-                  className="m1-press flex min-h-11 w-full min-w-0 items-center gap-2 rounded-m1-xs border border-m1-line-strong bg-m1-surface px-2 text-left text-m1-sm font-medium text-m1-ink-2 hover:bg-m1-surface-2 hover:text-m1-ink disabled:pointer-events-none disabled:text-m1-disabled-ink md:min-h-8"
-                >
-                  <Folder className="h-3.5 w-3.5 shrink-0" aria-hidden="true" strokeWidth={1.75} />
-                  <span className="min-w-0 flex-1 truncate">
-                    {folder === null ? "Choose folder…" : projectNameFromFolder(folder)}
-                  </span>
-                  {folder === null ? null : (
-                    <span className="shrink-0 text-m1-xs leading-5 text-m1-ink-3">Change</span>
-                  )}
-                </button>
-                <p className="text-m1-xs leading-5 text-m1-ink-3">
-                  New chats in this project run in the folder. The path stays on this device.
-                </p>
-              </>
-            ) : (
-              <p className="text-m1-xs leading-5 text-m1-ink-3">
-                Folder choosing is available in the desktop app. The project still works without
-                one.
-              </p>
-            )}
+        ) : canChooseFolder ? (
+          <div className="flex flex-col gap-2">
+            <p className="text-m1-xs font-medium text-m1-ink-2">Folder</p>
+            <button
+              type="button"
+              data-testid="m1-create-project-folder"
+              disabled={picking || creating}
+              onClick={() => void chooseFolder()}
+              title={folder ?? undefined}
+              className="m1-field-input m1-press flex h-11 w-full min-w-0 cursor-pointer items-center gap-2 text-left hover:bg-m1-surface-2 disabled:pointer-events-none disabled:cursor-default disabled:text-m1-disabled-ink sm:h-10"
+            >
+              <Folder className="h-3.5 w-3.5 shrink-0" aria-hidden="true" strokeWidth={1.75} />
+              <span className="min-w-0 flex-1 truncate">
+                {folder === null ? "Choose folder…" : projectNameFromFolder(folder)}
+              </span>
+              {folder === null ? null : (
+                <span className="shrink-0 text-m1-xs leading-5 text-m1-ink-3">Change</span>
+              )}
+            </button>
           </div>
-        )}
+        ) : null}
 
         {shownError === null ? null : (
           <p

@@ -9137,7 +9137,38 @@ test("a folder this device cannot store leaves the created project behind", asyn
   root.unmount();
 });
 
-test("a browser offers no folder row", async () => {
+test("the desktop create dialog shows only the folder control", async () => {
+  const folderPicker: FolderPickerPort = { pick: async () => "/Projects/pilot-renewal" };
+  const root = await render({
+    connect: async () => connection,
+    streamChat: fixtureStream,
+    storage: new MemoryStorage(),
+    conversationStorage: null,
+    folderPicker,
+    history: projectHistory([], [PROJECT_A]),
+    now: () => NOW
+  });
+
+  await openProjectPicker(root);
+  await act(async () => {
+    root.root.findByProps({ "data-testid": "m1-project-picker-create" }).props.onClick();
+  });
+  await settle();
+
+  const dialog = root.root.findByProps({ "data-testid": "m1-create-project" });
+  expect(root.root.findAllByProps({ "data-testid": "m1-create-project-folder" })).toHaveLength(1);
+  expect(dialog.props["aria-describedby"]).toBeUndefined();
+  const text = visibleText(dialog);
+  expect(text).toContain("Folder");
+  expect(text).not.toContain("Source folder");
+  expect(text).not.toContain("optional");
+  expect(text).not.toContain("New chats in this project run");
+  expect(text).not.toContain("characters");
+
+  root.unmount();
+});
+
+test("a browser offers no folder row and its create dialog has no folder copy", async () => {
   const root = await render({
     connect: async () => connection,
     streamChat: fixtureStream,
@@ -9154,6 +9185,20 @@ test("a browser offers no folder row", async () => {
       return visibleText(node).includes("Open folder as project");
     })
   ).toBe(false);
+
+  await act(async () => {
+    root.root.findByProps({ "data-testid": "m1-project-picker-create" }).props.onClick();
+  });
+  await settle();
+
+  const dialog = root.root.findByProps({ "data-testid": "m1-create-project" });
+  expect(dialog.props["aria-describedby"]).toBeUndefined();
+  expect(root.root.findAllByProps({ "data-testid": "m1-create-project-folder" })).toHaveLength(0);
+  const text = visibleText(dialog).toLowerCase();
+  expect(text).not.toContain("folder");
+  expect(text).not.toContain("desktop app");
+  expect(text).not.toContain("optional");
+  expect(text).not.toContain("characters");
 
   root.unmount();
 });
