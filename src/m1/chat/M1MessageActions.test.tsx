@@ -142,6 +142,14 @@ test("a coarse pointer opens the actions from the turn's reveal state, not a med
   renderer.unmount();
 });
 
+test("hovering the turn makes the painted row clickable on a fine pointer", () => {
+  const renderer = create(<M1MessageActions text="A prompt" />);
+  const row = renderer.root.findByProps({ "data-testid": "m1-message-actions" });
+  expect(row.props.className).toContain("group-hover/turn:pointer-events-auto");
+  expect(row.props.className).toContain("group-hover/turn:translate-y-0");
+  renderer.unmount();
+});
+
 test("keyboard focus into the turn paints the row, pointer focus does not", () => {
   const renderer = create(<M1MessageActions text="A reply" />);
   const row = renderer.root.findByProps({ "data-testid": "m1-message-actions" });
