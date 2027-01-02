@@ -209,9 +209,9 @@ const THEME_OPTIONS: ReadonlyArray<{ value: M1SettingsTheme; label: string }> = 
 
 /** One label per stored step, in the order the record allows. */
 const TEXT_SIZE_LABELS: Readonly<Record<M1TextSize, string>> = {
-  standard: "Standard",
-  large: "Large",
-  larger: "Larger"
+  standard: "Small",
+  large: "Medium",
+  larger: "Large"
 };
 
 const TEXT_SIZE_OPTIONS: ReadonlyArray<{ readonly value: M1TextSize; readonly label: string }> =
