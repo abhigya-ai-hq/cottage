@@ -9809,9 +9809,10 @@ export function M1Chat({
           : history.syncStatus?.type === "Error"
             ? "error"
             : "pending";
-  // The account footer prints this line. Precedence is the connectivity
-  // model's: a real failure, then the quiet connection or local-only line,
-  // then the trust check, then sync.
+  // The account footer's rail mark and menu header use this tone; the expanded
+  // footer keeps the state in its accessible description. Precedence is the
+  // connectivity model's: a real failure, then the quiet connection or local-only
+  // line, then the trust check, then sync.
   const statusTone: "ok" | "pending" | "error" =
     accountNotice !== null
       ? "error"
@@ -9846,8 +9847,9 @@ export function M1Chat({
                     : syncedViaRelay
                       ? "Saved to your account"
                       : "Saving to your account";
-  // The footer prints the short label; the full diagnostic stays in the
-  // accessible name and tooltip so the notice slot remains its only visible home.
+  // The expanded footer hides the short label; the rail mark/menu and the full
+  // diagnostic keep it in the accessible description and tooltip so the notice
+  // slot remains its only visible home.
   const statusDetail =
     accountNotice ??
     connectivity?.detail ??

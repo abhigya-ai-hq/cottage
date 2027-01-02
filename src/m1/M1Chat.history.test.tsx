@@ -360,6 +360,7 @@ test("sync state is a quiet dot, not visible copy", async () => {
     "data-testid": "m1-account-status"
   });
   expect(disconnectedStatus.props["aria-label"]).toBe("Saving to your account");
+  expect(disconnectedStatus.props.className).toContain("sr-only");
   expect(visibleText(disconnected.root)).not.toContain("Synced");
   expect(visibleText(disconnected.root)).not.toContain("Saved threads");
   disconnected.unmount();
@@ -367,6 +368,7 @@ test("sync state is a quiet dot, not visible copy", async () => {
   const synced = await render(fakeHistory([record("conversation-a", "Alpha")], { type: "Synced" }));
   const syncedStatus = synced.root.findByProps({ "data-testid": "m1-account-status" });
   expect(syncedStatus.props["aria-label"]).toBe("Saved to your account");
+  expect(syncedStatus.props.className).toContain("sr-only");
   expect(visibleText(synced.root)).not.toContain("Synced");
   synced.unmount();
 });

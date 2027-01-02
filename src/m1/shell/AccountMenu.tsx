@@ -56,15 +56,16 @@ const dangerRowClass = cn(
  * dialog, help, and sign-out.
  *
  * The expanded menu has no identity row: the trigger above it already names the
- * account and its ambient state, so repeating them would duplicate content.
- * The collapsed rail trigger is an avatar and tone mark, so its menu carries the
- * identity and status header outside `role="menu"` and opens beside the rail.
- * Opening focuses the first destination: Plan when a plan callback exists,
- * otherwise Settings.
+ * account and its accessible description carries the ambient state, so
+ * repeating them would duplicate content. The collapsed rail trigger is an
+ * avatar and tone mark, so its menu carries the identity and status header
+ * outside `role="menu"` and opens beside the rail. Opening focuses the first
+ * destination: Plan when a plan callback exists, otherwise Settings.
  *
- * The trigger is the same footer button as before, so the email and ambient
- * sync line never move. The menu is a sibling of that trigger, anchored to the
- * footer's top edge, which keeps it out of the conversation list's scroll port.
+ * The trigger is the same footer button as before, so the email never moves and
+ * the expanded footer prints no ambient sync line. The menu is a sibling of
+ * that trigger, anchored to the footer's top edge, which keeps it out of the
+ * conversation list's scroll port.
  */
 export function M1AccountMenu({
   email,

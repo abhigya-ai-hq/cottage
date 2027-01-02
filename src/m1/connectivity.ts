@@ -375,10 +375,11 @@ export interface M1ConnectivityStatusLine {
  * "Waiting to sync": this module reports a lost path, not a finished one.
  *
  * Four surfaces read this, and all four follow the precedence above: the
- * footer status line (`statusLabel` / `statusTone` / `statusDetail` on
- * `M1AccountButton`), the Settings account line, the Settings data row's
- * storage label, and the colophon's `transcriptLabel`. None of them may print
- * "Waiting to sync" while this returns a line.
+ * footer's status surfaces (`statusLabel` / `statusTone` / `statusDetail` on
+ * `M1AccountButton`: accessible description when expanded, compact tone mark
+ * and menu header in the collapsed rail), the Settings account line, the
+ * Settings data row's storage label, and the colophon's `transcriptLabel`.
+ * None of them may print "Waiting to sync" while this returns a line.
  */
 export function m1ConnectivityStatusLine(
   state: M1ConnectivityState

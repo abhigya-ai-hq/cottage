@@ -743,9 +743,9 @@ export async function checkRelayAdmission(options: {
  * the workspace, so a blocked or down relay never pauses sync through a working
  * one. It is not ignored, though: retryable and unreachable relays stay pending
  * for the caller to retry, and blocked relays are returned in `blockedRelays`.
- * The caller surfaces them in the composer notice and the "Partly synced"
- * status line; a blocked relay must be resolved or removed from the
- * configuration. When no relay admits the owner, a blocked verdict outranks a
+ * The caller surfaces them in the composer notice and the account status
+ * surfaces; a blocked relay must be resolved or removed from the configuration.
+ * When no relay admits the owner, a blocked verdict outranks a
  * retryable or error one, because retrying cannot heal it. A dev shortcut is
  * attempted first when available, then the pass path for that relay.
  */

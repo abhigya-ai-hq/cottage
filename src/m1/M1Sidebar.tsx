@@ -208,8 +208,9 @@ export type M1SidebarProps = {
   accountEmail: string | null;
   /** The provider's avatar URL, when the session carried one. */
   accountImage?: string | null;
-  /** Trust + sync as one visible status line on the account footer. */
+  /** Trust + sync tone for the collapsed rail status mark and menu header. */
   statusTone: "ok" | "pending" | "error";
+  /** Trust + sync state for the rail mark/menu and footer accessible description. */
   statusLabel: string;
   /** Full diagnostic for the accessible name and tooltip; defaults to the label. */
   statusDetail?: string;
