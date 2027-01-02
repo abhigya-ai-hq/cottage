@@ -95,19 +95,19 @@ test("a tab is a route the browser can leave in one Back", async ({ page }) => {
   expect(await page.evaluate(() => location.pathname)).toBe("/iframe.html");
 });
 
-test("the skip link focuses the title without changing the tab", async ({ page }) => {
+test("the skip link focuses the section heading without changing the tab", async ({ page }) => {
   await openSettings(page);
   await page.getByTestId("m1-settings-tab-data").click();
   await expect(page).toHaveURL(/#data$/);
 
-  // The hash names the tab, so the skip control must focus the title rather
-  // than navigate to an anchor no tab owns.
+  // The hash names the tab, so the skip control must focus the section heading
+  // rather than navigate to an anchor no tab owns.
   await page.getByTestId("m1-skip-link").focus();
   await page.keyboard.press("Enter");
 
   await expect(page).toHaveURL(/#data$/);
   await expect(page.getByTestId("m1-settings-tab-data")).toHaveAttribute("aria-current", "page");
-  expect(await page.evaluate(() => document.activeElement?.id)).toBe("m1-settings-title");
+  expect(await page.evaluate(() => document.activeElement?.id)).toBe("m1-settings-data");
 });
 
 test("Back returns to the chat, restores focus, and lets Forward reopen", async ({ page }) => {

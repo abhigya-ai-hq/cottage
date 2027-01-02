@@ -1426,15 +1426,8 @@ export function M1SettingsPage({
   const shownTab = visibleSettingsTab(tab, permissionsAvailable);
   const [exportOpen, setExportOpen] = useState(initialExportOpen);
   const [deleteOpen, setDeleteOpen] = useState(initialDeleteOpen);
-  const headingRef = useRef<HTMLHeadingElement>(null);
   /** The tab the last effect saw, so a tab change can move focus on compact. */
   const focusedTabRef = useRef(shownTab);
-
-  // The page is the surface, so focus starts on its title rather than on a
-  // close control the page does not have. A screen reader announces the page.
-  useEffect(() => {
-    headingRef.current?.focus();
-  }, []);
 
   // On compact the sections live in the drawer, which closes when a tab is
   // chosen. Focus follows the choice to the new tab's heading instead of
@@ -1517,20 +1510,6 @@ export function M1SettingsPage({
         ) : null}
 
         <div className="mx-auto flex w-full max-w-[720px] flex-col gap-6 px-4 py-6 md:px-8 md:py-8">
-          <header className="flex flex-col gap-1">
-            <h1
-              ref={headingRef}
-              id="m1-settings-title"
-              tabIndex={-1}
-              className="font-sans text-m1-heading font-semibold tracking-[-0.015em] text-m1-ink focus:outline-none focus-visible:!outline-none"
-            >
-              Settings
-            </h1>
-            <p className="text-m1-xs leading-5 text-m1-ink-2">
-              Preferences for this account and device.
-            </p>
-          </header>
-
           <div className="flex flex-col gap-6">
             {shownTab === "appearance" ? (
               <Section

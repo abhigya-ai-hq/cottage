@@ -4,9 +4,9 @@ import { cn } from "@/utils/utils";
 /**
  * The shapes every settings surface draws with. The page and the sections it
  * hosts share these so a row cannot be one size in Data and another in
- * Connections. Settings is the documented 22/15/13 scale exception: the page
- * title is 22 px, a section heading and a row label are 15 px, and a hint is
- * 13 px. Hierarchy comes from weight and spacing, never a fourth size.
+ * Connections. Settings is the documented 15/13 scale exception: a section
+ * heading and a row label are 15 px, and a hint is 13 px. Hierarchy comes
+ * from weight and spacing, never a fourth size.
  */
 
 export const sectionHeading =
