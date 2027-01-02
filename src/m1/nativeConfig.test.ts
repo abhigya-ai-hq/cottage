@@ -146,7 +146,7 @@ test("the hidden window keeps its WebKit renderer awake", () => {
   expect(macos.app.windows[0]?.backgroundThrottling).toBe("disabled");
 });
 
-test("every capability allows opening the deployed app origin", () => {
+test("every capability allows opening the deployed app and legal origins", () => {
   for (const name of ["default.json", "mobile-ios.json", "mobile-android.json"]) {
     const capability = readJson<Capability>(`capabilities/${name}`);
     const opener = capability.permissions.find(
@@ -159,6 +159,7 @@ test("every capability allows opening the deployed app origin", () => {
         ? (opener.allow ?? []).map((entry) => entry.url)
         : [];
     expect(urls).toContain("https://app.cottage.abhigya.ai/*");
+    expect(urls).toContain("https://cottage.abhigya.ai/*");
     expect(urls).not.toContain("https://*.cottage.ai/*");
     expect(urls).not.toContain("https://*/*");
     expect(urls).not.toContain("*");
