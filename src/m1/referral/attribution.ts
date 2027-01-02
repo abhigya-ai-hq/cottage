@@ -2,11 +2,18 @@ import type { BillingClaimReferralResult, BillingPort } from "@/ports/billing";
 
 export const REFERRAL_PARAM = "ref";
 const REFERRAL_CODE = /^[A-Za-z0-9_-]{1,64}$/;
-const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/;
+
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) return true;
+  }
+  return false;
+}
 
 /** URL-safe, bounded, trimmed, and case-sensitive. */
 export function parseReferralCode(raw: unknown): string | null {
-  if (typeof raw !== "string" || CONTROL_CHARS.test(raw)) return null;
+  if (typeof raw !== "string" || hasControlChar(raw)) return null;
   const trimmed = raw.trim();
   return REFERRAL_CODE.test(trimmed) ? trimmed : null;
 }
