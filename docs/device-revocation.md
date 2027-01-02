@@ -60,8 +60,8 @@ bound OwnerId; the client treats the signed bytes as opaque.
 - Re-linking a removed install must mint a **new** device key. Reusing the
   stored key keeps the tombstoned `deviceId`; the old row stays revoked and the
   new row is appended.
-- "Sign out all other sessions" lists sessions and revokes every non-current
-  row.
+- The native Sessions sheet lists sign-in sessions and can revoke every
+  non-current row.
 - The native shell holds the session token, but the device key lives in the
   webview. The webview prepares the authenticated request; the shell only
   forwards the HTTP call with the bearer token.

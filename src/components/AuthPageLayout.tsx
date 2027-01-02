@@ -70,7 +70,7 @@ const DEFAULT_DESCRIPTION = "mt-2 max-w-[42ch] text-pretty text-m1-body text-m1-
 /**
  * Router-free auth page shell shared by every pre-chat screen.
  *
- * The M1 entry points (webview sign-in, `/device`, `/sessions`, and Storybook)
+ * The M1 entry points (webview sign-in, `/device`, and Storybook)
  * are mounted before or outside the TanStack router, so this layout uses plain
  * anchors instead of router links. The wordmark is a lockup, not a link: the app
  * is a single document and nothing on this screen may reload the webview. Only
@@ -78,7 +78,7 @@ const DEFAULT_DESCRIPTION = "mt-2 max-w-[42ch] text-pretty text-m1-body text-m1-
  *
  * `split` is a threshold, not a decoration: a sand panel carries the product
  * statement and the form sits on paper beside it. It is used only by sign-in;
- * device approval, devices, and unconfigured builds are tasks, so they stay on
+ * device approval and unconfigured builds are tasks, so they stay on
  * the centered column with a top anchor instead of a vertically centered card.
  */
 export function AuthPageLayout({

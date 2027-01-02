@@ -35,7 +35,7 @@ test("reads /plan and its trailing slash", () => {
 });
 
 test("every other path is the chat, including a plan subpath", () => {
-  for (const pathname of ["/", "/device", "/sessions", "/plan/export", "/plan-old", "/settings"]) {
+  for (const pathname of ["/", "/device", "/other", "/plan/export", "/plan-old", "/settings"]) {
     expect(parsePlanEntry({ pathname })).toEqual({ open: false });
   }
 });

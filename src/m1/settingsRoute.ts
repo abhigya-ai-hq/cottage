@@ -2,8 +2,8 @@
  * The one in-app route: `/settings`.
  *
  * The app has no router. Entry selection reads the pathname before React
- * mounts (`/sessions`, `/device`), and this module does the same for the
- * settings page, then keeps the address bar in step with in-app navigation.
+ * mounts (`/device`), and this module does the same for the settings page,
+ * then keeps the address bar in step with in-app navigation.
  * Nothing here reloads the document or mounts a routing library.
  *
  * History is a stack, not a toggle. Opening pushes one entry; leaving goes
@@ -58,7 +58,7 @@ function isSettingsState(state: unknown): boolean {
   return typeof state === "object" && state !== null && (state as RouteState).m1 === "settings";
 }
 
-/** `/settings/` is the same route as `/settings`, as it is for `/sessions`. */
+/** `/settings/` is the same route as `/settings`. */
 function normalizedPath(pathname: string): string {
   return pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
 }

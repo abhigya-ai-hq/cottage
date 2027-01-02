@@ -47,7 +47,7 @@ test("reads /settings, its trailing slash, and a section anchor", () => {
 });
 
 test("every other path is the chat, including a settings subpath", () => {
-  for (const pathname of ["/", "/device", "/sessions", "/settings/export", "/settings-old"]) {
+  for (const pathname of ["/", "/device", "/other", "/settings/export", "/settings-old"]) {
     expect(parseSettingsEntry({ pathname, hash: "#data" })).toEqual({
       open: false,
       anchor: null

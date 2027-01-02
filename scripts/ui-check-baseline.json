@@ -58,10 +58,6 @@
     "count": 2,
     "values": ["4px"]
   },
-  "margin-spacing|src/m1/Sessions.tsx": {
-    "count": 6,
-    "values": ["2px", "8px"]
-  },
   "margin-spacing|src/m1/ui/M1Field.tsx": {
     "count": 3,
     "values": ["6px"]

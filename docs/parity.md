@@ -207,8 +207,9 @@ through an intent the user confirms.
   absent realm has nothing to press rather than a disabled control that hints at
   a capability it will never have.
 - **Sessions and devices are different surfaces.** A session is a sign-in; the
-  native sheet (labelled **Sessions**) lists and revokes the same sign-ins the
-  web `/sessions` page shows, with the token staying in Rust. The same sheet
+  native sheet (labelled **Sessions**) lists and revokes the account's sign-ins,
+  with the token staying in Rust. The web has no separate session list: device
+  management lives in the in-app Devices destination. The native sheet also
   shows the locally synced Evolu device table; it is display-only. Device
   management remains web-only (`devices.manage`), and native device management
   is a separate decision. Native can link a device but cannot remove a

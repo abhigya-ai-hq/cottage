@@ -50,7 +50,7 @@ export function DeviceLinkNotice({
   readonly unverifiedDeviceIds: readonly string[];
   /** Raw row count, so three anonymous rows do not read as one. */
   readonly unverifiedCount: number;
-  /** Web only: opens the Devices page. Native has no equivalent route yet. */
+  /** Opens the in-app Devices destination. */
   readonly onReviewDevices?: () => void;
 }) {
   const signature = deviceSignature(newDevices, unverifiedDeviceIds);

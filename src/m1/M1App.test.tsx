@@ -65,6 +65,7 @@ import {
   deviceKeyStorageKey,
   loadOrCreateDeviceKey
 } from "./device";
+import { DEVICE_BASELINE_VERSION, saveDeviceBaseline } from "./deviceBaseline";
 import type { M1Connection } from "./inference";
 import type { ConversationHistoryRepository } from "./evoluConversations";
 import type { MemoryRecord } from "./memory/types";
@@ -5641,29 +5642,17 @@ test("the device cap opens the devices screen and clears after a retry", async (
   );
   expect(mints).toBe(1);
 
-  // The way out of the cap is another screen; the notice must open it. Only
-  // `window.open` is stubbed, and only for the synchronous click: a full DOM
-  // here would make every other browser-facing effect in the shell reachable.
+  // The way out of the cap is the in-app Devices destination; the notice opens
+  // it without leaving the document.
   const manage = buttonContaining(root, "Manage devices");
   expect(manage).toBeDefined();
-  const globals = globalThis as { window?: unknown };
-  const previousWindow = globals.window;
-  const opened: string[] = [];
-  globals.window = {
-    open: (url: string) => {
-      opened.push(url);
-      return null;
-    }
-  };
-  try {
-    act(() => {
-      manage?.props.onClick();
-    });
-  } finally {
-    if (previousWindow === undefined) delete globals.window;
-    else globals.window = previousWindow;
-  }
-  expect(opened).toEqual(["/sessions"]);
+  await act(async () => {
+    manage?.props.onClick();
+  });
+  await pollUntil(
+    () => root.root.findAllByProps({ "data-testid": "m1-hosts-page" }).length === 1,
+    "the Devices destination"
+  );
   expect(mints).toBe(1);
 
   // Still at the cap until a device is removed: the bar stays, and it carries
@@ -5682,6 +5671,77 @@ test("the device cap opens the devices screen and clears after a retry", async (
     () => seen.some((urls) => urls.length === 1 && urls[0]?.includes("/dc1.")),
     "the certified runtime"
   );
+  root.unmount();
+});
+
+test("Review devices opens the in-app Devices destination", async () => {
+  const secret = fixedBytes(66);
+  const values = createMemoryAccountSecretKeyValueStore();
+  await createAccountSecretStore(values, "user-a").save(recordFor("user-a", secret));
+
+  const localRecord = createDeviceKeyRecord(
+    "user-a",
+    secret,
+    () => new Date("2026-01-02T09:00:00.000Z")
+  );
+  values.set(deviceKeyStorageKey("user-a"), localRecord);
+  const linkedRecord = createDeviceKeyRecord(
+    "user-a",
+    secret,
+    () => new Date("2026-11-29T09:00:00.000Z")
+  );
+  const linkedRow = {
+    id: "linked-row",
+    deviceId: linkedRecord.deviceId,
+    publicKey: linkedRecord.publicKey,
+    credential: linkedRecord.credential,
+    signedAt: linkedRecord.createdAt,
+    label: "Chrome on macOS",
+    revokedAt: null,
+    createdAt: linkedRecord.createdAt,
+    updatedAt: null,
+    isDeleted: null,
+    ownerId: "owner"
+  } as unknown as DeviceRow;
+  await saveDeviceBaseline(values, {
+    version: DEVICE_BASELINE_VERSION,
+    userId: "user-a",
+    initializedAt: "2026-01-01T00:00:00.000Z",
+    deviceIds: [localRecord.deviceId]
+  });
+
+  const root = await renderM1App({
+    auth: accountAuth("user-a", {}),
+    connect: async () => connection,
+    streamChat: fixtureStream,
+    digestStorage: null,
+    createAccountSecretKeyValueStore: () => values,
+    envelopeClient: memoryEnvelopeClient(),
+    checkAdmission: async () => ({ status: "admitted", mode: "pass" }),
+    relayReady: () => true,
+    relayWsUrl: "ws://127.0.0.1:4400/",
+    relayConfigError: null,
+    acquireRuntime: async (appOwner) => {
+      const device = deviceEvolu(appOwner, [linkedRow]);
+      return { runtime: fakeRuntime(device.evolu), release: () => {} };
+    }
+  });
+
+  await pollUntil(
+    () => root.root.findAllByProps({ "data-testid": "m1-device-link-notice" }).length === 1,
+    "the new-device notice"
+  );
+  const review = root.root.findByProps({ "data-testid": "m1-device-link-notice-review" });
+  expect(visibleText(review)).toContain("Review devices");
+
+  await act(async () => {
+    review.props.onClick();
+  });
+  await pollUntil(
+    () => root.root.findAllByProps({ "data-testid": "m1-hosts-page" }).length === 1,
+    "the Devices destination"
+  );
+  expect(screenText(root)).toContain("This device");
   root.unmount();
 });
 

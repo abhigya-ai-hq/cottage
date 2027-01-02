@@ -194,7 +194,7 @@ import { WorkspaceResetDialog } from "./WorkspaceResetDialog";
 import { RESET_SUCCEEDED_CREATE_FAILED_COPY, resetErrorMessage } from "./workspaceResetCopy";
 import { RemovedDeviceScreen } from "./RemovedDeviceScreen";
 import { DeviceLinkNotice } from "./DeviceLinkNotice";
-import { openSessions } from "./overlays/openSessions";
+import { openDevices } from "./hosts/devicesEntry";
 import { createLinkClient, type LinkClient } from "./link/client";
 import { AddDeviceScreen } from "./link/AddDeviceScreen";
 import { LinkDeviceScreen } from "./link/LinkDeviceScreen";
@@ -297,12 +297,12 @@ function focusableWithin(container: HTMLElement | null): HTMLElement[] {
 }
 
 /**
- * Keeps Tab inside a modal region, the `M1Sheet` and `Sessions` rule.
+ * Keeps Tab inside a modal region.
  * `indexOf` returns -1 both when focus is outside the region and when it is on
  * the region itself, so both wrap.
  *
- * This is the third copy of the rule, after `M1Sheet` and `Sessions`. The
- * follow-up is one shared focus-trap primitive; do not add a fourth copy.
+ * This is the second copy of the rule, after `M1Sheet`. The follow-up is one
+ * shared focus-trap primitive; do not add another copy.
  */
 function trapTabKey(event: KeyboardEvent<HTMLElement>, container: HTMLElement | null): void {
   if (event.key !== "Tab" || container === null) return;
@@ -883,7 +883,7 @@ function SlowNotice({
 /**
  * A destructive reset behind an explicit confirmation.
  *
- * The confirmation is inline, the `Sessions` device-revoke pattern: the trigger
+ * The confirmation is inline, the device-revoke pattern: the trigger
  * is replaced by a `role="alertdialog"` region that names what is lost, moves
  * focus to the safe choice, traps Tab, and returns focus to the trigger when it
  * closes. Radix portals cannot mount in `react-test-renderer`, so the same
@@ -2592,8 +2592,8 @@ export function M1App({
     setAdmission((current) => (current.status === "admitted" ? current : { status: "checking" }));
     setAdmissionAttempt((attempt) => attempt + 1);
   }, [authUserId]);
-  // Registration is a security side effect, not a visible panel. The account
-  // menu links to /sessions for management.
+  // Registration is a security side effect, not a visible panel. Device
+  // notices link to the Devices destination for management.
   const ownerAccountSecret = ownerView.status === "ready" ? ownerView.accountSecret : null;
   // Raw machine id stays in memory only; the synced row receives the opaque
   // account-scoped derivation.
@@ -3016,8 +3016,8 @@ export function M1App({
 
   // A new verified device reaches this install only through the synced device
   // query. The hook persists the new ids before it returns them, so the bar is
-  // shown once and a reload does not repeat it. The Devices page is web-only
-  // here: the native build has no route that reads this browser's device table.
+  // shown once and a reload does not repeat it. Reviewing opens the in-app
+  // Devices destination, which every shell mounts.
   const deviceNotice =
     device.status === "ready" &&
     authUserId !== null &&
@@ -3027,7 +3027,7 @@ export function M1App({
         newDevices={device.newDevices}
         unverifiedDeviceIds={device.unverifiedDeviceIds}
         unverifiedCount={device.unverifiedCount}
-        {...(nativeSignIn === undefined ? { onReviewDevices: openSessions } : {})}
+        onReviewDevices={openDevices}
       />
     ) : null;
 
@@ -5152,7 +5152,7 @@ export function M1App({
           busy,
           onAction: (action) => {
             if (action === "manage-devices") {
-              openSessions();
+              openDevices();
               return;
             }
             if (action === "relink") {
