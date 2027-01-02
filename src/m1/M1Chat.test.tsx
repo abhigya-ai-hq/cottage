@@ -8852,6 +8852,61 @@ test("a chat row closes the project page and opens that conversation", async () 
   root.unmount();
 });
 
+test("opening a project page leaves only that project selected in the rail", async () => {
+  const record = projectConversation("chat-a", "pilot", "Renewal clause 4.2");
+  const root = await render({
+    connect: async () => connection,
+    streamChat: fixtureStream,
+    storage: null,
+    conversationStorage: null,
+    history: projectHistory([record], [PROJECT_A]),
+    now: () => NOW
+  });
+  const toggle = root.root.findByProps({ "data-testid": "m1-sidebar-project-toggle" });
+  if (toggle.props["aria-expanded"] !== true) {
+    await act(async () => {
+      toggle.props.onClick();
+    });
+  }
+  expect(activeRowTitle(root)).toBe("Renewal clause 4.2");
+
+  await openProjectPage(root, "Pilot renewal");
+
+  expect(activeRowTitle(root)).toBe("");
+  const open = root.root.findByProps({ "data-testid": "m1-sidebar-project-open" });
+  expect(open.props["aria-current"]).toBe("page");
+  expect(open.props["data-active"]).toBe("true");
+  root.unmount();
+});
+
+test("starting a new thread in a project selects that project in the rail", async () => {
+  const record = projectConversation("chat-a", "pilot", "Renewal clause 4.2");
+  const root = await render({
+    connect: async () => connection,
+    streamChat: fixtureStream,
+    storage: null,
+    conversationStorage: null,
+    history: projectHistory([record], [PROJECT_A, PROJECT_B]),
+    now: () => NOW
+  });
+
+  await act(async () => {
+    root.root.findByProps({ "data-project-new-chat": "pilot" }).props.onClick();
+  });
+  await settle();
+
+  expect(activeRowTitle(root)).toBe("");
+  const open = root.root
+    .findAllByProps({ "data-testid": "m1-sidebar-project-open" })
+    .find((node) => node.props["aria-label"] === "Open project Pilot renewal");
+  expect(open?.props["aria-current"]).toBe("page");
+  expect(open?.props["data-active"]).toBe("true");
+  expect(
+    root.root.findByProps({ "data-testid": "m1-new-chat" }).props["aria-current"]
+  ).toBeUndefined();
+  root.unmount();
+});
+
 test("New chat on the project page closes it", async () => {
   const root = await render({
     connect: async () => connection,
@@ -9190,7 +9245,38 @@ test("a folder this device cannot store leaves the created project behind", asyn
   root.unmount();
 });
 
-test("a browser offers no folder row", async () => {
+test("the desktop create dialog shows only the folder control", async () => {
+  const folderPicker: FolderPickerPort = { pick: async () => "/Projects/pilot-renewal" };
+  const root = await render({
+    connect: async () => connection,
+    streamChat: fixtureStream,
+    storage: new MemoryStorage(),
+    conversationStorage: null,
+    folderPicker,
+    history: projectHistory([], [PROJECT_A]),
+    now: () => NOW
+  });
+
+  await openProjectPicker(root);
+  await act(async () => {
+    root.root.findByProps({ "data-testid": "m1-project-picker-create" }).props.onClick();
+  });
+  await settle();
+
+  const dialog = root.root.findByProps({ "data-testid": "m1-create-project" });
+  expect(root.root.findAllByProps({ "data-testid": "m1-create-project-folder" })).toHaveLength(1);
+  expect(dialog.props["aria-describedby"]).toBeUndefined();
+  const text = visibleText(dialog);
+  expect(text).toContain("Folder");
+  expect(text).not.toContain("Source folder");
+  expect(text).not.toContain("optional");
+  expect(text).not.toContain("New chats in this project run");
+  expect(text).not.toContain("characters");
+
+  root.unmount();
+});
+
+test("a browser offers no folder row and its create dialog has no folder copy", async () => {
   const root = await render({
     connect: async () => connection,
     streamChat: fixtureStream,
@@ -9207,6 +9293,20 @@ test("a browser offers no folder row", async () => {
       return visibleText(node).includes("Open folder as project");
     })
   ).toBe(false);
+
+  await act(async () => {
+    root.root.findByProps({ "data-testid": "m1-project-picker-create" }).props.onClick();
+  });
+  await settle();
+
+  const dialog = root.root.findByProps({ "data-testid": "m1-create-project" });
+  expect(dialog.props["aria-describedby"]).toBeUndefined();
+  expect(root.root.findAllByProps({ "data-testid": "m1-create-project-folder" })).toHaveLength(0);
+  const text = visibleText(dialog).toLowerCase();
+  expect(text).not.toContain("folder");
+  expect(text).not.toContain("desktop app");
+  expect(text).not.toContain("optional");
+  expect(text).not.toContain("characters");
 
   root.unmount();
 });

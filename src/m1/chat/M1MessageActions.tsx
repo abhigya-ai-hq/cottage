@@ -149,7 +149,7 @@ export function M1MessageActions({
         // when its body is tapped, and that is what opens this row there.
         // The controls are 16px apart, not 4: each paints a 28px box with a
         // 44px hit area, and a tighter gap makes adjacent targets overlap.
-        "group/actions pointer-events-none flex h-7 translate-y-1 items-center gap-4 transition-transform duration-120 ease-m1-out group-hover/turn:translate-y-0 group-has-[:focus-visible]/turn:translate-y-0 " +
+        "group/actions pointer-events-none flex h-7 translate-y-1 items-center gap-4 transition-transform duration-120 ease-m1-out group-hover/turn:pointer-events-auto group-hover/turn:translate-y-0 group-has-[:focus-visible]/turn:translate-y-0 " +
           REVEALED_ON_TURN,
         revealed && "pointer-events-auto translate-y-0",
         className

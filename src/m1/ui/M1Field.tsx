@@ -12,8 +12,8 @@ export interface M1FieldProps extends Omit<React.InputHTMLAttributes<HTMLInputEl
   size?: "sm" | "md";
   /**
    * `boxed` is the default outline field. `rule` is the printed paper form:
-   * a single bottom rule, no box, uppercase micro label, and the rule itself
-   * as the focus indicator. Used by the auth gate.
+   * a single bottom rule, no box, sentence-case body label, and the rule
+   * itself as the focus indicator. Used by the auth gate.
    */
   variant?: "boxed" | "rule";
   containerClassName?: string;
@@ -76,7 +76,7 @@ function FieldChrome({
     <label
       htmlFor={fieldId}
       className={`mb-1.5 block font-medium ${
-        variant === "rule" ? "text-m1-2xs uppercase text-m1-ink-3" : "text-m1-xs text-m1-ink-2"
+        variant === "rule" ? "text-m1-body text-m1-ink-2" : "text-m1-xs text-m1-ink-2"
       }`}
     >
       {label}
@@ -106,7 +106,7 @@ function FieldChrome({
       {hintId ? (
         <p
           id={hintId}
-          className={`mt-1.5 text-m1-ink-3 ${variant === "rule" ? "text-m1-2xs" : "text-m1-xs"}`}
+          className={`mt-1.5 text-m1-ink-3 ${variant === "rule" ? "text-m1-sm" : "text-m1-xs"}`}
         >
           {hint}
         </p>

@@ -76,8 +76,8 @@ only the projects saved on it, above the composer.
   and capped at the store's limit.
 - On local desktop, choosing a source folder is required. Until a folder is
   chosen, the create action is disabled and does not submit. A chosen folder
-  fills an empty name from its basename. Browser and phone explain that folder
-  choosing is desktop-only and still create a named project without a folder.
+  fills an empty name from its basename. Browser and phone still create a
+  named project without a folder.
 - On a remote host, the dialog asks for a required absolute folder path on that
   host (must start with `/`) instead of a native folder picker.
 - Creating writes the project row first. A folder that cannot be stored removes

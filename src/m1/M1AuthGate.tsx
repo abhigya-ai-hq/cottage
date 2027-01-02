@@ -303,7 +303,7 @@ const TextButton = forwardRef<
       aria-label={ariaLabel}
       aria-expanded={ariaExpanded}
       aria-controls={ariaControls}
-      className={`inline-flex items-center justify-start rounded-m1-xs text-m1-sm font-medium text-m1-ink-3 underline decoration-m1-ink-3 decoration-1 underline-offset-4 transition-colors duration-120 ease-m1-out hover:text-m1-ink hover:decoration-m1-ink disabled:text-m1-disabled-ink ${
+      className={`inline-flex items-center justify-start rounded-m1-xs text-m1-body font-medium text-m1-ink-3 underline decoration-m1-ink-3 decoration-1 underline-offset-4 transition-colors duration-120 ease-m1-out hover:text-m1-ink hover:decoration-m1-ink disabled:text-m1-disabled-ink ${
         size === "sm" ? "min-h-6 [@media(hover:none)]:min-h-11" : "min-h-11"
       }`}
     >
@@ -318,7 +318,7 @@ function EmailChip({ email }: { email: string }) {
     <p
       id={EMAIL_CHIP_ID}
       data-testid="m1-auth-email-chip"
-      className="max-w-full text-m1-sm font-medium leading-5 text-m1-ink-2 underline decoration-m1-line decoration-1 underline-offset-4"
+      className="max-w-full text-m1-body font-medium leading-6 text-m1-ink-2 underline decoration-m1-line decoration-1 underline-offset-4"
     >
       <span className="block truncate">{email}</span>
     </p>
@@ -328,10 +328,7 @@ function EmailChip({ email }: { email: string }) {
 /** The rule between the email action and the one alternate door. */
 function OrDivider() {
   return (
-    <div
-      aria-hidden="true"
-      className="flex items-center gap-3 font-mono text-m1-2xs uppercase text-m1-ink-3"
-    >
+    <div aria-hidden="true" className="flex items-center gap-3 text-m1-sm text-m1-ink-3">
       <span className="h-px flex-1 bg-m1-line" />
       <span>or</span>
       <span className="h-px flex-1 bg-m1-line" />
@@ -457,18 +454,17 @@ function AuthLoadingSkeleton() {
       variant="split"
       testId="m1-auth-state-loading"
       title="Sign in"
-      eyebrow="Welcome back"
-      align="center"
+      footerAlign="center"
     >
       <div role="status" aria-live="polite" className="grid gap-5">
         <span className="m1-sr-only">Restoring your session</span>
         <ProgressLine />
         <div aria-hidden="true" className="grid gap-4 motion-safe:animate-pulse">
           <div className="grid gap-1.5">
-            <div className="h-3 w-16 rounded-m1-sm bg-m1-surface-2" />
-            <div className="h-11 rounded-m1-md bg-m1-surface-2 sm:h-10" />
+            <div className="h-4 w-16 rounded-m1-sm bg-m1-surface-2" />
+            <div className="h-[3.375rem] rounded-m1-md bg-m1-surface-2" />
           </div>
-          <div className="h-11 rounded-m1-md bg-m1-surface-2 sm:h-10" />
+          <div className="h-[3.375rem] rounded-m1-md bg-m1-surface-2" />
         </div>
       </div>
     </AuthPageLayout>
@@ -1027,8 +1023,7 @@ export function M1AuthGate({
       variant="split"
       testId="m1-auth-state-signed-out"
       title={title}
-      eyebrow={step === "create" ? undefined : "Welcome back"}
-      align="center"
+      footerAlign="center"
     >
       <div className="grid gap-6">
         {message && <Message>{message}</Message>}
@@ -1179,7 +1174,7 @@ export function M1AuthGate({
             type="submit"
             size="lg"
             disabled={pending || googlePending}
-            className="w-full h-11 text-m1-body sm:h-11"
+            className="h-[3.375rem] w-full text-m1-body sm:h-[3.375rem]"
             aria-label={submitLabel}
           >
             {pending ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : null}
@@ -1211,7 +1206,7 @@ export function M1AuthGate({
                   type="button"
                   variant="secondary"
                   size="lg"
-                  className="w-full h-11 justify-center gap-2.5 sm:h-11"
+                  className="h-[3.375rem] w-full justify-center gap-2.5 text-m1-body sm:h-[3.375rem]"
                   onClick={() => void startGoogle()}
                   disabled={pending}
                 >
@@ -2057,7 +2052,12 @@ function NativePasswordCard({
   const pendingLabel = signingUp ? "Creating account…" : "Signing in…";
 
   return (
-    <AuthPageLayout variant="split" testId="m1-auth-state-native" title={title}>
+    <AuthPageLayout
+      variant="split"
+      testId="m1-auth-state-native"
+      title={title}
+      footerAlign="center"
+    >
       <div className="grid gap-6">
         {message && <ErrorText>{message}</ErrorText>}
         {googleError && <ErrorText>{googleError}</ErrorText>}
@@ -2215,7 +2215,7 @@ function NativePasswordCard({
             type="submit"
             size="lg"
             disabled={pending || googlePending}
-            className="w-full h-11 text-m1-body sm:h-11"
+            className="h-[3.375rem] w-full text-m1-body sm:h-[3.375rem]"
             aria-label={submitLabel}
           >
             {pending ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : null}
@@ -2247,7 +2247,7 @@ function NativePasswordCard({
                   type="button"
                   variant="secondary"
                   size="lg"
-                  className="w-full h-11 justify-center gap-2.5 sm:h-11"
+                  className="h-[3.375rem] w-full justify-center gap-2.5 text-m1-body sm:h-[3.375rem]"
                   onClick={() => void startGoogle()}
                   disabled={pending || storeUnavailable}
                   aria-describedby={storeUnavailable ? DEVICE_UNAVAILABLE_ID : undefined}

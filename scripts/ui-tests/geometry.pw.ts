@@ -976,8 +976,8 @@ test.describe("phone controls reach a 44px target", () => {
     for (const href of ["terms", "privacy"]) {
       const link = await measureTarget(page, `a[href*="${href}"]`);
       expect(link, `${href} link is missing`).not.toBeNull();
-      // The link is a 16px line; the halo is the target.
-      expect(link?.height).toBe(16);
+      // The link is a 24px line; the halo is the target.
+      expect(link?.height).toBe(24);
       expect(link?.hit).toBeGreaterThanOrEqual(43.5);
     }
   });
@@ -1150,6 +1150,23 @@ test("the project disclosure keeps its full touch target above the name", async 
   });
 
   expect(hits).toEqual([true, true, true, true]);
+});
+
+test("the desktop project disclosure does not cover the project name control", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(storyUrl("", "m1-sidebar--projects"), { waitUntil: "networkidle" });
+  await prepareStoryPage(page, "light");
+  await page.waitForSelector('[data-testid="m1-sidebar-project-open"]');
+
+  const hitsName = await page.evaluate(() => {
+    const open = document.querySelector<HTMLElement>('[data-testid="m1-sidebar-project-open"]');
+    if (open === null) throw new Error("missing project name control");
+    const rect = open.getBoundingClientRect();
+    const hit = document.elementFromPoint(rect.left + 12, rect.top + rect.height / 2);
+    return hit === open || (open.contains(hit) && hit !== null);
+  });
+
+  expect(hitsName).toBe(true);
 });
 
 /**

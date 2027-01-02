@@ -1722,11 +1722,11 @@ test("enrollment stores the Account Secret, shows the recovery key once, and con
     await flush(50);
 
     expect(text(root)).toContain("Save your recovery key");
-    expect(text(root)).toContain("Save this key. You'll need it if you lose your devices.");
-    expect(root.root.findAllByProps({ "aria-label": "Step 2 of 3" })).toHaveLength(1);
-    expect(visibleText(root.root.findByProps({ "aria-current": "step" }))).toContain(
-      "Recovery key"
-    );
+    expect(text(root)).toContain("This file is not encrypted. Keep the recovery key offline.");
+    expect(text(root)).not.toContain("Save this key. You'll need it if you lose your devices.");
+    expect(root.root.findAllByProps({ "aria-label": "Step 2 of 3" })).toHaveLength(0);
+    expect(text(root)).not.toContain("Start over");
+    expect(text(root)).not.toContain("Signed in as");
     expect(recoveryKeyText(root)).toBe(formatRecoveryKey(encodeRecoveryKey(recovery)));
     expect(envelopes.puts).toBe(1);
     const stored = (await createAccountSecretStore(values, "user-a").load()) as AccountSecretRecord;
@@ -2252,6 +2252,7 @@ test("a corrupt stored account secret offers Start over and clears only that acc
   });
 
   expect(text(root)).toContain("Cottage can't unlock this device");
+  expect(text(root)).toContain("Start over");
   // The reset is destructive, so the first click only asks; the record is
   // untouched until the confirmation is accepted.
   await act(async () => {
@@ -4015,6 +4016,7 @@ test("a stale needs-confirmation tab cannot clear a newer owner record", async (
     )
   });
   expect(text(root)).toContain("Recovery key not confirmed");
+  expect(text(root)).toContain("Start over");
   expect(visibleText(root.root.findByProps({ "data-testid": "m1-owner-email" }))).toContain(
     "ada@example.com"
   );
@@ -4346,7 +4348,7 @@ test("the corrupt and legacy resets name the account they affect", async () => {
   legacy.unmount();
 });
 
-test("the recovery-key gate names the account the key belongs to", async () => {
+test("the recovery-key gate keeps the account address off the save card", async () => {
   const values = createMemoryAccountSecretKeyValueStore();
   const secret = fixedBytes(94);
   const recovery = fixedBytes(95);
@@ -4376,9 +4378,9 @@ test("the recovery-key gate names the account the key belongs to", async () => {
   await flush(50);
 
   expect(text(root)).toContain("Save your recovery key");
-  expect(visibleText(root.root.findByProps({ "data-testid": "m1-owner-email" }))).toContain(
-    "ada@example.com"
-  );
+  expect(text(root)).not.toContain("Signed in as");
+  expect(text(root)).not.toContain("ada@example.com");
+  expect(root.root.findAllByProps({ "data-testid": "m1-owner-email" })).toHaveLength(0);
   root.unmount();
 });
 
@@ -4397,7 +4399,6 @@ test("the recovery-key surface traps Tab, leaves portalled dialog keys alone, an
           envelopeWarning={null}
           onRetryEnvelope={() => {}}
           onConfirm={() => {}}
-          onStartOver={() => {}}
           busy={false}
         />,
         { createNodeMock: mock.createNodeMock }
@@ -4441,9 +4442,9 @@ test("the recovery-key surface traps Tab, leaves portalled dialog keys alone, an
     pressTab(mock.controls[0], true);
     expect(mock.active.current).toBe(mock.controls[2]);
 
-    // The recovery-key AlertDialog is a React child of this surface but a DOM
-    // child of `document.body`. Its keys bubble through the React tree; the
-    // surface must not claim them, or mid-dialog Tab jumps to the page behind.
+    // A portalled dialog is a React child of this surface but a DOM child of
+    // `document.body`. Its keys bubble through the React tree; the surface
+    // must not claim them, or mid-dialog Tab jumps to the page behind.
     const dialogButton = fakeNode("dialog-button", mock.active, mock.focused);
     expect(pressTab(dialogButton)).toBe(0);
     expect(mock.active.current).toBe(mock.controls[2]);
@@ -4554,7 +4555,6 @@ async function renderRecoveryKeyReveal(
         envelopeWarning={null}
         onRetryEnvelope={() => {}}
         onConfirm={() => {}}
-        onStartOver={() => {}}
         busy={false}
         save={options.save}
         initialSave={options.initialSave}
@@ -4564,6 +4564,27 @@ async function renderRecoveryKeyReveal(
   });
   return root;
 }
+
+test("the recovery-key save card drops onboarding chrome over the blurred chat backdrop", async () => {
+  const root = await renderRecoveryKeyReveal();
+
+  try {
+    const rendered = text(root);
+    expect(rendered).toContain("Save your recovery key");
+    expect(rendered).toContain("This file is not encrypted. Keep the recovery key offline.");
+    expect(rendered).toContain("I saved it");
+    expect(rendered).toContain("Continue");
+    expect(rendered).not.toContain("Start over");
+    expect(rendered).not.toContain("Signed in as");
+    expect(rendered).not.toContain("Save this key. You'll need it if you lose your devices.");
+    expect(root.root.findAllByProps({ "aria-label": "Step 2 of 3" })).toHaveLength(0);
+    const backdrop = root.root.findByProps({ "data-testid": "m1-recovery-backdrop" });
+    expect(backdrop.props["aria-hidden"]).toBe("true");
+    expect(visibleText(backdrop).trim()).toBe("");
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
 
 /**
  * A save that has not finished. The test owns the resolution, so the label can
@@ -4824,7 +4845,6 @@ test("a new recovery key is not covered by the last save confirmation", async ()
           envelopeWarning={null}
           onRetryEnvelope={() => {}}
           onConfirm={() => {}}
-          onStartOver={() => {}}
           busy={false}
           initialSave={{ kind: "saved" }}
         />

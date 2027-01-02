@@ -274,7 +274,11 @@ describe("the type roles", () => {
     expect(
       headingTags(source("src/m1/ui/M1Sheet.tsx")).every((tag) => tag.includes("text-m1-title"))
     ).toBe(true);
-    expect(source("src/m1/M1App.tsx")).toMatch(/<AlertDialogTitle[\s\S]{0,300}?text-m1-title/);
+    // The shared alert dialog carries the title step in its default class, so
+    // a caller does not have to restate it.
+    expect(source("src/components/ui/alert-dialog.tsx")).toMatch(
+      /<AlertDialogPrimitive\.Title[\s\S]{0,200}?text-m1-title/
+    );
 
     for (const file of ["src/m1/link/LinkDeviceScreen.tsx", "src/m1/link/AddDeviceScreen.tsx"]) {
       const tags = headingTags(source(file));
