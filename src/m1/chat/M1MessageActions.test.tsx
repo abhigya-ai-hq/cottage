@@ -563,6 +563,23 @@ test("a read-aloud usage denial maps to the Pro hint, not a sign-out", () => {
   renderer.unmount();
 });
 
+test("a read-aloud auth denial maps to entitlement, not the Pro plan hint", () => {
+  const platform = fakeSpeech();
+  const engine = createReadAloud(() => platform.synth);
+  let renderer!: ReactTestRenderer;
+  act(() => {
+    renderer = create(<M1MessageActions text="A reply worth hearing." engine={engine} />);
+  });
+  act(() => speaker(renderer).props.onClick());
+  act(() => {
+    platform.spoken[0]?.onerror?.({ error: "entitlement_required" });
+  });
+  expect(engine.snapshot().status).toBe("entitlement");
+  expect(engine.snapshot().state).toBe("idle");
+  expect(speaker(renderer).props["aria-pressed"]).toBe(false);
+  renderer.unmount();
+});
+
 test("a read-aloud sink outage maps to a retryable unavailable state", () => {
   const platform = fakeSpeech();
   const engine = createReadAloud(() => platform.synth);

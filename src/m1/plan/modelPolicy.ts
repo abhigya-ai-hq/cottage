@@ -33,7 +33,7 @@ export const MODEL_TIER_RANK: Readonly<Record<ModelTier, number>> = {
 export const FREE_BASELINE_MODEL_ID = "gpt-oss-120b";
 
 export const MODEL_POLICY_UNAVAILABLE_NOTICE =
-  "Only GPT-OSS 120B is available while your plan loads.";
+  "Only GPT-OSS 120B is available while your plan details are unavailable.";
 export const MODEL_POLICY_EMPTY_ERROR =
   "No model is available for your account right now. Check your plan to continue.";
 export const MODEL_POLICY_NO_MODEL_ERROR =

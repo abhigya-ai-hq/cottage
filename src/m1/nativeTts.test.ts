@@ -160,7 +160,7 @@ describe("nativeTtsSynth", () => {
   test("maps sealed usage denials and sink outages from the native engine", async () => {
     for (const [raw, expected] of [
       ["usage_denied", "tts-plan-required"],
-      ["entitlement_required", "tts-plan-required"],
+      ["entitlement_required", "tts-entitlement-required"],
       ["usage_sink_unavailable", "tts-unavailable"]
     ] as const) {
       const { invoke } = recorder({

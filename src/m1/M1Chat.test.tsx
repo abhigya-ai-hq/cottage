@@ -13,6 +13,7 @@ import {
 import type { AuthPort } from "@/ports/auth";
 import type { BillingOverview, BillingPlan, BillingPort, BillingTeamPort } from "@/ports/billing";
 import { AuthFailure } from "@/ports/auth";
+import { M1Composer } from "./M1Composer";
 import {
   M1Chat,
   M1_MAX_KEPT_DRAFTS,
@@ -14144,4 +14145,58 @@ test("voice mode and read-aloud are locked on a free plan and unlock on Pro", as
     expect(unlockedReadAloud.props.title).not.toBe("Voice comes with Pro");
     root.unmount();
   });
+});
+
+test("changeModel rejects locked, off-policy, and unknown models without persisting", async () => {
+  await withModelPreference("gpt-oss-120b", async (values) => {
+    const root = await render({
+      billing: modelPolicyBilling("free"),
+      connect: async () => POLICY_CATALOG,
+      streamChat: fixtureStream,
+      storage: null,
+      conversationStorage: null
+    });
+    await settle();
+
+    const onSelectModel = root.root.findByType(M1Composer).props.onSelectModel as (
+      modelId: string
+    ) => Promise<void>;
+    for (const blocked of ["deepseek-v4-1-flash", "llama3-3-70b", "not-a-model"]) {
+      await expect(onSelectModel(blocked)).rejects.toThrow("model is not available on this plan");
+    }
+    expect(JSON.parse(values.get(M1_MODEL_STORAGE_KEY) ?? "null")).toEqual({
+      version: M1_MODEL_STORAGE_VERSION,
+      modelId: "gpt-oss-120b"
+    });
+    expect(
+      root.root.findByProps({ "data-testid": "m1-model-picker-trigger" }).props["aria-label"]
+    ).toContain("GPT-OSS 120B");
+    root.unmount();
+  });
+});
+
+test("voice mode and read-aloud stay locked while billing overview is unavailable", async () => {
+  const root = await render({
+    connect: async () => POLICY_CATALOG,
+    streamChat: fixtureStream,
+    voiceChat: true,
+    storage: null,
+    conversationStorage: null
+  });
+  await settle();
+
+  const voice = root.root.findByProps({ "data-testid": "m1-voice-mode-toggle" });
+  expect(voice.props.disabled).toBe(true);
+  expect(voice.props["data-locked"]).toBe("true");
+  expect(voice.props.title).toBe("Voice comes with Pro");
+
+  await submit(root, "hello");
+  await settle();
+  const readAloud = root.root
+    .findAll((node) => node.type === "button" && node.props["data-testid"] === "m1-read-aloud")
+    .at(-1)!;
+  expect(readAloud.props.disabled).toBe(true);
+  expect(readAloud.props["aria-disabled"]).toBe(true);
+  expect(readAloud.props.title).toBe("Voice comes with Pro");
+  root.unmount();
 });

@@ -110,6 +110,7 @@ export type ReadAloudStatus =
   | "failed"
   | "empty"
   | "plan-required"
+  | "entitlement"
   | "unavailable";
 
 /** The stored engine choice, as `preferences.ts` keeps it. */
@@ -1080,7 +1081,7 @@ export function createReadAloud(
 
   const speechFailureStatus = (
     error: unknown
-  ): Extract<ReadAloudStatus, "plan-required" | "unavailable"> | null => {
+  ): Extract<ReadAloudStatus, "plan-required" | "entitlement" | "unavailable"> | null => {
     const message =
       typeof error === "string"
         ? error
@@ -1092,13 +1093,11 @@ export function createReadAloud(
             ? (error as { message: string }).message
             : "";
     const lower = message.toLowerCase();
-    if (
-      lower.includes("usage_denied") ||
-      lower.includes("plan_required") ||
-      lower.includes("plan-required") ||
-      lower.includes("entitlement_required")
-    ) {
+    if (lower.includes("usage_denied")) {
       return "plan-required";
+    }
+    if (lower.includes("entitlement_required") || lower.includes("tts-entitlement-required")) {
+      return "entitlement";
     }
     if (
       lower.includes("usage_sink_unavailable") ||
@@ -1111,7 +1110,10 @@ export function createReadAloud(
   };
 
   const fail = (
-    next: Extract<ReadAloudStatus, "failed" | "empty" | "plan-required" | "unavailable">
+    next: Extract<
+      ReadAloudStatus,
+      "failed" | "empty" | "plan-required" | "entitlement" | "unavailable"
+    >
   ): void => {
     run += 1;
     silence();
@@ -1859,6 +1861,9 @@ export function readAloudAnnouncement(
   }
   if (snapshot.status === "stopped") return "Stopped reading.";
   if (snapshot.status === "plan-required") return "Voice comes with Pro.";
+  if (snapshot.status === "entitlement") {
+    return "This account is not entitled to read messages aloud.";
+  }
   if (snapshot.status === "unavailable") {
     return "Cottage couldn't read this message aloud right now. Try again.";
   }

@@ -85,7 +85,6 @@ import {
   fallbackModels,
   modelFor,
   readModelPreference,
-  resolveModelId,
   writeModelPreference,
   type M1Model,
   type M1ModelListState
@@ -6514,6 +6513,8 @@ export function M1Chat({
     () => effectiveModelPolicy(offerOverview, { trialChannel }),
     [offerOverview, trialChannel]
   );
+  const modelPolicyRef = useRef(modelPolicy);
+  modelPolicyRef.current = modelPolicy;
   const models = useMemo(
     () => modelsForPolicy(catalogModels, modelPolicy),
     [catalogModels, modelPolicy]
@@ -8895,8 +8896,13 @@ export function M1Chat({
           setModelsState("ready");
 
           const current = selectedModelRef.current;
-          if (loaded.some((entry) => entry.id === current)) return;
-          setDefaultModel(resolveModelId(loaded, model));
+          const policy = modelPolicyRef.current;
+          const visible = modelsForPolicy(loaded, policy);
+          if (visible.some((entry) => entry.id === current)) return;
+          const resolved = resolveEffectiveModel(visible, current, policy);
+          if (resolved.modelId !== null && resolved.modelId !== current) {
+            setDefaultModel(resolved.modelId);
+          }
         })
         .catch((error: unknown) => {
           if (controller.signal.aborted) return;
@@ -8939,7 +8945,6 @@ export function M1Chat({
       auth.tokenProvider,
       auth.userId,
       handleUsageDenied,
-      model,
       modelsState,
       onDigestBlocked,
       onTrustLost,
