@@ -1,0 +1,19 @@
+[package]
+name = "dictation-core"
+version = "0.1.0"
+description = "Verified TinyASR model and session core shared by Cottage dictation hosts"
+authors = ["Cottage"]
+license = "MIT"
+edition = "2021"
+rust-version = "1.94.1"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+# Pinned by revision: the C ABI handles give model and session independent
+# lifetimes and the same surface the browser WASM wrapper exports.
+tinyasr = { git = "https://github.com/dkaraush/tinyasr", rev = "1aeee83863b9fd795a8b994965d379735dfdab67", features = ["c-api"] }
+
+[dev-dependencies]
+tempfile = "3"

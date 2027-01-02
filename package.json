@@ -37,6 +37,7 @@
     "tauri": "tauri",
     "desktop:dev": "bun run model:provide && tauri dev",
     "model:provide": "bash src-tauri/scripts/provide-whisper-model.sh && bash src-tauri/scripts/provide-kokoro-model.sh && bash src-tauri/scripts/provide-ocr-model.sh",
+    "tinyasr:provide": "bash src-tauri/scripts/provide-tinyasr-model.sh",
     "agent:provide": "bash scripts/provide-agent-helper.sh bundle",
     "agent:check": "node scripts/agent-resources.mjs --check",
     "desktop:build": "bun run model:provide && bun run agent:provide && tauri build",

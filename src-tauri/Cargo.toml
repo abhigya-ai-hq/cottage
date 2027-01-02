@@ -23,6 +23,11 @@ required-features = ["tts-bench"]
 # Measurement harness only, see `examples/kokoro-bench.rs`. Off everywhere else:
 # the app speaks through Cottage's own ONNX Runtime session in `src/tts.rs`.
 tts-bench = ["dep:sherpa-onnx"]
+# Opt-in rollback flag for TinyASR dictation. Unset builds keep the existing
+# Whisper desktop, OS-recognizer Android/iOS and no-browser-mic paths unchanged;
+# this foundation feature only wires the shared crates so later host tasks can
+# compile against them.
+tinyasr-dictation = ["dep:dictation-core", "dep:dictation-assets"]
 
 [build-dependencies]
 tauri-build = { version = "2.7.3", features = [] }
@@ -76,6 +81,11 @@ rmcp = { version = "3.12.1", default-features = false, features = ["client", "tr
 futures-util = "0.3"
 sha2 = "0.10"
 rand = "0.8.6"
+# TinyASR model/session core and verified asset staging. Optional: only the
+# `tinyasr-dictation` feature build links them, so the flag-off default graph
+# and bundle stay as they are.
+dictation-core = { version = "0.1.0", path = "crates/dictation-core", optional = true }
+dictation-assets = { version = "0.1.0", path = "crates/dictation-assets", optional = true }
 
 # Pi's agent loop, vendored from Maple Work's Rust port (see docs/pi-port.md).
 # The same runtime serves every shell: desktop, iOS and Android all compile it.

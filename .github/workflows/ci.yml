@@ -582,7 +582,10 @@ jobs:
 
       - name: Client Rust deny policy
         working-directory: src-tauri
-        run: cargo deny check advisories bans
+        # Sources and licences run too: TinyASR is the one exact Git source
+        # allowed in deny.toml, and the opt-in crates carry its Apache-2.0
+        # attribution.
+        run: cargo deny check
 
   rust-main:
     name: Verify main Cottage Rust crate

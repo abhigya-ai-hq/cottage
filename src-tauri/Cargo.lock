@@ -1352,6 +1352,8 @@ dependencies = [
  "cottage-runtime",
  "cottage-security",
  "cpal",
+ "dictation-assets",
+ "dictation-core",
  "ed25519-dalek",
  "futures-util",
  "getrandom 0.3.4",
@@ -1863,6 +1865,27 @@ dependencies = [
  "rustc_version",
  "syn 2.0.108",
  "unicode-xid",
+]
+
+[[package]]
+name = "dictation-assets"
+version = "0.1.0"
+dependencies = [
+ "dictation-core",
+ "sha2 0.10.9",
+ "tauri",
+ "tempfile",
+]
+
+[[package]]
+name = "dictation-core"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "tinyasr",
 ]
 
 [[package]]
@@ -7927,6 +7950,11 @@ dependencies = [
  "bytemuck",
  "strict-num",
 ]
+
+[[package]]
+name = "tinyasr"
+version = "0.2.0"
+source = "git+https://github.com/dkaraush/tinyasr?rev=1aeee83863b9fd795a8b994965d379735dfdab67#1aeee83863b9fd795a8b994965d379735dfdab67"
 
 [[package]]
 name = "tinystr"

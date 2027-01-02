@@ -552,6 +552,44 @@ SOFTWARE.
   voice weights: phones use the OS on-device recogniser through
   `tauri-plugin-dictation`, and `tauri.android.conf.json` lists no speech
   model.
+- **tinyasr 0.2.0 (TinyASR)** — Apache License 2.0.
+  https://github.com/dkaraush/tinyasr. Pinned by exact Git
+  revision `1aeee83863b9fd795a8b994965d379735dfdab67` and consumed through its
+  C ABI (`c-api` feature) by the opt-in `dictation-core` crate. The source is
+  not vendored; Cargo fetches that exact commit (the sole Git source allowed by
+  `src-tauri/deny.toml`) only for the `tinyasr-dictation` feature or the
+  shared crates. The full licence text is tracked at
+  `src-tauri/resources/licenses/LICENSE.tinyasr` and staged beside the models
+  by `src-tauri/scripts/provide-tinyasr-model.sh`. Flag-off builds do not
+  compile or ship it.
+- **TinyASR English v11 model (`en.tzf`)** — Apache License 2.0. Published at
+  https://huggingface.co/TelegramMessenger/TinyASR at revision
+  `92e3cd22052e233b2eec70f91f5fafb6ceda338b`; compressed SHA-256
+  `90099a89382206519d84202a902d818cac6779187932e2b1f4571c48ba314574`,
+  uncompressed SHA-256
+  `23bdcaa1fa8d67162e9445edf5940ab615dd761c69729337292efb5453e732bb`
+  (39,890,767 bytes). Fetched at build time by
+  `src-tauri/scripts/provide-tinyasr-model.sh` from the pinned revision (never
+  `resolve/main`), verified in compressed and uncompressed form, and never
+  committed. Only the opt-in TinyASR build ships it; the flag-off desktop
+  bundle keeps the Whisper assets above and the Android APK ships no speech
+  weights. Its licence text is tracked at
+  `src-tauri/resources/licenses/LICENSE.tinyasr-model` and staged beside the
+  model.
+- **Silero VAD ONNX (`silero_vad.onnx`, TinyASR companion)** — MIT License,
+  Copyright (c) 2020-present Silero Team. https://github.com/snakers4/silero-vad
+  at commit `446da2ad95fc90d67a3b12e12ea3f5410b9b3ec4`; published for TinyASR
+  at revision `92e3cd22052e233b2eec70f91f5fafb6ceda338b` of
+  https://huggingface.co/TelegramMessenger/TinyASR. Compressed SHA-256
+  `4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13`,
+  uncompressed SHA-256
+  `f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31`
+  (2,204,103 bytes). TinyASR loads this ONNX file directly for voice-activity
+  detection; it is distinct from the ggml Silero weights used by the old
+  Whisper desktop gate above. Fetched and verified by the same provider script,
+  shipped only in the opt-in TinyASR build, with its licence text tracked at
+  `src-tauri/resources/licenses/LICENSE.silero-vad-onnx` and staged beside the
+  model.
 - **PP-OCRv4 OCR models (ONNX)** — Apache License 2.0. The detection weights
   (`ch_PP-OCRv4_det_infer.onnx`) come from `SWHL/RapidOCR` at revision
   `1cfba2e90fc938db55889873735088de210cc173`, and the English recognition

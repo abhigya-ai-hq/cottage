@@ -21,7 +21,8 @@ const CSP =
 const ORIGINAL_ENV = {
   COTTAGE_RELEASE_BUILD: process.env.COTTAGE_RELEASE_BUILD,
   COTTAGE_PROXY_URL: process.env.COTTAGE_PROXY_URL,
-  VITE_PROXY_URL: process.env.VITE_PROXY_URL
+  VITE_PROXY_URL: process.env.VITE_PROXY_URL,
+  COTTAGE_TINYASR: process.env.COTTAGE_TINYASR
 };
 
 afterEach(() => {
@@ -236,6 +237,33 @@ test("vite.config.ts defines the guarded release flag and validates release env"
   expect(
     (releaseConfig as { define: Record<string, unknown> }).define.__COTTAGE_RELEASE_BUILD__
   ).toBe("true");
+});
+
+test("vite.config.ts defines the guarded TinyASR rollback flag from COTTAGE_TINYASR", async () => {
+  delete process.env.COTTAGE_TINYASR;
+  const off = await (viteConfig as (env: { mode: string; command: string }) => unknown)({
+    mode: "production",
+    command: "build"
+  });
+  expect((off as { define: Record<string, unknown> }).define.__COTTAGE_TINYASR__).toBe(
+    "false"
+  );
+
+  process.env.COTTAGE_TINYASR = "0";
+  const zero = await (viteConfig as (env: { mode: string; command: string }) => unknown)({
+    mode: "production",
+    command: "build"
+  });
+  expect((zero as { define: Record<string, unknown> }).define.__COTTAGE_TINYASR__).toBe(
+    "false"
+  );
+
+  process.env.COTTAGE_TINYASR = "1";
+  const on = await (viteConfig as (env: { mode: string; command: string }) => unknown)({
+    mode: "production",
+    command: "build"
+  });
+  expect((on as { define: Record<string, unknown> }).define.__COTTAGE_TINYASR__).toBe("true");
 });
 
 const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));

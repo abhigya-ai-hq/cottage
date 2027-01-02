@@ -10,6 +10,9 @@ export default defineConfig(({ mode }) => {
   // production-shaped builds and tests keep the placeholder pin and an unset
   // proxy instead of requiring release secrets.
   const releaseBuild = process.env.COTTAGE_RELEASE_BUILD === "1";
+  // TinyASR is opt-in at build time; an unset value keeps today's flag-off
+  // desktop/Android and browser paths.
+  const tinyasr = process.env.COTTAGE_TINYASR === "1";
   // Tauri builds compile with native release-floor ownership; browser builds
   // compile with IndexedDB ownership. This is fixed at build time.
   const tauriBuild = Boolean(process.env.TAURI_ENV_PLATFORM);
@@ -33,7 +36,8 @@ export default defineConfig(({ mode }) => {
 
   return {
     define: {
-      __COTTAGE_RELEASE_BUILD__: JSON.stringify(releaseBuild)
+      __COTTAGE_RELEASE_BUILD__: JSON.stringify(releaseBuild),
+      __COTTAGE_TINYASR__: JSON.stringify(tinyasr)
     },
     plugins: [TanStackRouterVite({ autoCodeSplitting: true }), react()],
     resolve: {

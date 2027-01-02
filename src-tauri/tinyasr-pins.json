@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "libraryVersion": 11,
+  "language": "en",
+  "source": {
+    "url": "https://github.com/dkaraush/tinyasr",
+    "crate": "tinyasr",
+    "version": "0.2.0",
+    "commit": "1aeee83863b9fd795a8b994965d379735dfdab67"
+  },
+  "modelRepository": {
+    "url": "https://huggingface.co/TelegramMessenger/TinyASR",
+    "revision": "92e3cd22052e233b2eec70f91f5fafb6ceda338b"
+  },
+  "models": {
+    "asr": {
+      "name": "en.tzf",
+      "compressedName": "en.tzf.gz",
+      "compressedUrl": "https://huggingface.co/TelegramMessenger/TinyASR/resolve/92e3cd22052e233b2eec70f91f5fafb6ceda338b/models/en.tzf.gz",
+      "compressedSha256": "90099a89382206519d84202a902d818cac6779187932e2b1f4571c48ba314574",
+      "sha256": "23bdcaa1fa8d67162e9445edf5940ab615dd761c69729337292efb5453e732bb",
+      "size": 39890767
+    },
+    "vad": {
+      "name": "silero_vad.onnx",
+      "compressedName": "silero_vad.onnx.gz",
+      "compressedUrl": "https://huggingface.co/TelegramMessenger/TinyASR/resolve/92e3cd22052e233b2eec70f91f5fafb6ceda338b/models/silero_vad.onnx.gz",
+      "compressedSha256": "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13",
+      "sha256": "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31",
+      "size": 2204103
+    }
+  },
+  "licences": {
+    "tinyasr": {
+      "fileName": "LICENSE.tinyasr",
+      "url": "https://raw.githubusercontent.com/dkaraush/tinyasr/1aeee83863b9fd795a8b994965d379735dfdab67/LICENSE",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "size": 11358
+    },
+    "tinyasrModel": {
+      "fileName": "LICENSE.tinyasr-model",
+      "url": "https://huggingface.co/TelegramMessenger/TinyASR/resolve/92e3cd22052e233b2eec70f91f5fafb6ceda338b/LICENSE",
+      "sha256": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd",
+      "size": 11357
+    },
+    "sileroVadOnnx": {
+      "fileName": "LICENSE.silero-vad-onnx",
+      "url": "https://raw.githubusercontent.com/snakers4/silero-vad/446da2ad95fc90d67a3b12e12ea3f5410b9b3ec4/LICENSE",
+      "sha256": "2e63e9a38b6e8fc0c7bc37ce174caca1862870856c6daf5697cfb785e925520b",
+      "size": 1075
+    }
+  }
+}
