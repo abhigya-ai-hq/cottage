@@ -35,12 +35,14 @@ type UsageRecord struct {
 }
 
 // UsageSink is the generic public usage integration. The core admits a request
-// before forwarding it and records measured usage after a successful
-// completion. The sink implementation owns pricing, plans, quotas, and any
-// accounting policy.
+// before forwarding it, records measured usage when a billable request
+// completes or starts streaming, and releases admission for failures before a
+// billable upstream stream is established. The sink implementation owns
+// pricing, plans, quotas, and any accounting policy.
 type UsageSink interface {
 	Admit(ctx context.Context, userID, requestID, action, model string) (allowed bool, err error)
 	Record(ctx context.Context, record UsageRecord) error
+	Release(ctx context.Context, userID, requestID string) error
 }
 
 // HTTPUsageSink talks to an operator-configured usage sink over its public
@@ -189,6 +191,27 @@ func (m *HTTPUsageSink) Record(ctx context.Context, record UsageRecord) error {
 	}
 	if err := decodeUsageSinkJSON(body, &response); err != nil || response.OK == nil || !*response.OK {
 		return errors.New("usage sink record response is invalid")
+	}
+	return nil
+}
+
+// Release tells the sink that an admitted request finished without a billable
+// upstream stream. The sink releases any reservation for the request id.
+func (m *HTTPUsageSink) Release(ctx context.Context, userID, requestID string) error {
+	request := struct {
+		UserID    string `json:"userId"`
+		RequestID string `json:"requestId"`
+	}{UserID: userID, RequestID: requestID}
+	body, err := m.post(ctx, "/v1/release", request)
+	if err != nil {
+		return err
+	}
+	defer wipe(body)
+	var response struct {
+		OK *bool `json:"ok"`
+	}
+	if err := decodeUsageSinkJSON(body, &response); err != nil || response.OK == nil || !*response.OK {
+		return errors.New("usage sink release response is invalid")
 	}
 	return nil
 }

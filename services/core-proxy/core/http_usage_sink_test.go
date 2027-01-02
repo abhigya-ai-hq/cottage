@@ -22,13 +22,23 @@ type usageSinkCall struct {
 	model     string
 }
 
+type usageReleaseCall struct {
+	userID    string
+	requestID string
+	ctxErr    error
+	deadline  bool
+}
+
 type fakeUsageSink struct {
-	mu          sync.Mutex
-	allowed     bool
-	admitErr    error
-	recordErr   error
-	admitCalls  []usageSinkCall
-	recordCalls []core.UsageRecord
+	mu           sync.Mutex
+	allowed      bool
+	admitErr     error
+	recordErr    error
+	recordErrs   []error
+	releaseErr   error
+	admitCalls   []usageSinkCall
+	recordCalls  []core.UsageRecord
+	releaseCalls []usageReleaseCall
 }
 
 func newFakeUsageSink() *fakeUsageSink {
@@ -49,13 +59,51 @@ func (m *fakeUsageSink) Record(ctx context.Context, record core.UsageRecord) err
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.recordCalls = append(m.recordCalls, record)
+	index := len(m.recordCalls) - 1
+	if index < len(m.recordErrs) {
+		return m.recordErrs[index]
+	}
 	return m.recordErr
+}
+
+func (m *fakeUsageSink) Release(ctx context.Context, userID, requestID string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	_, hasDeadline := ctx.Deadline()
+	m.releaseCalls = append(m.releaseCalls, usageReleaseCall{
+		userID:    userID,
+		requestID: requestID,
+		ctxErr:    ctx.Err(),
+		deadline:  hasDeadline,
+	})
+	return m.releaseErr
 }
 
 func (m *fakeUsageSink) snapshot() (admits []usageSinkCall, records []core.UsageRecord) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return append([]usageSinkCall(nil), m.admitCalls...), append([]core.UsageRecord(nil), m.recordCalls...)
+}
+
+func (m *fakeUsageSink) releaseSnapshot() []usageReleaseCall {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]usageReleaseCall(nil), m.releaseCalls...)
+}
+
+func (m *fakeUsageSink) waitReleases(t *testing.T, n int) []usageReleaseCall {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		releases := m.releaseSnapshot()
+		if len(releases) >= n {
+			return releases
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("releases = %d, want %d", len(releases), n)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 }
 
 func (m *fakeUsageSink) waitRecords(t *testing.T, n int) []core.UsageRecord {
@@ -103,7 +151,12 @@ func (f *fakeUpstream) configure(mutate func(*fakeUpstream)) {
 
 func TestUsageSinkHTTPFailureLogsNoTokenOrURL(t *testing.T) {
 	const token = "canary-http-sink-token-never-log"
+	var pathMu sync.Mutex
+	var sinkPaths []string
 	sinkServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		pathMu.Lock()
+		sinkPaths = append(sinkPaths, r.URL.Path)
+		pathMu.Unlock()
 		w.WriteHeader(http.StatusServiceUnavailable)
 		_, _ = w.Write([]byte(`{"error":"` + token + `"}`))
 	}))
@@ -131,6 +184,12 @@ func TestUsageSinkHTTPFailureLogsNoTokenOrURL(t *testing.T) {
 	if h.upstream.Calls() != 0 {
 		t.Fatal("a failed admission must not reach the upstream")
 	}
+	pathMu.Lock()
+	paths := append([]string(nil), sinkPaths...)
+	pathMu.Unlock()
+	if len(paths) != 1 || paths[0] != "/v1/admit" {
+		t.Fatalf("sink paths = %v, want only admit", paths)
+	}
 }
 
 func TestUsageSinkDeniedBlocksUpstreamAndSeals402(t *testing.T) {
@@ -145,7 +204,7 @@ func TestUsageSinkDeniedBlocksUpstreamAndSeals402(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read: %v", err)
 	}
-	if got := sealedError(t, plaintext); got.Code != "usage_denied" || got.Status != http.StatusPaymentRequired {
+	if got := sealedError(t, plaintext); got.Code != "usage_denied" || got.Status != http.StatusPaymentRequired || got.Message != "usage is not allowed" {
 		t.Fatalf("sealed error = %+v", got)
 	}
 	lowered := strings.ToLower(string(plaintext))
@@ -164,6 +223,9 @@ func TestUsageSinkDeniedBlocksUpstreamAndSeals402(t *testing.T) {
 	if admits[0].userID != "user-test-1" || admits[0].action != "chat" || admits[0].model != "confide-core-v1" || admits[0].requestID == "" {
 		t.Fatalf("admit call = %+v", admits[0])
 	}
+	if releases := sink.releaseSnapshot(); len(releases) != 0 {
+		t.Fatalf("releases = %+v, want none for denied admission", releases)
+	}
 }
 
 func TestUsageSinkAdmitFailureSeals503(t *testing.T) {
@@ -178,8 +240,11 @@ func TestUsageSinkAdmitFailureSeals503(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read: %v", err)
 	}
-	if got := sealedError(t, plaintext); got.Code != "usage_sink_unavailable" || got.Status != http.StatusServiceUnavailable {
+	if got := sealedError(t, plaintext); got.Code != "usage_sink_unavailable" || got.Status != http.StatusServiceUnavailable || got.Message != "usage sink is unavailable" {
 		t.Fatalf("sealed error = %+v", got)
+	}
+	if strings.Contains(string(plaintext), "canary-admit-body-secret-token") {
+		t.Fatalf("admit error leaked into sealed payload: %s", plaintext)
 	}
 	if h.upstream.Calls() != 0 {
 		t.Fatal("a failed admission must not reach the upstream")
@@ -187,6 +252,9 @@ func TestUsageSinkAdmitFailureSeals503(t *testing.T) {
 	_, records := sink.snapshot()
 	if len(records) != 0 {
 		t.Fatalf("records=%d", len(records))
+	}
+	if releases := sink.releaseSnapshot(); len(releases) != 0 {
+		t.Fatalf("releases = %+v, want none for failed admission", releases)
 	}
 	logs := waitForLog(t, h, "usage_sink_admit_failed")
 	if strings.Contains(logs, "canary-admit-body-secret-token") {
@@ -325,7 +393,7 @@ func valueOf(value *int64) any {
 	return *value
 }
 
-func TestUsageSinkUpstreamErrorRecordsNothing(t *testing.T) {
+func TestUsageSinkUpstreamErrorReleases(t *testing.T) {
 	sink := newFakeUsageSink()
 	h := newHarnessWithUsageSink(t, sink)
 	h.upstream.configure(func(f *fakeUpstream) {
@@ -346,9 +414,16 @@ func TestUsageSinkUpstreamErrorRecordsNothing(t *testing.T) {
 	if len(admits) != 1 || len(records) != 0 {
 		t.Fatalf("admits=%d records=%d", len(admits), len(records))
 	}
+	releases := sink.waitReleases(t, 1)
+	if len(releases) != 1 || releases[0].userID != "user-test-1" || releases[0].requestID != admits[0].requestID {
+		t.Fatalf("releases = %+v, admit = %+v", releases, admits[0])
+	}
+	if releases[0].ctxErr != nil || !releases[0].deadline {
+		t.Fatalf("release context not bounded background: %+v", releases[0])
+	}
 }
 
-func TestUsageSinkNon2xxRecordsNothing(t *testing.T) {
+func TestUsageSinkNon2xxReleases(t *testing.T) {
 	sink := newFakeUsageSink()
 	h := newHarnessWithUsageSink(t, sink)
 	h.upstream.configure(func(f *fakeUpstream) {
@@ -379,6 +454,13 @@ func TestUsageSinkNon2xxRecordsNothing(t *testing.T) {
 	if len(admits) != 1 || len(records) != 0 {
 		t.Fatalf("admits=%d records=%d", len(admits), len(records))
 	}
+	releases := sink.waitReleases(t, 1)
+	if len(releases) != 1 || releases[0].userID != "user-test-1" || releases[0].requestID != admits[0].requestID {
+		t.Fatalf("releases = %+v, admit = %+v", releases, admits[0])
+	}
+	if releases[0].ctxErr != nil || !releases[0].deadline {
+		t.Fatalf("release context not bounded background: %+v", releases[0])
+	}
 }
 
 func TestUsageSinkRecordFailureLogsBoundedClass(t *testing.T) {
@@ -407,8 +489,18 @@ func TestUsageSinkRecordFailureLogsBoundedClass(t *testing.T) {
 		t.Fatalf("record = %+v", records[0])
 	}
 	logs := waitForLog(t, h, "usage_sink_record_failed", "class=other")
+	records = sink.waitRecords(t, 2)
+	if len(records) != 2 {
+		t.Fatalf("record attempts = %d, want 2", len(records))
+	}
+	if records[1] != records[0] {
+		t.Fatalf("retry record = %+v, want %+v", records[1], records[0])
+	}
 	if strings.Contains(logs, "canary-record-body-secret-token") {
 		t.Fatalf("record error body leaked into logs: %s", logs)
+	}
+	if releases := sink.releaseSnapshot(); len(releases) != 0 {
+		t.Fatalf("releases = %+v, want none for completed stream", releases)
 	}
 }
 
@@ -439,6 +531,9 @@ func TestUsageSinkModelsAndSpeech(t *testing.T) {
 	if records[0].Action != "models" || records[0].Model != "" || records[0].CostMicros != nil {
 		t.Fatalf("models record = %+v", records[0])
 	}
+	if releases := sink.releaseSnapshot(); len(releases) != 0 {
+		t.Fatalf("models releases = %+v, want none", releases)
+	}
 
 	// Speech uses the same sealed path with its own action and model.
 	sink2 := newFakeUsageSink()
@@ -465,5 +560,114 @@ func TestUsageSinkModelsAndSpeech(t *testing.T) {
 	records2 := sink2.waitRecords(t, 1)
 	if records2[0].Action != "speech" || records2[0].Model != "voxtral-tts" || records2[0].CostMicros == nil || *records2[0].CostMicros != 46 {
 		t.Fatalf("speech record = %+v", records2[0])
+	}
+	if releases := sink2.releaseSnapshot(); len(releases) != 0 {
+		t.Fatalf("speech releases = %+v, want none", releases)
+	}
+}
+
+func TestUsageSinkRecordRetriesOnceAndSucceeds(t *testing.T) {
+	sink := newFakeUsageSink()
+	sink.recordErrs = []error{errors.New("transient record failure"), nil}
+	h := newHarnessWithUsageSink(t, sink)
+	stream, err := h.client.Do(context.Background(), h.token(t, farFuture(), "chat"), chatBody())
+	if err != nil {
+		t.Fatalf("do: %v", err)
+	}
+	plaintext, err := stream.ReadAll()
+	if err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	if string(plaintext) != "data: one\n\ndata: two\n\ndata: [DONE]\n\n" {
+		t.Fatalf("body = %q", plaintext)
+	}
+	records := sink.waitRecords(t, 2)
+	if len(records) != 2 || records[0] != records[1] {
+		t.Fatalf("records = %+v, want two identical attempts", records)
+	}
+	if logs := h.logContents(); strings.Contains(logs, "usage_sink_record_failed") {
+		t.Fatalf("successful retry must not log record failure: %s", logs)
+	}
+	if releases := sink.releaseSnapshot(); len(releases) != 0 {
+		t.Fatalf("releases = %+v, want none", releases)
+	}
+}
+
+func TestUsageSinkReleaseFailureLogsBoundedClass(t *testing.T) {
+	sink := newFakeUsageSink()
+	sink.releaseErr = errors.New("canary-release-body-secret-token")
+	h := newHarnessWithUsageSink(t, sink)
+	h.upstream.configure(func(f *fakeUpstream) {
+		f.status = http.StatusBadGateway
+		f.body = `{"error":{"code":"upstream"}}`
+		f.header = http.Header{"Content-Type": []string{"application/json"}}
+	})
+	stream, err := h.client.Do(context.Background(), h.token(t, farFuture(), "chat"), chatBody())
+	if err != nil {
+		t.Fatalf("do: %v", err)
+	}
+	if _, err := stream.ReadAll(); err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	logs := waitForLog(t, h, "usage_sink_release_failed", "class=other")
+	if strings.Contains(logs, "canary-release-body-secret-token") {
+		t.Fatalf("release error body leaked into logs: %s", logs)
+	}
+	sink.waitReleases(t, 1)
+	if _, records := sink.snapshot(); len(records) != 0 {
+		t.Fatalf("records = %+v, want none", records)
+	}
+}
+
+func TestUsageSinkMidStreamFailureRecordsUsage(t *testing.T) {
+	sink := newFakeUsageSink()
+	h := newHarnessWithUsageSink(t, sink)
+	h.upstream.configure(func(f *fakeUpstream) {
+		f.body = "data: partial\n\n"
+		f.bodyErr = errors.New("upstream stream ended unexpectedly")
+		f.header = http.Header{
+			"Content-Type":            []string{"text/event-stream"},
+			"X-Tinfoil-Usage-Metrics": []string{"prompt_tokens=2,cost_usd=0.000123"},
+		}
+	})
+	stream, err := h.client.Do(context.Background(), h.token(t, farFuture(), "chat"), chatBody())
+	if err != nil {
+		t.Fatalf("do: %v", err)
+	}
+	_, _ = stream.ReadAll()
+	waitForLog(t, h, "outcome=stream_failed")
+	records := sink.waitRecords(t, 1)
+	record := records[0]
+	if record.Action != "chat" || record.Model != "confide-core-v1" {
+		t.Fatalf("record = %+v", record)
+	}
+	if record.CostMicros == nil || *record.CostMicros != 123 || record.PromptTokens == nil || *record.PromptTokens != 2 {
+		t.Fatalf("record metrics = %+v", record)
+	}
+	if releases := sink.releaseSnapshot(); len(releases) != 0 {
+		t.Fatalf("releases = %+v, want none after 2xx stream started", releases)
+	}
+}
+
+func TestUsageSinkPreAdmitFailureMakesNoTerminalCalls(t *testing.T) {
+	sink := newFakeUsageSink()
+	h := newHarnessWithUsageSink(t, sink)
+	stream, err := h.client.Do(context.Background(), "not.a.token", chatBody())
+	if err != nil {
+		t.Fatalf("do: %v", err)
+	}
+	plaintext, err := stream.ReadAll()
+	if err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	if got := sealedError(t, plaintext); got.Code != "unauthorized" || got.Status != http.StatusUnauthorized {
+		t.Fatalf("sealed error = %+v", got)
+	}
+	admits, records := sink.snapshot()
+	if len(admits) != 0 || len(records) != 0 || len(sink.releaseSnapshot()) != 0 {
+		t.Fatalf("pre-admit failure triggered sink calls: admits=%+v records=%+v releases=%+v", admits, records, sink.releaseSnapshot())
+	}
+	if h.upstream.Calls() != 0 {
+		t.Fatal("a pre-admit failure must not reach the upstream")
 	}
 }

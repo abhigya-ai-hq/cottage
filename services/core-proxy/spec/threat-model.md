@@ -60,7 +60,8 @@ out of scope.
   observable by the host network.
 - **Usage sink egress.** When `CORE_PROXY_USAGE_SINK_URL` is configured, the
   core sends the authenticated user subject, request id, action, model, and
-  measured usage metadata (and the bearer token) to the operator-configured
+  measured usage metadata on admit and record calls, and the user subject and
+  request id on release calls, with the bearer token to the operator-configured
   usage sink over TLS, or over loopback HTTP for local development only. The
   host network can observe that a sink call happened and its approximate size
   and timing. Prompt and completion content are never sent. The sink is not
@@ -152,6 +153,14 @@ These are accepted limits, recorded so they are not mistaken for protections.
   forwarded traffic (about 111 per second at the default capacity and TTL);
   filling it returns `overloaded` until one TTL after the last forward, or a
   restart.
+- **Best-effort terminal accounting.** Once an upstream 2xx stream starts, a
+  mid-stream failure or client disconnect is recorded with whatever usage
+  metrics are available, not released. Missing cost or token fields are omitted
+  so the sink applies its own fallback. Record calls make at most two bounded
+  async attempts and Release makes one; a sustained sink outage can therefore
+  leave completed usage unrecorded or a reservation waiting for sink-side
+  expiry. The core never delays or fails an already completed client response
+  to retry terminal accounting.
 - **Nonce freshness is a random draw, not a counter.** Response frames carry a
   random 96-bit nonce, so nonce reuse is a probabilistic event rather than an
   impossibility. The probability is negligible at this volume, the AAD binds the
@@ -213,7 +222,12 @@ model routes keep working). Release admission failures use the shared
 `release-missing`, `release-untrusted`, `release-mismatch`,
 `release-downgrade`, `release-conflict`, `release-migration-required`, and
 `release-storage` codes and never fall back to accepting an unbound valid Nitro
-quote or to memory-only floor state. A denied, failed, or invalid usage sink admission
-ends the request with sealed `usage_denied` or `usage_sink_unavailable`. There
-is no plaintext path, no unsealed retry, and no downgrade to a weaker mode at
-runtime.
+quote or to memory-only floor state. A denied, failed, or invalid usage sink
+admission ends the request with sealed `usage_denied` (402) or
+`usage_sink_unavailable` (503), each with a fixed generic message and no sink
+reason, plan, quota, or subscription detail. When
+`CORE_PROXY_USAGE_SINK_REQUIRED=true`, a missing URL or token fails startup
+rather than serving requests without admission. Terminal record and release
+failures are logged only as bounded failure classes and never bypass admission
+or upgrade a response. There is no plaintext path, no unsealed retry, and no
+downgrade to a weaker mode at runtime.

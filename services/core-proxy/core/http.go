@@ -327,6 +327,13 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, route Route
 
 	action := route.String()
 	model := requestModel(envelope.Body)
+	usage := UsageRecord{
+		UserID:    claims.Subject,
+		RequestID: envelope.RequestID,
+		Action:    action,
+		Model:     model,
+	}
+	admitted := false
 	if s.usageSink != nil {
 		allowed, err := s.usageSink.Admit(r.Context(), claims.Subject, envelope.RequestID, action, model)
 		if err != nil {
@@ -340,20 +347,19 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, route Route
 			s.deny(w, receiver, started, "usage_denied", "usage is not allowed", http.StatusPaymentRequired)
 			return
 		}
+		admitted = true
 	}
 
 	// From here the request is forwarded, so the marker is kept: the `enc` is
 	// spent even if the upstream answers with an error.
 	if route == RouteWebSearch || route == RouteWebOpen {
-		if s.handleWeb(w, r, receiver, started, route, envelope) && s.usageSink != nil {
-			// Web work was performed, so the completed action is recorded.
-			// Failures before the provider returned record nothing.
-			s.recordUsage(UsageRecord{
-				UserID:    claims.Subject,
-				RequestID: envelope.RequestID,
-				Action:    action,
-				Model:     model,
-			})
+		ok := s.handleWeb(w, r, receiver, started, route, envelope)
+		if admitted {
+			if ok {
+				s.recordUsage(usage)
+			} else {
+				s.releaseUsage(usage.UserID, usage.RequestID)
+			}
 		}
 		return
 	}
@@ -362,7 +368,10 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, route Route
 	upstreamFailed := err != nil || response == nil ||
 		response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices
 	s.metrics.observeUpstream(route.String(), time.Since(upstreamStarted), upstreamFailed)
-	if err != nil {
+	if err != nil || response == nil {
+		if admitted {
+			s.releaseUsage(usage.UserID, usage.RequestID)
+		}
 		s.logger.Warn("upstream_failed", "request_id", envelope.RequestID, "class", upstreamFailureClass(err))
 		s.deny(w, receiver, started, "upstream_unavailable", "the upstream could not be reached", http.StatusBadGateway)
 		return
@@ -373,6 +382,7 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, route Route
 	usageHeader := sanitizeUsageMetrics(rawUsageHeader)
 	frames, wrote, err := s.streamResponse(w, receiver, response)
 	if err != nil && !wrote {
+		s.finishUpstreamUsage(usage, admitted, response.StatusCode, wrote, err)
 		s.deny(w, receiver, started, "internal", "response could not be sealed", http.StatusInternalServerError)
 		return
 	}
@@ -405,33 +415,66 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, route Route
 	}
 	s.logger.Info("request", attributes...)
 
-	// A 2xx response that finished streaming is recorded. Missing or
-	// unparseable usage leaves the optional fields nil; a non-2xx response or
-	// stream error records nothing.
-	if s.usageSink != nil && err == nil && response.StatusCode >= http.StatusOK && response.StatusCode < http.StatusMultipleChoices {
-		record := UsageRecord{
-			UserID:    claims.Subject,
-			RequestID: envelope.RequestID,
-			Action:    action,
-			Model:     model,
-		}
-		if measured, ok := usageCostMicros(rawUsageHeader, rawUsageTrailer); ok {
-			record.CostMicros = &measured
-		}
-		if tokens, ok := usageTokenCount(rawUsageHeader, rawUsageTrailer, "prompt_tokens"); ok {
-			record.PromptTokens = &tokens
-		}
-		if tokens, ok := usageTokenCount(rawUsageHeader, rawUsageTrailer, "completion_tokens"); ok {
-			record.CompletionTokens = &tokens
-		}
-		s.recordUsage(record)
+	if measured, ok := usageCostMicros(rawUsageHeader, rawUsageTrailer); ok {
+		usage.CostMicros = &measured
 	}
+	if tokens, ok := usageTokenCount(rawUsageHeader, rawUsageTrailer, "prompt_tokens"); ok {
+		usage.PromptTokens = &tokens
+	}
+	if tokens, ok := usageTokenCount(rawUsageHeader, rawUsageTrailer, "completion_tokens"); ok {
+		usage.CompletionTokens = &tokens
+	}
+	s.finishUpstreamUsage(usage, admitted, response.StatusCode, wrote, err)
+}
+
+// finishUpstreamUsage applies the terminal usage lifecycle for a forwarded
+// upstream response. A 2xx stream that started is potentially billable and is
+// recorded, even when it later fails or the client disconnects. A non-2xx
+// response or a failure before any response write releases the admission.
+func (s *Server) finishUpstreamUsage(record UsageRecord, admitted bool, status int, wrote bool, streamErr error) {
+	if !admitted || s.usageSink == nil {
+		return
+	}
+	if streamErr != nil && !wrote {
+		s.releaseUsage(record.UserID, record.RequestID)
+		return
+	}
+	if status < http.StatusOK || status >= http.StatusMultipleChoices {
+		s.releaseUsage(record.UserID, record.RequestID)
+		return
+	}
+	s.recordUsage(record)
 }
 
 // recordUsage sends measured usage to the configured sink best-effort, after
-// the response has been streamed. A failure is logged only as a fixed,
-// token-free class.
+// the response has been streamed. It attempts the record twice so a transient
+// sink failure can recover without delaying or retrying the client response. A
+// final failure is logged only as a fixed, token-free class.
 func (s *Server) recordUsage(record UsageRecord) {
+	sink := s.usageSink
+	if sink == nil {
+		return
+	}
+	go func() {
+		var lastErr error
+		for attempt := 0; attempt < 2; attempt++ {
+			ctx, cancel := context.WithTimeout(context.Background(), UsageSinkTimeout)
+			err := sink.Record(ctx, record)
+			cancel()
+			if err == nil {
+				return
+			}
+			lastErr = err
+		}
+		s.logger.Warn("usage_sink_record_failed", "request_id", record.RequestID, "class", usageSinkFailureClass(lastErr))
+	}()
+}
+
+// releaseUsage returns an admitted request that never established a billable
+// upstream stream. It runs best-effort on a bounded background context so a
+// client disconnect cannot cancel the release; a failed release leaves cleanup
+// to sink-side reservation expiry.
+func (s *Server) releaseUsage(userID, requestID string) {
 	sink := s.usageSink
 	if sink == nil {
 		return
@@ -439,8 +482,8 @@ func (s *Server) recordUsage(record UsageRecord) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), UsageSinkTimeout)
 		defer cancel()
-		if err := sink.Record(ctx, record); err != nil {
-			s.logger.Warn("usage_sink_record_failed", "request_id", record.RequestID, "class", usageSinkFailureClass(err))
+		if err := sink.Release(ctx, userID, requestID); err != nil {
+			s.logger.Warn("usage_sink_release_failed", "request_id", requestID, "class", usageSinkFailureClass(err))
 		}
 	}()
 }

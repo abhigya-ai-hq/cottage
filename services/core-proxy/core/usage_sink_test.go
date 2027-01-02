@@ -304,6 +304,92 @@ func TestHTTPUsageSinkRecordValidationAndErrors(t *testing.T) {
 	}
 }
 
+func TestHTTPUsageSinkReleaseRequestShapeAndSuccess(t *testing.T) {
+	server, recorded := newSinkRecorder(t, http.StatusOK, `{"ok":true}`, `{"ok":true}`)
+	sink, err := NewHTTPUsageSink(server.URL, testSinkToken, server.Client())
+	if err != nil {
+		t.Fatalf("NewHTTPUsageSink: %v", err)
+	}
+	if err := sink.Release(context.Background(), "user-1", "req-1"); err != nil {
+		t.Fatalf("Release: %v", err)
+	}
+	if err := sink.Release(context.Background(), "user-2", "req-2"); err != nil {
+		t.Fatalf("second Release: %v", err)
+	}
+	requests := recorded()
+	if len(requests) != 2 {
+		t.Fatalf("requests = %d", len(requests))
+	}
+	first := requests[0]
+	if first.method != http.MethodPost || first.path != "/v1/release" {
+		t.Fatalf("request = %s %s", first.method, first.path)
+	}
+	if first.header.Get("Authorization") != "Bearer "+testSinkToken {
+		t.Fatalf("authorization header = %q", first.header.Get("Authorization"))
+	}
+	if first.header.Get("Content-Type") != "application/json" {
+		t.Fatalf("content type = %q", first.header.Get("Content-Type"))
+	}
+	assertSinkJSONString(t, first.body, "userId", "user-1")
+	assertSinkJSONString(t, first.body, "requestId", "req-1")
+	if len(first.body) != 2 {
+		t.Fatalf("release body fields = %v", first.body)
+	}
+	assertSinkJSONString(t, requests[1].body, "userId", "user-2")
+	assertSinkJSONString(t, requests[1].body, "requestId", "req-2")
+}
+
+func TestHTTPUsageSinkReleaseErrorsAndStrictResponses(t *testing.T) {
+	for _, status := range []int{http.StatusNotFound, http.StatusInternalServerError} {
+		rejected, _ := newSinkRecorder(t, status, `{"ok":true}`)
+		rejectedSink, err := NewHTTPUsageSink(rejected.URL, testSinkToken, rejected.Client())
+		if err != nil {
+			t.Fatalf("NewHTTPUsageSink: %v", err)
+		}
+		if err := rejectedSink.Release(context.Background(), "user-1", "req-1"); err == nil {
+			t.Fatalf("%d release must return an error", status)
+		}
+	}
+
+	for _, response := range []string{
+		`{"ok":false}`,
+		`{"allowed":true}`,
+		`{}`,
+		`{"ok":true,`,
+		`{"ok":true,"extra":1}`,
+		`{"ok":true} trailing`,
+		`{"ok":true}{"ok":true}`,
+		`{"ok":true}` + strings.Repeat(" ", 64<<10),
+	} {
+		bad, _ := newSinkRecorder(t, http.StatusOK, response)
+		badSink, err := NewHTTPUsageSink(bad.URL, testSinkToken, bad.Client())
+		if err != nil {
+			t.Fatalf("NewHTTPUsageSink: %v", err)
+		}
+		if err := badSink.Release(context.Background(), "user-1", "req-1"); err == nil {
+			t.Fatalf("release response %q must be rejected", response)
+		}
+	}
+
+	release := make(chan struct{})
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-release
+	}))
+	t.Cleanup(slow.Close)
+	t.Cleanup(func() { close(release) })
+	slowSink, err := NewHTTPUsageSink(slow.URL, testSinkToken, slow.Client())
+	if err != nil {
+		t.Fatalf("NewHTTPUsageSink slow: %v", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Millisecond)
+	defer cancel()
+	if err := slowSink.Release(ctx, "user-1", "req-1"); err == nil {
+		t.Fatal("release timeout must return an error")
+	} else if usageSinkFailureClass(err) != "timeout" {
+		t.Fatalf("class = %q, want timeout", usageSinkFailureClass(err))
+	}
+}
+
 func TestHTTPUsageSinkBaseURLValidation(t *testing.T) {
 	valid := []string{
 		"http://127.0.0.1:4406",
@@ -368,6 +454,9 @@ func TestHTTPUsageSinkNeverFollowsRedirects(t *testing.T) {
 	if err := sink.Record(context.Background(), UsageRecord{UserID: "user-1", RequestID: "req-1", Action: "chat"}); err == nil {
 		t.Fatal("redirect on record must fail")
 	}
+	if err := sink.Release(context.Background(), "user-1", "req-1"); err == nil {
+		t.Fatal("redirect on release must fail")
+	}
 	if got := hits.Load(); got != 0 {
 		t.Fatalf("redirect target reached %d times", got)
 	}
@@ -386,6 +475,10 @@ func TestHTTPUsageSinkNeverLeaksToken(t *testing.T) {
 	recordErr := sink.Record(context.Background(), UsageRecord{UserID: "user-1", RequestID: "req-1", Action: "chat"})
 	if recordErr == nil || strings.Contains(recordErr.Error(), testSinkToken) || strings.Contains(recordErr.Error(), server.URL) {
 		t.Fatalf("record error = %v", recordErr)
+	}
+	releaseErr := sink.Release(context.Background(), "user-1", "req-1")
+	if releaseErr == nil || strings.Contains(releaseErr.Error(), testSinkToken) || strings.Contains(releaseErr.Error(), server.URL) {
+		t.Fatalf("release error = %v", releaseErr)
 	}
 	if errors.Is(admitErr, context.DeadlineExceeded) {
 		t.Fatal("unexpected timeout class")
