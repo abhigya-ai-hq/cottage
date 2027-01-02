@@ -150,9 +150,7 @@ test("rejects invalid paths, methods, and bodies before invoking", async () => {
       body: JSON.stringify({ label: "é".repeat(4097) })
     })
   ).rejects.toThrow();
-  await expect(
-    fetchImpl("/api/workspace/reset", { method: "POST", body: "{}" })
-  ).rejects.toThrow();
+  await expect(fetchImpl("/api/workspace/reset", { method: "POST", body: "{}" })).rejects.toThrow();
   await expect(fetchImpl("/api/workspace/reset", { method: "GET" })).rejects.toThrow();
   expect(calls).toHaveLength(0);
 
@@ -177,9 +175,7 @@ test("returns Responses, maps signed-out to 401, and rejects malformed replies",
 
   for (const status of [204, 205, 304]) {
     const calls: Call[] = [];
-    const fetchImpl = createNativeWorkspaceFetch(
-      queuedInvoke(calls, [{ status, body: "" }])
-    );
+    const fetchImpl = createNativeWorkspaceFetch(queuedInvoke(calls, [{ status, body: "" }]));
     const response = await fetchImpl("/api/workspace", { method: "GET" });
     expect(response.status).toBe(status);
     expect(response.body).toBeNull();
@@ -284,9 +280,7 @@ test("normal settlement removes the abort listener", async () => {
       removed += 1;
     }
   } as unknown as AbortSignal;
-  const fetchImpl = createNativeWorkspaceFetch(
-    queuedInvoke([], [{ status: 200, body: "{}" }])
-  );
+  const fetchImpl = createNativeWorkspaceFetch(queuedInvoke([], [{ status: 200, body: "{}" }]));
   const response = await fetchImpl("/api/workspace", { method: "GET", signal });
   expect(response.status).toBe(200);
   expect(added).toBe(1);
@@ -307,7 +301,10 @@ test("integration with the real client forwards exact invoke args and maps outco
         body: JSON.stringify({ status: "active", workspaceId: "ws-1", envelopeScope: "scope-2" })
       },
       { status: 410, body: JSON.stringify({ error: "workspace_reset" }) },
-      { status: 429, body: JSON.stringify({ error: "quota_reset_limited", retryAt: "2030-01-01T00:00:00.000Z" }) },
+      {
+        status: 429,
+        body: JSON.stringify({ error: "quota_reset_limited", retryAt: "2030-01-01T00:00:00.000Z" })
+      },
       { status: 200, body: JSON.stringify({ ok: true }) },
       "signed-out" as unknown as Error,
       { status: 403, body: JSON.stringify({ error: "forbidden" }) }
@@ -392,9 +389,7 @@ test("integration with the real client forwards exact invoke args and maps outco
 test("createNativeWorkspaceAccess wires one client through the invoke bridge", async () => {
   const calls: Call[] = [];
   const access = createNativeWorkspaceAccess(
-    queuedInvoke(calls, [
-      { status: 200, body: JSON.stringify({ state: "exists", devices: [] }) }
-    ])
+    queuedInvoke(calls, [{ status: 200, body: JSON.stringify({ state: "exists", devices: [] }) }])
   );
   const result = await access.getState();
   expect(result).toEqual({ kind: "ok", state: { kind: "exists", devices: [] } });
