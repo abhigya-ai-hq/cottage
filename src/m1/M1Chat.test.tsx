@@ -3170,6 +3170,20 @@ test("keeps an updated older conversation when the conversation cap trims histor
   reloaded.unmount();
 });
 
+test("a new desktop thread drops the empty header above a device notice", async () => {
+  const root = await render({
+    connect: async () => connection,
+    streamChat: fixtureStream,
+    storage: null,
+    conversationStorage: null,
+    deviceNotice: <div data-testid="m1-device-link-notice" />
+  });
+
+  expect(root.root.findAllByType("header")).toHaveLength(0);
+  expect(root.root.findByProps({ "data-testid": "m1-device-link-notice" })).toBeDefined();
+  root.unmount();
+});
+
 test("provides the compact mobile layout contract", async () => {
   const root = await render({
     connect: async () => connection,
@@ -3184,14 +3198,7 @@ test("provides the compact mobile layout contract", async () => {
 
   const sidebar = root.root.findByProps({ "data-testid": "m1-sidebar" });
   expect(sidebar).toBeDefined();
-
-  const header = root.root.findByType("header");
-  expect(header.props.className).toContain("shrink-0");
-  expect(
-    header.findAll(
-      (node) => typeof node.props.className === "string" && node.props.className.includes("h-14")
-    ).length
-  ).toBeGreaterThan(0);
+  expect(root.root.findAllByType("header")).toHaveLength(0);
 
   expect(root.root.findAllByProps({ "data-testid": "m1-trust" })).toHaveLength(0);
 
