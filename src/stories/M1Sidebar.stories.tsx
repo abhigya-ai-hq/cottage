@@ -223,6 +223,7 @@ function SidebarStage({
         onSetConversationPinned={() => {}}
         onSetConversationArchived={() => {}}
         accountEmail="person@example.test"
+        statusTone="ok"
         statusLabel="Saved to your account"
         onOpenSettings={() => {}}
         onOpenSecurity={() => {}}
@@ -268,6 +269,7 @@ function SettingsStage() {
         onSetConversationPinned={() => {}}
         onSetConversationArchived={() => {}}
         accountEmail="person@example.test"
+        statusTone="ok"
         statusLabel="Saved to your account"
         onOpenSettings={() => {}}
         onOpenCommandPalette={() => {}}
@@ -324,6 +326,7 @@ function ProjectStage({
         onRenameProject={() => {}}
         onDeleteProject={() => {}}
         accountEmail="person@example.test"
+        statusTone="ok"
         statusLabel="Saved to your account"
         connectors={{ open: false, onOpen: () => {} }}
         activeProjectId={activeProjectId}
@@ -379,8 +382,20 @@ function RailStage({ peek = false }: { peek?: boolean }) {
         onSetConversationPinned={() => {}}
         onSetConversationArchived={() => {}}
         accountEmail="person@example.test"
+        statusTone="ok"
         statusLabel="Saved to your account"
+        plan={{
+          open: false,
+          onOpen: () => {},
+          label: "Free plan",
+          actionLabel: "Upgrade"
+        }}
+        onOpenPlan={() => {}}
+        planLabel="Free"
         onOpenSettings={() => {}}
+        onOpenSecurity={() => {}}
+        onOpenHelp={() => {}}
+        onSignOut={() => {}}
         onOpenCommandPalette={() => {}}
         shortcutLabel="⌘K"
         onStop={() => {}}

@@ -442,7 +442,7 @@ function OwnerPage({ children, testId }: { children: ReactNode; testId?: string 
     >
       <div className="flex min-h-full justify-center px-6 pb-[calc(var(--m1-safe-b)+64px)] pt-[calc(var(--m1-safe-t)+96px)]">
         <div className="w-full max-w-[30rem]">
-          <M1Wordmark size="md" className="mb-8" />
+          <M1Wordmark size="md" className="mb-4" />
           {children}
         </div>
       </div>

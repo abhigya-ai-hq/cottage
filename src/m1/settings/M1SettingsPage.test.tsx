@@ -131,10 +131,10 @@ test("shows one tab at a time and keeps the page chrome around it", () => {
       .findAllByProps({ role: "radiogroup" })
       .map((node) => node.props["aria-labelledby"])
   ).toEqual(["m1-settings-text-size", "m1-settings-tool-detail"]);
-  expect(appearance.root.findByType("h1").props.children).toBe("Settings");
+  expect(appearance.root.findAllByType("h1")).toHaveLength(0);
   expect(
-    appearance.root.findByProps({ children: "Preferences for this account and device." })
-  ).toBeDefined();
+    appearance.root.findAllByProps({ children: "Preferences for this account and device." })
+  ).toHaveLength(0);
   // The other tabs are not rendered beside it.
   expect(appearance.root.findAllByProps({ id: "m1-settings-trust" })).toHaveLength(0);
   appearance.unmount();
@@ -368,17 +368,6 @@ test("the Connectors row is absent where the connector runtime is absent", () =>
   root.unmount();
 });
 
-test("names the surface without claiming a platform", () => {
-  // The native build ships to macOS, Windows, Linux, iOS and Android, and the
-  // web build is not macOS either. One neutral line serves every shell.
-  const root = renderSettings();
-  expect(
-    root.root.findByProps({ children: "Preferences for this account and device." })
-  ).toBeDefined();
-  expect(textContent(root.root)).not.toContain("macOS");
-  root.unmount();
-});
-
 test("says the instruction lives on this device only and when it is cleared", () => {
   // The value is device-scoped, not account-scoped, and sign-out clears it.
   // "Saved ... for every account" claimed the opposite of the next clause.
@@ -447,6 +436,32 @@ test("applies theme changes without leaving the page", () => {
   root.unmount();
 });
 
+test("the selected segment carries the signal fill while unselected segments do not", () => {
+  const root = renderSettings();
+
+  for (const labelId of ["m1-settings-theme", "m1-settings-text-size", "m1-settings-tool-detail"]) {
+    const group = root.root
+      .findAllByProps({ role: "radiogroup" })
+      .find((node) => node.props["aria-labelledby"] === labelId);
+    expect(group).toBeDefined();
+    const radios = group?.findAllByProps({ role: "radio" }) ?? [];
+    const selected = radios.filter((radio) => radio.props["aria-checked"] === true);
+    expect(selected).toHaveLength(1);
+
+    const selectedClass: string = selected[0]?.props.className ?? "";
+    expect(selectedClass).toContain("bg-m1-signal");
+    expect(selectedClass).toContain("text-m1-on-signal");
+
+    for (const radio of radios.filter((node) => node.props["aria-checked"] !== true)) {
+      const className: string = radio.props.className ?? "";
+      expect(className).not.toContain("bg-m1-signal");
+      expect(className).not.toContain("text-m1-on-signal");
+    }
+  }
+
+  root.unmount();
+});
+
 test("text size is stored per device and scales the document root", () => {
   const storage = memoryPreferenceStorage();
   const target = memoryPreferenceRoot();
@@ -459,7 +474,7 @@ test("text size is stored per device and scales the document root", () => {
   expect(group.props["aria-describedby"]).toBe("m1-settings-text-size-note");
 
   const radios = group.findAllByProps({ role: "radio" });
-  expect(radios.map((radio) => textContent(radio).trim())).toEqual(["Standard", "Large", "Larger"]);
+  expect(radios.map((radio) => textContent(radio).trim())).toEqual(["Small", "Medium", "Large"]);
   expect(radios.map((radio) => radio.props["aria-checked"])).toEqual([true, false, false]);
 
   // At rest the line describes the scope. A blocked store must not be reported
@@ -468,7 +483,7 @@ test("text size is stored per device and scales the document root", () => {
     textContent(root.root.findByProps({ "data-testid": "m1-settings-text-size-status" }))
   ).toBe("");
 
-  act(() => button(root, "Larger")?.props.onClick());
+  act(() => button(root, "Large")?.props.onClick());
 
   // The visible result: every rem type step now resolves against a 112.5% root.
   expect(target.style.fontSize).toBe("112.5%");
@@ -479,7 +494,7 @@ test("text size is stored per device and scales the document root", () => {
     showToolDetail: false
   });
   expect([...storage.values.keys()]).toEqual([M1_PREFERENCES_STORAGE_KEY]);
-  expect(button(root, "Larger")?.props["aria-checked"]).toBe(true);
+  expect(button(root, "Large")?.props["aria-checked"]).toBe(true);
   expect(
     textContent(root.root.findByProps({ "data-testid": "m1-settings-text-size-status" }))
   ).toBe("Saved.");
@@ -549,11 +564,11 @@ test("text size starts on the stored step and moves by keyboard", () => {
 
   // Reading a stored step applies it, so the sheet opens at the saved size.
   expect(target.style.fontSize).toBe("106.25%");
-  expect(button(root, "Large")?.props["aria-checked"]).toBe(true);
+  expect(button(root, "Medium")?.props["aria-checked"]).toBe(true);
 
   let prevented = 0;
   act(() =>
-    button(root, "Large")?.props.onKeyDown({
+    button(root, "Medium")?.props.onKeyDown({
       key: "ArrowRight",
       preventDefault: () => {
         prevented += 1;
@@ -563,7 +578,7 @@ test("text size starts on the stored step and moves by keyboard", () => {
 
   expect(prevented).toBe(1);
   expect(target.style.fontSize).toBe("112.5%");
-  expect(button(root, "Larger")?.props["aria-checked"]).toBe(true);
+  expect(button(root, "Large")?.props["aria-checked"]).toBe(true);
   expect(JSON.parse(storage.values.get(M1_PREFERENCES_STORAGE_KEY) ?? "")).toEqual({
     schema: 1,
     textSize: "larger",
@@ -584,7 +599,7 @@ test("changing the text size keeps the voice the reader chose", () => {
   });
   const root = renderSettings({ preferenceStorage: storage });
 
-  act(() => button(root, "Larger")?.props.onClick());
+  act(() => button(root, "Large")?.props.onClick());
 
   // One record holds both preferences, so a size change must carry the voice
   // rather than write a record that only knows about size.
@@ -608,7 +623,7 @@ test("a refused save still applies the size and says it will not survive a resta
   const target = memoryPreferenceRoot();
   const root = renderSettings({ preferenceStorage: blocked, preferenceRoot: target });
 
-  act(() => button(root, "Large")?.props.onClick());
+  act(() => button(root, "Medium")?.props.onClick());
 
   expect(target.style.fontSize).toBe("106.25%");
   expect(
@@ -990,9 +1005,8 @@ test("is a page, not a dialog; the rail owns Back above and the page below", () 
   expect(page.props.role).toBeUndefined();
   expect(page.props["aria-modal"]).toBeUndefined();
   expect(desktop.root.findAllByProps({ role: "dialog" })).toHaveLength(0);
-  expect(desktop.root.findByType("h1").props.children).toBe("Settings");
-  // Above `md` the rail carries "Back to chat", so the page header does not
-  // repeat it.
+  expect(desktop.root.findAllByType("h1")).toHaveLength(0);
+  // Above `md` the rail carries "Back to chat", so the page does not repeat it.
   expect(desktop.root.findAllByProps({ "data-testid": "m1-settings-back" })).toHaveLength(0);
   // There is no close X to focus on open any more.
   expect(

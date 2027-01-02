@@ -346,9 +346,9 @@ export function deriveM1Connectivity(input: M1ConnectivityInput): M1Connectivity
 }
 
 /**
- * How loudly a surface should paint the line. These are the tones the Settings
- * sheet and the sync status already use, so a surface can pass one straight
- * through.
+ * How loudly a surface should paint the line. These are the tones the footer,
+ * the Settings sheet and the sync status already use, so a surface can pass
+ * one straight through.
  *
  * `ok` means nothing here is broken — not that the device is connected. It is
  * the quiet ink tone, and both states that are not a lost connection use it:
@@ -375,10 +375,11 @@ export interface M1ConnectivityStatusLine {
  * "Waiting to sync": this module reports a lost path, not a finished one.
  *
  * Four surfaces read this, and all four follow the precedence above: the
- * footer's accessible description (`statusLabel` / `statusDetail` on
- * `M1AccountButton`), the Settings account line, the Settings data row's
- * storage label, and the colophon's `transcriptLabel`. None of them may print
- * "Waiting to sync" while this returns a line.
+ * footer's status surfaces (`statusLabel` / `statusTone` / `statusDetail` on
+ * `M1AccountButton`: accessible description when expanded, compact tone mark
+ * and menu header in the collapsed rail), the Settings account line, the
+ * Settings data row's storage label, and the colophon's `transcriptLabel`.
+ * None of them may print "Waiting to sync" while this returns a line.
  */
 export function m1ConnectivityStatusLine(
   state: M1ConnectivityState

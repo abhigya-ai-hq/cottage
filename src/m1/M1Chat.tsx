@@ -6789,13 +6789,13 @@ export function M1Chat({
     pushSettingsEntry(null);
   }, [settingsEntry.open, settingsEntry.anchor, permissionsAvailable]);
 
-  // The page's own mount effect runs before this shell removes the closing
-  // drawer's `inert`, so a compact entry would otherwise drop the heading
-  // focus on BODY. Repeat it once the page is actually reachable.
+  // Move focus to the active section heading once the page is reachable. This
+  // also repeats the focus after a compact entry removes the closing drawer's
+  // `inert`, which would otherwise drop it on BODY.
   useEffect(() => {
     if (!settingsEntry.open || typeof document === "undefined") return;
-    document.getElementById("m1-settings-title")?.focus();
-  }, [settingsEntry.open]);
+    document.getElementById(`m1-settings-${shownSettingsTab}`)?.focus();
+  }, [settingsEntry.open, shownSettingsTab]);
 
   // The account button lives in the rail's chat footer, so it does not exist
   // while the rail is showing settings tabs. Focus therefore moves after the
@@ -9824,9 +9824,34 @@ export function M1Chat({
     linkedWorkspace && admission !== null && admission.status !== "admitted" && history !== null;
   const admitted = admission === null || admission.status === "admitted";
   const syncedViaRelay = admitted && history !== null && history.syncStatus?.type === "Synced";
-  // The account footer keeps this line for assistive technology instead of
-  // printing it. Precedence is the connectivity model's: a real failure, then
-  // the quiet connection or local-only line, then the trust check, then sync.
+  const syncTone: "ok" | "pending" | "error" =
+    history === null
+      ? persistenceOk
+        ? "ok"
+        : "error"
+      : history.status !== "ready"
+        ? "pending"
+        : syncedViaRelay
+          ? "ok"
+          : history.syncStatus?.type === "Error"
+            ? "error"
+            : "pending";
+  // The account footer's rail mark and menu header use this tone; the expanded
+  // footer keeps the state in its accessible description. Precedence is the
+  // connectivity model's: a real failure, then the quiet connection or local-only
+  // line, then the trust check, then sync.
+  const statusTone: "ok" | "pending" | "error" =
+    accountNotice !== null
+      ? "error"
+      : trust.status === "failed"
+        ? "error"
+        : digestBlocked
+          ? "error"
+          : connectivity !== null
+            ? connectivity.tone
+            : trust.status === "connecting" || trust.status === "unreachable"
+              ? "pending"
+              : syncTone;
   const statusLabel =
     accountNotice !== null
       ? "Check failed"
@@ -9849,8 +9874,9 @@ export function M1Chat({
                     : syncedViaRelay
                       ? "Saved to your account"
                       : "Saving to your account";
-  // The footer hides the short label; the full diagnostic stays in the
-  // accessible name and tooltip so the notice slot remains its only visible home.
+  // The expanded footer hides the short label; the rail mark/menu and the full
+  // diagnostic keep it in the accessible description and tooltip so the notice
+  // slot remains its only visible home.
   const statusDetail =
     accountNotice ??
     connectivity?.detail ??
@@ -10125,14 +10151,14 @@ export function M1Chat({
           </a>
         ) : settingsEntry.open ? (
           <a
-            href="#m1-settings-title"
+            href={`#m1-settings-${shownSettingsTab}`}
             data-testid="m1-skip-link"
             onClick={(event) => {
               // The hash names the tab, so a navigation here would leave the
-              // current tab for a title anchor no tab owns.
+              // current tab for a section anchor only one tab owns.
               event.preventDefault();
               if (typeof document !== "undefined") {
-                document.getElementById("m1-settings-title")?.focus();
+                document.getElementById(`m1-settings-${shownSettingsTab}`)?.focus();
               }
             }}
             className="absolute left-4 top-4 z-50 inline-flex -translate-y-[200%] items-center whitespace-nowrap rounded-m1-sm border border-m1-line bg-m1-surface px-3 py-2 text-m1-sm font-medium text-m1-ink shadow-m1-pop transition-transform duration-120 ease-m1-out focus-visible:translate-y-0"
@@ -10231,6 +10257,7 @@ export function M1Chat({
             onDeleteProject={history === null ? undefined : deleteProjectEverywhere}
             accountEmail={auth.email}
             accountImage={auth.image}
+            statusTone={statusTone}
             statusLabel={statusLabel}
             statusDetail={statusDetail}
             onOpenSettings={(tab) =>

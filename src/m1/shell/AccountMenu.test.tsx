@@ -17,6 +17,7 @@ function renderMenu(overrides: Partial<M1AccountMenuProps> = {}): RenderResult {
 
   const props: M1AccountMenuProps = {
     email: "person@example.test",
+    statusTone: "ok",
     statusLabel: "Up to date",
     triggerRef,
     onOpenSettings: (tab) => calls.push(tab ?? "default"),

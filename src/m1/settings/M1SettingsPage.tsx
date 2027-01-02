@@ -209,9 +209,9 @@ const THEME_OPTIONS: ReadonlyArray<{ value: M1SettingsTheme; label: string }> = 
 
 /** One label per stored step, in the order the record allows. */
 const TEXT_SIZE_LABELS: Readonly<Record<M1TextSize, string>> = {
-  standard: "Standard",
-  large: "Large",
-  larger: "Larger"
+  standard: "Small",
+  large: "Medium",
+  larger: "Large"
 };
 
 const TEXT_SIZE_OPTIONS: ReadonlyArray<{ readonly value: M1TextSize; readonly label: string }> =
@@ -330,7 +330,11 @@ function SegmentedChoice<T extends string>({
               // fighting over the same pixel.
               "relative h-7 rounded-m1-xs text-m1-sm leading-4 transition-[background-color,color] duration-120 ease-m1-out after:absolute after:left-1/2 after:top-1/2 after:h-11 after:w-full after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-m1-signal-text focus-visible:ring-offset-1 focus-visible:ring-offset-m1-surface-2 disabled:pointer-events-none",
               active
-                ? "bg-m1-surface font-semibold text-m1-ink"
+                ? disabled
+                  ? // Disabled uses the disabled fill and ink; the signal fill
+                    // with muted disabled text would lose contrast.
+                    "bg-m1-disabled font-semibold text-m1-disabled-ink"
+                  : "bg-m1-signal font-semibold text-m1-on-signal"
                 : // A phone has no hover, so the press is the only cue this
                   // segment can give before the fill moves. The fill itself is
                   // the selected state, so the label darkens on press instead.
@@ -1426,15 +1430,8 @@ export function M1SettingsPage({
   const shownTab = visibleSettingsTab(tab, permissionsAvailable);
   const [exportOpen, setExportOpen] = useState(initialExportOpen);
   const [deleteOpen, setDeleteOpen] = useState(initialDeleteOpen);
-  const headingRef = useRef<HTMLHeadingElement>(null);
   /** The tab the last effect saw, so a tab change can move focus on compact. */
   const focusedTabRef = useRef(shownTab);
-
-  // The page is the surface, so focus starts on its title rather than on a
-  // close control the page does not have. A screen reader announces the page.
-  useEffect(() => {
-    headingRef.current?.focus();
-  }, []);
 
   // On compact the sections live in the drawer, which closes when a tab is
   // chosen. Focus follows the choice to the new tab's heading instead of
@@ -1517,20 +1514,6 @@ export function M1SettingsPage({
         ) : null}
 
         <div className="mx-auto flex w-full max-w-[720px] flex-col gap-6 px-4 py-6 md:px-8 md:py-8">
-          <header className="flex flex-col gap-1">
-            <h1
-              ref={headingRef}
-              id="m1-settings-title"
-              tabIndex={-1}
-              className="font-sans text-m1-heading font-semibold tracking-[-0.015em] text-m1-ink focus:outline-none focus-visible:!outline-none"
-            >
-              Settings
-            </h1>
-            <p className="text-m1-xs leading-5 text-m1-ink-2">
-              Preferences for this account and device.
-            </p>
-          </header>
-
           <div className="flex flex-col gap-6">
             {shownTab === "appearance" ? (
               <Section id="m1-settings-appearance" title="Appearance">

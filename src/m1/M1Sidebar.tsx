@@ -209,7 +209,9 @@ export type M1SidebarProps = {
   accountEmail: string | null;
   /** The provider's avatar URL, when the session carried one. */
   accountImage?: string | null;
-  /** Trust + sync state for the account trigger's accessible description. */
+  /** Trust + sync tone for the collapsed rail status mark and menu header. */
+  statusTone: "ok" | "pending" | "error";
+  /** Trust + sync state for the rail mark/menu and footer accessible description. */
   statusLabel: string;
   /** Full diagnostic for the accessible name and tooltip; defaults to the label. */
   statusDetail?: string;
@@ -2006,6 +2008,7 @@ export function M1Sidebar({
   onDeleteProject,
   accountEmail,
   accountImage,
+  statusTone,
   statusLabel,
   statusDetail,
   onOpenSettings,
@@ -2305,7 +2308,16 @@ export function M1Sidebar({
     return active !== null && railRef.current?.contains(active) === true;
   }
 
-  function openPeek(): void {
+  function openPeek(event?: FocusEvent<HTMLDivElement>): void {
+    const target = event?.target as Element | null | undefined;
+    if (
+      target !== null &&
+      target !== undefined &&
+      typeof target.closest === "function" &&
+      target.closest('[data-testid="m1-sidebar-rail-footer"]') !== null
+    ) {
+      return;
+    }
     clearPeekClose();
     setPeekOpen(true);
   }
@@ -2649,11 +2661,24 @@ export function M1Sidebar({
   // the header and the list end together. DESIGN.md, sidebar rhythm.
   const headerInset = "pl-8 pr-6";
 
+  const wordmarkButton = (
+    <button
+      type="button"
+      data-testid="m1-sidebar-wordmark"
+      aria-label="Cottage, new thread"
+      onClick={() => {
+        setPeekOpen(false);
+        onNewChat();
+      }}
+      className="m1-press inline-flex min-h-11 min-w-0 items-center rounded-m1-sm hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-m1-signal-text md:min-h-8"
+    >
+      <M1Wordmark size="md" />
+    </button>
+  );
+
   const header = (
     <div className={cn("flex h-14 shrink-0 items-center gap-2 landscape-phone:h-12", headerInset)}>
-      <div className="flex min-w-0 flex-1 items-center">
-        <M1Wordmark size="md" />
-      </div>
+      <div className="flex min-w-0 flex-1 items-center">{wordmarkButton}</div>
       {compact ? (
         <M1IconButton
           ref={closeRef}
@@ -2796,9 +2821,7 @@ export function M1Sidebar({
         <div
           className={cn("flex h-14 shrink-0 items-center gap-2 landscape-phone:h-12", headerInset)}
         >
-          <div className="flex min-w-0 flex-1 items-center">
-            <M1Wordmark size="md" />
-          </div>
+          <div className="flex min-w-0 flex-1 items-center">{wordmarkButton}</div>
           {/* The header carries the wordmark and one window control. Search
               lives as a full row below it, where its label and keycap read
               without a hover. */}
@@ -3187,6 +3210,7 @@ export function M1Sidebar({
           <M1AccountMenu
             email={accountEmail}
             image={accountImage}
+            statusTone={statusTone}
             statusLabel={statusLabel}
             statusDetail={statusDetail}
             historyMode={historyMode}
@@ -3325,6 +3349,82 @@ export function M1Sidebar({
           >
             <PanelLeft aria-hidden="true" strokeWidth={1.75} />
           </M1IconButton>
+          <div
+            data-testid="m1-sidebar-rail-footer"
+            className="mt-auto flex w-full flex-col items-center gap-1"
+          >
+            {plan === undefined ? null : (
+              <M1IconButton
+                data-testid="m1-sidebar-plan"
+                aria-label={`${plan.label}: ${plan.actionLabel}`}
+                aria-current={plan.open ? "page" : undefined}
+                title={`${plan.label} · ${plan.actionLabel}`}
+                onClick={(event) => {
+                  setPeekOpen(false);
+                  plan.onOpen(event.currentTarget);
+                }}
+                className={cn(
+                  "hover:bg-m1-rail-hover hover:text-m1-ink",
+                  plan.attention && "text-m1-signal-text hover:text-m1-signal-text",
+                  plan.open && "bg-m1-signal-soft text-m1-ink"
+                )}
+              >
+                <Sparkles aria-hidden="true" strokeWidth={1.75} />
+              </M1IconButton>
+            )}
+            <M1AccountMenu
+              email={accountEmail}
+              image={accountImage}
+              statusTone={statusTone}
+              statusLabel={statusLabel}
+              statusDetail={statusDetail}
+              historyMode={historyMode}
+              rail
+              onOpenSettings={(tab) => {
+                setPeekOpen(false);
+                onOpenSettings(tab);
+              }}
+              onOpenPlan={
+                onOpenPlan === undefined
+                  ? undefined
+                  : () => {
+                      setPeekOpen(false);
+                      onOpenPlan(accountTriggerRef?.current ?? accountTriggerFallbackRef.current);
+                    }
+              }
+              planLabel={planLabel}
+              onOpenSecurity={
+                onOpenSecurity === undefined
+                  ? undefined
+                  : () => {
+                      setPeekOpen(false);
+                      onOpenSecurity();
+                    }
+              }
+              onOpenHelp={
+                onOpenHelp === undefined
+                  ? undefined
+                  : () => {
+                      setPeekOpen(false);
+                      onOpenHelp();
+                    }
+              }
+              onSignOut={
+                onSignOut === undefined
+                  ? undefined
+                  : () => {
+                      setPeekOpen(false);
+                      onSignOut();
+                    }
+              }
+              triggerRef={accountTriggerRef ?? accountTriggerFallbackRef}
+              onOpenChange={(open) => {
+                setAccountMenuOpen(open);
+                if (open) setPeekOpen(false);
+              }}
+              initialOpen={initialAccountMenuOpen}
+            />
+          </div>
         </div>
 
         {peekOpen ? (

@@ -1065,6 +1065,36 @@ test("the start sheet no longer offers a recent conversation", async () => {
   root.unmount();
 });
 
+test("clicking the sidebar wordmark returns to the new thread page", async () => {
+  const storage = new MemoryStorage();
+  writeConversations(storage, TEST_USER, [
+    recordAt("newer", localIso(0)),
+    recordAt("older", localIso(3))
+  ]);
+  const root = await render({
+    connect: async () => connection,
+    streamChat: fixtureStream,
+    storage: null,
+    conversationStorage: storage,
+    now: () => NOW
+  });
+
+  expect(activeRowTitle(root)).toBe("newer");
+
+  await act(async () => {
+    root.root.findByProps({ "data-testid": "m1-sidebar-wordmark" }).props.onClick();
+  });
+  await settle();
+
+  expect(activeRowTitle(root)).toBe("");
+  expect(root.root.findByProps({ "data-testid": "m1-new-chat" }).props["aria-current"]).toBe(
+    "page"
+  );
+  expect(text(root)).toContain(M1_START_COPY.hero);
+  expect(root.root.findByType("textarea").props.placeholder).toBe("Message Cottage");
+  root.unmount();
+});
+
 test("assistant replies render Markdown instead of raw text", async () => {
   const markdown = "**Bold answer**\n\n- one\n- two\n\nUse `code` here.";
   const root = await render({
@@ -1827,7 +1857,8 @@ test("the header keeps one title and no duplicate new-chat action", async () => 
   const collapsedRail = root.root.findByProps({ "data-testid": "m1-sidebar-rail" });
   expect(collapsedRail.findAllByType("button").map((node) => node.props["aria-label"])).toEqual([
     "Search threads and commands",
-    "Open sidebar"
+    "Open sidebar",
+    "Account and settings"
   ]);
 
   await act(async () => {

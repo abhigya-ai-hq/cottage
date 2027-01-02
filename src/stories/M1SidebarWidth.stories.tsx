@@ -100,6 +100,7 @@ function SidebarStage({ initialWidth }: { initialWidth?: number }) {
         onRenameConversation={() => {}}
         onSetConversationPinned={() => {}}
         accountEmail="person@example.test"
+        statusTone="ok"
         statusLabel="Saved to your account"
         connectors={{ open: false, onOpen: () => {} }}
         onOpenSettings={() => {}}
