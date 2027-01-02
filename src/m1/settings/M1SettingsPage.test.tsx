@@ -410,7 +410,7 @@ test("each tab renders its own section, in the documented order", () => {
   withoutTheme.unmount();
 });
 
-test("applies theme changes without leaving the page and explains System", () => {
+test("applies theme changes without leaving the page", () => {
   const changes: M1SettingsTheme[] = [];
   const root = renderSettings({
     theme: "system",
@@ -423,13 +423,11 @@ test("applies theme changes without leaving the page and explains System", () =>
   expect(group).toBeDefined();
   const radios = group?.findAllByProps({ role: "radio" }) ?? [];
   expect(group?.props["aria-labelledby"]).toBe("m1-settings-theme");
-  // The description is part of the group's accessible description, not just
-  // text that happens to sit next to it.
-  expect(group?.props["aria-describedby"]).toBe("m1-settings-appearance-description");
+  expect(group?.props["aria-describedby"]).toBeUndefined();
   expect(radios).toHaveLength(3);
   expect(radios[0]?.props["aria-checked"]).toBe(true);
   expect(radios[1]?.props["aria-checked"]).toBe(false);
-  expect(root.root.findByProps({ children: "System follows your device." })).toBeDefined();
+  expect(root.root.findAllByProps({ children: "System follows your device." })).toHaveLength(0);
 
   act(() => button(root, "Light")?.props.onClick());
   expect(changes).toEqual(["light"]);
@@ -457,8 +455,7 @@ test("text size is stored per device and scales the document root", () => {
   const group = preferenceGroup(root);
   expect(group.props["role"]).toBe("radiogroup");
   expect(group.props["aria-labelledby"]).toBe("m1-settings-text-size");
-  // The per-device note is part of the group's accessible description, the
-  // same way Appearance names its description.
+  // The per-device note is part of the group's accessible description.
   expect(group.props["aria-describedby"]).toBe("m1-settings-text-size-note");
 
   const radios = group.findAllByProps({ role: "radio" });

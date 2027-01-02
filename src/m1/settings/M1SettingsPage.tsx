@@ -1533,18 +1533,13 @@ export function M1SettingsPage({
 
           <div className="flex flex-col gap-6">
             {shownTab === "appearance" ? (
-              <Section
-                id="m1-settings-appearance"
-                title="Appearance"
-                description={theme === null ? undefined : "System follows your device."}
-              >
+              <Section id="m1-settings-appearance" title="Appearance">
                 <div className="flex flex-col gap-6">
                   <Panel>
                     {theme === null ? null : (
                       <SettingRow label="Theme" labelId="m1-settings-theme">
                         <SegmentedChoice
                           labelId="m1-settings-theme"
-                          descriptionId="m1-settings-appearance-description"
                           options={THEME_OPTIONS}
                           value={theme}
                           onChange={(next) => onThemeChange?.(next)}
