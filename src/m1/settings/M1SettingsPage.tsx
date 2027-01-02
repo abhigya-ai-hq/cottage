@@ -4,7 +4,6 @@ import {
   useEffect,
   useRef,
   useState,
-  useSyncExternalStore,
   type KeyboardEvent,
   type ReactNode
 } from "react";
@@ -37,12 +36,6 @@ import {
   type M1PreferenceStorage,
   type M1TextSize
 } from "../preferences";
-import {
-  getSyncRegistrationSnapshot,
-  getUnavailableSyncRegistrationSnapshot,
-  requestSyncRegistration,
-  subscribeSyncRegistration
-} from "../syncRegistrationEntry";
 import { M1Button } from "../ui/M1Button";
 import { M1Textarea } from "../ui/M1Field";
 import { M1Sheet } from "../ui/M1Sheet";
@@ -121,21 +114,10 @@ export interface M1SettingsPageProps {
    */
   deviceGrants?: DeviceGrantsPort;
   /**
-   * The live device/session manager, rendered inline on the Devices tab. The
-   * chat supplies the realm's own body so this page never talks to a backend
-   * directly. Omitted leaves the tab without a manager.
-   */
-  devicesPanel?: ReactNode;
-  /**
    * Opens the Connectors page. Omitted when the realm has no connector
    * runtime, which is how the browser build keeps Permissions hidden.
    */
   onOpenConnectors?: () => void;
-  /**
-   * Opens the Hosts page, where linking another device and checking SSH hosts
-   * live. Omitted only on surfaces that have no shell to route to it.
-   */
-  onOpenHosts?: () => void;
   conversationCount: number;
   storageLabel: string;
   /**
@@ -1385,12 +1367,11 @@ function PermissionsGroup({
 /**
  * The settings surface is an in-app page, not a sheet: `/settings` can be
  * opened directly, reloaded, and reached with Back. Sections are Appearance,
- * Instructions, Memory, Data, Devices, Permissions, and Trust, in the
- * order a person looks for them. Permissions is hidden where the build has no
- * permission surfaces, and its anchor falls back to Appearance. Theme and text
- * size apply instantly and never leave the page. Signing out stays in the
- * sidebar, where it names the account and the consequence for the current
- * history mode.
+ * Instructions, Memory, Data, Permissions, and Trust, in the order a person
+ * looks for them. Permissions is hidden where the build has no permission
+ * surfaces, and its anchor falls back to Appearance. Theme and text size apply
+ * instantly and never leave the page. Signing out stays in the sidebar, where
+ * it names the account and the consequence for the current history mode.
  */
 export function M1SettingsPage({
   onBack,
@@ -1400,9 +1381,7 @@ export function M1SettingsPage({
   onThemeChange,
   trustDetails,
   deviceGrants,
-  devicesPanel,
   onOpenConnectors,
-  onOpenHosts,
   conversationCount,
   storageLabel,
   dataActions,
@@ -1461,20 +1440,6 @@ export function M1SettingsPage({
   // would report a signed-in account as signed out in its own export.
   const exportSource = useContext(M1ExportSourceContext);
   const signedIn = exportSource?.signedIn ?? (email?.trim() ?? "") !== "";
-  // The sync registration row follows the same rule: it exists only while the
-  // composition root can open the confirmation, and it reports whether this
-  // device is the one that still needs the action.
-  const syncRegistration = useSyncExternalStore(
-    subscribeSyncRegistration,
-    getSyncRegistrationSnapshot,
-    getUnavailableSyncRegistrationSnapshot
-  );
-  // The contract decides whether the rows exist. A handler alone is not a
-  // capability, the sign-in mode is not one either, and an omitted capability
-  // fails closed.
-  const nothingToManage =
-    onOpenHosts === undefined && !syncRegistration.available && devicesPanel === undefined;
-
   // The page fills `main` rather than the padded chat column, so it reaches the
   // screen edges and takes both bars itself. The top inset lives on the
   // non-scrolling wrapper below, not on the scroll root: a sticky offset
@@ -1598,65 +1563,6 @@ export function M1SettingsPage({
                   dataActions={dataActions}
                 />
               </>
-            ) : null}
-
-            {shownTab === "devices" ? (
-              <Section id="m1-settings-devices" title="Devices">
-                {onOpenHosts === undefined ? null : (
-                  <button
-                    type="button"
-                    data-testid="m1-settings-hosts-row"
-                    className={rowAction}
-                    onClick={onOpenHosts}
-                  >
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-m1-body font-medium leading-6 text-m1-ink">
-                        Manage devices
-                      </span>
-                      <span className={cn(rowHint, "block")}>Linked devices and SSH hosts</span>
-                    </span>
-                    <ChevronRight
-                      className="h-3 w-3 shrink-0 text-m1-ink-3"
-                      aria-hidden="true"
-                      strokeWidth={1.5}
-                    />
-                  </button>
-                )}
-
-                {syncRegistration.available ? (
-                  <button
-                    type="button"
-                    aria-haspopup="dialog"
-                    data-testid="m1-sync-registration-row"
-                    onClick={(event) => requestSyncRegistration(event.currentTarget)}
-                    className={rowAction}
-                  >
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-m1-body font-medium leading-6 text-m1-ink">
-                        Save to your account
-                      </span>
-                      <span className={cn(rowHint, "block")}>
-                        {syncRegistration.needsAction
-                          ? "This device isn't saving to your account"
-                          : "This device saves threads to your account"}
-                      </span>
-                    </span>
-                    <ChevronRight
-                      className="h-3 w-3 shrink-0 text-m1-ink-3"
-                      aria-hidden="true"
-                      strokeWidth={1.5}
-                    />
-                  </button>
-                ) : null}
-
-                {devicesPanel !== undefined ? (
-                  <div className="flex min-w-0 flex-col gap-4">{devicesPanel}</div>
-                ) : null}
-
-                {nothingToManage ? (
-                  <p className={rowHint}>You can&apos;t manage devices in this version.</p>
-                ) : null}
-              </Section>
             ) : null}
 
             {shownTab === "permissions" ? (

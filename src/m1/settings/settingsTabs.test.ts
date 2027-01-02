@@ -10,13 +10,12 @@ import {
   visibleSettingsTab
 } from "./settingsTabs";
 
-test("the seven tabs are the page's sections, in order", () => {
+test("the six tabs are the page's sections, in order", () => {
   expect(SETTINGS_TABS).toEqual([
     "appearance",
     "instructions",
     "memory",
     "data",
-    "devices",
     "permissions",
     "trust"
   ]);
@@ -25,7 +24,6 @@ test("the seven tabs are the page's sections, in order", () => {
     "Instructions",
     "Memory",
     "Data",
-    "Devices",
     "Permissions",
     "Trust"
   ]);
@@ -63,14 +61,7 @@ test("the default tab keeps the route unadorned", () => {
 test("Permissions is shown only where the build has permission surfaces", () => {
   expect(settingsTabsFor(true)).toEqual(SETTINGS_TABS);
   expect(settingsTabsFor(false)).not.toContain("permissions");
-  expect(settingsTabsFor(false)).toEqual([
-    "appearance",
-    "instructions",
-    "memory",
-    "data",
-    "devices",
-    "trust"
-  ]);
+  expect(settingsTabsFor(false)).toEqual(["appearance", "instructions", "memory", "data", "trust"]);
   expect(visibleSettingsTab("permissions", true)).toBe("permissions");
   expect(visibleSettingsTab("permissions", false)).toBe(DEFAULT_SETTINGS_TAB);
   expect(visibleSettingsTab("trust", false)).toBe("trust");

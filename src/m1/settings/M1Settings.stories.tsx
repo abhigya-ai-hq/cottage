@@ -1,13 +1,8 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { Meta, StoryObj } from "@storybook/react";
 import { useOptionalTheme } from "@/contexts/ThemeContext";
-import type { AuthPort } from "@/ports/auth";
 import type { FileSaveOutcome } from "@/ports/file";
-import type { SessionsPort } from "@/adapters/better-auth/sessions";
 import type { ConversationRecord } from "@/m1/conversationStore";
-import { Sessions, type DeviceTablePort } from "@/m1/Sessions";
-import type { DeviceRegistryPort } from "@/m1/deviceRegistry";
-import type { DeviceEnforcementPort } from "@/m1/deviceEnforcement";
 import type { MemoryRepository } from "@/m1/evoluMemory";
 import type { MemoryEnabledStorage } from "@/m1/memory/memoryEnabled";
 import { MEMORY_ENABLED_STORAGE_KEY } from "@/m1/memory/memoryEnabled";
@@ -25,7 +20,6 @@ import {
   type M1SettingsTheme
 } from "@/m1/settings/M1SettingsPage";
 import type { SettingsTab } from "@/m1/settings/settingsTabs";
-import { registerSyncRegistrationOpener } from "@/m1/syncRegistrationEntry";
 import { TrustReport } from "@/m1/TrustReport";
 import { initialTrustState, type TrustState } from "@/m1/trustStatus";
 import { useIsCompactLayout } from "@/m1/useIsCompactLayout";
@@ -165,110 +159,6 @@ const RECORDS: ConversationRecord[] = [
 const EXPORT_SOURCE = { signedIn: true, authMode: "web", conversations: RECORDS } as const;
 
 /**
- * The Devices tab renders the same manager as `/sessions`; these are its
- * fixtures, so the frame captures real rows instead of a mocked panel.
- */
-function encodeStorySegment(value: unknown): string {
-  return btoa(JSON.stringify(value)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-function storyEntitlementToken(): string {
-  const payload = encodeStorySegment({
-    exp: Math.floor(Date.now() / 1000) + 900,
-    sub: "story-user",
-    scope: "chat"
-  });
-  return `${payload}.${encodeStorySegment("storybook-signature")}`;
-}
-
-const DEVICE_STORY_AUTH: AuthPort = {
-  getSession: async () => ({
-    userId: "story-user",
-    entitled: true,
-    email: "person@example.test"
-  }),
-  mintToken: async () => storyEntitlementToken(),
-  signIn: async () => {},
-  signUp: async () => ({ sessionCreated: true }),
-  sendVerificationEmail: async () => {},
-  signOut: async () => {}
-};
-
-const DEVICE_STORY_SESSIONS: SessionsPort = {
-  list: async () => ({
-    kind: "ok",
-    sessions: [
-      {
-        id: "story-current",
-        createdAt: "2026-11-29T09:12:00.000Z",
-        updatedAt: "2026-11-29T09:12:00.000Z",
-        expiresAt: "2026-12-29T09:12:00.000Z",
-        ipAddress: "203.0.113.24",
-        userAgent:
-          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-        current: true
-      },
-      {
-        id: "story-phone",
-        createdAt: "2026-11-27T18:04:00.000Z",
-        updatedAt: "2026-11-28T08:30:00.000Z",
-        expiresAt: "2026-12-27T18:04:00.000Z",
-        ipAddress: null,
-        userAgent:
-          "Mozilla/5.0 (iPhone; CPU iPhone OS 17_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.1 Mobile/15E148 Safari/604.1",
-        current: false
-      }
-    ]
-  }),
-  revoke: async () => ({ kind: "revoked" })
-};
-
-const DEVICE_STORY_REGISTRY: DeviceRegistryPort = {
-  list: async () => ({
-    kind: "ok",
-    devices: [
-      {
-        deviceId: "hT7kR2mQ9xL4pN8vB3cF6wZ1sJ5dG0yA2eU7iO4rK9",
-        ownerId: "AQEBAQEBAQEBAQEBAQEBAQ",
-        createdAt: "2026-11-02T09:14:00.000Z",
-        revokedAt: null
-      },
-      {
-        deviceId: "mR3vQ2sT7bY1nK8pL5wX0cZ4aH6jF9dG2eS1uV8k",
-        ownerId: "AQEBAQEBAQEBAQEBAQEBAQ",
-        createdAt: "2026-10-20T08:00:00.000Z",
-        revokedAt: "2026-11-28T18:24:00.000Z"
-      }
-    ]
-  })
-};
-
-const DEVICE_STORY_CACHE: DeviceTablePort = {
-  list: async () => ({
-    kind: "ok",
-    localDeviceId: "hT7kR2mQ9xL4pN8vB3cF6wZ1sJ5dG0yA2eU7iO4rK9",
-    entries: [
-      {
-        deviceId: "hT7kR2mQ9xL4pN8vB3cF6wZ1sJ5dG0yA2eU7iO4rK9",
-        state: "active",
-        signedAt: "2026-11-02T09:14:00.000Z",
-        revokedAt: null,
-        label: "Chrome on macOS",
-        local: true
-      },
-      {
-        deviceId: "mR3vQ2sT7bY1nK8pL5wX0cZ4aH6jF9dG2eS1uV8k",
-        state: "revoked",
-        signedAt: "2026-10-20T08:00:00.000Z",
-        revokedAt: "2026-11-28T18:24:00.000Z",
-        label: "Safari on iPhone",
-        local: false
-      }
-    ]
-  })
-};
-
-/**
  * Fixture memories for the Memory tab. Plain invented facts only; the real
  * store holds rows encrypted in Evolu and this frame never touches it.
  */
@@ -373,10 +263,6 @@ function storyMemoryStorage(enabled: boolean): MemoryEnabledStorage {
   };
 }
 
-const DEVICE_STORY_ENFORCEMENT: DeviceEnforcementPort = {
-  read: async () => ({ enforced: true, revoked: false })
-};
-
 /**
  * The Settings frame runs on the bundled engine: the names are the eight
  * curated presets the shell reports, with their indices in the shipped
@@ -442,7 +328,6 @@ function PageStage({
   textSize,
   exportOpen = false,
   deleteOpen = false,
-  devicesPanel,
   deviceGrants,
   trustDetails,
   readAloud,
@@ -462,7 +347,6 @@ function PageStage({
   textSize?: "larger";
   exportOpen?: boolean;
   deleteOpen?: boolean;
-  devicesPanel?: ReactNode;
   deviceGrants?: DeviceGrantsPort;
   trustDetails?: ReactNode;
   /** The bundled engine whose voice row the frame is showing. */
@@ -510,7 +394,6 @@ function PageStage({
           theme={theme}
           onThemeChange={handleThemeChange}
           deviceGrants={deviceGrants}
-          devicesPanel={devicesPanel}
           trustDetails={trustDetails}
           onOpenConnectors={onOpenConnectors}
           conversationCount={RECORDS.length}
@@ -609,64 +492,6 @@ export const Instructions: Story = {
 export const Data: Story = {
   name: "Settings — data",
   render: () => <PageStage historyMode="synced" storageLabel="Saved to your account" tab="data" />
-};
-
-export const Devices: Story = {
-  name: "Settings — devices",
-  render: () => (
-    <PageStage
-      historyMode="synced"
-      storageLabel="Saved to your account"
-      tab="devices"
-      devicesPanel={
-        <Sessions
-          embedded
-          showSessions={false}
-          auth={DEVICE_STORY_AUTH}
-          sessions={DEVICE_STORY_SESSIONS}
-          devices={DEVICE_STORY_REGISTRY}
-          deviceCache={DEVICE_STORY_CACHE}
-          enforcement={DEVICE_STORY_ENFORCEMENT}
-        />
-      }
-    />
-  )
-};
-
-/** Registers the sync-registration opener the way the composition root does. */
-function WithSyncRegistration({
-  needsAction,
-  children
-}: {
-  needsAction: boolean;
-  children: ReactNode;
-}) {
-  useEffect(() => registerSyncRegistrationOpener(() => {}, needsAction), [needsAction]);
-  return <>{children}</>;
-}
-
-export const DevicesSyncRegistration: Story = {
-  name: "Settings — devices, save to account",
-  render: () => (
-    <WithSyncRegistration needsAction>
-      <PageStage
-        historyMode="synced"
-        storageLabel="Saved to your account"
-        tab="devices"
-        devicesPanel={
-          <Sessions
-            embedded
-            showSessions={false}
-            auth={DEVICE_STORY_AUTH}
-            sessions={DEVICE_STORY_SESSIONS}
-            devices={DEVICE_STORY_REGISTRY}
-            deviceCache={DEVICE_STORY_CACHE}
-            enforcement={DEVICE_STORY_ENFORCEMENT}
-          />
-        }
-      />
-    </WithSyncRegistration>
-  )
 };
 
 export const Trust: Story = {
