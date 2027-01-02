@@ -10,8 +10,8 @@ import { M1AssistantMessage } from "./M1Turn";
  *
  * Every run is one line — `Used N tools`, or `Used N tools, M failed` when a
  * call failed or was denied — so these stories show the folded state, which is
- * the default. The rows are the reader's detail, and the `showToolDetail`
- * preference is what opens the failed ones inside the list. These stories
+ * the default. The rows are the reader's detail: every row starts closed, and
+ * tapping one opens its details. These stories
  * render the whole turn rather than a bare trace, because the trace has no
  * inset of its own: it sits in the reply's text column, 8px above the prose,
  * and only the turn knows where that column starts.

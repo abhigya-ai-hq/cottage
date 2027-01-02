@@ -47,8 +47,7 @@ test("ships the standard size in one versioned, namespaced key", () => {
     schema: 1,
     textSize: "standard",
     readAloudVoice: null,
-    readAloudEngine: "automatic",
-    showToolDetail: false
+    readAloudEngine: "automatic"
   });
   expect(M1_TEXT_SIZES).toEqual(["standard", "large", "larger"]);
   expect(M1_PREFERENCES_STORAGE_KEY.startsWith("cottage.m1.")).toBe(true);
@@ -62,8 +61,7 @@ test("ships the standard size in one versioned, namespaced key", () => {
         schema: M1_PREFERENCES_SCHEMA,
         textSize: "large",
         readAloudVoice: null,
-        readAloudEngine: "automatic",
-        showToolDetail: false
+        readAloudEngine: "automatic"
       },
       storage
     )
@@ -73,19 +71,20 @@ test("ships the standard size in one versioned, namespaced key", () => {
   expect(JSON.parse(storage.values.get(M1_PREFERENCES_STORAGE_KEY) ?? "")).toEqual({
     schema: 1,
     textSize: "large",
-    readAloudVoice: null,
-    showToolDetail: false
+    readAloudVoice: null
   });
 });
 
-test("a record written before the verbosity switch reads it as off", () => {
-  // The schema did not move: the key is additive, so a record from an older
-  // build keeps every choice it made and gains one default.
+test("a legacy record with an extra key still loads and the next write drops it", () => {
+  // The schema did not move when the retired switch was removed: a record from
+  // an older build keeps every valid choice it made.
   const storage = memoryStorage({
     [M1_PREFERENCES_STORAGE_KEY]: JSON.stringify({
       schema: 1,
       textSize: "larger",
-      readAloudVoice: "Samantha"
+      readAloudVoice: "Samantha",
+      readAloudEngine: "bundled",
+      showToolDetail: true
     })
   });
 
@@ -93,31 +92,17 @@ test("a record written before the verbosity switch reads it as off", () => {
     schema: 1,
     textSize: "larger",
     readAloudVoice: "Samantha",
-    readAloudEngine: "automatic",
-    showToolDetail: false
+    readAloudEngine: "bundled"
   });
 
-  // Anything that is not `true` is off: a hand-edited or corrupt value must not
-  // turn a preference on that the reader never chose.
-  for (const value of [1, "true", {}, null, "yes"]) {
-    expect(
-      readPreferences(
-        memoryStorage({
-          [M1_PREFERENCES_STORAGE_KEY]: JSON.stringify({
-            schema: 1,
-            textSize: "standard",
-            showToolDetail: value
-          })
-        })
-      )
-    ).toEqual({
-      schema: 1,
-      textSize: "standard",
-      readAloudVoice: null,
-      readAloudEngine: "automatic",
-      showToolDetail: false
-    });
-  }
+  // A write emits the canonical shape, so the unknown key is gone for good.
+  expect(writePreferences(readPreferences(storage), storage)).toBe(true);
+  expect(JSON.parse(storage.values.get(M1_PREFERENCES_STORAGE_KEY) ?? "")).toEqual({
+    schema: 1,
+    textSize: "larger",
+    readAloudVoice: "Samantha",
+    readAloudEngine: "bundled"
+  });
 });
 
 test("round-trips every step", () => {
@@ -129,8 +114,7 @@ test("round-trips every step", () => {
           schema: M1_PREFERENCES_SCHEMA,
           textSize,
           readAloudVoice: null,
-          readAloudEngine: "automatic",
-          showToolDetail: false
+          readAloudEngine: "automatic"
         },
         storage
       )
@@ -139,8 +123,7 @@ test("round-trips every step", () => {
       schema: 1,
       textSize,
       readAloudVoice: null,
-      readAloudEngine: "automatic",
-      showToolDetail: false
+      readAloudEngine: "automatic"
     });
   }
 });
@@ -153,8 +136,7 @@ test("round-trips the read-aloud voice by name", () => {
         schema: M1_PREFERENCES_SCHEMA,
         textSize: "large",
         readAloudVoice: "Samantha (Enhanced)",
-        readAloudEngine: "automatic",
-        showToolDetail: true
+        readAloudEngine: "automatic"
       },
       storage
     )
@@ -163,14 +145,12 @@ test("round-trips the read-aloud voice by name", () => {
     schema: 1,
     textSize: "large",
     readAloudVoice: "Samantha (Enhanced)",
-    readAloudEngine: "automatic",
-    showToolDetail: true
+    readAloudEngine: "automatic"
   });
   expect(JSON.parse(storage.values.get(M1_PREFERENCES_STORAGE_KEY) ?? "")).toEqual({
     schema: 1,
     textSize: "large",
-    readAloudVoice: "Samantha (Enhanced)",
-    showToolDetail: true
+    readAloudVoice: "Samantha (Enhanced)"
   });
 });
 
@@ -186,8 +166,7 @@ test("the read-aloud engine defaults to automatic and is stored only when pinned
         schema: M1_PREFERENCES_SCHEMA,
         textSize: "large",
         readAloudVoice: null,
-        readAloudEngine: "automatic",
-        showToolDetail: false
+        readAloudEngine: "automatic"
       },
       automatic
     )
@@ -195,8 +174,7 @@ test("the read-aloud engine defaults to automatic and is stored only when pinned
   expect(JSON.parse(automatic.values.get(M1_PREFERENCES_STORAGE_KEY) ?? "")).toEqual({
     schema: 1,
     textSize: "large",
-    readAloudVoice: null,
-    showToolDetail: false
+    readAloudVoice: null
   });
 
   const pinned = memoryStorage();
@@ -206,8 +184,7 @@ test("the read-aloud engine defaults to automatic and is stored only when pinned
         schema: M1_PREFERENCES_SCHEMA,
         textSize: "large",
         readAloudVoice: null,
-        readAloudEngine: "bundled",
-        showToolDetail: false
+        readAloudEngine: "bundled"
       },
       pinned
     )
@@ -216,15 +193,13 @@ test("the read-aloud engine defaults to automatic and is stored only when pinned
     schema: 1,
     textSize: "large",
     readAloudVoice: null,
-    readAloudEngine: "bundled",
-    showToolDetail: false
+    readAloudEngine: "bundled"
   });
   expect(JSON.parse(pinned.values.get(M1_PREFERENCES_STORAGE_KEY) ?? "")).toEqual({
     schema: 1,
     textSize: "large",
     readAloudVoice: null,
-    readAloudEngine: "bundled",
-    showToolDetail: false
+    readAloudEngine: "bundled"
   });
 });
 
@@ -244,8 +219,7 @@ test("an unreadable engine choice reads as automatic without costing the rest", 
       schema: 1,
       textSize: "larger",
       readAloudVoice: "Daniel",
-      readAloudEngine: "automatic",
-      showToolDetail: false
+      readAloudEngine: "automatic"
     });
   }
 
@@ -264,8 +238,7 @@ test("an unreadable engine choice reads as automatic without costing the rest", 
     schema: 1,
     textSize: "large",
     readAloudVoice: null,
-    readAloudEngine: "automatic",
-    showToolDetail: false
+    readAloudEngine: "automatic"
   });
 });
 
@@ -279,8 +252,7 @@ test("a bundled voice choice is stored beside the engine and reads back", () => 
     schema: 1,
     textSize: "standard",
     readAloudVoice: null,
-    readAloudBundledVoice: "zf_007",
-    showToolDetail: false
+    readAloudBundledVoice: "zf_007"
   });
   expect(readPreferences(storage).readAloudBundledVoice).toBe("zf_007");
 });
@@ -321,8 +293,7 @@ test("a bad voice name costs the voice choice, not the text size", () => {
       schema: 1,
       textSize: "larger",
       readAloudVoice: null,
-      readAloudEngine: "automatic",
-      showToolDetail: false
+      readAloudEngine: "automatic"
     });
   }
 
@@ -337,8 +308,7 @@ test("a bad voice name costs the voice choice, not the text size", () => {
     schema: 1,
     textSize: "large",
     readAloudVoice: null,
-    readAloudEngine: "automatic",
-    showToolDetail: false
+    readAloudEngine: "automatic"
   });
 });
 
@@ -385,8 +355,8 @@ test("a write can only produce the shipped shape", () => {
       textSize: "huge" as never,
       readAloudVoice: "   ",
       readAloudEngine: "automatic",
-      showToolDetail: "yes" as never
-    },
+      unknownKey: true
+    } as never,
     storage
   );
 
@@ -395,8 +365,7 @@ test("a write can only produce the shipped shape", () => {
   expect(JSON.parse(raw)).toEqual({
     schema: 1,
     textSize: "standard",
-    readAloudVoice: null,
-    showToolDetail: false
+    readAloudVoice: null
   });
 });
 
@@ -414,8 +383,7 @@ test("a blocked write reports failure instead of claiming a save", () => {
         schema: M1_PREFERENCES_SCHEMA,
         textSize: "large",
         readAloudVoice: null,
-        readAloudEngine: "automatic",
-        showToolDetail: false
+        readAloudEngine: "automatic"
       },
       blocked
     )
@@ -426,8 +394,7 @@ test("a blocked write reports failure instead of claiming a save", () => {
         schema: M1_PREFERENCES_SCHEMA,
         textSize: "large",
         readAloudVoice: null,
-        readAloudEngine: "automatic",
-        showToolDetail: false
+        readAloudEngine: "automatic"
       },
       null
     )

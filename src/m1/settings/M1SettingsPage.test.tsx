@@ -124,13 +124,13 @@ function preferenceGroup(root: ReactTestRenderer): ReactTestInstance {
 test("shows one tab at a time and keeps the page chrome around it", () => {
   const appearance = renderSettings({ theme: null });
 
-  // The theme row disappears with the provider; text size and tool detail do
-  // not depend on it, so the tab stays with the controls it can offer.
+  // The theme row disappears with the provider; text size does not depend on
+  // it, so the tab stays with the controls it can offer.
   expect(
     appearance.root
       .findAllByProps({ role: "radiogroup" })
       .map((node) => node.props["aria-labelledby"])
-  ).toEqual(["m1-settings-text-size", "m1-settings-tool-detail"]);
+  ).toEqual(["m1-settings-text-size"]);
   expect(appearance.root.findAllByType("h1")).toHaveLength(0);
   expect(
     appearance.root.findAllByProps({ children: "Preferences for this account and device." })
@@ -439,7 +439,7 @@ test("applies theme changes without leaving the page", () => {
 test("the selected segment carries the signal fill while unselected segments do not", () => {
   const root = renderSettings();
 
-  for (const labelId of ["m1-settings-theme", "m1-settings-text-size", "m1-settings-tool-detail"]) {
+  for (const labelId of ["m1-settings-theme", "m1-settings-text-size"]) {
     const group = root.root
       .findAllByProps({ role: "radiogroup" })
       .find((node) => node.props["aria-labelledby"] === labelId);
@@ -490,8 +490,7 @@ test("text size is stored per device and scales the document root", () => {
   expect(JSON.parse(storage.values.get(M1_PREFERENCES_STORAGE_KEY) ?? "")).toEqual({
     schema: 1,
     textSize: "larger",
-    readAloudVoice: null,
-    showToolDetail: false
+    readAloudVoice: null
   });
   expect([...storage.values.keys()]).toEqual([M1_PREFERENCES_STORAGE_KEY]);
   expect(button(root, "Large")?.props["aria-checked"]).toBe(true);
@@ -499,59 +498,6 @@ test("text size is stored per device and scales the document root", () => {
     textContent(root.root.findByProps({ "data-testid": "m1-settings-text-size-status" }))
   ).toBe("Saved.");
 
-  root.unmount();
-});
-
-function switchGroup(root: ReactTestRenderer, testId: string): ReactTestInstance {
-  return root.root.findByProps({ "data-testid": testId });
-}
-
-function switchRadio(group: ReactTestInstance, label: string): ReactTestInstance | undefined {
-  return group
-    .findAllByProps({ role: "radio" })
-    .find((radio) => textContent(radio).trim() === label);
-}
-
-test("the verbosity switch starts off and persists per device", () => {
-  const storage = memoryPreferenceStorage();
-  const root = renderSettings({ preferenceStorage: storage });
-
-  const toolDetail = switchGroup(root, "m1-settings-tool-detail-group");
-  expect(
-    toolDetail.findAllByProps({ role: "radio" }).map((radio) => textContent(radio).trim())
-  ).toEqual(["Off", "On"]);
-  expect(switchRadio(toolDetail, "Off")?.props["aria-checked"]).toBe(true);
-
-  act(() => switchRadio(toolDetail, "On")?.props.onClick());
-
-  // The record holds every preference, so turning this one on must leave the
-  // text size and the voice exactly where they were.
-  expect(JSON.parse(storage.values.get(M1_PREFERENCES_STORAGE_KEY) ?? "")).toEqual({
-    schema: 1,
-    textSize: "standard",
-    readAloudVoice: null,
-    showToolDetail: true
-  });
-  expect(switchRadio(toolDetail, "On")?.props["aria-checked"]).toBe(true);
-  root.unmount();
-
-  // Reopening the page reads the stored switch, not the shipped default.
-  const reopened = renderSettings({ preferenceStorage: storage });
-  expect(
-    switchRadio(switchGroup(reopened, "m1-settings-tool-detail-group"), "On")?.props["aria-checked"]
-  ).toBe(true);
-  reopened.unmount();
-});
-
-test("a record stored before the switch reads it as off", () => {
-  const storage = memoryPreferenceStorage({
-    [M1_PREFERENCES_STORAGE_KEY]: JSON.stringify({ schema: 1, textSize: "large" })
-  });
-  const root = renderSettings({ preferenceStorage: storage });
-
-  const group = switchGroup(root, "m1-settings-tool-detail-group");
-  expect(switchRadio(group, "Off")?.props["aria-checked"]).toBe(true);
-  expect(switchRadio(group, "On")?.props["aria-checked"]).toBe(false);
   root.unmount();
 });
 
@@ -582,8 +528,7 @@ test("text size starts on the stored step and moves by keyboard", () => {
   expect(JSON.parse(storage.values.get(M1_PREFERENCES_STORAGE_KEY) ?? "")).toEqual({
     schema: 1,
     textSize: "larger",
-    readAloudVoice: null,
-    showToolDetail: false
+    readAloudVoice: null
   });
 
   root.unmount();
@@ -606,8 +551,7 @@ test("changing the text size keeps the voice the reader chose", () => {
   expect(JSON.parse(storage.values.get(M1_PREFERENCES_STORAGE_KEY) ?? "")).toEqual({
     schema: 1,
     textSize: "larger",
-    readAloudVoice: "Daniel",
-    showToolDetail: false
+    readAloudVoice: "Daniel"
   });
 
   root.unmount();
