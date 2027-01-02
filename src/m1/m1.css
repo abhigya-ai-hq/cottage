@@ -996,7 +996,7 @@ button,
    thicker focus rule can be compensated with padding instead of shifting the
    text. */
 :is([data-m1-app], [data-m1-portal]) .m1-field-input.m1-field-rule {
-  height: 2.75rem;
+  height: 3.375rem;
   padding: 0;
   border: 0;
   border-bottom: 1px solid hsl(var(--m1-line-strong));

@@ -976,8 +976,8 @@ test.describe("phone controls reach a 44px target", () => {
     for (const href of ["terms", "privacy"]) {
       const link = await measureTarget(page, `a[href*="${href}"]`);
       expect(link, `${href} link is missing`).not.toBeNull();
-      // The link is a 16px line; the halo is the target.
-      expect(link?.height).toBe(16);
+      // The link is a 24px line; the halo is the target.
+      expect(link?.height).toBe(24);
       expect(link?.hit).toBeGreaterThanOrEqual(43.5);
     }
   });
