@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import type { ReactElement } from "react";
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from "react-test-renderer";
 import { TRUST_PIN_KEY_PREFIX } from "../trustPin";
 import type { ConversationRecord } from "../conversationStore";
@@ -12,6 +13,7 @@ import {
 } from "../preferences";
 import {
   M1SettingsPage,
+  type AccountDataPort,
   type DeviceGrantsPort,
   type M1SettingsPageProps,
   type M1SettingsTheme
@@ -42,21 +44,23 @@ function props(overrides: Partial<M1SettingsPageProps> = {}): M1SettingsPageProp
 
 function renderSettings(
   overrides: Partial<M1SettingsPageProps> = {},
-  conversations: readonly ConversationRecord[] | null = null
+  conversations: readonly ConversationRecord[] | null = null,
+  options?: { readonly createNodeMock?: (element: ReactElement) => unknown }
 ): ReactTestRenderer {
   const page = <M1SettingsPage {...props(overrides)} />;
+  const element =
+    conversations === null ? (
+      page
+    ) : (
+      <M1ExportSourceContext.Provider value={{ signedIn: true, authMode: "native", conversations }}>
+        {page}
+      </M1ExportSourceContext.Provider>
+    );
   let root!: ReactTestRenderer;
   act(() => {
     root = create(
-      conversations === null ? (
-        page
-      ) : (
-        <M1ExportSourceContext.Provider
-          value={{ signedIn: true, authMode: "native", conversations }}
-        >
-          {page}
-        </M1ExportSourceContext.Provider>
-      )
+      element,
+      options?.createNodeMock === undefined ? undefined : { createNodeMock: options.createNodeMock }
     );
   });
   return root;
@@ -1659,4 +1663,372 @@ test("the same save control renders and reports on web, desktop and ios", async 
     expect(exportNotice(root)).toBe(notice(files[0]?.fileName ?? ""));
     root.unmount();
   }
+});
+
+test("Settings carries a real support entry with a mailto link", () => {
+  const root = renderSettings();
+  const support = root.root.findByProps({ "data-testid": "m1-settings-support" });
+  const link = support.findByType("a");
+  expect(textContent(link)).toBe("Contact support");
+  expect(link.props.href).toBe("mailto:support@cottage.ai");
+});
+
+const ACCOUNT_EXPORT_FILE: ExportFile = {
+  fileName: "cottage-account-data-2026-12-01.json",
+  mime: "application/json;charset=utf-8",
+  parts: ['{"kind":"cottage.account.export","plaintext":true}']
+};
+
+function accountPort(overrides: Partial<AccountDataPort> = {}): AccountDataPort {
+  return {
+    exportAccountData: async () => ({ kind: "ok", file: ACCOUNT_EXPORT_FILE }),
+    deleteAccount: async () => ({ kind: "deleted" }),
+    ...overrides
+  };
+}
+
+function accountNotice(root: ReactTestRenderer): string {
+  return textContent(root.root.findByProps({ "data-testid": "m1-settings-account-notice" }));
+}
+
+function accountNoticeText(root: ReactTestRenderer): string {
+  return textContent(root.root.findByProps({ "data-testid": "m1-settings-account-notice-text" }));
+}
+
+function openDeleteDialog(root: ReactTestRenderer): void {
+  act(() => {
+    root.root.findByProps({ "data-testid": "m1-settings-account-delete" }).props.onClick();
+  });
+}
+
+type FocusMockNode = {
+  focus: () => void;
+  getAttribute: (name: string) => string | null;
+  hasAttribute: (name: string) => boolean;
+  querySelectorAll: (selector: string) => readonly FocusMockNode[];
+  contains: (node: unknown) => boolean;
+  removeAttribute: (name: string) => void;
+  setAttribute: (name: string, value: string) => void;
+};
+
+function accountFocusMock(focused: string[]) {
+  const nodes = new Map<string, FocusMockNode>();
+  const nodeFor = (id: string): FocusMockNode => {
+    const existing = nodes.get(id);
+    if (existing !== undefined) return existing;
+    const node: FocusMockNode = {
+      focus: () => focused.push(id),
+      getAttribute: () => null,
+      hasAttribute: () => false,
+      querySelectorAll: (selector) =>
+        id === "m1-settings-delete-dialog"
+          ? [nodeFor("m1-settings-delete-cancel"), nodeFor("m1-settings-delete-confirm")].filter(
+              (candidate) =>
+                selector.includes("button") && candidate.getAttribute("disabled") === null
+            )
+          : [],
+      contains: () => false,
+      removeAttribute: () => {},
+      setAttribute: () => {}
+    };
+    nodes.set(id, node);
+    return node;
+  };
+
+  return {
+    createNodeMock: (element: ReactElement): FocusMockNode | null => {
+      const props = element.props as Record<string, unknown>;
+      const id = props["data-testid"];
+      if (typeof id !== "string") return null;
+      return nodeFor(id);
+    }
+  };
+}
+
+test("keeps account controls out of Data until the account-data port is supplied", () => {
+  const root = renderSettings({ tab: "data" });
+
+  expect(root.root.findAllByProps({ "data-testid": "m1-settings-account-export" })).toHaveLength(0);
+  expect(root.root.findAllByProps({ "data-testid": "m1-settings-account-delete" })).toHaveLength(0);
+  expect(root.root.findAllByProps({ "data-testid": "m1-settings-account-notice" })).toHaveLength(0);
+  expect(textContent(root.root)).not.toContain("Export your data");
+  expect(textContent(root.root)).not.toContain("Delete account");
+
+  // The existing local plaintext export stays intact.
+  expect(exportButton(root, "m1-settings-export-open")).toBeDefined();
+  openExport(root);
+  expect(root.root.findByProps({ "data-testid": "m1-settings-export-dialog" })).toBeDefined();
+
+  root.unmount();
+});
+
+test("account export hands the server file to the save port and reports success", async () => {
+  const files: ExportFile[] = [];
+  const filesSaved: ExportFile[] = [];
+  const root = renderSettings({
+    tab: "data",
+    accountData: accountPort({
+      exportAccountData: async () => {
+        filesSaved.push(ACCOUNT_EXPORT_FILE);
+        return { kind: "ok", file: ACCOUNT_EXPORT_FILE };
+      }
+    }),
+    save: saveSpy(files, { status: "saved" })
+  });
+
+  await act(async () =>
+    root.root.findByProps({ "data-testid": "m1-settings-account-export" }).props.onClick()
+  );
+
+  expect(filesSaved).toEqual([ACCOUNT_EXPORT_FILE]);
+  expect(files).toEqual([ACCOUNT_EXPORT_FILE]);
+  expect(accountNoticeText(root)).toBe("Saved cottage-account-data-2026-12-01.json.");
+
+  root.unmount();
+});
+
+test("account export reports a server failure without claiming success and retries", async () => {
+  let calls = 0;
+  const files: ExportFile[] = [];
+  const root = renderSettings({
+    tab: "data",
+    accountData: accountPort({
+      exportAccountData: async () => {
+        calls += 1;
+        return calls === 1 ? { kind: "failed" } : { kind: "ok", file: ACCOUNT_EXPORT_FILE };
+      }
+    }),
+    save: saveSpy(files, { status: "requested" })
+  });
+  const exportEntry = () => root.root.findByProps({ "data-testid": "m1-settings-account-export" });
+
+  await act(async () => exportEntry().props.onClick());
+
+  expect(calls).toBe(1);
+  expect(files).toHaveLength(0);
+  expect(accountNoticeText(root)).toBe("Couldn't export your data. Try again.");
+  expect(accountNotice(root)).not.toContain("Saved");
+  expect(accountNotice(root)).not.toContain("Downloading");
+
+  // The same entry retries after a failure.
+  await act(async () => exportEntry().props.onClick());
+
+  expect(calls).toBe(2);
+  expect(files).toHaveLength(1);
+  expect(accountNoticeText(root)).toBe(
+    `Downloading ${ACCOUNT_EXPORT_FILE.fileName}. If nothing appears, check your browser's download settings.`
+  );
+
+  root.unmount();
+});
+
+test("account export hides server details and reports a save failure without success", async () => {
+  const failedRoot = renderSettings({
+    tab: "data",
+    accountData: accountPort({
+      exportAccountData: async () => {
+        throw new Error("account_export_code=secret-503");
+      }
+    })
+  });
+
+  await act(async () =>
+    failedRoot.root.findByProps({ "data-testid": "m1-settings-account-export" }).props.onClick()
+  );
+
+  expect(accountNoticeText(failedRoot)).toBe("Couldn't export your data. Try again.");
+  expect(textContent(failedRoot.root)).not.toContain("secret-503");
+  expect(accountNotice(failedRoot)).not.toContain("Saved");
+  failedRoot.unmount();
+
+  const unsavedRoot = renderSettings({
+    tab: "data",
+    accountData: accountPort(),
+    save: async () => ({ status: "failed", reason: "raw_save_error=secret-409" })
+  });
+
+  await act(async () =>
+    unsavedRoot.root.findByProps({ "data-testid": "m1-settings-account-export" }).props.onClick()
+  );
+
+  expect(accountNoticeText(unsavedRoot)).toBe("Couldn't save the file. Try again.");
+  expect(textContent(unsavedRoot.root)).not.toContain("secret-409");
+  expect(accountNotice(unsavedRoot)).not.toContain("Saved");
+
+  unsavedRoot.unmount();
+});
+
+test("deleting an account reports success after an explicit confirmation", async () => {
+  let deleteCalls = 0;
+  const root = renderSettings({
+    tab: "data",
+    accountData: accountPort({
+      deleteAccount: async () => {
+        deleteCalls += 1;
+        return { kind: "deleted" };
+      }
+    })
+  });
+
+  openDeleteDialog(root);
+  expect(root.root.findByProps({ "data-testid": "m1-settings-delete-dialog" })).toBeDefined();
+
+  await act(async () =>
+    root.root.findByProps({ "data-testid": "m1-settings-delete-confirm" }).props.onClick()
+  );
+
+  expect(deleteCalls).toBe(1);
+  expect(accountNoticeText(root)).toBe("Your account has been deleted.");
+  expect(textContent(root.root)).not.toContain(
+    "Your paid plan is still active. Cancel it first, then delete your account"
+  );
+
+  root.unmount();
+});
+
+test("a failed account deletion says so and does not pretend the account is gone", async () => {
+  const root = renderSettings({
+    tab: "data",
+    accountData: accountPort({ deleteAccount: async () => ({ kind: "failed" }) })
+  });
+
+  openDeleteDialog(root);
+  await act(async () =>
+    root.root.findByProps({ "data-testid": "m1-settings-delete-confirm" }).props.onClick()
+  );
+
+  expect(accountNoticeText(root)).toBe("Couldn't delete your account. Try again.");
+  expect(accountNotice(root)).not.toContain("Your account has been deleted.");
+
+  root.unmount();
+});
+
+test("an active paid plan blocks deletion and offers the Plan link", async () => {
+  let planOpened = 0;
+  const root = renderSettings({
+    tab: "data",
+    accountData: accountPort({ deleteAccount: async () => ({ kind: "action_required" }) }),
+    onOpenPlan: () => {
+      planOpened += 1;
+    }
+  });
+
+  openDeleteDialog(root);
+  await act(async () =>
+    root.root.findByProps({ "data-testid": "m1-settings-delete-confirm" }).props.onClick()
+  );
+
+  expect(accountNoticeText(root)).toBe(
+    "Your paid plan is still active. Cancel it first, then delete your account"
+  );
+  expect(accountNotice(root)).not.toContain("Your account has been deleted.");
+
+  const planLink = root.root.findByProps({ "data-testid": "m1-settings-account-plan-link" });
+  expect(textContent(planLink)).toBe("Plan");
+  act(() => planLink.props.onClick());
+  expect(planOpened).toBe(1);
+
+  root.unmount();
+});
+
+test("delete confirmation focuses neutral Cancel, traps Tab, and returns focus on close", async () => {
+  const focused: string[] = [];
+  const focusNodes = accountFocusMock(focused);
+  const root = renderSettings({ tab: "data", accountData: accountPort() }, null, {
+    createNodeMock: focusNodes.createNodeMock
+  });
+
+  openDeleteDialog(root);
+
+  const dialog = root.root.findByProps({ "data-testid": "m1-settings-delete-dialog" });
+  expect(dialog.props.role).toBe("dialog");
+  expect(dialog.props["aria-modal"]).toBe("true");
+  expect(dialog.findAllByType("input")).toHaveLength(0);
+  expect(focused[focused.length - 1]).toBe("m1-settings-delete-cancel");
+
+  const cancel = root.root
+    .findAllByType("button")
+    .find((node) => node.props["data-testid"] === "m1-settings-delete-cancel");
+  const confirm = root.root
+    .findAllByType("button")
+    .find((node) => node.props["data-testid"] === "m1-settings-delete-confirm");
+  expect(cancel?.props.className).not.toContain("bg-m1-danger");
+  expect(confirm?.props.className).toContain("bg-m1-danger");
+  expect(textContent(confirm!)).toBe("Delete account");
+
+  const overlay = root.root.findByProps({ "data-testid": "m1-settings-delete-dialog-overlay" });
+  let prevented = 0;
+  act(() => {
+    overlay.props.onKeyDown({
+      key: "Tab",
+      shiftKey: true,
+      preventDefault: () => {
+        prevented += 1;
+      },
+      stopPropagation: () => {}
+    });
+  });
+  expect(prevented).toBe(1);
+  expect(focused[focused.length - 1]).toBe("m1-settings-delete-confirm");
+
+  act(() => {
+    overlay.props.onKeyDown({
+      key: "Escape",
+      shiftKey: false,
+      preventDefault: () => {},
+      stopPropagation: () => {}
+    });
+  });
+  expect(focused[focused.length - 1]).toBe("m1-settings-account-delete");
+
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  });
+
+  openDeleteDialog(root);
+  expect(focused[focused.length - 1]).toBe("m1-settings-delete-cancel");
+  const reopenedCancel = root.root
+    .findAllByType("button")
+    .find((node) => node.props["data-testid"] === "m1-settings-delete-cancel");
+  act(() => {
+    reopenedCancel?.props.onClick();
+  });
+  expect(focused[focused.length - 1]).toBe("m1-settings-account-delete");
+
+  root.unmount();
+});
+
+test("compact phone settings expose both account entry points in-app", async () => {
+  const files: ExportFile[] = [];
+  const root = renderSettings({
+    compact: true,
+    tab: "data",
+    accountData: accountPort(),
+    save: saveSpy(files, { status: "saved" })
+  });
+
+  const exportEntry = root.root
+    .findAllByType("button")
+    .find((node) => node.props["data-testid"] === "m1-settings-account-export");
+  const deleteEntry = root.root
+    .findAllByType("button")
+    .find((node) => node.props["data-testid"] === "m1-settings-account-delete");
+  expect(exportEntry).toBeDefined();
+  expect(deleteEntry).toBeDefined();
+  expect(textContent(exportEntry!)).toBe("Export your data");
+  expect(textContent(deleteEntry!)).toBe("Delete account");
+
+  // Both entries are in-app buttons, not links to a web-only surface.
+  const accountAnchors = root.root
+    .findAllByType("a")
+    .filter((node) => node.props.href !== "mailto:support@cottage.ai");
+  expect(accountAnchors).toHaveLength(0);
+
+  await act(async () =>
+    root.root.findByProps({ "data-testid": "m1-settings-account-export" }).props.onClick()
+  );
+  expect(files).toEqual([ACCOUNT_EXPORT_FILE]);
+  expect(accountNoticeText(root)).toBe("Saved cottage-account-data-2026-12-01.json.");
+
+  root.unmount();
 });

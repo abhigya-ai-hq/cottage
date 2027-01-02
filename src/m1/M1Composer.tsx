@@ -275,6 +275,7 @@ export function M1Composer({
   onSelectModel,
   onRequestModels,
   onOpenPlans,
+  proModelHint = null,
   defaultModelPickerOpen = false,
   thinking = "default",
   onSelectThinking,
@@ -371,6 +372,8 @@ export function M1Composer({
   onRequestModels?: (force?: boolean) => void;
   /** Opens the Plan page from the model list. */
   onOpenPlans?: (trigger?: HTMLButtonElement | null) => void;
+  /** Quiet inline note for Pro-only models in the model list. */
+  proModelHint?: string | null;
   /** Fixture seam: open the model list on first render. */
   defaultModelPickerOpen?: boolean;
   /** The thinking level this conversation will send with its next turn. */
@@ -1855,6 +1858,7 @@ export function M1Composer({
         onSelect={onSelectModel ?? (async () => {})}
         onRequestModels={onRequestModels}
         onOpenPlans={onOpenPlans}
+        proModelHint={proModelHint}
         defaultOpen={defaultModelPickerOpen}
       />
       {/*

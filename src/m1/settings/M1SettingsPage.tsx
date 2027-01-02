@@ -83,6 +83,27 @@ export interface DeviceGrantsPort {
   grantsClear(): Promise<void>;
 }
 
+/** The server's answer to an account-deletion request. */
+export type AccountDeleteResult =
+  | { readonly kind: "deleted" }
+  | { readonly kind: "action_required" }
+  | { readonly kind: "failed" };
+
+/** The server's answer to an account-data export request. */
+export type AccountExportResult =
+  | { readonly kind: "ok"; readonly file: ExportFile }
+  | { readonly kind: "failed" };
+
+/**
+ * The account-data surface, injected by the composition root. When omitted,
+ * the Data tab keeps the local plaintext export and shows no account controls
+ * that cannot act yet.
+ */
+export interface AccountDataPort {
+  exportAccountData(): Promise<AccountExportResult>;
+  deleteAccount(): Promise<AccountDeleteResult>;
+}
+
 export interface M1SettingsPageProps {
   /** Returns to the chat. The page is a route, not a dialog; there is no X. */
   onBack: () => void;
@@ -125,6 +146,14 @@ export interface M1SettingsPageProps {
    */
   dataActions?: ReactNode;
   /**
+   * Account-level export and deletion. Omitted until a composition root can
+   * supply the server-backed port, which keeps the local export alone on
+   * surfaces that cannot delete an account.
+   */
+  accountData?: AccountDataPort;
+  /** Opens the Plan page from the active-subscription deletion notice. */
+  onOpenPlan?: () => void;
+  /**
    * Test seam for saving an export. Production receives the realm's `FilePort`
    * from the composition root; the page never asks which realm it is on.
    */
@@ -163,6 +192,8 @@ export interface M1SettingsPageProps {
   onOpenSections?: () => void;
   /** Story and test seam: opens the export dialog on mount. */
   initialExportOpen?: boolean;
+  /** Story and test seam: opens the delete confirmation on mount. */
+  initialDeleteOpen?: boolean;
   /**
    * Reports that a dialog or confirmation inside the page owns Escape and the
    * command shortcut. The shell uses it to stay out of the modal's way.
@@ -833,6 +864,247 @@ function ExportDialog({
   );
 }
 
+type AccountNotice =
+  | { readonly kind: "idle" }
+  | { readonly kind: "export-saved"; readonly fileName: string }
+  | { readonly kind: "export-shared"; readonly fileName: string }
+  | { readonly kind: "export-requested"; readonly fileName: string }
+  | { readonly kind: "export-cancelled" }
+  | { readonly kind: "export-failed" }
+  | { readonly kind: "export-save-failed" }
+  | { readonly kind: "deleted" }
+  | { readonly kind: "delete-failed" }
+  | { readonly kind: "action-required" };
+
+function accountNoticeCopy(notice: AccountNotice): string {
+  switch (notice.kind) {
+    case "export-saved":
+      return `Saved ${notice.fileName}.`;
+    case "export-shared":
+      return `Shared ${notice.fileName}.`;
+    case "export-requested":
+      return `Downloading ${notice.fileName}. If nothing appears, check your browser's download settings.`;
+    case "export-cancelled":
+      return "Save cancelled. Nothing was written.";
+    case "export-failed":
+      return "Couldn't export your data. Try again.";
+    case "export-save-failed":
+      return "Couldn't save the file. Try again.";
+    case "deleted":
+      return "Your account has been deleted.";
+    case "delete-failed":
+      return "Couldn't delete your account. Try again.";
+    case "action-required":
+      return "Your paid plan is still active. Cancel it first, then delete your account";
+    default:
+      return "";
+  }
+}
+
+/**
+ * The server-backed account controls. They appear only when a composition
+ * root injects the port: until then the local export above is the only export
+ * this page can honestly offer.
+ */
+function AccountDataPanel({
+  port,
+  save,
+  onOpenPlan,
+  deleteOpen,
+  onDeleteOpenChange
+}: {
+  port: AccountDataPort;
+  save: (file: ExportFile) => Promise<FileSaveOutcome>;
+  onOpenPlan?: () => void;
+  deleteOpen: boolean;
+  onDeleteOpenChange: (open: boolean) => void;
+}) {
+  const [notice, setNotice] = useState<AccountNotice>({ kind: "idle" });
+  const [exporting, setExporting] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const deleteTriggerRef = useRef<HTMLButtonElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+
+  async function exportAccountData(): Promise<void> {
+    if (exporting) return;
+    setExporting(true);
+    setNotice({ kind: "idle" });
+    try {
+      let result: AccountExportResult;
+      try {
+        result = await port.exportAccountData();
+      } catch {
+        setNotice({ kind: "export-failed" });
+        return;
+      }
+      if (result.kind !== "ok") {
+        setNotice({ kind: "export-failed" });
+        return;
+      }
+
+      let outcome: FileSaveOutcome;
+      try {
+        outcome = await save(result.file);
+      } catch {
+        setNotice({ kind: "export-save-failed" });
+        return;
+      }
+      switch (outcome.status) {
+        case "saved":
+          setNotice({ kind: "export-saved", fileName: result.file.fileName });
+          break;
+        case "shared":
+          setNotice({ kind: "export-shared", fileName: result.file.fileName });
+          break;
+        case "requested":
+          setNotice({ kind: "export-requested", fileName: result.file.fileName });
+          break;
+        case "cancelled":
+          setNotice({ kind: "export-cancelled" });
+          break;
+        default:
+          setNotice({ kind: "export-save-failed" });
+          break;
+      }
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  async function confirmDelete(): Promise<void> {
+    if (deleting) return;
+    setDeleting(true);
+    let result: AccountDeleteResult;
+    try {
+      result = await port.deleteAccount();
+    } catch {
+      result = { kind: "failed" };
+    }
+    setDeleting(false);
+    onDeleteOpenChange(false);
+    if (result.kind === "deleted") setNotice({ kind: "deleted" });
+    else if (result.kind === "action_required") setNotice({ kind: "action-required" });
+    else setNotice({ kind: "delete-failed" });
+  }
+
+  function handleDeleteOpenChange(next: boolean): void {
+    if (!next && deleting) return;
+    onDeleteOpenChange(next);
+  }
+
+  function openDelete(): void {
+    setNotice({ kind: "idle" });
+    onDeleteOpenChange(true);
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <Panel>
+        <SettingRow
+          label="Account export"
+          hint="Save a copy of your account data."
+          controlWidth="auto"
+        >
+          <M1Button
+            type="button"
+            variant="secondary"
+            size="md"
+            data-testid="m1-settings-account-export"
+            disabled={exporting}
+            aria-busy={exporting}
+            onClick={() => void exportAccountData()}
+          >
+            Export your data
+          </M1Button>
+        </SettingRow>
+
+        <SettingRow
+          label="Account deletion"
+          hint="Permanently delete your account and its data."
+          controlWidth="auto"
+        >
+          <button
+            ref={deleteTriggerRef}
+            type="button"
+            data-testid="m1-settings-account-delete"
+            className={dangerAction}
+            onClick={openDelete}
+          >
+            Delete account
+          </button>
+        </SettingRow>
+      </Panel>
+
+      <div
+        className={cn(rowHint, "break-all")}
+        aria-live="polite"
+        data-testid="m1-settings-account-notice"
+      >
+        {notice.kind === "idle" ? null : (
+          <div className="flex flex-col items-start gap-1">
+            <p data-testid="m1-settings-account-notice-text" className={rowHint}>
+              {accountNoticeCopy(notice)}
+            </p>
+            {notice.kind === "action-required" && onOpenPlan !== undefined ? (
+              <button
+                type="button"
+                data-testid="m1-settings-account-plan-link"
+                className={textAction}
+                onClick={onOpenPlan}
+              >
+                Plan
+              </button>
+            ) : null}
+          </div>
+        )}
+      </div>
+
+      <M1Sheet
+        open={deleteOpen}
+        onOpenChange={handleDeleteOpenChange}
+        title="Delete account"
+        description="This permanently deletes your account and its data. It can't be undone."
+        side="center"
+        width={480}
+        testId="m1-settings-delete-dialog"
+        returnFocusRef={deleteTriggerRef}
+        initialFocusRef={cancelRef}
+        footer={
+          <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+            <M1Button
+              ref={cancelRef}
+              type="button"
+              variant="secondary"
+              size="md"
+              data-testid="m1-settings-delete-cancel"
+              disabled={deleting}
+              onClick={() => handleDeleteOpenChange(false)}
+            >
+              Cancel
+            </M1Button>
+            <M1Button
+              type="button"
+              variant="danger"
+              size="md"
+              data-testid="m1-settings-delete-confirm"
+              disabled={deleting}
+              aria-busy={deleting}
+              onClick={() => void confirmDelete()}
+            >
+              Delete account
+            </M1Button>
+          </div>
+        }
+      >
+        <p className={sectionNote}>
+          If a paid plan is active, cancel it first. An account with an active paid plan can&apos;t
+          be deleted.
+        </p>
+      </M1Sheet>
+    </div>
+  );
+}
+
 /**
  * What the account holds, and the one control that opens the three plaintext
  * files it can become. The export warning moved into that dialog, so the row
@@ -843,12 +1115,14 @@ function DataSection({
   storageLabel,
   historyMode,
   onOpenExport,
+  accountDataPanel,
   dataActions
 }: {
   conversationCount: number;
   storageLabel: string;
   historyMode: "local" | "synced";
   onOpenExport: () => void;
+  accountDataPanel?: ReactNode;
   dataActions?: ReactNode;
 }) {
   return (
@@ -879,6 +1153,8 @@ function DataSection({
             </M1Button>
           </SettingRow>
         </Panel>
+
+        {accountDataPanel}
 
         {/* The destructive row is the chat's, and it goes last on purpose. */}
         {dataActions ? <Panel>{dataActions}</Panel> : null}
@@ -1130,6 +1406,8 @@ export function M1SettingsPage({
   conversationCount,
   storageLabel,
   dataActions,
+  accountData,
+  onOpenPlan,
   save = saveUnavailable,
   preferenceStorage,
   preferenceRoot,
@@ -1141,11 +1419,13 @@ export function M1SettingsPage({
   compact = false,
   onOpenSections,
   initialExportOpen = false,
+  initialDeleteOpen = false,
   onModalOpenChange
 }: M1SettingsPageProps) {
   const permissionsAvailable = deviceGrants !== undefined || onOpenConnectors !== undefined;
   const shownTab = visibleSettingsTab(tab, permissionsAvailable);
   const [exportOpen, setExportOpen] = useState(initialExportOpen);
+  const [deleteOpen, setDeleteOpen] = useState(initialDeleteOpen);
   const headingRef = useRef<HTMLHeadingElement>(null);
   /** The tab the last effect saw, so a tab change can move focus on compact. */
   const focusedTabRef = useRef(shownTab);
@@ -1168,12 +1448,13 @@ export function M1SettingsPage({
       target.focus({ preventScroll: true });
   }, [compact, shownTab]);
 
-  // The shell owns the global Escape and command shortcut. While the export
-  // dialog is open above the page, it must leave both alone.
+  // The shell owns the global Escape and command shortcut. While the export or
+  // delete dialog is open above the page, it must leave both alone.
+  const modalOpen = exportOpen || (accountData !== undefined && deleteOpen);
   useEffect(() => {
-    onModalOpenChange?.(exportOpen);
+    onModalOpenChange?.(modalOpen);
     return () => onModalOpenChange?.(false);
-  }, [exportOpen, onModalOpenChange]);
+  }, [modalOpen, onModalOpenChange]);
 
   // Signed-in state comes from the composition root when it is present: the
   // native device flow never learns the email address, so `email !== null`
@@ -1303,6 +1584,17 @@ export function M1SettingsPage({
                   storageLabel={storageLabel}
                   historyMode={historyMode}
                   onOpenExport={() => setExportOpen(true)}
+                  accountDataPanel={
+                    accountData === undefined ? undefined : (
+                      <AccountDataPanel
+                        port={accountData}
+                        save={save}
+                        onOpenPlan={onOpenPlan}
+                        deleteOpen={deleteOpen}
+                        onDeleteOpenChange={setDeleteOpen}
+                      />
+                    )
+                  }
                   dataActions={dataActions}
                 />
               </>
@@ -1425,6 +1717,17 @@ export function M1SettingsPage({
                 )}
               </Section>
             ) : null}
+          </div>
+
+          <div
+            data-testid="m1-settings-support"
+            className="flex flex-col gap-1 border-t border-m1-line pt-6"
+          >
+            <p className="text-m1-body font-medium leading-6 text-m1-ink">Need help?</p>
+            <p className={rowHint}>Questions about billing, access, or your account.</p>
+            <a href="mailto:support@cottage.ai" className={textAction}>
+              Contact support
+            </a>
           </div>
         </div>
       </div>

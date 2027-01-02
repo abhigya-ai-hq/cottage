@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { beforeEach, expect, test } from "bun:test";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { PasswordResetFailure } from "@/adapters/better-auth/http";
 import { AuthFailure } from "@/ports/auth";
@@ -8,6 +8,11 @@ import {
 } from "@/adapters/native/m1PasswordSignIn";
 import { NativeOAuthFailure } from "@/adapters/native/m1OAuthSignIn";
 import { M1AuthGate, type M1AuthGateProps, type M1NativeSignInGate } from "./M1AuthGate";
+import { pendingReferralCode } from "./referral/attribution";
+
+beforeEach(() => {
+  pendingReferralCode.clear();
+});
 
 const baseProps: M1AuthGateProps = {
   status: "signed-out",
@@ -1097,5 +1102,124 @@ test("native create focuses the name field when it opens", async () => {
   });
   expect(focused.at(-1)).toBe("m1-auth-name");
 
+  await unmount(tree);
+});
+
+test("native gate offers the optional referral field and keeps a submitted code in memory", async () => {
+  let calls = 0;
+  const tree = await render({
+    ...baseProps,
+    nativeSignIn: native({
+      onSignInWithPassword: async () => {
+        calls += 1;
+      }
+    })
+  });
+
+  expect(hostButton(tree, "Have a referral code?")).toBeDefined();
+  expect(field(tree, "m1-auth-referral-code")).toBeUndefined();
+  await act(async () => {
+    hostButton(tree, "Have a referral code?").props.onClick();
+  });
+  const referral = field(tree, "m1-auth-referral-code");
+  expect(referral).toBeDefined();
+  expect(referral?.props.required).toBeUndefined();
+  expect(referral?.props.autoComplete).toBe("off");
+  expect(referral?.props.spellCheck).toBe(false);
+  expect(JSON.stringify(tree.toJSON())).toContain("You can add it after signing in too.");
+
+  await fill(tree, "m1-auth-referral-code", " NATIVE_1 ");
+  await signIn(tree);
+
+  expect(calls).toBe(1);
+  expect(pendingReferralCode.peek()).toBe("NATIVE_1");
+  await unmount(tree);
+});
+
+test("native gate prefills a captured referral code", async () => {
+  const tree = await render({
+    ...baseProps,
+    capturedReferralCode: "NATIVE_PRE",
+    nativeSignIn: native()
+  });
+  expect(hostButton(tree, "Have a referral code?").props["aria-expanded"]).toBe(true);
+  expect(field(tree, "m1-auth-referral-code")?.props.value).toBe("NATIVE_PRE");
+  await unmount(tree);
+});
+
+test("native Google keeps a pasted referral code in memory before the handoff", async () => {
+  let starts = 0;
+  const seen: Array<string | null> = [];
+  const tree = await render({
+    ...baseProps,
+    nativeSignIn: native({
+      onSignInWithGoogle: async () => {
+        starts += 1;
+        seen.push(pendingReferralCode.peek());
+      }
+    })
+  });
+  await act(async () => {
+    hostButton(tree, "Have a referral code?").props.onClick();
+  });
+  await fill(tree, "m1-auth-referral-code", "NATIVE_GOOGLE");
+  await act(async () => {
+    buttonByText(tree, "Continue with Google").props.onClick();
+    await Promise.resolve();
+  });
+
+  expect(starts).toBe(1);
+  expect(seen).toEqual(["NATIVE_GOOGLE"]);
+  expect(pendingReferralCode.peek()).toBe("NATIVE_GOOGLE");
+  await unmount(tree);
+});
+
+test("native referral entry shows on desktop and stays hidden on phone", async () => {
+  const desktop = await render({
+    ...baseProps,
+    storePlatform: null,
+    nativeSignIn: native()
+  });
+  expect(hostButton(desktop, "Have a referral code?")).toBeDefined();
+  await unmount(desktop);
+
+  for (const storePlatform of ["android", "ios"] as const) {
+    const phone = await render({
+      ...baseProps,
+      storePlatform,
+      nativeSignIn: native()
+    });
+    expect(
+      phone.root
+        .findAllByType("button")
+        .some((button) => button.props["aria-label"] === "Have a referral code?")
+    ).toBe(false);
+    expect(field(phone, "m1-auth-referral-code")).toBeUndefined();
+    await unmount(phone);
+  }
+});
+
+test("native device-code handoff keeps a typed referral code in memory", async () => {
+  const seen: Array<string | null> = [];
+  const tree = await render({
+    ...baseProps,
+    nativeSignIn: native({
+      onBegin: async () => {
+        seen.push(pendingReferralCode.peek());
+      }
+    })
+  });
+  await act(async () => {
+    hostButton(tree, "Have a referral code?").props.onClick();
+  });
+  await fill(tree, "m1-auth-referral-code", " DEVICE_1 ");
+  await openTrouble(tree);
+  await act(async () => {
+    hostButton(tree, "Use a device code").props.onClick();
+    await Promise.resolve();
+  });
+
+  expect(seen).toEqual(["DEVICE_1"]);
+  expect(pendingReferralCode.peek()).toBe("DEVICE_1");
   await unmount(tree);
 });

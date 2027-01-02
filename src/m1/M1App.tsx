@@ -3541,10 +3541,7 @@ export function M1App({
       if (cancelled) return;
       reportFailuresRef.current += 1;
       const exponent = Math.min(reportFailuresRef.current - 1, 10);
-      const delay = Math.max(
-        1,
-        Math.min(reportRetryMs * 2 ** exponent, REPORT_RETRY_MAX_MS)
-      );
+      const delay = Math.max(1, Math.min(reportRetryMs * 2 ** exponent, REPORT_RETRY_MAX_MS));
       retryTimer = setTimeout(() => {
         retryTimer = null;
         if (!cancelled) setReportAttempt((attempt) => attempt + 1);
@@ -5092,13 +5089,7 @@ export function M1App({
         setOwnerView({ status: "onboarding", userId });
       }
     })();
-  }, [
-    authUserId,
-    clearLocalDeviceIdentity,
-    ownerView,
-    ports.workspaceAccess,
-    refreshWorkspace
-  ]);
+  }, [authUserId, clearLocalDeviceIdentity, ownerView, ports.workspaceAccess, refreshWorkspace]);
 
   const relinkDevice = useCallback(() => {
     const userId = authUserId;

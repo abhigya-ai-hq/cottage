@@ -44,7 +44,9 @@ export type WorkspaceFetchReply = {
 export type WorkspaceFetch = (input: string, init?: RequestInit) => Promise<Response>;
 
 function isWorkspacePath(value: unknown): value is WorkspacePath {
-  return typeof value === "string" && Object.prototype.hasOwnProperty.call(WORKSPACE_ENDPOINTS, value);
+  return (
+    typeof value === "string" && Object.prototype.hasOwnProperty.call(WORKSPACE_ENDPOINTS, value)
+  );
 }
 
 function abortError(): Error {

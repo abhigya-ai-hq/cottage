@@ -3165,7 +3165,7 @@ export function M1Sidebar({
                   : "text-m1-ink-2 hover:bg-m1-rail-hover hover:text-m1-ink"
               )}
             >
-              <span className="flex min-w-0 items-center gap-2">
+              <span className="flex max-w-[60%] min-w-0 shrink-0 items-center gap-2">
                 <Sparkles
                   className={cn(
                     "h-3.5 w-3.5 shrink-0",
@@ -3180,7 +3180,7 @@ export function M1Sidebar({
               </span>
               <span
                 className={cn(
-                  "shrink-0 text-m1-xs font-medium",
+                  "min-w-0 flex-1 whitespace-normal break-words text-right text-m1-xs font-medium",
                   plan.attention || plan.actionLabel === "Upgrade"
                     ? "text-m1-signal-text"
                     : "text-m1-ink-3"
