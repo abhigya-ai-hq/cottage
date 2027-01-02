@@ -817,10 +817,9 @@ test.describe("phone controls reach a 44px target", () => {
   test("the theme and text-size segments keep their 28px box", async ({ page }) => {
     await openAny(page, "m1-settings--default", 390, 844);
 
-    // Appearance holds the theme, text-size and tool-detail groups. Waiting for
-    // each group catches a row that stopped rendering.
+    // Appearance holds the theme and text-size groups. Waiting for each group
+    // catches a row that stopped rendering.
     await expect(page.getByTestId("m1-settings-text-size-group")).toBeVisible();
-    await expect(page.getByTestId("m1-settings-tool-detail-group")).toBeVisible();
     await expect(
       page.locator('[role="radiogroup"][aria-labelledby="m1-settings-theme"]')
     ).toBeVisible();
@@ -828,7 +827,7 @@ test.describe("phone controls reach a 44px target", () => {
     const segments = await page.evaluate(
       () => [...document.querySelectorAll<HTMLElement>('[role="radiogroup"] button')].length
     );
-    expect(segments).toBe(8);
+    expect(segments).toBe(6);
 
     const boxes = await page.evaluate(() =>
       [...document.querySelectorAll<HTMLElement>('[role="radiogroup"] button')].map((button) => {

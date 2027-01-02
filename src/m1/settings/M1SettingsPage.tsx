@@ -199,20 +199,10 @@ const TEXT_SIZE_LABELS: Readonly<Record<M1TextSize, string>> = {
 const TEXT_SIZE_OPTIONS: ReadonlyArray<{ readonly value: M1TextSize; readonly label: string }> =
   M1_TEXT_SIZES.map((value) => ({ value, label: TEXT_SIZE_LABELS[value] }));
 
-/** The two states of a device switch, in the order the control shows them. */
-type SwitchChoice = "off" | "on";
-
-const SWITCH_OPTIONS: ReadonlyArray<{ readonly value: SwitchChoice; readonly label: string }> = [
-  { value: "off", label: "Off" },
-  { value: "on", label: "On" }
-];
-
 const INSTRUCTIONS_INPUT_ID = "m1-settings-instructions-input";
 const INSTRUCTIONS_COUNT_ID = "m1-settings-instructions-count";
 const EXPORT_SELECT_ID = "m1-settings-export-conversation";
 const TEXT_SIZE_NOTE_ID = "m1-settings-text-size-note";
-const VERBOSITY_NOTE_ID = "m1-settings-verbosity-note";
-const TOOL_DETAIL_LABEL_ID = "m1-settings-tool-detail";
 
 type InstructionNotice =
   | { readonly kind: "idle" }
@@ -233,9 +223,9 @@ function formatCount(value: number): string {
 /**
  * A three-way choice, rendered as a real radiogroup: one tab stop, arrows move
  * both the selection and focus, and the checked state is the value a screen
- * reader announces. Every row on Appearance with a small set of options — theme,
- * text size, and the verbosity switch — uses the same control, so they
- * cannot drift apart in markup or in keyboard behaviour.
+ * reader announces. Every row on Appearance with a small set of options — theme
+ * and text size — uses the same control, so they cannot drift apart in markup or
+ * in keyboard behaviour.
  */
 function SegmentedChoice<T extends string>({
   labelId,
@@ -396,53 +386,6 @@ function TextSizeControl({
         options={TEXT_SIZE_OPTIONS}
         value={textSize}
         onChange={choose}
-        className="w-full"
-      />
-    </SettingRow>
-  );
-}
-
-/**
- * The verbosity switch: whether a trace opens its unfinished rows. It is per
- * device, like the text size, and ships off — a quiet transcript is the
- * default, and the detail is there for the reader who asks for it.
- *
- * The record holds every preference, so turning it on carries the voice and
- * the size with it. A refused write is reported under the row instead of
- * being claimed as a save.
- */
-function VerbosityControls({ storage }: { storage?: M1PreferenceStorage | null }) {
-  const [showToolDetail, setShowToolDetail] = useState(
-    () => readPreferences(storage).showToolDetail
-  );
-  const [notice, setNotice] = useState<TextSizeNotice>({ kind: "idle" });
-
-  const copy = notice.kind === "failed" ? "Couldn't save on this device." : "";
-
-  function choose(next: boolean): void {
-    setShowToolDetail(next);
-    setNotice(
-      writePreferences({ ...readPreferences(storage), showToolDetail: next }, storage)
-        ? { kind: "saved" }
-        : { kind: "failed" }
-    );
-  }
-
-  const status = (
-    <span id={VERBOSITY_NOTE_ID} aria-live="polite" data-testid="m1-settings-verbosity-status">
-      {copy}
-    </span>
-  );
-
-  return (
-    <SettingRow label="Show work details" labelId={TOOL_DETAIL_LABEL_ID} hint={status}>
-      <SegmentedChoice
-        testId="m1-settings-tool-detail-group"
-        labelId={TOOL_DETAIL_LABEL_ID}
-        descriptionId={VERBOSITY_NOTE_ID}
-        options={SWITCH_OPTIONS}
-        value={showToolDetail ? "on" : "off"}
-        onChange={(next) => choose(next === "on")}
         className="w-full"
       />
     </SettingRow>
@@ -1498,7 +1441,6 @@ export function M1SettingsPage({
                     )}
                     <TextSizeControl storage={preferenceStorage} root={preferenceRoot} />
                     <ReadAloudVoiceControl engine={readAloudEngine} storage={preferenceStorage} />
-                    <VerbosityControls storage={preferenceStorage} />
                   </Panel>
                 </div>
               </Section>

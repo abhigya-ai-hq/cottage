@@ -229,7 +229,6 @@ import {
 } from "./plan/planFeatures";
 import { useBillingOverview } from "./plan/useBillingOverview";
 import type { BillingPort } from "@/ports/billing";
-import { readPreferences } from "./preferences";
 import {
   settingsAnchorForTab,
   settingsTabFromAnchor,
@@ -5153,13 +5152,6 @@ function ChatPanel({
     live.activeMessageId !== null && ordered.some((message) => message.id === live.activeMessageId);
 
   /**
-   * Tool detail is a device preference, not part of the conversation. It is
-   * read on each render: the settings page writes it, and returning to the
-   * transcript is a render, so the switch takes effect without a reload.
-   */
-  const verboseTrace = readPreferences().showToolDetail;
-
-  /**
    * The turn that has not been stored yet. It belongs to the exchange above it,
    * so it renders inside that exchange and inherits the 16px gap — a reply that
    * moved 32px away from its own prompt while it streamed would jump when it
@@ -5182,7 +5174,6 @@ function ChatPanel({
           store={streamTextStore}
           thinking={liveThinking}
           steps={liveSteps}
-          verbose={verboseTrace}
           spokenTarget={voiceTarget}
         />
       </div>
@@ -5303,7 +5294,6 @@ function ChatPanel({
           }
           thinking={message.thinking}
           steps={traceByMessage.get(message.id)}
-          verbose={verboseTrace}
           interrupted={interruptedIds.has(message.id)}
           onRetry={
             !agentMode && message.id === lastMessage?.id && interruptedIds.has(message.id)
