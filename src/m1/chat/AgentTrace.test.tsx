@@ -267,7 +267,7 @@ test("a completed step starts collapsed and keeps its detail out of view", () =>
   expect(isHidden(panelOf(button))).toBe(true);
 });
 
-test("a row toggles on each press, and the user's choice wins over the default", () => {
+test("a row toggles on each press", () => {
   const renderer = create(<AgentTrace steps={[step({ status: "failed", output: "boom" })]} />);
   act(() => summaryButton(renderer)!.props.onClick());
   const button = () => rowButton(renderer, 0);
@@ -480,22 +480,28 @@ test("a denied run folds and reads Denied in quiet ink when opened", () => {
   expect(denied.props["aria-expanded"]).toBe(false);
 });
 
-test("verbose opens the failed and denied rows inside the opened list", () => {
+test("failed and denied rows also start closed and open on tap", () => {
   const steps = namedSteps(3);
   steps[0] = step({ id: "s0", name: "bash", status: "completed" });
   steps[1] = step({ id: "s1", name: "write", status: "failed", output: "read-only" });
   steps[2] = step({ id: "s2", name: "device_action", status: "denied", output: "Denied." });
-  const renderer = create(<AgentTrace steps={steps} verbose />);
+  const renderer = create(<AgentTrace steps={steps} />);
 
   expect(textOf(summaryButton(renderer)!)).toBe("Used 3 actions, 2 failed");
   act(() => summaryButton(renderer)!.props.onClick());
 
-  // A completed row stays closed: only the rows that did not finish are worth
-  // opening by default.
-  expect(rowButton(renderer, 0).props["aria-expanded"]).toBe(false);
+  for (const index of [0, 1, 2]) {
+    expect(rowButton(renderer, index).props["aria-expanded"]).toBe(false);
+    expect(isHidden(panelOf(rowButton(renderer, index)))).toBe(true);
+  }
+
+  act(() => rowButton(renderer, 1).props.onClick());
   expect(rowButton(renderer, 1).props["aria-expanded"]).toBe(true);
   expect(textOf(panelOf(rowButton(renderer, 1)))).toContain("read-only");
+
+  act(() => rowButton(renderer, 2).props.onClick());
   expect(rowButton(renderer, 2).props["aria-expanded"]).toBe(true);
+  expect(textOf(panelOf(rowButton(renderer, 2)))).toContain("Denied.");
 });
 
 test("a row carries one label weight and a tertiary hint", () => {

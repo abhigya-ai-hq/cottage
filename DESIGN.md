@@ -6,6 +6,7 @@ Don't:
 - Do not run a design pass.
 - Do not restyle a screen to "freshen" it.
 - Do not treat an existing screen as evidence that the direction is unresolved.
+- Never add or reintroduce the circular seal mark (ring, centre dot, short tail; formerly `M1Seal`) anywhere in the app.
 Map: src/m1
 Map: docs/design/chatgpt-parity.md
 Map: docs/design/quiet-instrument.md

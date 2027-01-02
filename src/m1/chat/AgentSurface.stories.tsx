@@ -176,8 +176,8 @@ export const SettledTranscript: Story = {
 
 /**
  * A call that failed, folded to one chip that counts it: `Used 1 tool,
- * 1 failed`. Opening the chip shows the rows, and `verbose` opens the failed
- * one, which is what the `showToolDetail` preference does; the panel is the
+ * 1 failed`. Opening the chip shows the rows closed, and tapping the failed
+ * row opens its details; the panel is the
  * only surface in the trace and it starts on the prose's own left edge.
  *
  * The composer is part of the frame because this is the state its absence would
@@ -194,7 +194,6 @@ export const FailedTool: Story = {
         <M1AssistantMessage
           text="I could not save the summary: the notes folder is read-only, so nothing was written."
           writeText={async () => {}}
-          verbose
           steps={[
             step({
               id: "s1",
@@ -233,8 +232,9 @@ export const FailedTool: Story = {
 
 /**
  * The reader's own decision, not a fault. The denied row keeps its place in
- * the run and stays open, but it steps down to tertiary ink with Ban as its
- * only mark: a refusal is quieter than a failure because nothing broke.
+ * the run and starts closed like every other row, but it steps down to
+ * tertiary ink with Ban as its only mark: a refusal is quieter than a failure
+ * because nothing broke.
  */
 export const DeniedTool: Story = {
   name: "Denied device action, expanded",
@@ -313,9 +313,9 @@ export const LongTrace: Story = {
 
 /**
  * The same six-call run with one failure: the trace keeps its rows instead of
- * folding, and the failed call is open, so the reason is on screen without a
- * tap. The result is long enough to prove the panel scrolls inside its cap
- * rather than growing with the error text.
+ * folding, and the failed call starts closed like every other row, so a tap
+ * opens its details. The result is long enough to prove the panel scrolls
+ * inside its cap rather than growing with the error text.
  */
 export const LongTraceFailed: Story = {
   name: "Six tools, one failed and expanded",

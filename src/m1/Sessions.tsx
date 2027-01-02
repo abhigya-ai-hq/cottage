@@ -72,28 +72,6 @@ export type SessionsProps = {
   enforcement?: DeviceEnforcementPort;
   /** Test seam; production waits `SLOW_LOAD_MS` before admitting a stall. */
   slowLoadMs?: number;
-  /**
-   * Renders the management body inside another surface (the Settings Devices
-   * tab). The page chrome is the host's: no `AuthPageLayout`, no Back link, no
-   * document title, no focus grab on mount, and no full-page auth gate. Auth
-   * and every revocation path still resolve here; only their presentation is
-   * the host's.
-   */
-  embedded?: boolean;
-  /**
-   * Embedded only: the current row was revoked, so the host must close the
-   * surface instead of loading the home page over it. Standalone `/sessions`
-   * keeps its own redirect and ignores this.
-   */
-  onCurrentSessionRevoked?: () => void;
-  /**
-   * Draws the cookie-session group. The Settings Devices tab manages devices
-   * only, so it passes `false`: no sessions heading, list, sign-out-all, load
-   * line or alert, and no session read. The runbook goes with it, because half
-   * of what it promises is signing out the other sessions. Standalone
-   * `/sessions` keeps the default.
-   */
-  showSessions?: boolean;
 };
 
 /**
@@ -105,26 +83,11 @@ const SLOW_LOAD_MS = 10_000;
 
 /**
  * The one section-heading style. Standalone `/sessions` is a page and uses the
- * `title` step; the Settings tab is the documented 22/15/13 scale, so its own
- * groups sit at the 15 px `body` step. One role, one size, decided once here.
+ * `title` step.
  */
 const PAGE_SECTION_HEADING = "text-m1-title font-semibold text-m1-ink";
-const EMBEDDED_SECTION_HEADING = "text-m1-body font-semibold text-m1-ink";
 
-/**
- * The line that opens a collapsed explanation.
- *
- * The hit area is a pseudo-element rather than a taller row: the row is a text
- * disclosure under a heading, and adding height there would read as a gap that
- * belongs to the section. The halo is sized (44px tall, centred) rather than
- * inset by a fixed amount, because the row's height follows the type scale:
- * this line is 20px on Settings and 22px on the devices page, and a fixed inset
- * gives one of them 42px.
- */
-const DISCLOSURE =
-  "relative flex cursor-pointer list-none items-center gap-2 text-m1-xs font-medium leading-5 text-m1-signal-text transition-colors duration-120 ease-m1-out after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2 after:content-[''] hover:underline hover:underline-offset-[3px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-m1-signal-text [&::-webkit-details-marker]:hidden";
-
-/** The same line when its label is already a heading. */
+/** The line that opens a collapsed group when its label is already a heading. */
 const DISCLOSURE_ROW =
   "relative flex cursor-pointer list-none items-center gap-2 after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2 after:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-m1-signal-text [&::-webkit-details-marker]:hidden";
 
@@ -602,14 +565,12 @@ function removeConfirmCopy(name: string, enforced: boolean): string {
 
 function ActiveDeviceRow({
   entry,
-  grouped,
   enforced,
   confirming,
   runbook,
   busy,
   inert,
   canRemove,
-  canRunbook,
   runbookBody,
   onRequestRemove,
   onCancel,
@@ -619,11 +580,6 @@ function ActiveDeviceRow({
   onRunbookConfirm
 }: {
   entry: RegistryDeviceRow;
-  /**
-   * The host draws these rows as one settings panel, so the panel owns the
-   * inset and the last row leaves the frame to close itself.
-   */
-  grouped?: boolean;
   /** True when removal actually stops the credential. */
   enforced: boolean;
   confirming: boolean;
@@ -632,12 +588,6 @@ function ActiveDeviceRow({
   /** True while another row's confirmation is open. */
   inert: boolean;
   canRemove: boolean;
-  /**
-   * The runbook signs out every other session as well as removing the device.
-   * On a devices-only surface those sessions are neither read nor listed, so
-   * the action is not offered rather than promising a half it cannot run.
-   */
-  canRunbook: boolean;
   /** The enforcement-aware runbook promise, owned by the page. */
   runbookBody: string;
   onRequestRemove(): void;
@@ -700,11 +650,7 @@ function ActiveDeviceRow({
       data-device-id={entry.deviceId}
       className={cn(
         "flex min-h-[3.5rem] flex-col justify-center border-b border-m1-line py-3",
-        grouped && "px-4 py-4 last:border-b-0",
-        confirming &&
-          (grouped
-            ? "border-b-transparent bg-m1-danger-soft"
-            : "-mx-3 rounded-m1-md border-b-transparent bg-m1-danger-soft px-3 py-3")
+        confirming && "-mx-3 rounded-m1-md border-b-transparent bg-m1-danger-soft px-3 py-3"
       )}
     >
       <div className="flex flex-wrap items-center gap-3">
@@ -748,20 +694,18 @@ function ActiveDeviceRow({
             data-testid="sessions-device-actions"
             className="flex basis-full flex-col items-stretch gap-1 m1-compact:flex-row m1-compact:flex-wrap m1-compact:items-center m1-compact:justify-end sm:basis-auto sm:shrink-0"
           >
-            {canRunbook ? (
-              <M1Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="relative w-full justify-center px-2 !text-m1-xs font-medium text-m1-ink-3 after:absolute after:left-1/2 after:top-1/2 after:h-11 after:w-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''] hover:text-m1-ink m1-compact:w-auto"
-                onClick={onRunbook}
-                disabled={busy}
-                aria-label={`I don't recognize device ending ${ending}`}
-              >
-                <span className="sm:hidden">Not mine?</span>
-                <span className="hidden sm:inline">I don&apos;t recognize this</span>
-              </M1Button>
-            ) : null}
+            <M1Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="relative w-full justify-center px-2 !text-m1-xs font-medium text-m1-ink-3 after:absolute after:left-1/2 after:top-1/2 after:h-11 after:w-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''] hover:text-m1-ink m1-compact:w-auto"
+              onClick={onRunbook}
+              disabled={busy}
+              aria-label={`I don't recognize device ending ${ending}`}
+            >
+              <span className="sm:hidden">Not mine?</span>
+              <span className="hidden sm:inline">I don&apos;t recognize this</span>
+            </M1Button>
             <M1Button
               ref={triggerRef}
               type="button"
@@ -965,10 +909,7 @@ export function Sessions({
   deviceCache: cachePort = localDeviceTable,
   removal: removalPort = localDeviceRemoval,
   enforcement: enforcementPort = webDeviceEnforcement,
-  slowLoadMs = SLOW_LOAD_MS,
-  embedded = false,
-  onCurrentSessionRevoked,
-  showSessions = true
+  slowLoadMs = SLOW_LOAD_MS
 }: SessionsProps = {}) {
   // Management needs the cookie session and entitlement, not an entitlement token.
   const auth = useM1Auth(authPort, { sessionOnly: true });
@@ -1023,28 +964,26 @@ export function Sessions({
   const userId = auth.userId;
 
   useEffect(() => {
-    if (embedded) return;
     if (typeof document === "undefined") return;
     const previous = document.title;
     document.title = "Devices and sessions · Cottage";
     return () => {
       document.title = previous;
     };
-  }, [embedded]);
+  }, []);
 
   // A full-page screen otherwise starts with focus on the document, so a
   // screen reader begins at the top with no page name. Place focus on the page
   // region when it mounts (after the auth gate resolves), and again when the
   // document comes back from the back/forward cache. A control the user is
-  // already on is never pulled away. Embedded, the hosting surface owns focus.
+  // already on is never pulled away.
   const placePageFocus = useCallback((): void => {
-    if (embedded) return;
     const page = pageRef.current;
     if (page === null) return;
     const active = typeof document === "undefined" ? null : document.activeElement;
     if (active !== null && active !== document.body) return;
     page.focus({ preventScroll: true });
-  }, [embedded]);
+  }, []);
 
   const attachPage = useCallback(
     (node: HTMLElement | null): void => {
@@ -1056,11 +995,10 @@ export function Sessions({
   );
 
   useEffect(() => {
-    if (embedded) return;
     if (typeof window === "undefined" || typeof window.addEventListener !== "function") return;
     window.addEventListener("pageshow", placePageFocus);
     return () => window.removeEventListener("pageshow", placePageFocus);
-  }, [embedded, placePageFocus]);
+  }, [placePageFocus]);
 
   // The server registry is the authority for which devices exist and whether
   // one is removed. The Evolu table below is only a label/activity cache: a
@@ -1161,10 +1099,7 @@ export function Sessions({
   }, [enforcementPort, signedIn, userId]);
 
   useEffect(() => {
-    // A devices-only surface never reads the session list: nothing it renders
-    // could show the answer, and the request would be the only trace of a group
-    // the tab does not have.
-    if (!signedIn || !showSessions) return;
+    if (!signedIn) return;
 
     let active = true;
     setLoading(true);
@@ -1201,7 +1136,7 @@ export function Sessions({
     return () => {
       active = false;
     };
-  }, [invalidateSession, reloadKey, sessionsPort, showSessions, signedIn]);
+  }, [invalidateSession, reloadKey, sessionsPort, signedIn]);
 
   const retry = useCallback(() => {
     setError(null);
@@ -1227,7 +1162,7 @@ export function Sessions({
   // Both loads are screen-level, so they share the stall admission. The hooks
   // run before the signed-out early return; `signedIn` is false there, so a
   // gate that is not loading can never be announced as stalled.
-  const listPending = showSessions && signedIn && loading && sessions === null;
+  const listPending = signedIn && loading && sessions === null;
   const listStalled = useStalledLoad(listPending, reloadKey, slowLoadMs);
   const devicesStalled = useStalledLoad(
     signedIn && deviceRegistry.status === "loading",
@@ -1261,13 +1196,8 @@ export function Sessions({
         if (session.current) {
           // The server already dropped the cookie session. Clear the local
           // view and leave the page rather than showing a list that cannot
-          // authenticate. Embedded, the host owns what "leaving" means: the
-          // Settings shell closes the tab instead of loading the home page.
+          // authenticate.
           await auth.signOut();
-          if (embedded) {
-            onCurrentSessionRevoked?.();
-            return;
-          }
           leaveForHome();
           return;
         }
@@ -1442,23 +1372,6 @@ export function Sessions({
   }
 
   if (!signedIn) {
-    if (embedded) {
-      // A quiet line, not the auth page: the host already owns the layout, the
-      // one heading, and focus. Nothing here is a control, so nothing grabs.
-      return (
-        <p
-          role="status"
-          data-testid="sessions-embedded-gate"
-          className="text-m1-sm leading-5 text-m1-ink-3"
-        >
-          {auth.status === "loading"
-            ? "Checking your session…"
-            : showSessions
-              ? "Sign in to manage sessions and devices."
-              : "Sign in to manage devices."}
-        </p>
-      );
-    }
     return (
       <M1AuthGate
         status={auth.status}
@@ -1500,26 +1413,15 @@ export function Sessions({
   const devicesEmpty = registryReady && devices.length === 0;
   const cacheUnavailable =
     registryReady && deviceCache.status === "unavailable" && devices.length > 0;
-  // Embedded in Settings, the tab owns the one h2; the groups below it are h3.
-  const SectionHeading = embedded ? "h3" : "h2";
-  const sectionHeading = embedded ? EMBEDDED_SECTION_HEADING : PAGE_SECTION_HEADING;
-  // A devices-only surface is hosted under a heading that already names this
-  // group, so the component does not repeat the word above its own list. Its
-  // rows also draw as one settings panel, the treatment every other group on
-  // the tab uses; a bare list beside them reads unfinished.
-  const embeddedDevicesOnly = embedded && !showSessions;
-
   const body = (
-    // The Settings section already names this group; a second identical label
-    // would announce the same name twice on one tab.
     <section
-      ref={embedded ? undefined : attachPage}
+      ref={attachPage}
       tabIndex={-1}
-      aria-label={embedded ? undefined : "Devices and sessions"}
+      aria-label="Devices and sessions"
       data-testid="sessions-page"
       className="flex min-w-0 flex-col gap-6 focus:!outline-none"
     >
-      {showSessions && (error !== null || bulkError !== null) && (
+      {(error !== null || bulkError !== null) && (
         <div
           role="alert"
           data-testid="sessions-error"
@@ -1567,170 +1469,146 @@ export function Sessions({
         </div>
       )}
 
-      {showSessions ? (
-        <section aria-labelledby={sessionsHeadingId} className="flex min-w-0 flex-col gap-3">
-          <SectionHeading id={sessionsHeadingId} className={sectionHeading}>
-            Sessions
-          </SectionHeading>
+      <section aria-labelledby={sessionsHeadingId} className="flex min-w-0 flex-col gap-3">
+        <h2 id={sessionsHeadingId} className={PAGE_SECTION_HEADING}>
+          Sessions
+        </h2>
 
-          {listPending ? <LoadingRows /> : null}
+        {listPending ? <LoadingRows /> : null}
 
-          {listStalled ? (
-            <SlowLoadNotice testId="sessions-list-slow" actionLabel="Try again" onAction={retry}>
-              This is taking longer than usual. The session list has not loaded yet.
-            </SlowLoadNotice>
-          ) : null}
+        {listStalled ? (
+          <SlowLoadNotice testId="sessions-list-slow" actionLabel="Try again" onAction={retry}>
+            This is taking longer than usual. The session list has not loaded yet.
+          </SlowLoadNotice>
+        ) : null}
 
-          {/* A failed load leaves the group empty; the line keeps that from
+        {/* A failed load leaves the group empty; the line keeps that from
               reading as an account with no sessions. The alert above names the
               failure and carries the retry. */}
-          {!listPending && ordered === null && error !== null ? (
-            <p
-              data-testid="sessions-list-unavailable"
-              className="text-m1-xs leading-5 text-m1-ink-3"
-            >
-              Sessions could not be loaded.
-            </p>
-          ) : null}
+        {!listPending && ordered === null && error !== null ? (
+          <p data-testid="sessions-list-unavailable" className="text-m1-xs leading-5 text-m1-ink-3">
+            Sessions could not be loaded.
+          </p>
+        ) : null}
 
-          {empty ? (
+        {empty ? (
+          <div
+            ref={emptyRef}
+            data-testid="sessions-empty"
+            tabIndex={-1}
+            className="flex items-center gap-3 py-6 text-m1-ink-3"
+          >
+            <DeviceIcon formFactor="unknown" className="h-4 w-4 shrink-0" />
+            <p className="text-m1-sm">No active sessions.</p>
+          </div>
+        ) : null}
+
+        {ordered !== null && ordered.length > 0 ? (
+          <ul ref={listRef} tabIndex={-1} aria-label="Sessions" aria-busy={loading || undefined}>
+            {ordered.map((session) => (
+              <SessionRow
+                key={session.id}
+                session={session}
+                confirming={confirmingId === session.id}
+                busy={busy}
+                inert={
+                  (confirmingId !== null && confirmingId !== session.id) ||
+                  confirmingDeviceId !== null
+                }
+                onRequestRevoke={() => setConfirmingId(session.id)}
+                onCancel={() => setConfirmingId(null)}
+                onConfirm={() => void revoke(session)}
+              />
+            ))}
+          </ul>
+        ) : null}
+
+        {sessionsNotice !== null ? (
+          <p
+            role="status"
+            data-testid="sessions-notice"
+            className="text-m1-xs leading-5 text-m1-ink-2"
+          >
+            {sessionsNotice.count === 0
+              ? "There were no other sessions to sign out."
+              : `Signed out ${sessionsNotice.count} other session${
+                  sessionsNotice.count === 1 ? "" : "s"
+                }.`}
+          </p>
+        ) : null}
+
+        {hasOtherSessions ? (
+          confirmingSignOutAll ? (
             <div
-              ref={emptyRef}
-              data-testid="sessions-empty"
-              tabIndex={-1}
-              className="flex items-center gap-3 py-6 text-m1-ink-3"
+              role="alertdialog"
+              aria-label="Sign out all other sessions?"
+              data-testid="sessions-signout-all-confirm"
+              className="flex flex-col gap-3 rounded-m1-md border border-m1-line bg-m1-danger-soft p-3"
             >
-              <DeviceIcon formFactor="unknown" className="h-4 w-4 shrink-0" />
-              <p className="text-m1-sm">No active sessions.</p>
-            </div>
-          ) : null}
-
-          {ordered !== null && ordered.length > 0 ? (
-            <ul ref={listRef} tabIndex={-1} aria-label="Sessions" aria-busy={loading || undefined}>
-              {ordered.map((session) => (
-                <SessionRow
-                  key={session.id}
-                  session={session}
-                  confirming={confirmingId === session.id}
-                  busy={busy}
-                  inert={
-                    (confirmingId !== null && confirmingId !== session.id) ||
-                    confirmingDeviceId !== null
-                  }
-                  onRequestRevoke={() => setConfirmingId(session.id)}
-                  onCancel={() => setConfirmingId(null)}
-                  onConfirm={() => void revoke(session)}
-                />
-              ))}
-            </ul>
-          ) : null}
-
-          {sessionsNotice !== null ? (
-            <p
-              role="status"
-              data-testid="sessions-notice"
-              className="text-m1-xs leading-5 text-m1-ink-2"
-            >
-              {sessionsNotice.count === 0
-                ? "There were no other sessions to sign out."
-                : `Signed out ${sessionsNotice.count} other session${
-                    sessionsNotice.count === 1 ? "" : "s"
-                  }.`}
-            </p>
-          ) : null}
-
-          {hasOtherSessions ? (
-            confirmingSignOutAll ? (
-              <div
-                role="alertdialog"
-                aria-label="Sign out all other sessions?"
-                data-testid="sessions-signout-all-confirm"
-                className="flex flex-col gap-3 rounded-m1-md border border-m1-line bg-m1-danger-soft p-3"
-              >
-                <p className="text-m1-sm leading-5 text-m1-ink">
-                  Sign out every other session? Those devices will need to sign in again. This
-                  device stays signed in.
-                </p>
-                <div className="flex items-center justify-end gap-2">
-                  <M1Button
-                    autoFocus
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => setConfirmingSignOutAll(false)}
-                    disabled={busy}
-                  >
-                    Cancel
-                  </M1Button>
-                  <M1Button
-                    type="button"
-                    variant="danger"
-                    size="sm"
-                    onClick={() => void signOutAllOtherSessions()}
-                    disabled={busy}
-                    data-testid="sessions-signout-all-confirm-button"
-                  >
-                    Sign out all
-                  </M1Button>
-                </div>
+              <p className="text-m1-sm leading-5 text-m1-ink">
+                Sign out every other session? Those devices will need to sign in again. This device
+                stays signed in.
+              </p>
+              <div className="flex items-center justify-end gap-2">
+                <M1Button
+                  autoFocus
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setConfirmingSignOutAll(false)}
+                  disabled={busy}
+                >
+                  Cancel
+                </M1Button>
+                <M1Button
+                  type="button"
+                  variant="danger"
+                  size="sm"
+                  onClick={() => void signOutAllOtherSessions()}
+                  disabled={busy}
+                  data-testid="sessions-signout-all-confirm-button"
+                >
+                  Sign out all
+                </M1Button>
               </div>
-            ) : (
-              <M1Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="relative self-start px-2 !text-m1-xs font-medium text-m1-ink-3 after:absolute after:left-1/2 after:top-1/2 after:h-11 after:w-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''] hover:text-m1-danger"
-                onClick={() => {
-                  setError(null);
-                  setSessionsNotice(null);
-                  setConfirmingSignOutAll(true);
-                }}
-                disabled={busy}
-                data-testid="sessions-signout-all"
-              >
-                Sign out all other sessions
-              </M1Button>
-            )
-          ) : null}
-        </section>
-      ) : null}
+            </div>
+          ) : (
+            <M1Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="relative self-start px-2 !text-m1-xs font-medium text-m1-ink-3 after:absolute after:left-1/2 after:top-1/2 after:h-11 after:w-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''] hover:text-m1-danger"
+              onClick={() => {
+                setError(null);
+                setSessionsNotice(null);
+                setConfirmingSignOutAll(true);
+              }}
+              disabled={busy}
+              data-testid="sessions-signout-all"
+            >
+              Sign out all other sessions
+            </M1Button>
+          )
+        ) : null}
+      </section>
 
       <section
         data-testid="sessions-devices"
-        aria-labelledby={embeddedDevicesOnly ? undefined : devicesHeadingId}
+        aria-labelledby={devicesHeadingId}
         className="flex min-w-0 flex-col gap-4"
       >
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
           <div className="flex min-w-0 flex-1 flex-col gap-1">
-            {embeddedDevicesOnly ? null : (
-              <SectionHeading id={devicesHeadingId} className={sectionHeading}>
-                Devices
-              </SectionHeading>
-            )}
+            <h2 id={devicesHeadingId} className={PAGE_SECTION_HEADING}>
+              Devices
+            </h2>
             {registryReady && devices.length > 0 ? (
-              embedded ? (
-                <details className="group flex flex-col gap-2">
-                  <summary className={DISCLOSURE}>
-                    What removal does
-                    <ChevronDown
-                      className="h-3 w-3 transition-transform duration-120 ease-m1-out group-open:rotate-180"
-                      aria-hidden="true"
-                      strokeWidth={1.5}
-                    />
-                  </summary>
-                  <p className="max-w-[65ch] text-m1-xs leading-5 text-m1-ink-3">{removalEffect}</p>
-                  <p className="max-w-[65ch] text-m1-xs leading-5 text-m1-ink-3">
-                    {DEVICE_REMOVAL_SCOPE}
-                  </p>
-                </details>
-              ) : (
-                <>
-                  <p className="max-w-[65ch] text-m1-xs leading-5 text-m1-ink-3">{removalEffect}</p>
-                  <p className="max-w-[65ch] text-m1-xs leading-5 text-m1-ink-3">
-                    {DEVICE_REMOVAL_SCOPE}
-                  </p>
-                </>
-              )
+              <>
+                <p className="max-w-[65ch] text-m1-xs leading-5 text-m1-ink-3">{removalEffect}</p>
+                <p className="max-w-[65ch] text-m1-xs leading-5 text-m1-ink-3">
+                  {DEVICE_REMOVAL_SCOPE}
+                </p>
+              </>
             ) : null}
           </div>
           {registryReady ? (
@@ -1812,19 +1690,11 @@ export function Sessions({
         ) : null}
 
         {activeDevices.length > 0 ? (
-          <ul
-            aria-label="Devices"
-            aria-busy={deviceRefreshing || undefined}
-            className={cn(
-              embeddedDevicesOnly &&
-                "flex flex-col overflow-hidden rounded-m1-lg border border-m1-line bg-m1-surface"
-            )}
-          >
+          <ul aria-label="Devices" aria-busy={deviceRefreshing || undefined}>
             {activeDevices.map((entry) => (
               <ActiveDeviceRow
                 key={entry.deviceId}
                 entry={entry}
-                grouped={embeddedDevicesOnly}
                 enforced={enforced}
                 confirming={confirmingDeviceId === entry.deviceId}
                 runbook={runbookDeviceId === entry.deviceId}
@@ -1834,7 +1704,6 @@ export function Sessions({
                   confirmingId !== null
                 }
                 canRemove={!entry.local}
-                canRunbook={showSessions}
                 runbookBody={enforced ? RUNBOOK_EFFECT_ENFORCED : RUNBOOK_EFFECT}
                 onRequestRemove={() => {
                   setDeviceError(null);
@@ -1873,7 +1742,7 @@ export function Sessions({
         {removedDevices.length > 0 ? (
           <details data-testid="sessions-removed-devices" className="group flex flex-col gap-2">
             <summary className={DISCLOSURE_ROW}>
-              <span className={sectionHeading}>Removed devices</span>
+              <span className={PAGE_SECTION_HEADING}>Removed devices</span>
               <span className="text-m1-xs leading-5 text-m1-ink-3">{removedDevices.length}</span>
               <ChevronDown
                 className="h-3 w-3 shrink-0 text-m1-ink-3 transition-transform duration-120 ease-m1-out group-open:rotate-180"
@@ -1911,8 +1780,6 @@ export function Sessions({
       ) : null}
     </section>
   );
-
-  if (embedded) return body;
 
   return (
     <AuthPageLayout

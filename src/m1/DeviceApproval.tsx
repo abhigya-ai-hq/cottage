@@ -10,7 +10,6 @@ import {
 import type { AuthPort } from "@/ports/auth";
 import { M1AuthGate } from "./M1AuthGate";
 import { M1Button } from "./ui/M1Button";
-import { M1Seal } from "./ui/M1Seal";
 import { useM1Auth } from "./useM1Auth";
 import {
   DEVICE_CODE_LENGTH,
@@ -578,11 +577,6 @@ function ResultPage({ decision }: { decision: "approved" | "denied" }) {
       title={approved ? "Approved" : "Denied"}
       align="center"
       footer={false}
-      media={
-        <div className="flex justify-center">
-          <M1Seal state={approved ? "verified" : "neutral"} size={40} />
-        </div>
-      }
     >
       <div
         ref={attachOutcome}

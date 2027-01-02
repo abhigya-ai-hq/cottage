@@ -579,30 +579,6 @@ async function renderReadyDevice(options: {
   return { root, device, acquired };
 }
 
-async function openAccountSettings(root: ReactTestRenderer): Promise<void> {
-  // The page can already be open when a flow only closed the overlay above it.
-  if (root.root.findAllByProps({ "data-testid": "m1-settings-page" }).length === 0) {
-    const account = await waitFor(
-      () =>
-        root.root
-          .findAllByType("button")
-          .find((node) => node.props["aria-label"] === "Account and settings"),
-      "the account and settings trigger"
-    );
-    await act(async () => {
-      account.props.onClick();
-    });
-    // The footer opens a menu; Settings is its first destination row.
-    await act(async () => {
-      root.root.findByProps({ "data-testid": "m1-account-menu-settings" }).props.onClick();
-    });
-  }
-  // The device rows live on the Devices tab.
-  await act(async () => {
-    root.root.findByProps({ "data-testid": "m1-settings-tab-devices" }).props.onClick();
-  });
-}
-
 async function openHosts(root: ReactTestRenderer): Promise<void> {
   if (root.root.findAllByProps({ "data-testid": "m1-hosts-page" }).length > 0) return;
   const trigger = await waitFor(
@@ -3377,19 +3353,11 @@ test("a linked Account Secret reaches the owner-ready state with a quiet account
 
   expect(text(root)).not.toContain("1 verified device");
   expect(text(root)).not.toContain("Manage devices");
-  await openAccountSettings(root);
-  // Devices stays the identity/security home; linking moved to the Devices page.
-  expect(text(root)).toContain("Devices");
-  expect(root.root.findAllByType("a").some((node) => node.props.href === "/sessions")).toBe(false);
-  expect(text(root)).toContain("Manage devices");
-  expect(buttonContaining(root, "Link a device")).toBeUndefined();
+  await openHosts(root);
+  // Hosts is the identity/security home; linking lives there, not in Settings.
+  expect(root.root.findAllByProps({ "data-testid": "m1-hosts-page" })).toHaveLength(1);
   expect(root.root.findAllByProps({ "data-testid": "m1-devices-overlay" })).toHaveLength(0);
   expect(root.root.findAllByProps({ "data-testid": "m1-add-device-overlay" })).toHaveLength(0);
-  await act(async () => {
-    buttonContaining(root, "Manage devices")?.props.onClick();
-  });
-  await flush(10);
-  expect(root.root.findAllByProps({ "data-testid": "m1-hosts-page" })).toHaveLength(1);
   expect(text(root)).toContain("Link a device");
   root.unmount();
 });
@@ -7685,6 +7653,9 @@ describe("workspace join and read-only reset", () => {
     expect(t.indexOf("Chrome on macOS")).toBeLessThan(t.indexOf("Safari on iPhone"));
     expect(t).not.toContain("Create account");
     expect(t).not.toContain("Start using Cottage");
+    const wordmark = root.root.findByProps({ "aria-label": "Cottage" });
+    expect(wordmark.props.className).toContain("mb-4");
+    expect(wordmark.props.className).not.toContain("mb-8");
 
     const toggle = root.root
       .findAllByType("button")

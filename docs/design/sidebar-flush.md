@@ -53,15 +53,15 @@ the workspace below it — rail, chat and composer — starts under the strip's
 bottom hairline. This is the one exception to "column top = 0"; it is recorded
 here so the geometry gate and the design agree.
 
-| Boundary              | Value                                                    |
-| --------------------- | -------------------------------------------------------- |
-| Strip width           | full window, above the column and the canvas             |
-| Content inset         | 16 px, 24 px from `md` up                                |
+| Boundary              | Value                                                                                                  |
+| --------------------- | ------------------------------------------------------------------------------------------------------ |
+| Strip width           | full window, above the column and the canvas                                                           |
+| Content inset         | 16 px, 24 px from `md` up                                                                              |
 | Strip height          | content-sized, border box: one compact row (title and actions), growing only when they wrap on a phone |
-| Fill                  | `--m1-surface-2`                                         |
-| Bottom edge           | 1 px `border-b border-m1-line`                           |
-| Radius / shadow       | none: it is a band on the plane, not a floating surface  |
-| Column top when shown | the strip's bottom edge, not the window's top edge       |
+| Fill                  | `--m1-surface-2`                                                                                       |
+| Bottom edge           | 1 px `border-b border-m1-line`                                                                         |
+| Radius / shadow       | none: it is a band on the plane, not a floating surface                                                |
+| Column top when shown | the strip's bottom edge, not the window's top edge                                                     |
 
 The strip owns the polite live region (`role="status"`) and is not a dialog.
 The skip link paints above it when focused, so it is never hidden behind the
@@ -71,13 +71,14 @@ copy on a phone, so the strip grows in height instead of truncating the copy.
 
 Collapsed (the icon rail):
 
-| Boundary    | Value                                           |
-| ----------- | ----------------------------------------------- |
-| Rail width  | 64 px                                           |
-| Rail inset  | 0                                               |
-| Icon column | 28 px buttons centred on x = 32 (31.5 rendered) |
-| Divider     | the same 1 px right hairline                    |
-| History     | absent: the rail holds search and open          |
+| Boundary    | Value                                                    |
+| ----------- | -------------------------------------------------------- |
+| Rail width  | 64 px                                                    |
+| Rail inset  | 0                                                        |
+| Icon column | 28 px buttons centred on x = 32 (31.5 rendered)          |
+| Divider     | the same 1 px right hairline                             |
+| History     | absent: the rail holds search, open, plan and account    |
+| Footer      | plan icon and account avatar share the 28 px icon column |
 
 The collapsed rail is the same flush column at 64 px. It is no longer a 48 px
 card inside an 8 px gutter.

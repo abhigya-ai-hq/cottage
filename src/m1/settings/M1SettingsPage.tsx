@@ -1,12 +1,4 @@
-import {
-  useCallback,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type ReactNode
-} from "react";
+import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronRight, PanelLeft } from "lucide-react";
 import { cn } from "@/utils/utils";
 import {
@@ -36,12 +28,6 @@ import {
   type M1PreferenceStorage,
   type M1TextSize
 } from "../preferences";
-import {
-  getSyncRegistrationSnapshot,
-  getUnavailableSyncRegistrationSnapshot,
-  requestSyncRegistration,
-  subscribeSyncRegistration
-} from "../syncRegistrationEntry";
 import { M1Button } from "../ui/M1Button";
 import { M1Textarea } from "../ui/M1Field";
 import { M1Sheet } from "../ui/M1Sheet";
@@ -121,21 +107,10 @@ export interface M1SettingsPageProps {
    */
   deviceGrants?: DeviceGrantsPort;
   /**
-   * The live device/session manager, rendered inline on the Devices tab. The
-   * chat supplies the realm's own body so this page never talks to a backend
-   * directly. Omitted leaves the tab without a manager.
-   */
-  devicesPanel?: ReactNode;
-  /**
    * Opens the Connectors page. Omitted when the realm has no connector
    * runtime, which is how the browser build keeps Permissions hidden.
    */
   onOpenConnectors?: () => void;
-  /**
-   * Opens the Hosts page, where linking another device and checking SSH hosts
-   * live. Omitted only on surfaces that have no shell to route to it.
-   */
-  onOpenHosts?: () => void;
   conversationCount: number;
   storageLabel: string;
   /**
@@ -217,20 +192,10 @@ const TEXT_SIZE_LABELS: Readonly<Record<M1TextSize, string>> = {
 const TEXT_SIZE_OPTIONS: ReadonlyArray<{ readonly value: M1TextSize; readonly label: string }> =
   M1_TEXT_SIZES.map((value) => ({ value, label: TEXT_SIZE_LABELS[value] }));
 
-/** The two states of a device switch, in the order the control shows them. */
-type SwitchChoice = "off" | "on";
-
-const SWITCH_OPTIONS: ReadonlyArray<{ readonly value: SwitchChoice; readonly label: string }> = [
-  { value: "off", label: "Off" },
-  { value: "on", label: "On" }
-];
-
 const INSTRUCTIONS_INPUT_ID = "m1-settings-instructions-input";
 const INSTRUCTIONS_COUNT_ID = "m1-settings-instructions-count";
 const EXPORT_SELECT_ID = "m1-settings-export-conversation";
 const TEXT_SIZE_NOTE_ID = "m1-settings-text-size-note";
-const VERBOSITY_NOTE_ID = "m1-settings-verbosity-note";
-const TOOL_DETAIL_LABEL_ID = "m1-settings-tool-detail";
 
 type InstructionNotice =
   | { readonly kind: "idle" }
@@ -312,53 +277,6 @@ function TextSizeControl({
         options={TEXT_SIZE_OPTIONS}
         value={textSize}
         onChange={choose}
-        className="w-full"
-      />
-    </SettingRow>
-  );
-}
-
-/**
- * The verbosity switch: whether a trace opens its unfinished rows. It is per
- * device, like the text size, and ships off — a quiet transcript is the
- * default, and the detail is there for the reader who asks for it.
- *
- * The record holds every preference, so turning it on carries the voice and
- * the size with it. A refused write is reported under the row instead of
- * being claimed as a save.
- */
-function VerbosityControls({ storage }: { storage?: M1PreferenceStorage | null }) {
-  const [showToolDetail, setShowToolDetail] = useState(
-    () => readPreferences(storage).showToolDetail
-  );
-  const [notice, setNotice] = useState<TextSizeNotice>({ kind: "idle" });
-
-  const copy = notice.kind === "failed" ? "Couldn't save on this device." : "";
-
-  function choose(next: boolean): void {
-    setShowToolDetail(next);
-    setNotice(
-      writePreferences({ ...readPreferences(storage), showToolDetail: next }, storage)
-        ? { kind: "saved" }
-        : { kind: "failed" }
-    );
-  }
-
-  const status = (
-    <span id={VERBOSITY_NOTE_ID} aria-live="polite" data-testid="m1-settings-verbosity-status">
-      {copy}
-    </span>
-  );
-
-  return (
-    <SettingRow label="Show work details" labelId={TOOL_DETAIL_LABEL_ID} hint={status}>
-      <SegmentedChoice
-        testId="m1-settings-tool-detail-group"
-        labelId={TOOL_DETAIL_LABEL_ID}
-        descriptionId={VERBOSITY_NOTE_ID}
-        options={SWITCH_OPTIONS}
-        value={showToolDetail ? "on" : "off"}
-        onChange={(next) => choose(next === "on")}
         className="w-full"
       />
     </SettingRow>
@@ -1287,12 +1205,11 @@ function PermissionsGroup({
 /**
  * The settings surface is an in-app page, not a sheet: `/settings` can be
  * opened directly, reloaded, and reached with Back. Sections are Appearance,
- * Instructions, Memory, Data, Devices, Permissions, and Trust, in the
- * order a person looks for them. Permissions is hidden where the build has no
- * permission surfaces, and its anchor falls back to Appearance. Theme and text
- * size apply instantly and never leave the page. Signing out stays in the
- * sidebar, where it names the account and the consequence for the current
- * history mode.
+ * Instructions, Memory, Data, Permissions, and Trust, in the order a person
+ * looks for them. Permissions is hidden where the build has no permission
+ * surfaces, and its anchor falls back to Appearance. Theme and text size apply
+ * instantly and never leave the page. Signing out stays in the sidebar, where
+ * it names the account and the consequence for the current history mode.
  */
 export function M1SettingsPage({
   onBack,
@@ -1302,9 +1219,7 @@ export function M1SettingsPage({
   onThemeChange,
   trustDetails,
   deviceGrants,
-  devicesPanel,
   onOpenConnectors,
-  onOpenHosts,
   conversationCount,
   storageLabel,
   dataActions,
@@ -1356,20 +1271,6 @@ export function M1SettingsPage({
   // would report a signed-in account as signed out in its own export.
   const exportSource = useContext(M1ExportSourceContext);
   const signedIn = exportSource?.signedIn ?? (email?.trim() ?? "") !== "";
-  // The sync registration row follows the same rule: it exists only while the
-  // composition root can open the confirmation, and it reports whether this
-  // device is the one that still needs the action.
-  const syncRegistration = useSyncExternalStore(
-    subscribeSyncRegistration,
-    getSyncRegistrationSnapshot,
-    getUnavailableSyncRegistrationSnapshot
-  );
-  // The contract decides whether the rows exist. A handler alone is not a
-  // capability, the sign-in mode is not one either, and an omitted capability
-  // fails closed.
-  const nothingToManage =
-    onOpenHosts === undefined && !syncRegistration.available && devicesPanel === undefined;
-
   // The page fills `main` rather than the padded chat column, so it reaches the
   // screen edges and takes both bars itself. The top inset lives on the
   // non-scrolling wrapper below, not on the scroll root: a sticky offset
@@ -1431,7 +1332,6 @@ export function M1SettingsPage({
                     )}
                     <TextSizeControl storage={preferenceStorage} root={preferenceRoot} />
                     <ReadAloudVoiceControl engine={readAloudEngine} storage={preferenceStorage} />
-                    <VerbosityControls storage={preferenceStorage} />
                   </Panel>
                 </div>
               </Section>
@@ -1474,65 +1374,6 @@ export function M1SettingsPage({
                   dataActions={dataActions}
                 />
               </>
-            ) : null}
-
-            {shownTab === "devices" ? (
-              <Section id="m1-settings-devices" title="Devices">
-                {onOpenHosts === undefined ? null : (
-                  <button
-                    type="button"
-                    data-testid="m1-settings-hosts-row"
-                    className={rowAction}
-                    onClick={onOpenHosts}
-                  >
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-m1-body font-medium leading-6 text-m1-ink">
-                        Manage devices
-                      </span>
-                      <span className={cn(rowHint, "block")}>Linked devices and SSH hosts</span>
-                    </span>
-                    <ChevronRight
-                      className="h-3 w-3 shrink-0 text-m1-ink-3"
-                      aria-hidden="true"
-                      strokeWidth={1.5}
-                    />
-                  </button>
-                )}
-
-                {syncRegistration.available ? (
-                  <button
-                    type="button"
-                    aria-haspopup="dialog"
-                    data-testid="m1-sync-registration-row"
-                    onClick={(event) => requestSyncRegistration(event.currentTarget)}
-                    className={rowAction}
-                  >
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-m1-body font-medium leading-6 text-m1-ink">
-                        Save to your account
-                      </span>
-                      <span className={cn(rowHint, "block")}>
-                        {syncRegistration.needsAction
-                          ? "This device isn't saving to your account"
-                          : "This device saves threads to your account"}
-                      </span>
-                    </span>
-                    <ChevronRight
-                      className="h-3 w-3 shrink-0 text-m1-ink-3"
-                      aria-hidden="true"
-                      strokeWidth={1.5}
-                    />
-                  </button>
-                ) : null}
-
-                {devicesPanel !== undefined ? (
-                  <div className="flex min-w-0 flex-col gap-4">{devicesPanel}</div>
-                ) : null}
-
-                {nothingToManage ? (
-                  <p className={rowHint}>You can&apos;t manage devices in this version.</p>
-                ) : null}
-              </Section>
             ) : null}
 
             {shownTab === "permissions" ? (

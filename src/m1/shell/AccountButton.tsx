@@ -13,6 +13,11 @@ export function accountStatusToneClass(tone: M1AccountStatusTone): string {
       : "text-m1-ink-3";
 }
 
+/** The compact status mark uses the same tone ladder as the text line. */
+function accountStatusDotClass(tone: M1AccountStatusTone): string {
+  return tone === "error" ? "bg-m1-danger" : tone === "pending" ? "bg-m1-warning" : "bg-m1-ink-3";
+}
+
 export interface M1AccountAvatarProps {
   email: string | null;
   /** The provider's avatar URL; the monogram stands in when absent or broken. */
@@ -68,7 +73,7 @@ export interface M1AccountButtonProps {
   /** The provider's avatar URL, when the session carried one. */
   image?: string | null;
   statusTone: M1AccountStatusTone;
-  /** Always visible: storage or sync state is text, never a dot alone. */
+  /** Trust and sync state for the rail mark, menu header, and accessible description. */
   statusLabel: string;
   /** Full diagnostic for the accessible name and tooltip; defaults to the label. */
   statusDetail?: string;
@@ -80,14 +85,18 @@ export interface M1AccountButtonProps {
   /** The menu the trigger controls, for assistive technology. */
   menuId?: string;
   triggerRef?: React.RefObject<HTMLButtonElement>;
+  /** The collapsed rail keeps the avatar and status mark; details move to the menu and tooltip. */
+  rail?: boolean;
   className?: string;
 }
 
 /**
  * The account footer trigger. It opens the account menu, which owns the
- * destinations; the email and status stay visible, and `aria-describedby`
- * keeps them in the trigger's description because the accessible name is the
- * fixed "Account and settings" action label.
+ * destinations. The expanded footer shows the avatar, email, and chevron only;
+ * status stays in the trigger's accessible description. The collapsed rail adds
+ * a compact tone mark. `aria-describedby` keeps the email and status in the
+ * description because the accessible name is the fixed "Account and settings"
+ * action label.
  */
 export function M1AccountButton({
   email,
@@ -100,12 +109,53 @@ export function M1AccountButton({
   expanded = false,
   menuId,
   triggerRef,
+  rail = false,
   className
 }: M1AccountButtonProps) {
   const id = React.useId();
   const trimmedEmail = email?.trim() ?? "";
   const accountName = trimmedEmail === "" ? "Signed in" : trimmedEmail;
   const detail = statusDetail?.trim() ? statusDetail : statusLabel;
+
+  if (rail) {
+    return (
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-label="Account and settings"
+        aria-haspopup="menu"
+        aria-expanded={expanded}
+        aria-controls={expanded ? menuId : undefined}
+        aria-describedby={`${id}-email ${id}-status`}
+        title={`${accountName} · ${statusLabel}`}
+        onClick={onClick}
+        onKeyDown={onKeyDown}
+        className={cn(
+          "m1-press m1-icon-button relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-m1-xs after:absolute after:left-1/2 after:top-1/2 after:h-11 after:w-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''] hover:bg-m1-rail-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-m1-signal-text md:h-7 md:w-7",
+          className
+        )}
+      >
+        <span className="relative inline-flex" aria-hidden="true">
+          <M1AccountAvatar email={email} image={image} />
+          <span
+            data-testid="m1-account-status"
+            aria-label={detail}
+            title={detail}
+            className={cn(
+              "absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-m1-rail dark:border-m1-surface",
+              accountStatusDotClass(statusTone)
+            )}
+          />
+        </span>
+        <span id={`${id}-email`} className="sr-only">
+          {accountName}
+        </span>
+        <span id={`${id}-status`} className={cn("sr-only", accountStatusToneClass(statusTone))}>
+          {statusLabel}
+        </span>
+      </button>
+    );
+  }
 
   return (
     <button
@@ -125,22 +175,20 @@ export function M1AccountButton({
     >
       <M1AccountAvatar email={email} image={image} />
 
-      <span className="flex min-w-0 flex-1 flex-col justify-center">
+      <span className="flex min-w-0 flex-1 items-center">
         <span id={`${id}-email`} className="truncate text-m1-sm font-medium leading-4 text-m1-ink">
           {accountName}
         </span>
-        <span
-          id={`${id}-status`}
-          data-testid="m1-account-status"
-          aria-label={detail}
-          title={detail}
-          className={cn(
-            "truncate text-m1-2xs font-normal leading-4",
-            accountStatusToneClass(statusTone)
-          )}
-        >
-          {statusLabel}
-        </span>
+      </span>
+
+      <span
+        id={`${id}-status`}
+        data-testid="m1-account-status"
+        aria-label={detail}
+        title={detail}
+        className="sr-only"
+      >
+        {statusLabel}
       </span>
 
       <ChevronUp

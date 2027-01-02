@@ -29,7 +29,6 @@ import {
   GitBranch,
   MessageSquare,
   Server,
-  MonitorSmartphone,
   MoreHorizontal,
   Palette,
   PanelLeft,
@@ -209,8 +208,9 @@ export type M1SidebarProps = {
   accountEmail: string | null;
   /** The provider's avatar URL, when the session carried one. */
   accountImage?: string | null;
-  /** Trust + sync as one visible status line on the account footer. */
+  /** Trust + sync tone for the collapsed rail status mark and menu header. */
   statusTone: "ok" | "pending" | "error";
+  /** Trust + sync state for the rail mark/menu and footer accessible description. */
   statusLabel: string;
   /** Full diagnostic for the accessible name and tooltip; defaults to the label. */
   statusDetail?: string;
@@ -320,7 +320,6 @@ const SETTINGS_TAB_ICONS: Readonly<Record<SettingsTab, LucideIcon>> = {
   instructions: ScrollText,
   memory: Brain,
   data: Database,
-  devices: MonitorSmartphone,
   permissions: SlidersHorizontal,
   trust: ShieldCheck
 };
@@ -2307,7 +2306,16 @@ export function M1Sidebar({
     return active !== null && railRef.current?.contains(active) === true;
   }
 
-  function openPeek(): void {
+  function openPeek(event?: FocusEvent<HTMLDivElement>): void {
+    const target = event?.target as Element | null | undefined;
+    if (
+      target !== null &&
+      target !== undefined &&
+      typeof target.closest === "function" &&
+      target.closest('[data-testid="m1-sidebar-rail-footer"]') !== null
+    ) {
+      return;
+    }
     clearPeekClose();
     setPeekOpen(true);
   }
@@ -3339,6 +3347,82 @@ export function M1Sidebar({
           >
             <PanelLeft aria-hidden="true" strokeWidth={1.75} />
           </M1IconButton>
+          <div
+            data-testid="m1-sidebar-rail-footer"
+            className="mt-auto flex w-full flex-col items-center gap-1"
+          >
+            {plan === undefined ? null : (
+              <M1IconButton
+                data-testid="m1-sidebar-plan"
+                aria-label={`${plan.label}: ${plan.actionLabel}`}
+                aria-current={plan.open ? "page" : undefined}
+                title={`${plan.label} · ${plan.actionLabel}`}
+                onClick={(event) => {
+                  setPeekOpen(false);
+                  plan.onOpen(event.currentTarget);
+                }}
+                className={cn(
+                  "hover:bg-m1-rail-hover hover:text-m1-ink",
+                  plan.attention && "text-m1-signal-text hover:text-m1-signal-text",
+                  plan.open && "bg-m1-signal-soft text-m1-ink"
+                )}
+              >
+                <Sparkles aria-hidden="true" strokeWidth={1.75} />
+              </M1IconButton>
+            )}
+            <M1AccountMenu
+              email={accountEmail}
+              image={accountImage}
+              statusTone={statusTone}
+              statusLabel={statusLabel}
+              statusDetail={statusDetail}
+              historyMode={historyMode}
+              rail
+              onOpenSettings={(tab) => {
+                setPeekOpen(false);
+                onOpenSettings(tab);
+              }}
+              onOpenPlan={
+                onOpenPlan === undefined
+                  ? undefined
+                  : () => {
+                      setPeekOpen(false);
+                      onOpenPlan(accountTriggerRef?.current ?? accountTriggerFallbackRef.current);
+                    }
+              }
+              planLabel={planLabel}
+              onOpenSecurity={
+                onOpenSecurity === undefined
+                  ? undefined
+                  : () => {
+                      setPeekOpen(false);
+                      onOpenSecurity();
+                    }
+              }
+              onOpenHelp={
+                onOpenHelp === undefined
+                  ? undefined
+                  : () => {
+                      setPeekOpen(false);
+                      onOpenHelp();
+                    }
+              }
+              onSignOut={
+                onSignOut === undefined
+                  ? undefined
+                  : () => {
+                      setPeekOpen(false);
+                      onSignOut();
+                    }
+              }
+              triggerRef={accountTriggerRef ?? accountTriggerFallbackRef}
+              onOpenChange={(open) => {
+                setAccountMenuOpen(open);
+                if (open) setPeekOpen(false);
+              }}
+              initialOpen={initialAccountMenuOpen}
+            />
+          </div>
         </div>
 
         {peekOpen ? (

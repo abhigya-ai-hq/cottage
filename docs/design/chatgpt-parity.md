@@ -33,8 +33,9 @@ The end-of-transcript colophon is deleted. `M1Colophon` does not exist.
 
 ### Trust placement
 
-- The composer carries no trust seal. A normal or checking state leaves the
-  input to the prompt, the model, the thinking level, and the actions.
+- No trust seal renders anywhere in the app. A normal or checking state leaves
+  the composer input to the prompt, the model, the thinking level, and the
+  actions.
 - A failed check or a changed digest still opens its disclosure in place above
   the toolbar. The disclosure is the only security content on the default path,
   and only while it needs an action.

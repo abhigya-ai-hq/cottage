@@ -8,7 +8,6 @@
 
 import type { ReactNode } from "react";
 import { M1Button } from "./ui/M1Button";
-import { M1Seal } from "./ui/M1Seal";
 
 export type WorkspaceGateView =
   | { readonly status: "checking" }
@@ -37,14 +36,12 @@ const BODY_CLASS = "max-w-[44ch] text-m1-sm text-m1-ink-2";
 
 function Card({
   testId,
-  checking,
   title,
   body,
   error,
   actions
 }: {
   testId: string;
-  checking: boolean;
   title: string;
   body?: string;
   error?: string | null;
@@ -52,8 +49,7 @@ function Card({
 }) {
   return (
     <section data-testid="m1-workspace-gate" data-gate={testId} className="w-full">
-      <M1Seal state={checking ? "checking" : "neutral"} size={24} />
-      <h1 className={`mt-4 ${TITLE_CLASS}`}>{title}</h1>
+      <h1 className={TITLE_CLASS}>{title}</h1>
       {body !== undefined ? (
         <div className={`mt-2 ${BODY_CLASS}`} data-testid="m1-gate-status">
           {body}
@@ -89,9 +85,7 @@ export function WorkspaceGate({
   error
 }: WorkspaceGateProps) {
   if (view.status === "checking") {
-    return (
-      <Card testId="checking" checking title="Checking your account" error={error} actions={null} />
-    );
+    return <Card testId="checking" title="Checking your account" error={error} actions={null} />;
   }
 
   if (view.status === "check-error") {
@@ -101,7 +95,6 @@ export function WorkspaceGate({
     return (
       <Card
         testId="check-error"
-        checking={false}
         error={error}
         title={view.expired ? "Your session expired." : "Couldn't open your account."}
         body={view.expired ? "Sign in again to continue." : "Check your connection and try again."}
@@ -123,7 +116,6 @@ export function WorkspaceGate({
     return (
       <Card
         testId="setup-incomplete"
-        checking={false}
         error={error}
         title={
           view.hasLocalPending
@@ -160,7 +152,6 @@ export function WorkspaceGate({
     return (
       <Card
         testId="reset-create-failed"
-        checking={false}
         title="Your old account was reset, but the new one couldn't be created. Try again."
         error={error}
         actions={
@@ -176,7 +167,6 @@ export function WorkspaceGate({
   return (
     <Card
       testId="resetting"
-      checking
       error={error}
       title={
         view.retryable

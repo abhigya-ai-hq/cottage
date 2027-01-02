@@ -46,7 +46,7 @@ PRs state what changed and why, user-visible impact, security implications, comm
 
 ## UI
 
-`DESIGN.md` is the locked visual contract; `docs/design/design-full.md` holds full detail. Read `DESIGN.md` before changing a UI surface. Compose from `src/m1/ui/`, `src/m1/chat/`, and `src/components/ui/`; update `docs/design/agent-ui-composition.md` when adding a primitive, and record UI dependencies in `THIRD_PARTY_NOTICES.md`.
+`DESIGN.md` is the locked visual contract; `docs/design/design-full.md` holds full detail. Read `DESIGN.md` before changing a UI surface. Compose from `src/m1/ui/`, `src/m1/chat/`, and `src/components/ui/`; update `docs/design/agent-ui-composition.md` when adding a primitive, and record UI dependencies in `THIRD_PARTY_NOTICES.md`. Never add or reintroduce the circular seal mark (ring, centre dot, short tail; formerly `M1Seal`) anywhere in the app.
 
 A UI change is done only after rendering 1280 and 390 in light and dark against `docs/design/reference/`. Reference screenshots use fixture data only. If `DESIGN.md` and code disagree, `DESIGN.md` wins.
 
