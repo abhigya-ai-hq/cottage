@@ -840,12 +840,6 @@ function ConversationRow({
             : "bg-transparent text-m1-ink-2 hover:bg-m1-rail-hover active:bg-m1-rail-hover"
         )}
       >
-        {active ? (
-          <span
-            aria-hidden="true"
-            className="absolute bottom-1 left-0 top-1 w-[2.5px] rounded-r-[2px] bg-m1-signal"
-          />
-        ) : null}
         {/* The phone keeps the kebab's 44px rail out of the title; only a
             fine-pointer desktop releases the cap because only there does the
             kebab wait for hover. */}
