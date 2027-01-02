@@ -131,10 +131,10 @@ test("shows one tab at a time and keeps the page chrome around it", () => {
       .findAllByProps({ role: "radiogroup" })
       .map((node) => node.props["aria-labelledby"])
   ).toEqual(["m1-settings-text-size", "m1-settings-tool-detail"]);
-  expect(appearance.root.findByType("h1").props.children).toBe("Settings");
+  expect(appearance.root.findAllByType("h1")).toHaveLength(0);
   expect(
-    appearance.root.findByProps({ children: "Preferences for this account and device." })
-  ).toBeDefined();
+    appearance.root.findAllByProps({ children: "Preferences for this account and device." })
+  ).toHaveLength(0);
   // The other tabs are not rendered beside it.
   expect(appearance.root.findAllByProps({ id: "m1-settings-trust" })).toHaveLength(0);
   appearance.unmount();
@@ -365,17 +365,6 @@ test("the Connectors row is absent where the connector runtime is absent", () =>
   // The old settings section is gone, not duplicated.
   expect(root.root.findAllByProps({ "data-testid": "m1-settings-connections" })).toHaveLength(0);
 
-  root.unmount();
-});
-
-test("names the surface without claiming a platform", () => {
-  // The native build ships to macOS, Windows, Linux, iOS and Android, and the
-  // web build is not macOS either. One neutral line serves every shell.
-  const root = renderSettings();
-  expect(
-    root.root.findByProps({ children: "Preferences for this account and device." })
-  ).toBeDefined();
-  expect(textContent(root.root)).not.toContain("macOS");
   root.unmount();
 });
 
@@ -990,9 +979,8 @@ test("is a page, not a dialog; the rail owns Back above and the page below", () 
   expect(page.props.role).toBeUndefined();
   expect(page.props["aria-modal"]).toBeUndefined();
   expect(desktop.root.findAllByProps({ role: "dialog" })).toHaveLength(0);
-  expect(desktop.root.findByType("h1").props.children).toBe("Settings");
-  // Above `md` the rail carries "Back to chat", so the page header does not
-  // repeat it.
+  expect(desktop.root.findAllByType("h1")).toHaveLength(0);
+  // Above `md` the rail carries "Back to chat", so the page does not repeat it.
   expect(desktop.root.findAllByProps({ "data-testid": "m1-settings-back" })).toHaveLength(0);
   // There is no close X to focus on open any more.
   expect(
