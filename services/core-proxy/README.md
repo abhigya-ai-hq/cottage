@@ -156,6 +156,7 @@ Core:
 | `COTTAGE_NSM_DEVICE` | NSM device path, default `/dev/nsm` |
 | `CORE_PROXY_USAGE_SINK_URL` | optional public usage sink base URL: `https`, or loopback `http` for local development only, with no credentials, query, or fragment; unset disables usage metering and keeps local behavior unchanged; never logged |
 | `CORE_PROXY_USAGE_SINK_TOKEN` | required when `CORE_PROXY_USAGE_SINK_URL` is set; sent as `Authorization: Bearer` on usage sink calls, never logged; `CORE_PROXY_USAGE_SINK_TOKEN_FILE` names a file holding the same value; setting the token without the URL fails startup |
+| `CORE_PROXY_USAGE_SINK_REQUIRED` | optional boolean, default `false`; when `true`, startup fails unless both `CORE_PROXY_USAGE_SINK_URL` and `CORE_PROXY_USAGE_SINK_TOKEN` (or `_FILE`) are set; intended for deployments where every request must be admitted by a usage sink; local and test runs leave it `false` |
 | `COTTAGE_RELEASE_BUNDLE_PATH` | optional operator-supplied path to a runtime-mounted signed release bundle served at `GET` and `HEAD /release/v1/bundle`; read per request and capped at 16 KiB; empty, unset, missing, unreadable, empty, or oversized files fail closed with 503 |
 
 For each variable that has a `_FILE` form, set either the plain variable or the
@@ -176,27 +177,66 @@ into the image; an operator mounts it read-only at `COTTAGE_RELEASE_BUNDLE_PATH`
 there unless a bundle is mounted.
 
 The optional public usage sink is a generic configurable integration; the
-implementation owns pricing, plans, quotas, holds, and balances. When
-`CORE_PROXY_USAGE_SINK_URL` is set, each sealed request is admitted once after
-entitlement and replay checks and before any upstream or web provider call:
-`POST {base}/v1/admit` with JSON `{userId, requestId, action, model}` (model is
-`null` when absent) and the bearer token. The response must be a bounded JSON
-object `{allowed: bool}` with no unknown or trailing fields; calls time out
-after 5 s, responses are capped at 64 KiB, and redirects are never followed.
-`allowed: false` seals `usage_denied` (402) with a generic message. A transport
-error, non-200 response, timeout, or invalid response seals
-`usage_sink_unavailable` (503). After a successful forwarded request the core
-asynchronously records measured usage best-effort at `POST {base}/v1/record`
-with JSON `{userId, requestId, action, model, costMicros?, promptTokens?,
-completionTokens?}`; `cost_usd` from `X-Tinfoil-Usage-Metrics` (header, then
-trailer) is converted to integer micro-USD, rounding fractional micros up, and
-token counts are included when present. A record response must be `{ok: true}`.
-`web_search` and `web_open` record once the provider returns work. A non-2xx
-upstream response or stream error records nothing. Record failures are
-best-effort and log only a bounded failure class; no prompt, response body,
-usage header value beyond the existing sanitized log field, token, or sink URL
-is logged. The sink is optional in every mode, including `nitro`: unset URL and
-token disable metering, and a partial or invalid configuration fails startup.
+implementation owns pricing, plans, quotas, holds, and balances. With no sink
+configured (`CORE_PROXY_USAGE_SINK_URL` and token unset, and
+`CORE_PROXY_USAGE_SINK_REQUIRED` false or unset), metering is disabled and
+local behavior is unchanged in every mode, including `nitro`. Setting
+`CORE_PROXY_USAGE_SINK_REQUIRED=true` requires both URL and token and fails
+startup when either is missing; deployments where every request must be
+admitted by a sink set it to `true`, while local, development, and test runs
+leave it `false`. A partial, invalid, or non-boolean configuration fails
+startup.
+
+When configured, each sealed request on any route (`chat`, `models`, `speech`,
+`web_search`, or `web_open`) is admitted once after entitlement and replay
+checks and before any upstream or web provider call: `POST {base}/v1/admit`
+with JSON `{userId, requestId, action, model}` (model is `null` when absent) and
+the bearer token. `userId` is the entitlement subject and `requestId` is the
+sealed envelope request id. The response must be a bounded JSON object
+`{allowed: bool}` with no unknown or trailing fields; calls time out after 5 s,
+responses are capped at 64 KiB, and redirects are never followed.
+`allowed: false` seals `usage_denied` (402) with the fixed message
+`usage is not allowed`. A transport error, non-200 response, timeout, or
+invalid response seals `usage_sink_unavailable` (503) with the fixed message
+`usage sink is unavailable`. Neither error echoes a reason, plan, quota,
+subscription, sink response body, token, or URL. A denied or failed admission
+makes no terminal sink call.
+
+After admission, the core settles the request on one of two terminal paths:
+
+- **Record.** A completed 2xx response on `chat`, `models`, or `speech`, or a
+  completed web provider response, sends `POST {base}/v1/record` with JSON
+  `{userId, requestId, action, model, costMicros?, promptTokens?,
+  completionTokens?}`. `cost_usd` from `X-Tinfoil-Usage-Metrics` (header, then
+  trailer) is converted to integer micro-USD, rounding fractional micros up, and
+  token counts are included when present. Missing or unparseable cost is
+  omitted so the sink can apply its own per-action fallback; web records carry
+  no measured usage fields. An upstream 2xx stream that fails mid-stream or
+  whose client disconnects is still recorded with whatever metrics are
+  available, because the upstream may have billable work. The response must be
+  `{ok: true}`. Recording is asynchronous after the client response, never holds
+  the response open, and makes at most two attempts (one retry) on a bounded
+  background context.
+- **Release.** Failure after admission but before a billable upstream stream is
+  established sends `POST {base}/v1/release` with JSON `{userId, requestId}`
+  and the bearer token. This covers an upstream connection or setup error,
+  upstream non-2xx responses, post-admission web request validation errors, a
+  missing or nil web provider, web provider failures, and a response seal or
+  pre-write failure. The response must be `{ok: true}`. Release is idempotent
+  and runs asynchronously on a bounded background context so a client
+  disconnect cannot cancel it; a failed release leaves cleanup to sink-side
+  reservation expiry.
+
+Both terminal calls use the same 5 s timeout, 64 KiB response cap, and
+no-redirect policy as admission, with the bearer token in the `Authorization`
+header. Failures after the bounded retry log only a fixed failure class with
+the request id; no prompt, response body, usage header value beyond the
+existing sanitized log field, token, or sink URL is logged. Terminal accounting
+is best-effort: if the sink is unreachable for both record attempts, or a
+release fails, the core does not delay or fail an already completed client
+response and does not retry indefinitely. A sustained sink outage can leave
+usage unrecorded or reservations until sink-side expiry, which the sink operator
+must account for.
 
 The core exports Prometheus metrics on its separate listener at `/metrics`:
 request counts and durations by fixed route/outcome/status buckets (including

@@ -456,6 +456,59 @@ fixed error class; it never logs the Kagi key, token, query, result URL, opened
 URL, page content, or provider body/headers. Disable web routes by removing
 `KAGI_API_KEY` or leaving the client setting off.
 
+### 4.7 Usage sink lifecycle
+
+The public usage sink is an optional operator-configured HTTP integration. The
+core treats it as generic accounting infrastructure: pricing, plans, quotas,
+holds, and balances are owned by the sink, not by the core. The core sends
+calls to the configured base URL with `Authorization: Bearer <token>`,
+`Content-Type: application/json`, a 5 s timeout per call, a 64 KiB response
+body cap, strict JSON responses with no unknown or trailing fields, and no
+redirect following.
+
+- **Admit.** After entitlement and replay checks, and before any upstream or
+  web provider call, the core calls `POST {base}/v1/admit` with
+  `{ "userId", "requestId", "action", "model" }`, where `model` is `null` when
+  absent, `userId` is the entitlement subject, and `requestId` is the sealed
+  envelope request id. The response MUST be `{ "allowed": bool }`. All routes
+  (`chat`, `models`, `speech`, `web_search`, `web_open`) are admitted before
+  forwarding. `allowed: false` returns sealed `usage_denied` (402); any
+  transport, timeout, non-200, or invalid response returns sealed
+  `usage_sink_unavailable` (503). A denied or failed admission makes no terminal
+  sink call.
+- **Record.** A completed 2xx upstream response on `chat`, `models`, or
+  `speech`, or a completed web provider response, calls
+  `POST {base}/v1/record` with `{ "userId", "requestId", "action", "model",
+  "costMicros"?, "promptTokens"?, "completionTokens"? }`. Cost is converted from
+  `X-Tinfoil-Usage-Metrics` header (then trailer) `cost_usd` to integer
+  micro-USD, rounding fractional micros up; missing or unparseable cost and
+  token fields are omitted so the sink applies its fallback. An upstream 2xx
+  stream that fails mid-stream or whose client disconnects is still recorded
+  with any available metrics, because upstream work may be billable. The
+  response MUST be `{ "ok": true }`. Recording is asynchronous after the client
+  response, never holds the response open, and makes at most two attempts (one
+  retry).
+- **Release.** Failure after admission but before a billable upstream stream is
+  established calls `POST {base}/v1/release` with `{ "userId", "requestId" }`.
+  This includes an upstream setup or connection error, an upstream non-2xx
+  response, post-admission web body validation errors, a missing or nil web
+  provider, web provider failures, and a response pre-write or seal failure.
+  The response MUST be `{ "ok": true }`. Release is idempotent.
+- **Context and logging.** Record and Release run on a bounded background
+  context, not the request context, so client disconnect does not cancel a
+  terminal call. Terminal failures log only a fixed failure class with the
+  request id; the token, sink URL, reason, response body, and payload are never
+  logged. If the bounded retry is exhausted, the core leaves cleanup to
+  sink-side expiry and does not fail or delay the client response; sustained
+  sink outage can undercount usage.
+- **Configuration.** `CORE_PROXY_USAGE_SINK_URL` and
+  `CORE_PROXY_USAGE_SINK_TOKEN` (or `_FILE`) enable the sink. By default the
+  sink is optional and an unset URL and token leave metering disabled with
+  unchanged behavior in every mode. `CORE_PROXY_USAGE_SINK_REQUIRED=true`
+  makes startup fail unless both URL and token are set; deployments where every
+  request must be admitted set it to `true`, while local, development, and test
+  runs leave it `false`.
+
 ## 5. Errors
 
 ### 5.1 Plaintext errors
@@ -493,6 +546,8 @@ JSON:
 | `stale_request` | 400 | `issued_at` more than 300 s away from the core clock |
 | `upstream_unavailable` | 502 | Tinfoil attestation, discovery, or connection failed before an upstream HTTP response, or Kagi had a network error, timeout, or `5xx` on a web route |
 | `web_unavailable` | 503 | web routes are disabled, `KAGI_API_KEY` is missing in the core, or Kagi returned `401`/`403` on a web route |
+| `usage_denied` | 402 | the configured usage sink denied admission; the message is fixed `usage is not allowed` and never includes a plan, quota, subscription, reason, or sink payload |
+| `usage_sink_unavailable` | 503 | usage sink admission failed (unreachable, timeout, non-200, or invalid response); the message is fixed `usage sink is unavailable` and never includes sink error text, token, or URL |
 | `upstream_error` | 502 | Kagi returned another `4xx`, `3xx`, or a malformed/empty response on a web route; reserved for Tinfoil routes, where non-2xx responses use the sealed response head with the upstream status and body |
 | `internal` | 500 | anything else |
 
@@ -508,7 +563,10 @@ sealed error. On the web routes, provider failures use a single sealed error
 frame with a fixed code and message; provider text is never included.
 
 `web_unavailable` is the only sealed error code added for web search. Every
-other web error reuses an existing code above.
+other web error reuses an existing code above. `usage_denied` and
+`usage_sink_unavailable` apply to every sealed route; clients preserve the
+sealed error code and status from the error frame and must not expect a sink
+reason, plan, quota, or subscription detail.
 
 ### 5.3 Replay
 
@@ -681,6 +739,10 @@ would let a stale measurement or a rotated session be reused.
 | Client tool output / response collection | 32 KiB / 256 KiB (client-side) |
 | Kagi search response | 1 MiB, timeout 10 s |
 | Kagi extract response | 2 MiB, timeout 15 s, provider timeout 10 s |
+| Usage sink call timeout | 5 s per call |
+| Usage sink response body | 64 KiB |
+| Usage sink record attempts | 2 (one async retry) |
+| Usage sink redirects | never followed |
 | Upstream redirects | never followed (Tinfoil and Kagi) |
 
 ## 10. Known-answer vectors
