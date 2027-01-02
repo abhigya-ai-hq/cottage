@@ -2651,11 +2651,24 @@ export function M1Sidebar({
   // the header and the list end together. DESIGN.md, sidebar rhythm.
   const headerInset = "pl-8 pr-6";
 
+  const wordmarkButton = (
+    <button
+      type="button"
+      data-testid="m1-sidebar-wordmark"
+      aria-label="Cottage, new thread"
+      onClick={() => {
+        setPeekOpen(false);
+        onNewChat();
+      }}
+      className="m1-press inline-flex min-h-11 min-w-0 items-center rounded-m1-sm hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-m1-signal-text md:min-h-8"
+    >
+      <M1Wordmark size="md" />
+    </button>
+  );
+
   const header = (
     <div className={cn("flex h-14 shrink-0 items-center gap-2 landscape-phone:h-12", headerInset)}>
-      <div className="flex min-w-0 flex-1 items-center">
-        <M1Wordmark size="md" />
-      </div>
+      <div className="flex min-w-0 flex-1 items-center">{wordmarkButton}</div>
       {compact ? (
         <M1IconButton
           ref={closeRef}
@@ -2798,9 +2811,7 @@ export function M1Sidebar({
         <div
           className={cn("flex h-14 shrink-0 items-center gap-2 landscape-phone:h-12", headerInset)}
         >
-          <div className="flex min-w-0 flex-1 items-center">
-            <M1Wordmark size="md" />
-          </div>
+          <div className="flex min-w-0 flex-1 items-center">{wordmarkButton}</div>
           {/* The header carries the wordmark and one window control. Search
               lives as a full row below it, where its label and keycap read
               without a hover. */}
