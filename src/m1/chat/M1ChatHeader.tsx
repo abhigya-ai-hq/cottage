@@ -131,6 +131,16 @@ export function M1ChatHeader({
     );
   const showDeviceNotice = showExecutionDevice && deviceNotice !== null && deviceNotice !== "";
   const hasMenu = showCopy || showBranches || showFiles || showDeviceFile || showRules;
+  const hasVisibleContent =
+    compact ||
+    title !== "" ||
+    remoteRun !== null ||
+    showExecutionDevice ||
+    showCapsuleLocation ||
+    (appFolderLocation && onOpenLocation !== undefined) ||
+    hasMenu ||
+    showNewChat ||
+    showDeviceNotice;
 
   useEffect(() => {
     if (typeof document === "undefined") return;
@@ -164,6 +174,8 @@ export function M1ChatHeader({
   function closeMenu(): void {
     setMoreOpen(false);
   }
+
+  if (!hasVisibleContent) return null;
 
   return (
     <header className={cn("shrink-0 m1-wide:pr-2.5", title !== "" && "border-b border-m1-line")}>

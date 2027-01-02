@@ -399,6 +399,24 @@ test("the rules control appears on a remote chat and never on a local one", () =
   root.unmount();
 });
 
+test("an empty desktop header with no controls is not rendered", () => {
+  const root = renderHeader({ title: "" });
+
+  expect(root.toJSON()).toBeNull();
+
+  root.unmount();
+});
+
+test("a compact empty header keeps the sidebar trigger and wordmark", () => {
+  const root = renderHeader({ title: "", compact: true });
+
+  const header = root.root.findByType("header");
+  expect(header.findByProps({ "aria-label": "Open sidebar" })).toBeDefined();
+  expect(header.findAllByProps({ "aria-label": "Cottage" }).length).toBeGreaterThan(0);
+
+  root.unmount();
+});
+
 test("a draft chat still says which host it runs on", () => {
   const root = renderHeader({
     title: "",
