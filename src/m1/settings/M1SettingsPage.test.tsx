@@ -459,7 +459,7 @@ test("text size is stored per device and scales the document root", () => {
   expect(group.props["aria-describedby"]).toBe("m1-settings-text-size-note");
 
   const radios = group.findAllByProps({ role: "radio" });
-  expect(radios.map((radio) => textContent(radio).trim())).toEqual(["Standard", "Large", "Larger"]);
+  expect(radios.map((radio) => textContent(radio).trim())).toEqual(["Small", "Medium", "Large"]);
   expect(radios.map((radio) => radio.props["aria-checked"])).toEqual([true, false, false]);
 
   // At rest the line describes the scope. A blocked store must not be reported
@@ -468,7 +468,7 @@ test("text size is stored per device and scales the document root", () => {
     textContent(root.root.findByProps({ "data-testid": "m1-settings-text-size-status" }))
   ).toBe("");
 
-  act(() => button(root, "Larger")?.props.onClick());
+  act(() => button(root, "Large")?.props.onClick());
 
   // The visible result: every rem type step now resolves against a 112.5% root.
   expect(target.style.fontSize).toBe("112.5%");
@@ -479,7 +479,7 @@ test("text size is stored per device and scales the document root", () => {
     showToolDetail: false
   });
   expect([...storage.values.keys()]).toEqual([M1_PREFERENCES_STORAGE_KEY]);
-  expect(button(root, "Larger")?.props["aria-checked"]).toBe(true);
+  expect(button(root, "Large")?.props["aria-checked"]).toBe(true);
   expect(
     textContent(root.root.findByProps({ "data-testid": "m1-settings-text-size-status" }))
   ).toBe("Saved.");
@@ -549,11 +549,11 @@ test("text size starts on the stored step and moves by keyboard", () => {
 
   // Reading a stored step applies it, so the sheet opens at the saved size.
   expect(target.style.fontSize).toBe("106.25%");
-  expect(button(root, "Large")?.props["aria-checked"]).toBe(true);
+  expect(button(root, "Medium")?.props["aria-checked"]).toBe(true);
 
   let prevented = 0;
   act(() =>
-    button(root, "Large")?.props.onKeyDown({
+    button(root, "Medium")?.props.onKeyDown({
       key: "ArrowRight",
       preventDefault: () => {
         prevented += 1;
@@ -563,7 +563,7 @@ test("text size starts on the stored step and moves by keyboard", () => {
 
   expect(prevented).toBe(1);
   expect(target.style.fontSize).toBe("112.5%");
-  expect(button(root, "Larger")?.props["aria-checked"]).toBe(true);
+  expect(button(root, "Large")?.props["aria-checked"]).toBe(true);
   expect(JSON.parse(storage.values.get(M1_PREFERENCES_STORAGE_KEY) ?? "")).toEqual({
     schema: 1,
     textSize: "larger",
@@ -584,7 +584,7 @@ test("changing the text size keeps the voice the reader chose", () => {
   });
   const root = renderSettings({ preferenceStorage: storage });
 
-  act(() => button(root, "Larger")?.props.onClick());
+  act(() => button(root, "Large")?.props.onClick());
 
   // One record holds both preferences, so a size change must carry the voice
   // rather than write a record that only knows about size.
@@ -608,7 +608,7 @@ test("a refused save still applies the size and says it will not survive a resta
   const target = memoryPreferenceRoot();
   const root = renderSettings({ preferenceStorage: blocked, preferenceRoot: target });
 
-  act(() => button(root, "Large")?.props.onClick());
+  act(() => button(root, "Medium")?.props.onClick());
 
   expect(target.style.fontSize).toBe("106.25%");
   expect(
