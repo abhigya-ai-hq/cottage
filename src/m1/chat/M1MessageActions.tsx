@@ -11,6 +11,7 @@ import {
   type ReadAloudEngine
 } from "../voice";
 import { useM1Copy } from "./useM1Copy";
+import { VOICE_PLAN_HINT } from "../plan/modelPolicy";
 import { REVEALED_ON_TURN } from "./useMessageActionsReveal";
 
 /**
@@ -49,6 +50,10 @@ export interface M1MessageActionsProps {
   engine?: ReadAloudEngine;
   /** The turn's message id; read-aloud and the highlighted reply share it. */
   messageId?: string;
+  /** Plan/loading lock for read-aloud; keeps the control inert with a Pro hint. */
+  readAloudLocked?: boolean;
+  /** Pro plan hint for a locked read-aloud control. */
+  readAloudHint?: string | null;
   className?: string;
   /**
    * Asks the same prompt again as a sibling branch. Absent on a user turn,
@@ -95,6 +100,8 @@ export function M1MessageActions({
   timeoutMs,
   engine = pageReadAloud,
   messageId: suppliedMessageId,
+  readAloudLocked = false,
+  readAloudHint = VOICE_PLAN_HINT,
   className,
   onRegenerate,
   regenerateDisabled = false,
@@ -129,7 +136,15 @@ export function M1MessageActions({
     [engine, messageId]
   );
 
+  // A downgrade while speaking stops the reply instead of leaving it running
+  // under a locked plan.
+  useEffect(() => {
+    if (!readAloudLocked) return;
+    if (engine.snapshot().messageId === messageId) engine.stop();
+  }, [engine, messageId, readAloudLocked]);
+
   const toggleReadAloud = () => {
+    if (readAloudLocked) return;
     if (reading) {
       readAloud.stop();
       return;
@@ -176,9 +191,11 @@ export function M1MessageActions({
       <M1IconButton
         data-testid="m1-read-aloud"
         aria-label="Read aloud"
-        title="Read aloud"
-        aria-pressed={reading}
-        disabled={!speakable}
+        aria-disabled={readAloudLocked ? true : undefined}
+        data-locked={readAloudLocked ? "true" : undefined}
+        title={readAloudLocked ? (readAloudHint ?? VOICE_PLAN_HINT) : "Read aloud"}
+        aria-pressed={reading && !readAloudLocked}
+        disabled={!speakable || readAloudLocked}
         onClick={toggleReadAloud}
         className={cn(
           QUIET_CONTROL,

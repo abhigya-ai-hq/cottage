@@ -233,6 +233,15 @@ import {
 } from "./plan/planFeatures";
 import { useBillingOverview } from "./plan/useBillingOverview";
 import type { BillingPort } from "@/ports/billing";
+import {
+  MAX_MODEL_HINT,
+  MODEL_POLICY_MODEL_CHANGED,
+  VOICE_PLAN_HINT,
+  effectiveModelPolicy,
+  modelsForPolicy,
+  resolveEffectiveModel,
+  type EffectiveModelPolicy
+} from "./plan/modelPolicy";
 import { readPreferences } from "./preferences";
 import {
   settingsAnchorForTab,
@@ -1064,6 +1073,12 @@ function ChatPanel({
   onRequestModels,
   onOpenPlans,
   proModelHint,
+  modelPolicy,
+  modelNotice,
+  modelError,
+  voiceLocked,
+  voiceLockedHint,
+  onUsageDenied,
   streamChat,
   getToken,
   cacheSecret,
@@ -1166,6 +1181,18 @@ function ChatPanel({
   onOpenPlans?: (trigger?: HTMLButtonElement | null) => void;
   /** Quiet inline note for Pro-only models in the model list. */
   proModelHint?: string | null;
+  /** Effective model policy for this account. */
+  modelPolicy: EffectiveModelPolicy;
+  /** Non-blocking model notice when the policy loads or the model changed. */
+  modelNotice: string | null;
+  /** Blocking configuration error when no allowed model exists. */
+  modelError: string | null;
+  /** Whether voice mode and read-aloud are locked by plan or loading state. */
+  voiceLocked: boolean;
+  /** Pro plan hint shown on locked voice controls. */
+  voiceLockedHint: string | null;
+  /** Refreshes billing and raises the usage notice after a usage denial. */
+  onUsageDenied: () => void;
   streamChat: typeof streamM1Chat;
   getToken: TokenProvider;
   /** Tinfoil prompt-cache namespace. Absent falls back to the SDK default. */
@@ -1344,7 +1371,24 @@ function ChatPanel({
    * A send reads `active.model` from the same conversation, so the colophon and
    * the model control cannot name a different model than the request carries.
    */
-  const activeModel = conversation?.model ?? model;
+  const activeModel =
+    conversation?.model !== undefined &&
+    modelPolicy.isAllowed(conversation.model) &&
+    (modelsState !== "ready" || models.some((entry) => entry.id === conversation.model))
+      ? conversation.model
+      : model;
+  const conversationModelChanged =
+    conversation?.model !== undefined && conversation.model !== activeModel;
+  const modelNoticeText =
+    modelNotice ??
+    (conversationModelChanged
+      ? `${MODEL_POLICY_MODEL_CHANGED} Using ${modelFor(models, activeModel).name}.`
+      : null);
+  const maxModelHint =
+    modelPolicy.status === "ready" &&
+    modelPolicy.entries.some((entry) => entry.minPlan === "max" && modelPolicy.isLocked(entry.id))
+      ? MAX_MODEL_HINT
+      : null;
   /**
    * The local memory toggle as render state, so a change refreshes the send
    * context callback. Retrieval still reads the live flag at call time, so a
@@ -1536,8 +1580,8 @@ function ChatPanel({
    * The composer greys out when the selected target cannot take a turn, while
    * the tray pickers stay live so the fix is one click away.
    */
-  const composerBlocked = readOnly || controlBlocker !== null;
-  const composerBlockedReason = readOnly ? null : controlBlocker;
+  const composerBlocked = readOnly || controlBlocker !== null || modelError !== null;
+  const composerBlockedReason = readOnly ? null : (modelError ?? controlBlocker);
   /**
    * The project picker's trigger. The menu item that opens the host sheet is
    * gone by the time it closes, so the sheet is handed the control that is
@@ -2847,6 +2891,14 @@ function ChatPanel({
           onEntitlementRequired();
           return settled;
         }
+        if (error.category === "usage") {
+          onUsageDenied();
+          setFailure({
+            title: attemptTitle,
+            message: "Usage is not allowed for this request. Check your plan to continue."
+          });
+          return settled;
+        }
         if (error.category === "auth_unavailable") {
           setFailure({ title: attemptTitle, message: "Authentication unavailable. Try again." });
           return settled;
@@ -2907,6 +2959,7 @@ function ChatPanel({
       onEntitlementRequired,
       onTrustLost,
       onUnauthenticated,
+      onUsageDenied,
       onVerified,
       pauseQueue,
       readStreamedText,
@@ -3842,6 +3895,15 @@ function ChatPanel({
       photos: readonly M1PhotoDraft[] = []
     ): Promise<boolean> => {
       if (readOnly) return false;
+      if (modelError !== null || !modelPolicy.isAllowed(activeModel)) {
+        setFailureTurnId(null);
+        setFailureFocus(false);
+        setFailure({
+          title: "Not sent",
+          message: modelError ?? "No model is available on this plan right now."
+        });
+        return false;
+      }
       const typed = draft.trim();
       // The composer hands off one finished message: the typed text plus the
       // text of every document staged beside it. A caller with no message
@@ -3849,7 +3911,7 @@ function ChatPanel({
       const text = (message ?? typed).trim();
       if (text === "") return false;
       if (photos.length > 0) {
-        const chosen = modelFor(models, conversation?.model ?? model);
+        const chosen = modelFor(models, activeModel);
         if (!chosen.supportsImages) return false;
         if (agentMode && (remoteTarget !== null || controlRemoteActive)) return false;
       }
@@ -3887,7 +3949,7 @@ function ChatPanel({
       const outgoing = withQuote(text);
       const created = conversation === null;
       // The title is the reader's own words, not the appended document.
-      const active = conversation ?? newConversation(model, titleFromPrompt(typed || text));
+      const active = conversation ?? newConversation(activeModel, titleFromPrompt(typed || text));
       if (created) createdConversationRef.current = active.id;
       // A prompt that continues nothing has no parent id to point at, so the
       // store would read the new row as a legacy message stacked under the old
@@ -4018,7 +4080,9 @@ function ChatPanel({
       thinkingChoice,
       enqueue,
       messages,
-      model,
+      activeModel,
+      modelError,
+      modelPolicy,
       newChatProject,
       onAppendMessage,
       markFreshUserTurn,
@@ -4620,7 +4684,12 @@ function ChatPanel({
   // versions of the same turn: the new text goes out now, and the old prompt
   // stays reachable through the version control instead of blocking the bar.
   const canSend =
-    !readOnly && draft.trim() !== "" && !inFlight && !verifying && controlBlocker === null;
+    !readOnly &&
+    draft.trim() !== "" &&
+    !inFlight &&
+    !verifying &&
+    controlBlocker === null &&
+    modelError === null;
   // Native shells have no chat-model queue: a turn typed during an agent run
   // would have no drain. The draft stays in the field until the run settles,
   // and the send control is simply unavailable in the meantime.
@@ -4708,7 +4777,7 @@ function ChatPanel({
    * control, and the bar above it says where the turn is.
    */
   const voice = useM1VoiceLoop({
-    enabled: voiceChat && !background,
+    enabled: voiceChat && !background && !voiceLocked,
     // The reply's deltas reach the loop after the screen has them. A chat turn
     // ends with the stream this send awaited; an agent turn with the run's own
     // settle. A refusal is not a failure: it carries its own sentence.
@@ -4764,6 +4833,10 @@ function ChatPanel({
    * The orb reads this function directly on each animation frame and paints its
    * bars outside React, so a sample never re-renders the chat around it.
    */
+  useEffect(() => {
+    if (voiceLocked && voice.active) void voice.stop();
+  }, [voiceLocked, voice.active, voice.stop]);
+
   const voiceLevelActive = voice.active && voice.state === "listening" && !voice.muted;
   const voiceLevelRead = voiceDevices?.level ?? voice.level;
 
@@ -4922,6 +4995,10 @@ function ChatPanel({
       onRequestModels={onRequestModels}
       onOpenPlans={onOpenPlans}
       proModelHint={proModelHint}
+      maxModelHint={maxModelHint}
+      modelPolicy={modelPolicy.status === "ready" ? modelPolicy.entries : null}
+      modelTier={modelPolicy.tier}
+      policyNotice={modelPolicy.notice}
       thinking={thinkingChoice}
       onSelectThinking={changeThinking}
       {...(controlsAvailable && webPort !== undefined
@@ -4949,12 +5026,14 @@ function ChatPanel({
       voiceChat={voiceChat}
       voiceActive={voice.active}
       voiceMuted={voice.muted}
+      voiceLocked={voiceLocked}
+      voiceLockedHint={voiceLockedHint}
       {...(voiceDevices?.dictation === undefined
         ? {}
         : { dictationEngine: voiceDevices.dictation })}
       onToggleVoice={() => {
         if (voice.active) void voice.stop();
-        else void voice.start();
+        else if (!voiceLocked) void voice.start();
       }}
       onToggleVoiceMute={() => void voice.toggleMute()}
       // Typing is leaving: the field belongs to the reader again, and the
@@ -5017,6 +5096,34 @@ function ChatPanel({
   const composerSlot = (
     <div className="flex w-full flex-col gap-3">
       {notice}
+      {modelError === null ? null : (
+        <div
+          role="alert"
+          data-testid="m1-model-policy-error"
+          className="flex flex-wrap items-center justify-between gap-2 text-m1-sm leading-5 text-m1-danger"
+        >
+          <span>{modelError}</span>
+          {onOpenPlans === undefined ? null : (
+            <M1Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={(event) => onOpenPlans(event.currentTarget)}
+            >
+              See plans
+            </M1Button>
+          )}
+        </div>
+      )}
+      {modelNoticeText === null ? null : (
+        <p
+          role="status"
+          data-testid="m1-model-policy-notice"
+          className="text-m1-sm leading-5 text-m1-ink-3"
+        >
+          {modelNoticeText}
+        </p>
+      )}
       {draftNotice === null ? null : (
         <p
           role="status"
@@ -5271,6 +5378,8 @@ function ChatPanel({
           branchingDisabled={inFlight || draining || writingBranch}
           branchCount={branchCounts.get(message.id) ?? 0}
           branch={branchControlOf(turn, "prompt")}
+          readAloudLocked={voiceLocked}
+          readAloudHint={voiceLockedHint}
           onQuote={(text) => setQuote({ text, role: "user" })}
           enter={message.id === freshUserTurnId}
           // The saved prompt owns its own recovery: the note is for a failure
@@ -5343,6 +5452,8 @@ function ChatPanel({
           // recovery states above, own their own rows.
           actionsInFlow={anchoredNote !== null || message.id === lastMessage?.id}
           revealed={message.id === lastMessage?.id}
+          readAloudLocked={voiceLocked}
+          readAloudHint={voiceLockedHint}
           onQuote={(text) => setQuote({ text, role: "assistant" })}
         />
       );
@@ -6284,7 +6395,7 @@ export function M1Chat({
    * stored choice usable and lets the sheet retry.
    */
   const initialModelChoice = useMemo(() => readModelPreference() ?? model, [model]);
-  const [models, setModels] = useState<readonly M1Model[]>(() =>
+  const [catalogModels, setCatalogModels] = useState<readonly M1Model[]>(() =>
     fallbackModels(initialModelChoice)
   );
   const [modelsState, setModelsState] = useState<M1ModelListState>("idle");
@@ -6399,6 +6510,31 @@ export function M1Chat({
   const trialChannel = trialChannelFor(storePlatform);
   const chatProModelHint =
     offerOverview === null ? null : proModelOffer(offerOverview, { trialChannel }).hint;
+  const modelPolicy = useMemo(
+    () => effectiveModelPolicy(offerOverview, { trialChannel }),
+    [offerOverview, trialChannel]
+  );
+  const models = useMemo(
+    () => modelsForPolicy(catalogModels, modelPolicy),
+    [catalogModels, modelPolicy]
+  );
+  const modelResolution = useMemo(
+    () => resolveEffectiveModel(models, selectedModel, modelPolicy),
+    [models, selectedModel, modelPolicy]
+  );
+  const effectiveModel = modelResolution.modelId ?? selectedModel;
+  const chatModelError = modelResolution.error;
+  const chatModelNotice =
+    chatModelError !== null
+      ? null
+      : modelPolicy.notice !== null
+        ? modelPolicy.notice
+        : modelResolution.changed
+          ? `${MODEL_POLICY_MODEL_CHANGED} Using ${modelFor(models, effectiveModel).name}.`
+          : null;
+  const voiceLocked = !modelPolicy.voiceAllowed;
+  const voiceLockedHint = modelPolicy.voiceHint ?? VOICE_PLAN_HINT;
+  const [usageDeniedNotice, setUsageDeniedNotice] = useState(false);
   const authTrialEligible =
     offerOverview !== null && trialOfferEligible(offerOverview, { trialChannel });
   const authReferralEnabled = offerOverview !== null && referralEntryEnabled(offerOverview);
@@ -6445,6 +6581,10 @@ export function M1Chat({
   const referralAliveRef = useRef(true);
   const refreshBilling = billingOverview.refresh;
   const billingStatus = billingOverview.state.status;
+  const handleUsageDenied = useCallback(() => {
+    setUsageDeniedNotice(true);
+    void refreshBilling();
+  }, [refreshBilling]);
   useEffect(() => {
     referralAliveRef.current = true;
     return () => {
@@ -8230,8 +8370,11 @@ export function M1Chat({
    */
   const changeModel = useCallback(
     async (nextModelId: string): Promise<void> => {
-      if (!models.some((entry) => entry.id === nextModelId)) {
-        throw new Error("unknown model");
+      if (
+        !models.some((entry) => entry.id === nextModelId) ||
+        !modelPolicy.isAllowed(nextModelId)
+      ) {
+        throw new Error("model is not available on this plan");
       }
 
       if (activeConversation !== null) {
@@ -8248,7 +8391,7 @@ export function M1Chat({
       writeModelPreference(nextModelId);
       setDefaultModel(nextModelId);
     },
-    [activeConversation, history, models, setDefaultModel, setLocalConversationModel]
+    [activeConversation, history, modelPolicy, models, setDefaultModel, setLocalConversationModel]
   );
 
   /**
@@ -8527,7 +8670,7 @@ export function M1Chat({
     // the stored choice's one-entry fallback; the verified effect below loads
     // the new router's list.
     setModelsState("idle");
-    setModels(fallbackModels(selectedModelRef.current));
+    setCatalogModels(fallbackModels(selectedModelRef.current));
     runIdRef.current += 1;
     const runId = runIdRef.current;
 
@@ -8748,7 +8891,7 @@ export function M1Chat({
       fetchM1Models(verifiedConnection.client, auth.tokenProvider, controller.signal)
         .then((loaded) => {
           if (controller.signal.aborted) return;
-          setModels(loaded);
+          setCatalogModels(loaded);
           setModelsState("ready");
 
           const current = selectedModelRef.current;
@@ -8767,6 +8910,11 @@ export function M1Chat({
             }
             if (error.category === "entitlement") {
               auth.requireEntitlement("Your plan doesn't include AI replies.");
+              return;
+            }
+            if (error.category === "usage") {
+              handleUsageDenied();
+              setModelsState("fallback");
               return;
             }
             if (error.category === "digest") {
@@ -8790,6 +8938,7 @@ export function M1Chat({
       auth.status,
       auth.tokenProvider,
       auth.userId,
+      handleUsageDenied,
       model,
       modelsState,
       onDigestBlocked,
@@ -10289,6 +10438,27 @@ export function M1Chat({
             data-m1-edge-swipe={compact ? "" : undefined}
             className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-m1-canvas focus:outline-none"
           >
+            {usageDeniedNotice && !planOpen ? (
+              <div
+                role="alert"
+                data-testid="m1-usage-denied-notice"
+                className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-m1-line bg-m1-surface px-4 py-2 md:px-6"
+              >
+                <p className="text-m1-sm leading-5 text-m1-ink-2">
+                  Usage is not allowed for this request. Check your plan to continue.
+                </p>
+                <M1Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={(event) => {
+                    setUsageDeniedNotice(false);
+                    openPlan(event.currentTarget);
+                  }}
+                >
+                  See plans
+                </M1Button>
+              </div>
+            ) : null}
             {usageNotice !== null && !planOpen ? (
               <div
                 role="note"
@@ -10483,7 +10653,7 @@ export function M1Chat({
                     draftTarget={slotEnvironment.draftTarget}
                     memoryRepository={history?.memory ?? null}
                     memorySend={memorySend}
-                    model={selectedModel}
+                    model={effectiveModel}
                     models={models}
                     modelsState={modelsState}
                     onSelectModel={changeModel}
@@ -10492,6 +10662,12 @@ export function M1Chat({
                       billing === null ? undefined : (trigger) => openPlan(trigger ?? null)
                     }
                     proModelHint={chatProModelHint}
+                    modelPolicy={modelPolicy}
+                    modelNotice={chatModelNotice}
+                    modelError={chatModelError}
+                    voiceLocked={voiceLocked}
+                    voiceLockedHint={voiceLockedHint}
+                    onUsageDenied={handleUsageDenied}
                     streamChat={streamChat}
                     getToken={auth.tokenProvider}
                     cacheSecret={sessionCacheSecret}
@@ -10731,6 +10907,8 @@ export function M1Chat({
                 storageLabel={storageLabel}
                 dataActions={clearAllAction}
                 onOpenPlan={billing === null ? undefined : () => openPlan()}
+                voiceLocked={voiceLocked}
+                voiceLockedHint={voiceLockedHint}
                 save={filePort?.save}
                 tab={shownSettingsTab}
                 compact={compact}

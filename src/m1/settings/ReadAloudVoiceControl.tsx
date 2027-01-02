@@ -34,6 +34,7 @@ import { readPreferences, writePreferences, type M1PreferenceStorage } from "@/m
 import { useReadAloud, type ReadAloudEngine } from "@/m1/voice";
 import { bundledVoiceLabel } from "@/m1/voice/bundledSpeaker";
 import { SettingRow } from "@/m1/settings/settingsChrome";
+import { VOICE_PLAN_HINT } from "@/m1/plan/modelPolicy";
 
 const VOICE_SELECT_ID = "m1-settings-bundled-voice";
 const VOICE_NOTE_ID = "m1-settings-bundled-voice-note";
@@ -75,9 +76,18 @@ export interface ReadAloudVoiceControlProps {
   readonly engine?: ReadAloudEngine;
   /** Test seam: where the choice is kept. Production uses the local store. */
   readonly storage?: M1PreferenceStorage | null;
+  /** Plan/loading lock: cloud voice selection is blocked and explained with a Pro hint. */
+  readonly voiceLocked?: boolean;
+  /** Pro plan hint shown while voice access is locked. */
+  readonly voiceLockedHint?: string | null;
 }
 
-export function ReadAloudVoiceControl({ engine, storage }: ReadAloudVoiceControlProps = {}) {
+export function ReadAloudVoiceControl({
+  engine,
+  storage,
+  voiceLocked = false,
+  voiceLockedHint = VOICE_PLAN_HINT
+}: ReadAloudVoiceControlProps = {}) {
   const readAloud = useReadAloud(engine);
   const [notice, setNotice] = useState<VoiceNotice>("idle");
 
@@ -118,13 +128,15 @@ export function ReadAloudVoiceControl({ engine, storage }: ReadAloudVoiceControl
   // sealed service, whose sentence says the reply text leaves the device; every
   // other shell's is the platform's own.
   if (presets.length === 0 && !bundled.supported) {
-    const sentence = serviceVoice
-      ? storedName !== null
-        ? `${bundledVoiceLabel(storedName)} is a desktop voice, so replies use the cloud voice.`
-        : "Spoken by the cloud voice: the reply text is sent off this device."
-      : storedName !== null
-        ? `${bundledVoiceLabel(storedName)} is a desktop voice, so replies use this device's voice.`
-        : "Replies use this device's own voice.";
+    const sentence = voiceLocked
+      ? (voiceLockedHint ?? VOICE_PLAN_HINT)
+      : serviceVoice
+        ? storedName !== null
+          ? `${bundledVoiceLabel(storedName)} is a desktop voice, so replies use the cloud voice.`
+          : "Spoken by the cloud voice: the reply text is sent off this device."
+        : storedName !== null
+          ? `${bundledVoiceLabel(storedName)} is a desktop voice, so replies use this device's voice.`
+          : "Replies use this device's own voice.";
     return (
       <SettingRow
         label="Voice"
@@ -157,10 +169,11 @@ export function ReadAloudVoiceControl({ engine, storage }: ReadAloudVoiceControl
   // what is stored: a non-English page, a reply in another script, or a stored
   // pin this build cannot honour all change the engine without touching the
   // stored name, and the select must not name a voice that will not read.
-  const cloud = readAloud.engine === "cloud";
+  const cloud = readAloud.engine === "cloud" && !voiceLocked;
   const platform = readAloud.engine === "platform";
-  const copy =
-    notice === "failed"
+  const copy = voiceLocked
+    ? (voiceLockedHint ?? VOICE_PLAN_HINT)
+    : notice === "failed"
       ? "Couldn't save on this device, so this voice lasts until you close the app."
       : notice === "saved"
         ? "Saved."
@@ -194,6 +207,7 @@ export function ReadAloudVoiceControl({ engine, storage }: ReadAloudVoiceControl
   }
 
   function chooseCloud(): void {
+    if (voiceLocked) return;
     // The bundled name is left as it is: it is the voice a sentence falls back
     // to, and switching engines is not a reason to forget it.
     readAloud.chooseEngine("cloud");
@@ -214,7 +228,7 @@ export function ReadAloudVoiceControl({ engine, storage }: ReadAloudVoiceControl
       labelId="m1-settings-bundled-voice-label"
       hint={
         <span id={VOICE_NOTE_ID} aria-live="polite" data-testid="m1-settings-bundled-voice-status">
-          {refused && !cloud
+          {refused && !cloud && !voiceLocked
             ? `Not in use: ${unavailableReason(bundled.reason)}, so replies use the platform voice.`
             : copy}
         </span>
@@ -225,6 +239,7 @@ export function ReadAloudVoiceControl({ engine, storage }: ReadAloudVoiceControl
         data-testid="m1-settings-bundled-voice"
         aria-labelledby="m1-settings-bundled-voice-label"
         aria-describedby={VOICE_NOTE_ID}
+        data-voice-locked={voiceLocked ? "true" : undefined}
         value={
           cloud ? CLOUD_VALUE : platform || presets.length === 0 ? PLATFORM_VALUE : String(current)
         }
@@ -253,7 +268,13 @@ export function ReadAloudVoiceControl({ engine, storage }: ReadAloudVoiceControl
             select whose only entry is the current one is a door that locks
             behind the reader. */}
         <option value={PLATFORM_VALUE}>Device voice</option>
-        <option value={CLOUD_VALUE}>Cloud voice</option>
+        <option
+          value={CLOUD_VALUE}
+          disabled={voiceLocked}
+          data-testid="m1-settings-cloud-voice-option"
+        >
+          Cloud voice
+        </option>
       </select>
     </SettingRow>
   );

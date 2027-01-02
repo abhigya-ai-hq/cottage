@@ -250,6 +250,7 @@ test("a failed agent run retries with the photos stored on its message row", asy
     const { commands, calls } = agentCommands({ running: true, model: "gpt-4o", effort: null });
     const source = fakeAgentSource();
     const root = await render({
+      billing: modelPolicyBilling("pro", [{ id: "gpt-4o", name: "GPT-4o", minPlan: "free" }]),
       connect: async () => multimodalConnection,
       streamChat: fixtureStream,
       storage: null,
@@ -692,6 +693,38 @@ async function withThinkingPreference<Result>(
       Object.defineProperty(globalThis, "localStorage", descriptor);
     }
   }
+}
+
+const TEST_MODEL_POLICY = [
+  { id: "gpt-oss-120b", name: "GPT-OSS 120B", minPlan: "free" as const },
+  { id: "deepseek-v4-1-flash", name: "DeepSeek V4.1 Flash", minPlan: "pro" as const },
+  { id: "gemma4-31b", name: "Gemma 4", minPlan: "pro" as const },
+  { id: "inkling-2-small", name: "Inkling 2", minPlan: "pro" as const },
+  { id: "kimi-k3-1-pro", name: "Kimi K3.1 Pro", minPlan: "max" as const },
+  { id: "glm-5-3", name: "GLM 5.3", minPlan: "max" as const }
+];
+
+function modelPolicyBilling(
+  plan: "free" | "pro" | "max" | "ultra" = "pro",
+  extra: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly minPlan: "free" | "pro" | "max";
+  }[] = []
+): BillingPort {
+  const modelPolicy = [...TEST_MODEL_POLICY, ...extra];
+  const overview =
+    plan === "free"
+      ? chatOverview({ modelPolicy })
+      : chatOverview({
+          plan,
+          billedPlan: plan,
+          entitlementSource: "paid",
+          subscription: chatSubscription({ plan }),
+          components: [{ source: "paid", plan, state: "normal", resetsAt: CHAT_TRIAL_END }],
+          modelPolicy
+        });
+  return offerBilling(overview);
 }
 
 async function render(props: Parameters<typeof M1Chat>[0]): Promise<ReactTestRenderer> {
@@ -5746,6 +5779,7 @@ test("a model chosen for a new chat is the model the send names", async () => {
   };
 
   const root = await render({
+    billing: modelPolicyBilling("pro"),
     connect: async () => catalogConnection,
     streamChat,
     storage: null,
@@ -5901,6 +5935,7 @@ test("a stored model is the model a new chat sends after a reload", async () => 
 
   await withModelPreference("deepseek-v4-1-flash", async () => {
     const root = await render({
+      billing: modelPolicyBilling("pro"),
       connect: async () => catalogConnection,
       streamChat,
       storage: null,
@@ -5927,6 +5962,7 @@ test("a default the router no longer lists is replaced for the session, not writ
 
   await withModelPreference("glm-5-3", async (values) => {
     const root = await render({
+      billing: modelPolicyBilling("max"),
       connect: async () => catalogConnection,
       streamChat,
       storage: null,
@@ -5971,6 +6007,7 @@ test("a failed catalog read still names the stored model that will answer", asyn
 
   await withModelPreference("deepseek-v4-1-flash", async () => {
     const root = await render({
+      billing: modelPolicyBilling("pro"),
       connect: async () => failing,
       streamChat,
       storage: null,
@@ -6694,6 +6731,7 @@ test("the agent runs the conversation's model with its lowest advertised effort"
 test("the agent asks for the conversation's own model", async () => {
   const { commands, calls } = agentCommands({ running: false });
   const root = await render({
+    billing: modelPolicyBilling("max"),
     connect: async () => connection,
     streamChat: fixtureStream,
     storage: null,
@@ -13803,4 +13841,307 @@ test("StrictMode mount captures a URL referral code once", async () => {
     if (original === undefined) Reflect.deleteProperty(globalThis, "window");
     else Reflect.set(globalThis, "window", original);
   }
+});
+
+/* -------------------------------------------------------------------------- *
+ * Model policy and usage-denial UX
+ * -------------------------------------------------------------------------- */
+
+const POLICY_CATALOG = {
+  ...connection,
+  client: {
+    ...connection.client,
+    fetch: async (input: RequestInfo | URL) => {
+      if (String(input).endsWith("/v1/models")) {
+        return new Response(
+          JSON.stringify({
+            object: "list",
+            data: [
+              {
+                id: "gpt-oss-120b",
+                name: "GPT-OSS 120B",
+                type: "chat",
+                context_window: 131_072
+              },
+              {
+                id: "deepseek-v4-1-flash",
+                name: "DeepSeek V4.1 Flash",
+                type: "chat",
+                context_window: 1_048_576
+              },
+              {
+                id: "kimi-k3-1-pro",
+                name: "Kimi K3.1 Pro",
+                type: "chat",
+                context_window: 131_072
+              },
+              {
+                id: "llama3-3-70b",
+                name: "Llama 3.3 70B",
+                type: "chat",
+                context_window: 131_072
+              },
+              {
+                id: "gpt-oss-safeguard-120b",
+                name: "GPT-OSS Safeguard 120B",
+                type: "chat",
+                context_window: 131_072
+              }
+            ]
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response("{}", { status: 200 });
+    }
+  }
+} as unknown as M1Connection;
+
+test("the model list hides off-policy models and locks tiers above the plan", async () => {
+  const sent: string[] = [];
+  const streamChat: typeof streamM1Chat = async (_client, _context, model, options) => {
+    sent.push(model);
+    options?.onRequestStarted?.();
+    options?.onDelta?.("ok");
+    return { text: "ok", model };
+  };
+  const root = await render({
+    billing: modelPolicyBilling("free"),
+    connect: async () => POLICY_CATALOG,
+    streamChat,
+    storage: null,
+    conversationStorage: null
+  });
+  await settle();
+  await act(async () => {
+    root.root.findByProps({ "data-testid": "m1-model-picker-trigger" }).props.onClick();
+  });
+  await settle();
+  const rows = root.root.findAllByProps({ "data-testid": "m1-model-option" });
+  const rowText = rows.map((row) => visibleText(row));
+  expect(rowText.join(" | ")).toContain("GPT-OSS 120B");
+  expect(rowText.join(" | ")).toContain("DeepSeek V4.1 Flash");
+  expect(rowText.join(" | ")).not.toContain("Llama 3.3 70B");
+  expect(rowText.join(" | ")).not.toContain("GPT-OSS Safeguard 120B");
+  expect(rows.map((row) => row.props["aria-disabled"])).toEqual([false, true, true]);
+  expect(visibleText(root.root.findByProps({ "data-testid": "m1-model-hint" }))).toBe(
+    "Pro models come with Pro"
+  );
+  expect(visibleText(root.root.findByProps({ "data-testid": "m1-model-max-hint" }))).toBe(
+    "Max models come with Max"
+  );
+
+  await act(async () => {
+    rows[1]!.props.onClick();
+    rows[2]!.props.onKeyDown({
+      key: "Enter",
+      preventDefault: () => {},
+      stopPropagation: () => {}
+    });
+  });
+  await settle();
+  expect(
+    root.root.findByProps({ "data-testid": "m1-model-picker-trigger" }).props["aria-label"]
+  ).toContain("GPT-OSS 120B");
+  await submit(root, "hello");
+  await settle();
+  expect(sent).toEqual(["gpt-oss-120b"]);
+  root.unmount();
+});
+
+test("a downgrade falls back to the first allowed model, sends it, and says so", async () => {
+  const sent: string[] = [];
+  const streamChat: typeof streamM1Chat = async (_client, _context, model, options) => {
+    sent.push(model);
+    options?.onRequestStarted?.();
+    options?.onDelta?.("ok");
+    return { text: "ok", model };
+  };
+  const props: Parameters<typeof M1Chat>[0] = {
+    billing: modelPolicyBilling("max"),
+    connect: async () => POLICY_CATALOG,
+    streamChat,
+    storage: null,
+    conversationStorage: null
+  };
+  await withModelPreference("deepseek-v4-1-flash", async () => {
+    let root!: ReactTestRenderer;
+    await act(async () => {
+      root = create(<M1Chat auth={signedInAuth()} {...props} />);
+    });
+    await settle();
+    expect(
+      root.root.findByProps({ "data-testid": "m1-model-picker-trigger" }).props["aria-label"]
+    ).toContain("DeepSeek V4.1 Flash");
+
+    await act(async () => {
+      root.update(<M1Chat auth={signedInAuth()} {...props} billing={modelPolicyBilling("free")} />);
+    });
+    await settle();
+    await settle();
+    expect(
+      root.root.findByProps({ "data-testid": "m1-model-picker-trigger" }).props["aria-label"]
+    ).toContain("GPT-OSS 120B");
+    expect(
+      visibleText(root.root.findByProps({ "data-testid": "m1-model-policy-notice" }))
+    ).toContain("isn't available on this plan");
+    await submit(root, "hello");
+    await settle();
+    expect(sent).toEqual(["gpt-oss-120b"]);
+    root.unmount();
+  });
+});
+
+test("while billing overview is unavailable only the free baseline is offered", async () => {
+  const sent: string[] = [];
+  const streamChat: typeof streamM1Chat = async (_client, _context, model, options) => {
+    sent.push(model);
+    options?.onRequestStarted?.();
+    options?.onDelta?.("ok");
+    return { text: "ok", model };
+  };
+  const root = await render({
+    connect: async () => POLICY_CATALOG,
+    streamChat,
+    storage: null,
+    conversationStorage: null
+  });
+  await settle();
+  expect(visibleText(root.root.findByProps({ "data-testid": "m1-model-policy-notice" }))).toContain(
+    "Only GPT-OSS 120B is available"
+  );
+  await act(async () => {
+    root.root.findByProps({ "data-testid": "m1-model-picker-trigger" }).props.onClick();
+  });
+  await settle();
+  const rows = root.root.findAllByProps({ "data-testid": "m1-model-option" });
+  expect(rows).toHaveLength(1);
+  expect(visibleText(rows[0]!)).toContain("GPT-OSS 120B Handles long documents");
+  expect(visibleText(root.root)).not.toContain("DeepSeek");
+  await submit(root, "hello");
+  await settle();
+  expect(sent).toEqual(["gpt-oss-120b"]);
+  root.unmount();
+});
+
+test("a valid empty model policy fails closed with a configuration error", async () => {
+  const sent: string[] = [];
+  const streamChat: typeof streamM1Chat = async (_client, _context, model, options) => {
+    sent.push(model);
+    options?.onRequestStarted?.();
+    options?.onDelta?.("ok");
+    return { text: "ok", model };
+  };
+  const root = await render({
+    billing: offerBilling(chatOverview({ modelPolicy: [] })),
+    connect: async () => POLICY_CATALOG,
+    streamChat,
+    storage: null,
+    conversationStorage: null
+  });
+  await settle();
+  const error = root.root.findByProps({ "data-testid": "m1-model-policy-error" });
+  expect(visibleText(error)).toContain("No model is available");
+  expect(root.root.findByProps({ "aria-label": "Send message" }).props.disabled).toBe(true);
+  await submit(root, "hello");
+  await settle();
+  expect(sent).toEqual([]);
+  root.unmount();
+});
+
+test("a usage denial keeps the session, refreshes billing, and opens plans", async () => {
+  let reads = 0;
+  const base = modelPolicyBilling("pro");
+  const billing: BillingPort = {
+    async getOverview() {
+      reads += 1;
+      return base.getOverview();
+    },
+    async checkout() {
+      return { kind: "unknown" as const };
+    }
+  };
+  const streamChat: typeof streamM1Chat = async () => {
+    throw new ChatFailure(
+      "usage",
+      "usage is not allowed",
+      402,
+      undefined,
+      undefined,
+      undefined,
+      "usage_denied"
+    );
+  };
+  const root = await render({
+    billing,
+    connect: async () => POLICY_CATALOG,
+    streamChat,
+    storage: null,
+    conversationStorage: null
+  });
+  await settle();
+  const readsBefore = reads;
+  await submit(root, "hello");
+  await settle();
+  const banner = root.root.findByProps({ "data-testid": "m1-usage-denied-notice" });
+  expect(visibleText(banner)).toContain("Usage is not allowed");
+  expect(reads).toBeGreaterThan(readsBefore);
+  expect(text(root)).not.toContain("This needs a paid plan");
+  await act(async () => {
+    button(root, "See plans")?.props.onClick({ currentTarget: null });
+  });
+  await settle();
+  expect(root.root.findAllByProps({ "data-testid": "m1-plan-page" })).toHaveLength(1);
+  root.unmount();
+});
+
+test("voice mode and read-aloud are locked on a free plan and unlock on Pro", async () => {
+  const props: Parameters<typeof M1Chat>[0] = {
+    billing: modelPolicyBilling("free"),
+    connect: async () => connection,
+    streamChat: fixtureStream,
+    voiceChat: true,
+    voiceDevices: {
+      listen: async () => {
+        throw new Error("microphone must not open while voice is locked");
+      }
+    } as unknown as Parameters<typeof M1Chat>[0]["voiceDevices"],
+    storage: null,
+    conversationStorage: null
+  };
+
+  await withModelPreference("gpt-oss-120b", async () => {
+    let root!: ReactTestRenderer;
+    await act(async () => {
+      root = create(<M1Chat auth={signedInAuth()} {...props} />);
+    });
+    await settle();
+
+    const voice = root.root.findByProps({ "data-testid": "m1-voice-mode-toggle" });
+    expect(voice.props.disabled).toBe(true);
+    expect(voice.props["data-locked"]).toBe("true");
+    expect(voice.props.title).toBe("Voice comes with Pro");
+
+    await submit(root, "hello");
+    await settle();
+    const readAloud = root.root
+      .findAll((node) => node.type === "button" && node.props["data-testid"] === "m1-read-aloud")
+      .at(-1)!;
+    expect(readAloud.props.disabled).toBe(true);
+    expect(readAloud.props["aria-disabled"]).toBe(true);
+    expect(readAloud.props.title).toBe("Voice comes with Pro");
+
+    await act(async () => {
+      root.update(<M1Chat auth={signedInAuth()} {...props} billing={modelPolicyBilling("pro")} />);
+    });
+    await settle();
+    const unlockedVoice = root.root.findByProps({ "data-testid": "m1-voice-mode-toggle" });
+    expect(unlockedVoice.props.disabled).toBe(false);
+    const unlockedReadAloud = root.root
+      .findAll((node) => node.type === "button" && node.props["data-testid"] === "m1-read-aloud")
+      .at(-1)!;
+    expect(unlockedReadAloud.props.disabled).toBe(false);
+    expect(unlockedReadAloud.props.title).not.toBe("Voice comes with Pro");
+    root.unmount();
+  });
 });
