@@ -38,6 +38,7 @@ pub enum WebFailure {
     Rejected,
     TooLarge,
     Invalid,
+    UsageDenied,
     Release(ReleaseErrorCode),
 }
 
@@ -55,6 +56,7 @@ impl WebFailure {
             Self::Rejected => "The web service could not complete the request.",
             Self::TooLarge => "The web response was too large.",
             Self::Invalid => "The web request was not valid.",
+            Self::UsageDenied => "Your plan does not include access to web search.",
             Self::Release(code) => match code {
                 ReleaseErrorCode::Missing => crate::agent::provider::TRANSPORT_RELEASE_MISSING,
                 ReleaseErrorCode::Untrusted => crate::agent::provider::TRANSPORT_RELEASE_UNTRUSTED,
@@ -247,7 +249,7 @@ impl WebBackend for SealedWebClient {
 fn map_status(status: u16) -> WebFailure {
     match status {
         400 | 404 | 422 => WebFailure::Invalid,
-        401 | 403 => WebFailure::SignedOut,
+        401 | 402 | 403 => WebFailure::SignedOut,
         413 => WebFailure::TooLarge,
         429 => WebFailure::Busy,
         502 | 504 => WebFailure::Network,
@@ -275,7 +277,9 @@ fn map_core_error(error: CoreError) -> WebFailure {
 fn map_sealed(code: &str, status: u16) -> WebFailure {
     match code {
         "bad_request" => WebFailure::Invalid,
-        "unauthorized" => WebFailure::SignedOut,
+        "usage_denied" => WebFailure::UsageDenied,
+        "usage_sink_unavailable" => WebFailure::Unavailable,
+        "entitlement_required" | "unauthorized" => WebFailure::SignedOut,
         "payload_too_large" => WebFailure::TooLarge,
         "web_unavailable" => WebFailure::Unavailable,
         "upstream_unavailable" => WebFailure::Network,
@@ -348,6 +352,7 @@ mod tests {
             WebFailure::Rejected,
             WebFailure::TooLarge,
             WebFailure::Invalid,
+            WebFailure::UsageDenied,
         ] {
             let message = failure.message();
             let debug = format!("{failure:?}");
@@ -448,6 +453,9 @@ mod tests {
         for (code, status, expected) in [
             ("bad_request", 400, WebFailure::Invalid),
             ("unauthorized", 401, WebFailure::SignedOut),
+            ("entitlement_required", 402, WebFailure::SignedOut),
+            ("usage_denied", 402, WebFailure::UsageDenied),
+            ("usage_sink_unavailable", 503, WebFailure::Unavailable),
             ("payload_too_large", 413, WebFailure::TooLarge),
             ("web_unavailable", 503, WebFailure::Unavailable),
             ("upstream_unavailable", 502, WebFailure::Network),
@@ -489,6 +497,15 @@ mod tests {
             .err()
             .expect("non-200 head fails");
         assert_eq!(failure, WebFailure::Unavailable);
+
+        let core = Arc::new(MockCore::new());
+        core.script_head_and_body(402, vec![], Vec::new());
+        let failure = web_client(core, token())
+            .search("q", 5, &CancellationToken::new())
+            .await
+            .err()
+            .expect("a 402 head is an auth failure");
+        assert_eq!(failure, WebFailure::SignedOut);
 
         for body in [
             b"not json".to_vec(),

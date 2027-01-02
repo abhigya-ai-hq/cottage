@@ -1194,7 +1194,7 @@ fn fixed_web_code(code: &'static str) -> &'static str {
     match code {
         "not_configured" | "signed_out" | "attestation" | "network" | "cancelled"
         | "unavailable" | "busy" | "rejected" | "too_large" | "invalid" | "limit"
-        | "not_allowed" => code,
+        | "not_allowed" | "usage_denied" => code,
         _ => "unavailable",
     }
 }
@@ -3394,6 +3394,11 @@ mod tests {
         assert!(revoked.removed);
         assert!(revoked.rules.is_empty());
         task.await.expect("server task");
+    }
+
+    #[test]
+    fn usage_denied_web_code_survives_the_wire() {
+        assert_eq!(fixed_web_code("usage_denied"), "usage_denied");
     }
 
     #[tokio::test]

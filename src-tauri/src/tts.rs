@@ -6864,6 +6864,79 @@ mod tests {
         assert_eq!(queued, 3, "not every fallback sentence reached the device");
     }
 
+    /// A service whose plan does not include the cloud voice.
+    struct UsageDeniedService;
+
+    impl cloud::SpeechService for UsageDeniedService {
+        fn speak(
+            &self,
+            _sentence: &str,
+            _cancel: &std::sync::atomic::AtomicBool,
+        ) -> Result<cloud::Clip, cloud::CloudError> {
+            Err(cloud::CloudError::UsageDenied)
+        }
+    }
+
+    fn usage_denied_pool(job: &Arc<Job>) -> (ReplyPool, Arc<Mutex<Vec<String>>>) {
+        let spoken = Arc::new(Mutex::new(Vec::<String>::new()));
+        let bundle_log = Arc::clone(&spoken);
+        let bundle = TestPool::new(move |text| {
+            bundle_log
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .push(text.to_string());
+            Ok(vec![0.5; 4])
+        });
+        let pool = ReplyPool::Cloud(cloud::CloudPool::new(
+            Arc::new(UsageDeniedService),
+            Some(Arc::new(bundle)),
+            Arc::clone(job),
+        ));
+        (pool, spoken)
+    }
+
+    #[test]
+    fn the_reply_pool_stops_on_usage_denied_with_plan_code_and_no_bundle() {
+        let job = Arc::new(Job::new(1));
+        let (pool, spoken) = usage_denied_pool(&job);
+        let sink = TestSink::new();
+
+        let result = speak_segments(segments(), &job, &pool, DEFAULT_SPEAKER, &sink, |_, _| {});
+
+        assert_eq!(result, Err(cloud::USAGE_DENIED.to_string()));
+        assert_eq!(cloud::USAGE_DENIED, "tts-usage-denied");
+        let spoken = spoken
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone();
+        assert!(
+            spoken.is_empty(),
+            "a plan denial must not fall back to the bundle: {spoken:?}"
+        );
+    }
+
+    #[test]
+    fn a_streamed_reply_stops_on_usage_denied_with_plan_code_and_no_bundle() {
+        let job = Arc::new(Job::new(1));
+        let (pool, spoken) = usage_denied_pool(&job);
+        let sink = TestSink::new();
+        let feed = Feed::new();
+        feed.push(segments());
+        feed.close();
+
+        let result = speak_stream(&feed, &job, &pool, DEFAULT_SPEAKER, &sink, |_, _| {});
+
+        assert_eq!(result, Err(cloud::USAGE_DENIED.to_string()));
+        let spoken = spoken
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone();
+        assert!(
+            spoken.is_empty(),
+            "a plan denial must not fall back to the bundle: {spoken:?}"
+        );
+    }
+
     /// A cloud service that answers both ways, so a test can see whether the
     /// reply-level lead call took the streaming route or the whole-sentence one.
     struct StreamingCloudService {

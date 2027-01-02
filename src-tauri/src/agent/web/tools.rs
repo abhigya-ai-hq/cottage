@@ -138,6 +138,8 @@ impl WebToolFailure {
             == WebFailure::Release(crate::core_proxy::ReleaseErrorCode::Storage).message()
         {
             "release-storage"
+        } else if self.message == WebFailure::UsageDenied.message() {
+            "usage_denied"
         } else if self.message == WebFailure::Unavailable.message() {
             "unavailable"
         } else if self.message == WebFailure::Busy.message() {
@@ -1425,6 +1427,7 @@ mod tests {
             WebFailure::Rejected,
             WebFailure::TooLarge,
             WebFailure::Invalid,
+            WebFailure::UsageDenied,
         ] {
             let set = WebToolSet::new(StubBackend::failing(failure));
             let err = set
@@ -1437,5 +1440,12 @@ mod tests {
             assert!(shown.starts_with("web_search failed. "), "{shown}");
             assert_eq!(shown, format!("web_search failed. {}", failure.message()));
         }
+    }
+
+    #[test]
+    fn a_usage_denied_failure_keeps_its_wire_code() {
+        let failure = WebToolFailure::from_web_failure("web_search", WebFailure::UsageDenied);
+        assert_eq!(failure.code(), "usage_denied");
+        assert_eq!(failure.message(), WebFailure::UsageDenied.message());
     }
 }

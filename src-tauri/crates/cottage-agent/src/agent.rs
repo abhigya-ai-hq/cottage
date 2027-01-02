@@ -60,6 +60,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::events::{
     PermissionPayload, RemoteReceiptSink, SessionEvents, CODE_RUN_FAILED, MESSAGE_RUN_FAILED,
+    MESSAGE_USAGE_DENIED,
 };
 use crate::gate::RemoteWriteGate;
 use crate::link::Link;
@@ -784,7 +785,14 @@ async fn forward(
 fn sanitise(event: AssistantMessageEvent) -> AssistantMessageEvent {
     match event {
         AssistantMessageEvent::Error { mut message } => {
-            message.error_message = Some(STREAM_FAILED.to_owned());
+            let preserved = if message.stop_reason == pi_ai::StopReason::Aborted {
+                STREAM_FAILED
+            } else if message.error_message.as_deref() == Some(MESSAGE_USAGE_DENIED) {
+                MESSAGE_USAGE_DENIED
+            } else {
+                STREAM_FAILED
+            };
+            message.error_message = Some(preserved.to_owned());
             if message.stop_reason != pi_ai::StopReason::Aborted {
                 message.stop_reason = pi_ai::StopReason::Error;
             }
@@ -1818,5 +1826,86 @@ mod tests {
             inbound.try_recv().is_err(),
             "a cancelled run sent a model.request"
         );
+    }
+
+    async fn remote_error_for(copy: &str) -> pi_ai::AssistantMessage {
+        let (outbound, mut inbound) = tokio::sync::mpsc::channel(8);
+        let (notifications, _queue) = tokio::sync::mpsc::channel(8);
+        let link = Arc::new(Link::new());
+        let bridge = ModelBridge::new(outbound, BridgeLimits::default());
+        link.attach(bridge.clone(), notifications);
+        let signal = Arc::new(RunSignal::default());
+        signal.prompt_accepted();
+        let provider = RemoteStreamFn::new(link, "session-1".to_owned(), signal);
+        let mut stream = provider.stream(
+            &fixed_model(),
+            Context {
+                messages: Vec::new(),
+            },
+            StreamOptions::default(),
+        );
+        let request = tokio::time::timeout(
+            std::time::Duration::from_secs(2),
+            inbound.recv(),
+        )
+        .await
+        .expect("the model request arrives")
+        .expect("a model request");
+        let stream_id = request["params"]["streamId"]
+            .as_str()
+            .expect("a stream id");
+        let event = serde_json::to_value(AssistantMessageEvent::Error {
+            message: pi_ai::AssistantMessage::failed(
+                &fixed_model(),
+                pi_ai::StopReason::Error,
+                copy,
+            ),
+        })
+        .expect("the error event serializes");
+        assert!(
+            bridge.handle(
+                crate::protocol::MODEL_EVENT,
+                &json!({ "streamId": stream_id, "event": event }),
+            ),
+            "the bridge accepts the provider event"
+        );
+        let message = match stream.next().await.expect("one terminal event") {
+            AssistantMessageEvent::Error { message } => message,
+            other => panic!("expected an error event, got {other:?}"),
+        };
+        assert!(stream.next().await.is_none(), "the stream did not close");
+        message
+    }
+
+    #[tokio::test]
+    async fn a_provider_usage_denial_survives_the_remote_bridge_as_fixed_copy() {
+        let message = remote_error_for(crate::events::MESSAGE_USAGE_DENIED).await;
+        assert_eq!(message.stop_reason, pi_ai::StopReason::Error);
+        assert_eq!(
+            message.error_message.as_deref(),
+            Some(crate::events::MESSAGE_USAGE_DENIED)
+        );
+        assert_ne!(message.error_message.as_deref(), Some(STREAM_FAILED));
+    }
+
+    #[tokio::test]
+    async fn auth_and_other_provider_errors_stay_generic_over_the_remote_bridge() {
+        for copy in [
+            "Sign in to use the agent.",
+            "The model service is busy. Try again in a moment.",
+            "upstream said something private",
+        ] {
+            let message = remote_error_for(copy).await;
+            assert_eq!(
+                message.error_message.as_deref(),
+                Some(STREAM_FAILED),
+                "{copy}"
+            );
+            assert_ne!(
+                message.error_message.as_deref(),
+                Some(crate::events::MESSAGE_USAGE_DENIED),
+                "{copy}"
+            );
+        }
     }
 }

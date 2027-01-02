@@ -1170,16 +1170,23 @@ fn forward_observed(
 
 /// Maps the daemon's internal failure codes to the app's stable error codes.
 ///
-/// The daemon names the cause (`run-failed`, `no-reply`); the app's failure
-/// copy is keyed by the runtime's own `agent-*` codes. An unclassified run
-/// failure and a reply that produced no text are both a stopped run to the
-/// person, matching the local runtime's error for an empty reply.
+/// The daemon names the cause (`run-failed`, `no-reply`, `usage-denied`); the
+/// app's failure copy is keyed by the runtime's own `agent-*` codes. An
+/// unclassified run failure and a reply that produced no text are both a
+/// stopped run to the person, matching the local runtime's error for an empty
+/// reply. A usage denial keeps its plan notice and must not become a sign-out.
 fn normalize_error_code(event: &mut Value) {
     let Some(code) = event.get("code").and_then(Value::as_str) else {
         return;
     };
-    if matches!(code, "run-failed" | "no-reply") {
-        event["code"] = Value::String("agent-run-failed".to_owned());
+    match code {
+        "run-failed" | "no-reply" => {
+            event["code"] = Value::String("agent-run-failed".to_owned());
+        }
+        "usage-denied" => {
+            event["code"] = Value::String(error::CODE_USAGE_DENIED.to_owned());
+        }
+        _ => {}
     }
 }
 
@@ -3036,6 +3043,42 @@ pub(crate) mod tests {
         let raw = emitter.take_raw();
         assert_eq!(raw.len(), 1);
         assert_eq!(raw[0].1["code"], "agent-provider-unavailable");
+    }
+
+    #[test]
+    fn a_daemon_usage_denial_reaches_the_app_as_a_plan_denial() {
+        let emitter = RecordingEmitter::new();
+        forward(
+            &emitter,
+            "host",
+            json!({
+                "type": "error",
+                "code": "usage-denied",
+                "message": error::MESSAGE_USAGE_DENIED,
+            }),
+        );
+        let raw = emitter.take_raw();
+        assert_eq!(raw.len(), 1);
+        assert_eq!(raw[0].1["code"], error::CODE_USAGE_DENIED);
+        assert_eq!(raw[0].1["message"], error::MESSAGE_USAGE_DENIED);
+        assert_ne!(raw[0].1["code"], "agent-run-failed");
+    }
+
+    #[test]
+    fn a_daemon_auth_failure_remains_a_stopped_run_for_the_app() {
+        let emitter = RecordingEmitter::new();
+        forward(
+            &emitter,
+            "host",
+            json!({
+                "type": "error",
+                "code": "run-failed",
+                "message": "the model stream failed",
+            }),
+        );
+        let raw = emitter.take_raw();
+        assert_eq!(raw.len(), 1);
+        assert_eq!(raw[0].1["code"], "agent-run-failed");
     }
 
     #[test]

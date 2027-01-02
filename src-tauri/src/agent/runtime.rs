@@ -4811,6 +4811,10 @@ mod tests {
                 error::CODE_SIGNED_OUT,
             ),
             (
+                crate::agent::provider::TRANSPORT_USAGE_DENIED,
+                error::CODE_USAGE_DENIED,
+            ),
+            (
                 crate::agent::provider::TRANSPORT_CONFIGURATION,
                 error::CODE_NOT_CONFIGURED,
             ),
@@ -4861,6 +4865,27 @@ mod tests {
             assert_eq!(errors.len(), 1, "{message}");
             assert_eq!(errors[0].code, code, "{message}");
         }
+    }
+
+    #[test]
+    fn a_usage_denied_model_is_not_reported_as_signed_out_or_unavailable() {
+        let (emitter, bridge) = bridge_and_emitter();
+        bridge.agent_event(&AgentEvent::AgentStart);
+        bridge.handle(&AgentSessionEvent::AgentEnd {
+            messages: vec![failed_message(
+                pi_ai::StopReason::Error,
+                crate::agent::provider::TRANSPORT_USAGE_DENIED,
+            )],
+            will_retry: false,
+        });
+
+        let errors = error_events(&emitter);
+        assert_eq!(errors.len(), 1);
+        assert_eq!(errors[0].code, error::CODE_USAGE_DENIED);
+        assert_eq!(errors[0].message, error::MESSAGE_USAGE_DENIED);
+        assert_ne!(errors[0].code, error::CODE_SIGNED_OUT);
+        assert_ne!(errors[0].code, error::CODE_PROVIDER);
+        assert_ne!(errors[0].code, error::CODE_RATE_LIMITED);
     }
 
     #[test]

@@ -183,6 +183,7 @@ pub const TRANSPORT_CANCELLED: &str = "The model request was cancelled.";
 pub const TRANSPORT_BODY: &str = "The sealed model service response could not be read.";
 pub const TRANSPORT_SIGNED_OUT: &str = crate::agent::error::MESSAGE_SIGNED_OUT;
 pub const TRANSPORT_RATE_LIMITED: &str = crate::agent::error::MESSAGE_RATE_LIMITED;
+pub const TRANSPORT_USAGE_DENIED: &str = crate::agent::error::MESSAGE_USAGE_DENIED;
 pub const TRANSPORT_PIN_CHANGED: &str = crate::agent::error::MESSAGE_PIN_CHANGED;
 pub const TRANSPORT_PIN_UNREADABLE: &str = crate::agent::error::MESSAGE_PIN_UNREADABLE;
 pub const TRANSPORT_PIN_UNWRITABLE: &str = crate::agent::error::MESSAGE_PIN_UNWRITABLE;
@@ -212,7 +213,9 @@ pub fn transport_copy(error: &CoreError) -> &'static str {
         CoreError::InvalidRequest(_) => TRANSPORT_CONFIGURATION,
         CoreError::Framing(_) => TRANSPORT_BODY,
         CoreError::Sealed { code, status } => match (code.as_str(), *status) {
-            ("unauthorized", _) | (_, 401) => TRANSPORT_SIGNED_OUT,
+            ("usage_denied", _) => TRANSPORT_USAGE_DENIED,
+            ("usage_sink_unavailable", _) => TRANSPORT_RATE_LIMITED,
+            ("entitlement_required" | "unauthorized", _) | (_, 401 | 402) => TRANSPORT_SIGNED_OUT,
             ("overloaded" | "upstream_unavailable" | "internal", _) => TRANSPORT_NETWORK,
             _ => TRANSPORT_BODY,
         },
@@ -1217,6 +1220,34 @@ mod tests {
         );
         assert_eq!(
             transport_copy(&CoreError::Sealed {
+                code: "usage_denied".to_string(),
+                status: 402
+            }),
+            TRANSPORT_USAGE_DENIED
+        );
+        assert_eq!(
+            transport_copy(&CoreError::Sealed {
+                code: "usage_sink_unavailable".to_string(),
+                status: 503
+            }),
+            TRANSPORT_RATE_LIMITED
+        );
+        assert_eq!(
+            transport_copy(&CoreError::Sealed {
+                code: "entitlement_required".to_string(),
+                status: 402
+            }),
+            TRANSPORT_SIGNED_OUT
+        );
+        assert_eq!(
+            transport_copy(&CoreError::Sealed {
+                code: "unknown_auth".to_string(),
+                status: 402
+            }),
+            TRANSPORT_SIGNED_OUT
+        );
+        assert_eq!(
+            transport_copy(&CoreError::Sealed {
                 code: "overloaded".to_string(),
                 status: 503
             }),
@@ -1885,6 +1916,27 @@ mod tests {
                 .await
                 .expect("status reaches the transport");
             assert_eq!(reply.status, status);
+        }
+    }
+
+    #[tokio::test]
+    async fn sealed_chat_preserves_usage_and_auth_errors_distinctly() {
+        for (code, status, expected) in [
+            ("usage_denied", 402, TRANSPORT_USAGE_DENIED),
+            ("usage_sink_unavailable", 503, TRANSPORT_RATE_LIMITED),
+            ("entitlement_required", 402, TRANSPORT_SIGNED_OUT),
+            ("unauthorized", 401, TRANSPORT_SIGNED_OUT),
+        ] {
+            let core = Arc::new(crate::core_proxy::test_support::MockCore::new());
+            core.script_sealed_error(code, status);
+            let transport = CottageTransport::new(Arc::new(mock_post(core.clone())));
+            let error = transport
+                .post(request(), CancellationToken::new())
+                .await
+                .err()
+                .expect("sealed error reaches the chat transport");
+            assert_eq!(error, expected, "{code}");
+            assert_eq!(core.calls().len(), 1, "{code}");
         }
     }
 

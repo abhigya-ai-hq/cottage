@@ -71,6 +71,7 @@ pub enum WebFailure {
     Limit,
     NotAllowed,
     Invalid,
+    UsageDenied,
 }
 
 impl WebFailure {
@@ -89,6 +90,7 @@ impl WebFailure {
             Self::Limit => LIMIT_MESSAGE,
             Self::NotAllowed => NOT_ALLOWED_MESSAGE,
             Self::Invalid => "The web request was not valid.",
+            Self::UsageDenied => "Your plan does not include access to web search.",
         }
     }
 
@@ -106,6 +108,7 @@ impl WebFailure {
             "invalid" => Self::Invalid,
             "limit" => Self::Limit,
             "not_allowed" => Self::NotAllowed,
+            "usage_denied" => Self::UsageDenied,
             _ => return None,
         })
     }
@@ -1598,6 +1601,7 @@ mod tests {
         for (kind, code, expected) in [
             ("search", "limit", WebFailure::Limit),
             ("open", "not_allowed", WebFailure::NotAllowed),
+            ("search", "usage_denied", WebFailure::UsageDenied),
         ] {
             let validating = tokio::spawn({
                 let backend = RemoteWebBackend::new(Arc::clone(&link), "session-1".to_owned());
