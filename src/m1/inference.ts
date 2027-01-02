@@ -5,6 +5,7 @@ import {
   PayloadTooLargeError,
   ProtocolError,
   ReleaseTrustError,
+  SealedCoreError,
   MAX_BODY_BYTES,
   connectCoreProxy,
   type CoreProxyConnection,
@@ -78,6 +79,7 @@ export type ChatFailureCategory =
   | "protocol"
   | "unauthenticated"
   | "entitlement"
+  | "usage"
   | "auth_unavailable"
   | "digest"
   | "aborted"
@@ -94,6 +96,8 @@ export class ChatFailure extends Error {
   readonly releaseError?: ReleaseErrorCode;
   /** Verification failure report carrying `verified_facts.release_error`. */
   readonly releaseReport?: VerificationReportJSON;
+  /** Sealed protocol code when the core proxy rejected the request. */
+  readonly code?: string;
 
   constructor(
     category: ChatFailureCategory,
@@ -101,7 +105,8 @@ export class ChatFailure extends Error {
     status?: number,
     digest?: DigestPinFailure,
     releaseError?: ReleaseErrorCode,
-    releaseReport?: VerificationReportJSON
+    releaseReport?: VerificationReportJSON,
+    code?: string
   ) {
     super(message);
     this.name = "ChatFailure";
@@ -110,6 +115,7 @@ export class ChatFailure extends Error {
     if (digest !== undefined) this.digest = digest;
     if (releaseError !== undefined) this.releaseError = releaseError;
     if (releaseReport !== undefined) this.releaseReport = releaseReport;
+    if (code !== undefined) this.code = code;
   }
 }
 
@@ -326,6 +332,129 @@ function modelListFailure(status: number): ChatFailure {
   return new ChatFailure("http", `model list answered HTTP ${status}`, status);
 }
 
+/**
+ * Maps a sealed core-proxy error into the UI's chat categories. Usage denials
+ * keep their own category so they never look like a lost account; a missing
+ * usage sink is a retryable service-unavailable state, not an auth failure.
+ */
+function sealedFailure(error: SealedCoreError): ChatFailure {
+  const code = error.code;
+  switch (code) {
+    case "usage_denied":
+      return new ChatFailure(
+        "usage",
+        "usage is not allowed",
+        402,
+        undefined,
+        undefined,
+        undefined,
+        code
+      );
+    case "usage_sink_unavailable":
+      return new ChatFailure(
+        "busy",
+        "the service is temporarily unavailable",
+        503,
+        undefined,
+        undefined,
+        undefined,
+        code
+      );
+    case "entitlement_required":
+      return new ChatFailure(
+        "entitlement",
+        "the account is not entitled",
+        402,
+        undefined,
+        undefined,
+        undefined,
+        code
+      );
+    case "unauthorized":
+      return new ChatFailure(
+        "unauthenticated",
+        "the session is not authenticated",
+        401,
+        undefined,
+        undefined,
+        undefined,
+        code
+      );
+    case "overloaded":
+      return new ChatFailure(
+        "auth_unavailable",
+        "authentication is unavailable",
+        503,
+        undefined,
+        undefined,
+        undefined,
+        code
+      );
+    default: {
+      const status = error.status;
+      if (status === 401) {
+        return new ChatFailure(
+          "unauthenticated",
+          "the session is not authenticated",
+          401,
+          undefined,
+          undefined,
+          undefined,
+          code
+        );
+      }
+      if (status === 402) {
+        return new ChatFailure(
+          "entitlement",
+          "the account is not entitled",
+          402,
+          undefined,
+          undefined,
+          undefined,
+          code
+        );
+      }
+      if (status === 429) {
+        return new ChatFailure(
+          "busy",
+          "the model service is busy",
+          429,
+          undefined,
+          undefined,
+          undefined,
+          code
+        );
+      }
+      if (status === 503) {
+        return new ChatFailure(
+          "busy",
+          "the service is temporarily unavailable",
+          503,
+          undefined,
+          undefined,
+          undefined,
+          code
+        );
+      }
+      return new ChatFailure(
+        "http",
+        `chat completion answered HTTP ${status}`,
+        status,
+        undefined,
+        undefined,
+        undefined,
+        code
+      );
+    }
+  }
+}
+
+function isUnauthorizedFailure(error: unknown): boolean {
+  return (
+    error instanceof ChatFailure && error.category === "unauthenticated" && error.status === 401
+  );
+}
+
 function abortFailure(signal: AbortSignal | undefined): ChatFailure | null {
   if (!signal?.aborted) return null;
 
@@ -349,6 +478,7 @@ function chatFailureFrom(error: unknown, signal?: AbortSignal): ChatFailure {
     return new ChatFailure("digest", error.message, undefined, error.digest);
   }
   if (error instanceof ChatFailure) return error;
+  if (error instanceof SealedCoreError) return sealedFailure(error);
   if (error instanceof SseProtocolError) return new ChatFailure("protocol", error.message);
 
   if (error instanceof ReleaseTrustError) {
@@ -507,9 +637,17 @@ export async function sendM1Chat(
       }
     };
 
-    let response = await attempt(await obtainToken(getToken, false));
+    let retried = false;
+    let response: Response;
+    try {
+      response = await attempt(await obtainToken(getToken, false));
+    } catch (error) {
+      if (!isUnauthorizedFailure(error)) throw error;
+      retried = true;
+      response = await attempt(await obtainToken(getToken, true));
+    }
 
-    if (response.status === 401) {
+    if (!retried && response.status === 401) {
       // Drop the rejected response body, then re-mint and retry the same body.
       await response.body?.cancel().catch(() => {});
       response = await attempt(await obtainToken(getToken, true));
@@ -751,9 +889,20 @@ async function streamUnderDeadline(
 
   onRequestStarted?.();
 
-  let response = await attempt(firstToken);
+  let retried = false;
+  let response: Response;
+  try {
+    response = await attempt(firstToken);
+  } catch (error) {
+    if (!isUnauthorizedFailure(error)) throw error;
+    throwIfAborted(live);
+    retried = true;
+    const forcedToken = await obtainToken(getToken, true);
+    throwIfAborted(live);
+    response = await attempt(forcedToken);
+  }
 
-  if (response.status === 401) {
+  if (!retried && response.status === 401) {
     // Drop the rejected response body, then re-mint and retry the same body.
     await response.body?.cancel().catch(() => {});
     throwIfAborted(live);
@@ -914,9 +1063,17 @@ export async function fetchM1Models(
       }
     };
 
-    let response = await attempt(await obtainToken(getToken, false));
+    let retried = false;
+    let response: Response;
+    try {
+      response = await attempt(await obtainToken(getToken, false));
+    } catch (error) {
+      if (!isUnauthorizedFailure(error)) throw error;
+      retried = true;
+      response = await attempt(await obtainToken(getToken, true));
+    }
 
-    if (response.status === 401) {
+    if (!retried && response.status === 401) {
       // Drop the rejected response body, then re-mint and retry the same body.
       await response.body?.cancel().catch(() => {});
       response = await attempt(await obtainToken(getToken, true));

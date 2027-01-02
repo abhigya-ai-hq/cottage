@@ -103,7 +103,14 @@ export type ReadAloudState = "idle" | "speaking";
  * {@link ReadAloudState} because "stopped" and "nothing to read" both end in
  * `idle` and only the announcement can tell them apart.
  */
-export type ReadAloudStatus = "idle" | "started" | "stopped" | "failed" | "empty";
+export type ReadAloudStatus =
+  | "idle"
+  | "started"
+  | "stopped"
+  | "failed"
+  | "empty"
+  | "plan-required"
+  | "unavailable";
 
 /** The stored engine choice, as `preferences.ts` keeps it. */
 export type ReadAloudEngineChoice = M1ReadAloudEngine;
@@ -1071,7 +1078,41 @@ export function createReadAloud(
     cached = null;
   };
 
-  const fail = (next: Extract<ReadAloudStatus, "failed" | "empty">): void => {
+  const speechFailureStatus = (
+    error: unknown
+  ): Extract<ReadAloudStatus, "plan-required" | "unavailable"> | null => {
+    const message =
+      typeof error === "string"
+        ? error
+        : error instanceof Error
+          ? error.message
+          : typeof error === "object" &&
+              error !== null &&
+              typeof (error as { message?: unknown }).message === "string"
+            ? (error as { message: string }).message
+            : "";
+    const lower = message.toLowerCase();
+    if (
+      lower.includes("usage_denied") ||
+      lower.includes("plan_required") ||
+      lower.includes("plan-required") ||
+      lower.includes("entitlement_required")
+    ) {
+      return "plan-required";
+    }
+    if (
+      lower.includes("usage_sink_unavailable") ||
+      lower.includes("tts-unavailable") ||
+      lower.includes("unavailable")
+    ) {
+      return "unavailable";
+    }
+    return null;
+  };
+
+  const fail = (
+    next: Extract<ReadAloudStatus, "failed" | "empty" | "plan-required" | "unavailable">
+  ): void => {
     run += 1;
     silence();
     reset();
@@ -1138,7 +1179,8 @@ export function createReadAloud(
         emit();
         return;
       }
-      fail("failed");
+      const denied = speechFailureStatus(event.error);
+      fail(denied ?? "failed");
     };
 
     try {
@@ -1187,7 +1229,8 @@ export function createReadAloud(
         emit();
         return;
       }
-      fail("failed");
+      const denied = speechFailureStatus(event.error);
+      fail(denied ?? "failed");
     };
     utterances.forEach((utterance, index) => {
       utterance.onend = null;
@@ -1303,8 +1346,10 @@ export function createReadAloud(
       () => {
         if (current === run) finish();
       },
-      () => {
-        if (current === run) fail("failed");
+      (error: unknown) => {
+        if (current !== run) return;
+        const denied = speechFailureStatus(error);
+        fail(denied ?? "failed");
       }
     );
   };
@@ -1813,6 +1858,10 @@ export function readAloudAnnouncement(
       : `Reading this message aloud: “${snapshot.reading}”`;
   }
   if (snapshot.status === "stopped") return "Stopped reading.";
+  if (snapshot.status === "plan-required") return "Voice comes with Pro.";
+  if (snapshot.status === "unavailable") {
+    return "Cottage couldn't read this message aloud right now. Try again.";
+  }
   if (snapshot.status === "empty") return "There is nothing in this message to read aloud.";
   if (snapshot.status !== "failed") return "";
   if (snapshot.availability === "unsupported") {

@@ -157,6 +157,29 @@ describe("nativeTtsSynth", () => {
     expect(error).toBe("tts-too-long");
   });
 
+  test("maps sealed usage denials and sink outages from the native engine", async () => {
+    for (const [raw, expected] of [
+      ["usage_denied", "tts-plan-required"],
+      ["entitlement_required", "tts-plan-required"],
+      ["usage_sink_unavailable", "tts-unavailable"]
+    ] as const) {
+      const { invoke } = recorder({
+        handler: async () => {
+          throw raw;
+        }
+      });
+      const synth = nativeTtsSynth({ android: () => true, invoke })!;
+      const value = utterance(synth);
+      let error: string | undefined;
+      value.onerror = (event) => {
+        error = event.error;
+      };
+      synth.speak(value);
+      await flush();
+      expect(error).toBe(expected);
+    }
+  });
+
   test("waits for a stop before it starts the next utterance", async () => {
     const stop = deferred<void>();
     const { invoke, calls } = recorder({

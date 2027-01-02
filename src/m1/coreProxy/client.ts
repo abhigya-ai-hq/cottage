@@ -25,7 +25,10 @@ import {
   NetworkError,
   PayloadTooLargeError,
   ProtocolError,
-  ReleaseTrustError
+  ReleaseTrustError,
+  SEALED_ERROR_CODES,
+  SealedCoreError,
+  type SealedErrorCode
 } from "./errors";
 import {
   deriveSessionKeys,
@@ -195,18 +198,11 @@ type ResponseHead = {
   readonly headers: Record<string, string>;
 };
 
-const SEALED_ERROR_CODES = new Set([
-  "bad_request",
-  "unauthorized",
-  "payload_too_large",
-  "replayed",
-  "overloaded",
-  "stale_request",
-  "upstream_unavailable",
-  "internal"
-]);
+const ALLOWED_SEALED_ERROR_CODES = new Set<string>(SEALED_ERROR_CODES);
 
-function parseSealedError(text: string): { readonly code: string; readonly status: number } | null {
+function parseSealedError(
+  text: string
+): { readonly code: SealedErrorCode; readonly status: number } | null {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
@@ -221,7 +217,7 @@ function parseSealedError(text: string): { readonly code: string; readonly statu
   const body = error as Record<string, unknown>;
   if (
     typeof body.code !== "string" ||
-    !SEALED_ERROR_CODES.has(body.code) ||
+    !ALLOWED_SEALED_ERROR_CODES.has(body.code) ||
     typeof body.message !== "string" ||
     typeof body.status !== "number" ||
     !Number.isInteger(body.status) ||
@@ -230,13 +226,13 @@ function parseSealedError(text: string): { readonly code: string; readonly statu
   ) {
     return null;
   }
-  return { code: body.code, status: body.status };
+  return { code: body.code as SealedErrorCode, status: body.status };
 }
 
 function parseResponseHead(
   text: string,
   allowSealedError: boolean
-): ResponseHead | { readonly sealed: { readonly code: string; readonly status: number } } {
+): ResponseHead | { readonly sealed: { readonly code: SealedErrorCode; readonly status: number } } {
   if (allowSealedError) {
     const error = parseSealedError(text);
     if (error !== null) return { sealed: error };
@@ -787,9 +783,9 @@ export class CoreProxyClient {
     }
     if ("sealed" in parsed) {
       await frameReader.cancel();
-      // Pre-upstream sealed errors keep their protocol status so existing
-      // status handling maps them to the same UI categories.
-      return new Response(null, { status: parsed.sealed.status });
+      // Pre-upstream sealed errors keep both the protocol status and code on a
+      // typed error so callers can map usage denials apart from auth failures.
+      throw new SealedCoreError(parsed.sealed.code, parsed.sealed.status);
     }
 
     if (parsed.status === 204 || parsed.status === 205 || parsed.status === 304) {

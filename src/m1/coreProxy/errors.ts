@@ -62,6 +62,55 @@ export class ProtocolError extends Error {
   }
 }
 
+export const SEALED_ERROR_CODES = [
+  "bad_request",
+  "unauthorized",
+  "payload_too_large",
+  "replayed",
+  "overloaded",
+  "stale_request",
+  "upstream_unavailable",
+  "internal",
+  "entitlement_required",
+  "usage_denied",
+  "usage_sink_unavailable"
+] as const;
+
+export type SealedErrorCode = (typeof SEALED_ERROR_CODES)[number];
+
+const DEFAULT_SEALED_MESSAGE: Readonly<Record<SealedErrorCode, string>> = {
+  bad_request: "the request was rejected by the core proxy",
+  unauthorized: "the session is not authenticated",
+  payload_too_large: "the request exceeded the core proxy size limit",
+  replayed: "the request was already processed",
+  overloaded: "the service is temporarily unavailable",
+  stale_request: "the request expired before it was processed",
+  upstream_unavailable: "the model service is unavailable",
+  internal: "the core proxy could not complete the request",
+  entitlement_required: "the account is not entitled",
+  usage_denied: "usage is not allowed",
+  usage_sink_unavailable: "the service is temporarily unavailable"
+};
+
+/**
+ * A sealed pre-upstream error from the core proxy. The protocol code stays on
+ * the error so callers can distinguish a denied usage request from an auth or
+ * entitlement failure without inspecting a bare HTTP status.
+ */
+export class SealedCoreError extends Error {
+  readonly code: SealedErrorCode;
+  readonly status: number;
+
+  constructor(code: SealedErrorCode, status: number) {
+    super(DEFAULT_SEALED_MESSAGE[code]);
+    this.name = "SealedCoreError";
+    this.code = code;
+    this.status = status;
+  }
+}
+
+export { SealedCoreError as SealedError };
+
 /** A request body or sealed envelope exceeds the core's size limits (HTTP 413). */
 export class PayloadTooLargeError extends ProtocolError {
   readonly code = "payload_too_large";
