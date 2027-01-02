@@ -423,14 +423,6 @@ export function M1CommandPalette({
     };
   }, [initialQuery, open]);
 
-  // The palette mounts only after presence catches up with `open`, so a first
-  // open has no combobox when `open` changes. Move focus once it exists;
-  // otherwise typing, the arrow keys, and Escape all go to the app behind it.
-  useEffect(() => {
-    if (!open || !mounted) return;
-    inputRef.current?.focus();
-  }, [mounted, open]);
-
   // The scroll lock lives only while the palette is open: a scrollbar that
   // reappears under it would be a layout shift behind the scrim.
   useEffect(() => {
@@ -460,9 +452,24 @@ export function M1CommandPalette({
     // Closing restored focus to the trigger. When there was no trigger to
     // restore, focus is still on the input that is now unreachable, so drop it
     // to the page instead of leaving a ghost focused.
-    const active = document.activeElement;
-    if (active instanceof HTMLElement && root.contains(active)) active.blur();
+    const active = typeof document === "undefined" ? null : document.activeElement;
+    if (
+      typeof HTMLElement !== "undefined" &&
+      active instanceof HTMLElement &&
+      root.contains(active)
+    ) {
+      active.blur();
+    }
   }, [open]);
+
+  // The palette mounts only after presence catches up with `open`, so a first
+  // open has no combobox when `open` changes. Move focus once it exists, after
+  // the inert effect above has made a reopening palette reachable; otherwise
+  // typing, the arrow keys, and Escape all go to the app behind it.
+  useEffect(() => {
+    if (!open || !mounted) return;
+    inputRef.current?.focus();
+  }, [mounted, open]);
 
   useEffect(() => {
     setSelectedIndex((current) => Math.min(current, Math.max(0, rows.length - 1)));

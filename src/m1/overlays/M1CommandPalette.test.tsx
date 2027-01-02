@@ -685,6 +685,45 @@ test("focuses the combobox when opened from closed", () => {
   root.unmount();
 });
 
+test("restores focus when reopened during exit", () => {
+  const focused: string[] = [];
+  const inert = new Set<string>();
+  const rootNode = {
+    setAttribute: (name: string) => inert.add(name),
+    removeAttribute: (name: string) => inert.delete(name),
+    contains: () => false
+  };
+  let root!: ReactTestRenderer;
+  act(() => {
+    root = create(paletteElement({ open: true }), {
+      createNodeMock: (element) => {
+        if (element.props["data-m1-portal"] !== undefined) {
+          return rootNode as unknown as HTMLElement;
+        }
+        if (element.type === "input") {
+          return {
+            focus: () => focused.push(inert.has("inert") ? "blocked" : "input")
+          } as unknown as HTMLElement;
+        }
+        return null;
+      }
+    });
+  });
+  focused.length = 0;
+
+  act(() => {
+    root.update(paletteElement({ open: false }));
+  });
+  expect(inert.has("inert")).toBe(true);
+
+  act(() => {
+    root.update(paletteElement({ open: true }));
+  });
+  expect(focused).toEqual(["input"]);
+  expect(inert.has("inert")).toBe(false);
+  root.unmount();
+});
+
 test("holds a closing frame then unmounts", async () => {
   const root = renderPalette();
   expect(root.toJSON()).not.toBeNull();
