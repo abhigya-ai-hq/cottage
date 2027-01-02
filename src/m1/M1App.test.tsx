@@ -76,7 +76,6 @@ import { isAddDeviceAvailable } from "./link/addDeviceEntry";
 import {
   formatLinkCode,
   deriveLinkKeyV2,
-  linkJoinProof,
   linkKeyConfirm,
   linkPresenterConfirm,
   prepareLinkSecretV2,
@@ -552,6 +551,7 @@ async function renderReadyDevice(options: {
   readonly values: AccountSecretKeyValueStore;
   readonly secret: Uint8Array;
   readonly linkClient: LinkClient;
+  readonly linkScanCapable?: boolean;
 }): Promise<{
   readonly root: ReactTestRenderer;
   readonly device: ReturnType<typeof deviceEvolu>;
@@ -571,7 +571,7 @@ async function renderReadyDevice(options: {
     relayWsUrl: "ws://127.0.0.1:4400/",
     relayConfigError: null,
     createLinkClient: () => options.linkClient,
-    linkScanCapable: false,
+    linkScanCapable: options.linkScanCapable ?? false,
     acquireRuntime: async (appOwner) => {
       acquired.push(appOwner.id);
       return { runtime: fakeRuntime(device.evolu), release: () => {} };
@@ -593,13 +593,6 @@ async function openHosts(root: ReactTestRenderer): Promise<void> {
 }
 
 async function enterLinkCode(root: ReactTestRenderer, code: string): Promise<void> {
-  const typeSwitch = buttonContaining(root, "Type the code instead");
-  if (typeSwitch !== undefined) {
-    await act(async () => {
-      typeSwitch.props.onClick();
-    });
-    await flush(10);
-  }
   const input = root.root
     .findAllByType("input")
     .find((node) => node.props.autoComplete === "one-time-code");
@@ -607,39 +600,7 @@ async function enterLinkCode(root: ReactTestRenderer, code: string): Promise<voi
   await act(async () => {
     input.props.onChange({ target: { value: code } });
   });
-  const form = root.root
-    .findAllByType("form")
-    .find((node) =>
-      node.findAllByType("input").some((child) => child.props.autoComplete === "one-time-code")
-    );
-  if (form === undefined) throw new Error("the link code form was not found");
-  await act(async () => {
-    form.props.onSubmit({ preventDefault() {} });
-  });
   await flush(20);
-}
-
-async function joinAsScanner(
-  relay: LinkRelayHarness,
-  mode: "qr" | "code",
-  token?: Uint8Array
-): Promise<void> {
-  const presenterPub = relay.initiatorPub;
-  if (presenterPub === null) throw new Error("create the session first");
-  const secret = new Uint8Array(32).fill(81);
-  const scannerPub = x25519.getPublicKey(secret);
-  const key = deriveLinkKeyV2({
-    secret,
-    peerPublic: presenterPub,
-    sessionId: relay.sessionId,
-    mode,
-    ...(token === undefined ? {} : { token })
-  });
-  await relay.join(relay.sessionId, scannerPub, {
-    mode,
-    ...(token === undefined ? {} : { proof: linkJoinProof(token, relay.sessionId, scannerPub) }),
-    keyConfirm: linkKeyConfirm(key, relay.sessionId, presenterPub, scannerPub)
-  });
 }
 
 function text(tree: ReactTestRenderer): string {
@@ -915,6 +876,7 @@ class AppLinkClient implements LinkClient {
   waitCalls = 0;
   waitSignals: (AbortSignal | undefined)[] = [];
   waitGate: Promise<void> | null = null;
+  completedGate: Promise<void> | null = null;
   joins = 0;
   sent = 0;
 
@@ -942,6 +904,7 @@ class AppLinkClient implements LinkClient {
     this.waitCalls += 1;
     this.waitSignals.push(input.signal);
     if (this.waitGate !== null) await this.waitGate;
+    if (this.waitCalls > 1 && this.completedGate !== null) await this.completedGate;
     if (input.signal?.aborted) throw new LinkClientError("aborted");
     const initiatorPub = this.createdInitiatorPub;
     if (initiatorPub === null) throw new Error("create first");
@@ -3306,13 +3269,11 @@ test("a linked Account Secret reaches the owner-ready state with a quiet account
 
   expect(text(root)).toContain("Start using Cottage");
   const gate = deferred();
+  const completed = deferred();
   client.waitGate = gate.promise;
+  client.completedGate = completed.promise;
   await act(async () => {
     buttonContaining(root, "Link this device")?.props.onClick();
-  });
-  await flush(20);
-  await act(async () => {
-    buttonContaining(root, "Show QR code")?.props.onClick();
   });
   await flush(40);
 
@@ -3334,10 +3295,13 @@ test("a linked Account Secret reaches the owner-ready state with a quiet account
   expect(
     visibleText(root.root.findByProps({ "data-testid": "m1-link-words" })).split(" ")
   ).toHaveLength(5);
+  expect(buttonContaining(root, "They match")).toBeUndefined();
 
-  await act(async () => {
-    buttonContaining(root, "They match")?.props.onClick();
-  });
+  completed.resolve();
+  await pollUntil(
+    () => acquired.includes(createM1Owner(LINKED_SECRET).id),
+    "the new device to acquire the linked runtime automatically"
+  );
   await flush(150);
 
   expect(acquired).toEqual([createM1Owner(LINKED_SECRET).id]);
@@ -3394,10 +3358,6 @@ test("a late link wait after sign-out cannot write an Account Secret", async () 
     buttonContaining(root, "Link this device")?.props.onClick();
   });
   await flush(20);
-  await act(async () => {
-    buttonContaining(root, "Show QR code")?.props.onClick();
-  });
-  await flush(20);
   expect(client.creates).toBe(1);
   expect(text(root)).toContain(QR_REVEAL_WARNING);
 
@@ -3416,7 +3376,7 @@ test("a late link wait after sign-out cannot write an Account Secret", async () 
   root.unmount();
 });
 
-test("the new-device screen honours the linkScanCapable seam", async () => {
+test("the new-device screen always presents and the current-device seam chooses scan or type", async () => {
   const renderOnboarding = async (linkScanCapable: boolean) => {
     const values = createMemoryAccountSecretKeyValueStore();
     const root = await renderM1App({
@@ -3444,23 +3404,74 @@ test("the new-device screen honours the linkScanCapable seam", async () => {
     return root;
   };
 
-  const scan = await renderOnboarding(true);
-  try {
-    expect(screenText(scan)).toContain(pairInstructions({ role: "new", mode: "scan" }).line);
-    const scanButtons = scan.root.findAllByType("button").map((node) => visibleText(node));
-    expect(scanButtons).toContain("Show QR code instead");
-    expect(scanButtons).not.toContain("Show QR code");
-  } finally {
-    scan.unmount();
+  for (const linkScanCapable of [true, false]) {
+    const newDevice = await renderOnboarding(linkScanCapable);
+    try {
+      expect(screenText(newDevice)).toContain(
+        pairInstructions({ role: "new", mode: "present" }).line
+      );
+      expect(screenText(newDevice)).toContain(QR_REVEAL_WARNING);
+      const buttons = newDevice.root.findAllByType("button").map((node) => visibleText(node));
+      expect(buttons).not.toContain("Show QR code");
+      expect(buttons).not.toContain("Show QR code instead");
+      expect(buttons).not.toContain("Enter code instead");
+    } finally {
+      newDevice.unmount();
+    }
   }
 
-  const present = await renderOnboarding(false);
+  const renderCurrentDevice = async (linkScanCapable: boolean) => {
+    const values = createMemoryAccountSecretKeyValueStore();
+    const secret = fixedBytes(211);
+    await createAccountSecretStore(values, "user-a").save(recordFor("user-a", secret));
+    const { root } = await renderReadyDevice({
+      userId: "user-a",
+      values,
+      secret,
+      linkClient: new LinkRelayHarness(),
+      linkScanCapable
+    });
+    await openHosts(root);
+    const action = await waitFor(
+      () => buttonContaining(root, "Link a device"),
+      "the Link a device action"
+    );
+    await act(async () => {
+      action.props.onClick({ currentTarget: null });
+    });
+    await flush(10);
+    return root;
+  };
+
+  const desktop = await renderCurrentDevice(false);
   try {
-    expect(screenText(present)).toContain(pairInstructions({ role: "new", mode: "present" }).line);
-    expect(screenText(present)).toContain(QR_REVEAL_WARNING);
-    expect(buttonContaining(present, "Show QR code")).toBeUndefined();
+    expect(screenText(desktop)).toContain(
+      pairInstructions({ role: "existing", mode: "type" }).line
+    );
+    expect(
+      desktop.root
+        .findAllByType("input")
+        .some((node) => node.props.autoComplete === "one-time-code")
+    ).toBe(true);
+    expect(buttonContaining(desktop, "Enter code instead")).toBeUndefined();
+    expect(buttonContaining(desktop, "Scan QR code instead")).toBeUndefined();
   } finally {
-    present.unmount();
+    desktop.unmount();
+  }
+
+  const phone = await renderCurrentDevice(true);
+  try {
+    expect(screenText(phone)).toContain(pairInstructions({ role: "existing", mode: "scan" }).line);
+    expect(buttonContaining(phone, "Enter code instead")).toBeDefined();
+    expect(buttonContaining(phone, "Scan QR code instead")).toBeUndefined();
+    await act(async () => {
+      buttonContaining(phone, "Enter code instead")?.props.onClick();
+    });
+    await flush(10);
+    expect(screenText(phone)).toContain(pairInstructions({ role: "existing", mode: "type" }).line);
+    expect(buttonContaining(phone, "Scan QR code instead")).toBeDefined();
+  } finally {
+    phone.unmount();
   }
 });
 
@@ -3495,9 +3506,7 @@ test("the account menu opens the approving device screen and returns focus on cl
     expect(overlay.props.role).toBe("dialog");
     expect(overlay.props["aria-modal"]).toBe("true");
     expect(overlay.props["aria-labelledby"]).toBe("m1-add-device-title");
-    expect(screenText(root)).toContain(
-      pairInstructions({ role: "existing", mode: "present" }).line
-    );
+    expect(screenText(root)).toContain(pairInstructions({ role: "existing", mode: "type" }).line);
     // Hosts stays mounted behind the overlay, so the row that opened it is
     // still the focus target when the overlay closes.
     expect(root.root.findAllByProps({ "data-testid": "m1-hosts-page" })).toHaveLength(1);
@@ -3600,10 +3609,6 @@ test("an approving device links a new device that registers its credential", asy
     await act(async () => {
       linkButton.props.onClick();
     });
-    await flush(20);
-    await act(async () => {
-      buttonContaining(rootNew, "Show QR code")?.props.onClick();
-    });
     await pollUntil(() => relay.code !== null, "the new device link session");
 
     await openHosts(approver.root);
@@ -3631,14 +3636,12 @@ test("an approving device links a new device that registers its credential", asy
     await flush(30);
     expect(relay.secrets).toBe(1);
     expect(screenText(approver.root)).toContain("Linked.");
+    expect(buttonContaining(rootNew, "They match")).toBeUndefined();
 
-    const keep = await waitFor(
-      () => buttonContaining(rootNew, "They match"),
-      "the new device keep button"
+    await pollUntil(
+      () => acquiredNew.length === 1,
+      "the new device to store the Account Secret automatically"
     );
-    await act(async () => {
-      keep.props.onClick();
-    });
     await flush(120);
 
     expect(acquiredNew).toEqual([createM1Owner(approvingSecret).id]);
@@ -3714,10 +3717,6 @@ test("a corrupted presenter confirmation fails closed on the new device and regi
     await act(async () => {
       linkButton.props.onClick();
     });
-    await flush(20);
-    await act(async () => {
-      buttonContaining(rootNew, "Show QR code")?.props.onClick();
-    });
     await pollUntil(() => relay.code !== null, "the new device link session");
 
     await openHosts(approver.root);
@@ -3773,21 +3772,29 @@ test("cancelling the approving screen sends nothing and keeps no partial state",
   });
 
   try {
+    const presenterSecret = fixedBytes(88);
+    const presenterPub = x25519.getPublicKey(presenterSecret);
+    await relay.createSession({ initiatorPub: presenterPub, code: "246810" });
     await openHosts(root);
     await act(async () => {
       buttonContaining(root, "Link a device")?.props.onClick({ currentTarget: null });
     });
     await flush(10);
-    await act(async () => {
-      buttonContaining(root, "Show QR code")?.props.onClick();
-    });
-    await pollUntil(() => relay.code !== null, "the approving link session");
-    await act(async () => {
-      await joinAsScanner(relay, "code");
-    });
+    await enterLinkCode(root, relay.code!);
     await flush(30);
-
     expect(relay.joins).toBe(1);
+    expect(relay.joinerPub).not.toBeNull();
+    const key = deriveLinkKeyV2({
+      secret: presenterSecret,
+      peerPublic: relay.joinerPub!,
+      sessionId: relay.sessionId,
+      mode: "code"
+    });
+    await relay.confirmPresenter(
+      relay.sessionId,
+      linkPresenterConfirm(key, relay.sessionId, presenterPub, relay.joinerPub!)
+    );
+    await flush(30);
     expect(screenText(root)).toContain("Do these words match?");
     expect(relay.secrets).toBe(0);
 
@@ -3809,9 +3816,7 @@ test("cancelling the approving screen sends nothing and keeps no partial state",
       buttonContaining(root, "Link a device")?.props.onClick({ currentTarget: null });
     });
     await flush(10);
-    expect(screenText(root)).toContain(
-      pairInstructions({ role: "existing", mode: "present" }).line
-    );
+    expect(screenText(root)).toContain(pairInstructions({ role: "existing", mode: "type" }).line);
     expect(screenText(root)).not.toContain("Do these words match?");
   } finally {
     root.unmount();
@@ -6313,10 +6318,6 @@ test("completing a relink from the removed view clears the removed screen and ac
     await act(async () => {
       rootNew!.root.findByProps({ "data-testid": "m1-removed-confirm-button" }).props.onClick();
     });
-    await flush(20);
-    await act(async () => {
-      buttonContaining(rootNew!, "Show QR code")?.props.onClick();
-    });
     await pollUntil(() => relay.code !== null, "the relink session");
 
     await enterLinkCode(approver.root, relay.code!);
@@ -6326,13 +6327,11 @@ test("completing a relink from the removed view clears the removed screen and ac
     });
     await flush(30);
     expect(relay.secrets).toBe(1);
-    const keep = await waitFor(
-      () => buttonContaining(rootNew!, "They match"),
-      "the relinked device keep button"
+    expect(buttonContaining(rootNew!, "They match")).toBeUndefined();
+    await pollUntil(
+      () => rootNew!.root.findAllByProps({ "data-testid": "m1-removed-device" }).length === 0,
+      "the relinked device to store the Account Secret automatically"
     );
-    await act(async () => {
-      keep.props.onClick();
-    });
     await flush(150);
 
     expect(rootNew.root.findAllByProps({ "data-testid": "m1-removed-device" })).toHaveLength(0);

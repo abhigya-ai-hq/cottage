@@ -5445,7 +5445,6 @@ export function M1App({
           >
             <LinkDeviceScreen
               client={linkClient}
-              scanCapable={ports.linkScanCapable}
               onLinked={linkAccount}
               onCancel={returnFromRelink}
               onUseRecoveryKey={() => {

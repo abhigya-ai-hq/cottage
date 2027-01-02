@@ -3,10 +3,9 @@
  * copy for each role and mode.
  *
  * This module is pure data and pure functions. It has no React, no networking,
- * and no knowledge of the peer's device class. Defaults depend only on this
- * device: a device that can scan looks first, otherwise it shows. Same-class
- * pairs therefore land on the same default on both screens, and the switch
- * options resolve it in one tap.
+ * and no knowledge of the peer's device class. Roles are locked: the new
+ * device always presents, and the current device always joins. Only the
+ * current device's own ability to scan changes its default and switches.
  *
  * The copy is pinned here so tests can guard it; the screens only render it.
  */
@@ -36,9 +35,10 @@ export const QR_REVEAL_WARNING = "Only show this to your other device.";
 
 export const QR_SHOW_LABEL = "Show QR code";
 
-const SWITCH_SHOW_LABEL = "Show QR code instead";
-const SWITCH_CAMERA_LABEL = "Scan instead";
-const SWITCH_TYPE_LABEL = "Type the code instead";
+export const CODE_ALTERNATIVE_LABEL = "Or type this code on your other device.";
+
+const SWITCH_ENTER_CODE_LABEL = "Enter code instead";
+const SWITCH_SCAN_LABEL = "Scan QR code instead";
 
 const INSTRUCTIONS: Record<PairRole, Record<PairMode, PairInstructions>> = {
   new: {
@@ -54,11 +54,12 @@ const INSTRUCTIONS: Record<PairRole, Record<PairMode, PairInstructions>> = {
 };
 
 /**
- * The mode this device starts in. The role never changes the default; only
- * this device's ability to scan does.
+ * The mode this device starts in. The new device always presents. The current
+ * device scans when it can, otherwise it types the code.
  */
-export function defaultPairMode(_role: PairRole, scanCapable: boolean): PairMode {
-  return scanCapable ? "scan" : "present";
+export function defaultPairMode(role: PairRole, scanCapable: boolean): PairMode {
+  if (role === "new") return "present";
+  return scanCapable ? "scan" : "type";
 }
 
 /** Words are compared only when the code was typed; the QR path shows none. */
@@ -71,35 +72,24 @@ export function pairInstructions(input: { role: PairRole; mode: PairMode }): Pai
 }
 
 /**
- * The other modes this device can switch to, in display order. Only this
- * device's class matters: the peer's class is never known here.
+ * The other modes this device can switch to, in display order. New devices
+ * never switch. Current devices only switch between joining by scan and
+ * joining by code, and only when their own class supports the other join mode.
  */
 export function pairSwitchOptions(input: {
   role: PairRole;
   mode: PairMode;
   scanCapable: boolean;
 }): readonly PairSwitch[] {
-  const { mode, scanCapable } = input;
+  const { role, mode, scanCapable } = input;
+  if (role === "new") return [];
 
   switch (mode) {
-    case "present": {
-      const options: PairSwitch[] = [{ mode: "type", label: SWITCH_TYPE_LABEL }];
-      if (scanCapable) {
-        options.push({ mode: "scan", label: SWITCH_CAMERA_LABEL });
-      }
-      return options;
-    }
     case "scan":
-      return [
-        { mode: "present", label: SWITCH_SHOW_LABEL },
-        { mode: "type", label: SWITCH_TYPE_LABEL }
-      ];
-    case "type": {
-      const options: PairSwitch[] = [{ mode: "present", label: SWITCH_SHOW_LABEL }];
-      if (scanCapable) {
-        options.push({ mode: "scan", label: SWITCH_CAMERA_LABEL });
-      }
-      return options;
-    }
+      return [{ mode: "type", label: SWITCH_ENTER_CODE_LABEL }];
+    case "type":
+      return scanCapable ? [{ mode: "scan", label: SWITCH_SCAN_LABEL }] : [];
+    case "present":
+      return [];
   }
 }

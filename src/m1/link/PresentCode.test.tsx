@@ -1,7 +1,7 @@
 import { afterEach, expect, jest, test } from "bun:test";
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from "react-test-renderer";
 import { PresentCode, type PresentCodeProps } from "./PresentCode";
-import { QR_REVEAL_WARNING, QR_SHOW_LABEL } from "./pairing";
+import { CODE_ALTERNATIVE_LABEL, QR_REVEAL_WARNING, QR_SHOW_LABEL } from "./pairing";
 const NOW = 1_800_000_000_000;
 const QR = "cottage://link#panel-fixture";
 const SWITCHES = [{ mode: "type", label: "Type the code instead" }] as const;
@@ -96,6 +96,29 @@ test("reveal shows the QR, code, warning, and one expiry line; hiding removes th
     jest.useRealTimers();
   }
 });
+test("revealed presenter panel labels the code as the alternative for the other device", () => {
+  jest.useFakeTimers();
+  jest.setSystemTime(NOW);
+  try {
+    const { tree } = mount({
+      revealed: true,
+      qrValue: QR,
+      code: "123456",
+      expiresAt: new Date(NOW + 120_000).toISOString(),
+      canSwitch: false
+    });
+    mounted.push(tree);
+    const body = text(tree.root);
+    expect(tree.root.findAllByType("svg").length).toBeGreaterThan(0);
+    expect(body).toContain(QR_REVEAL_WARNING);
+    expect(body).toContain("123 456");
+    expect(body).toContain(CODE_ALTERNATIVE_LABEL);
+    expect(body).toContain("Expires in 2:00");
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
 test("hiding the document calls onHide once and returning visible does not reveal", () => {
   const fake = new EventTarget() as EventTarget & { visibilityState: string };
   fake.visibilityState = "visible";

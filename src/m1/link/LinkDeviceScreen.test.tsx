@@ -5,7 +5,7 @@ import { x25519 } from "@noble/curves/ed25519";
 import { toBase64Url } from "../accountSecret";
 import {
   LinkClientError,
-  type JoinLinkSessionInput,
+  type CreateLinkSessionInput,
   type LinkClient,
   type LinkStatusResult
 } from "./client";
@@ -16,18 +16,14 @@ import { QrCode } from "./qr";
 import { pairInstructions, QR_REVEAL_WARNING } from "./pairing";
 import {
   deriveLinkKeyV2,
-  encodeLinkQrV2,
+  linkKeyConfirm,
   linkMatchPhraseV3,
-  linkPresenterConfirm,
   prepareLinkSecretV2,
   releaseLinkSecret
 } from "./protocol";
 
 const SESSION_ID = "AAECAwQFBgcICQoLDA0ODw";
 const ACCOUNT = new Uint8Array(32).fill(21);
-const PRESENTER_SECRET = new Uint8Array(32).fill(41);
-const PRESENTER_PUB = x25519.getPublicKey(PRESENTER_SECRET);
-const TOKEN = new Uint8Array(16).fill(7);
 type Row = { -readonly [K in keyof LinkStatusResult]: LinkStatusResult[K] };
 
 function text(node: ReactTestInstance): string {
@@ -42,7 +38,7 @@ function makeRelay() {
   const row: Row = {
     sessionId: SESSION_ID,
     status: "open",
-    initiatorPub: PRESENTER_PUB,
+    initiatorPub: new Uint8Array(32),
     joinerPub: null,
     nonce: null,
     ciphertext: null,
@@ -53,68 +49,42 @@ function makeRelay() {
     presenterConfirm: null,
     expiresAt: Date.now() + 120_000
   };
+  let scannerSecret: Uint8Array | null = null;
+  let scannerPub: Uint8Array | null = null;
   const relay = {
     row,
     creates: 0,
-    joins: [] as JoinLinkSessionInput[],
-    lookupError: null as Error | null,
+    createError: null as Error | null,
     expired: false,
-    holdSecret: false,
     waiters: [] as (() => void)[],
-    async createSession() {
+    async createSession(input: CreateLinkSessionInput) {
       relay.creates += 1;
+      if (relay.createError !== null) throw relay.createError;
+      row.status = "open";
+      row.initiatorPub = Uint8Array.from(input.initiatorPub);
+      row.joinerPub = null;
+      row.nonce = null;
+      row.ciphertext = null;
+      row.scannerMode = null;
+      row.joinProof = null;
+      row.keyConfirm = null;
+      row.presenterConfirm = null;
+      row.expiresAt = Date.now() + 120_000;
       return { sessionId: SESSION_ID, expiresAt: row.expiresAt, pairVersion: 2 };
     },
-    async lookup(code: string) {
-      if (relay.lookupError !== null) throw relay.lookupError;
-      if (code.length !== 6) throw new LinkClientError("not-found");
-      return {
-        sessionId: SESSION_ID,
-        initiatorPub: PRESENTER_PUB,
-        expiresAt: row.expiresAt,
-        pairVersion: 2
-      };
+    async lookup() {
+      throw new LinkClientError("not-found");
     },
-    async join(_sessionId: string, scannerPub: Uint8Array, input?: JoinLinkSessionInput) {
-      relay.joins.push(input as JoinLinkSessionInput);
-      row.joinerPub = Uint8Array.from(scannerPub);
-      row.scannerMode = input?.mode ?? null;
-      row.joinProof = input !== undefined && "proof" in input ? input.proof : null;
-      row.keyConfirm = input?.keyConfirm ?? null;
-      row.status = "joined";
-      const mode = input?.mode ?? "code";
-      const token = mode === "qr" ? TOKEN : undefined;
-      const key = deriveLinkKeyV2({
-        secret: PRESENTER_SECRET,
-        peerPublic: scannerPub,
-        sessionId: SESSION_ID,
-        mode,
-        ...(token === undefined ? {} : { token })
-      });
-      row.presenterConfirm = linkPresenterConfirm(key, SESSION_ID, PRESENTER_PUB, scannerPub);
-      if (!relay.holdSecret) relay.send();
+    async join() {
+      throw new LinkClientError("conflict");
     },
-    send() {
-      const scannerPub = row.joinerPub as Uint8Array;
-      const mode = row.scannerMode ?? "code";
-      const token = mode === "qr" ? TOKEN : undefined;
-      const prepared = prepareLinkSecretV2({
-        localSecret: PRESENTER_SECRET,
-        peerPublic: scannerPub,
-        presenterPub: PRESENTER_PUB,
-        scannerPub,
-        sessionId: SESSION_ID,
-        accountSecret: ACCOUNT,
-        mode,
-        ...(token === undefined ? {} : { token })
-      });
-      const sealed = releaseLinkSecret(prepared, ACCOUNT);
-      row.nonce = sealed.nonce;
-      row.ciphertext = sealed.ciphertext;
+    async confirmPresenter(_sessionId: string, presenterConfirm: Uint8Array) {
+      row.presenterConfirm = Uint8Array.from(presenterConfirm);
       relay.release();
     },
-    async confirmPresenter() {},
-    async sendSecret() {},
+    async sendSecret() {
+      throw new LinkClientError("conflict");
+    },
     async waitForStatus(input: {
       until: (status: LinkStatusResult) => boolean;
       signal?: AbortSignal;
@@ -128,6 +98,39 @@ function makeRelay() {
     },
     release() {
       for (const resolve of relay.waiters.splice(0)) resolve();
+    },
+    typedScanner() {
+      const pair = x25519.utils.randomPrivateKey();
+      const pub = x25519.getPublicKey(pair);
+      const key = deriveLinkKeyV2({
+        secret: pair,
+        peerPublic: row.initiatorPub,
+        sessionId: SESSION_ID,
+        mode: "code"
+      });
+      scannerSecret = pair;
+      scannerPub = pub;
+      row.joinerPub = pub;
+      row.scannerMode = "code";
+      row.keyConfirm = linkKeyConfirm(key, SESSION_ID, row.initiatorPub, pub);
+      row.status = "joined";
+      relay.release();
+    },
+    sendTypedSecret() {
+      const prepared = prepareLinkSecretV2({
+        localSecret: scannerSecret as Uint8Array,
+        peerPublic: row.initiatorPub,
+        presenterPub: row.initiatorPub,
+        scannerPub: scannerPub as Uint8Array,
+        sessionId: SESSION_ID,
+        accountSecret: ACCOUNT,
+        mode: "code"
+      });
+      const sealed = releaseLinkSecret(prepared, ACCOUNT);
+      row.nonce = sealed.nonce;
+      row.ciphertext = sealed.ciphertext;
+      row.status = "completed";
+      relay.release();
     }
   };
   return relay;
@@ -140,7 +143,6 @@ function mount(overrides: Partial<LinkDeviceScreenProps> = {}, relay = makeRelay
     client: relay as unknown as LinkClient,
     onLinked: (secret) => void linked.push(Uint8Array.from(secret)),
     onCancel: () => void cancelled.push(1),
-    scanCapable: false,
     ...overrides
   };
   let tree: ReactTestRenderer | null = null;
@@ -159,15 +161,6 @@ async function flush(): Promise<void> {
 const mounted: ReactTestRenderer[] = [];
 afterEach(() => mounted.splice(0).forEach((tree) => tree.unmount()));
 
-async function typeCode(root: ReactTestRenderer, code = "123456"): Promise<void> {
-  act(() => button(root, "Type the code instead")?.props.onClick());
-  await flush();
-  await act(async () => {
-    await root.root.findByType(LookForCode).props.onCode(code);
-  });
-  await flush();
-}
-
 test("the five-word gate needs the typed mode, a phrase, and a confirm step", () => {
   expect(wordsVisible("qr", "a b c d e", "verify")).toBe(false);
   expect(wordsVisible(null, "a b c d e", "storing")).toBe(false);
@@ -177,31 +170,35 @@ test("the five-word gate needs the typed mode, a phrase, and a confirm step", ()
   expect(wordsVisible("code", "a b c d e", "storing")).toBe(true);
 });
 
-test("a computer shows the QR directly; a phone looks", async () => {
-  const present = mount({ scanCapable: false });
-  mounted.push(present.root);
-  await flush();
-  expect(present.root.root.findAllByType(QrCode)).toHaveLength(1);
-  expect(present.root.root.findByType(PresentCode).props.revealed).toBe(true);
-  expect(button(present.root, "Show QR code")).toBeUndefined();
-  const body = text(present.root.root);
-  expect(body).toContain(QR_REVEAL_WARNING);
-  expect(body).toContain(pairInstructions({ role: "new", mode: "present" }).line);
-  expect(present.root.root.findAllByType("details")).toHaveLength(0);
-  expect(body).not.toContain("Having trouble?");
-  expect(body).not.toContain("Hide code");
-
-  const scan = mount({ scanCapable: true });
-  mounted.push(scan.root);
-  await flush();
-  expect(scan.root.root.findByType(LookForCode).props.scan).toBe(true);
-  const scanButtons = scan.root.root.findAllByType("button").map((node) => text(node));
-  expect(scanButtons).toContain("Show QR code instead");
-  expect(scanButtons).not.toContain("Show QR code");
+test("new device always shows one revealed QR and no mode switches", async () => {
+  for (let pass = 0; pass < 2; pass += 1) {
+    const { root } = mount();
+    mounted.push(root);
+    await flush();
+    expect(root.root.findAllByType(QrCode)).toHaveLength(1);
+    expect(root.root.findAllByType(LookForCode)).toHaveLength(0);
+    const panel = root.root.findByType(PresentCode);
+    expect(panel.props.revealed).toBe(true);
+    expect(panel.props.role).toBe("new");
+    expect(panel.props.canSwitch).toBe(false);
+    expect(panel.props.switches).toEqual([]);
+    expect(button(root, "Show QR code")).toBeUndefined();
+    expect(button(root, "Show QR code instead")).toBeUndefined();
+    expect(button(root, "Scan instead")).toBeUndefined();
+    expect(button(root, "Type the code instead")).toBeUndefined();
+    const body = text(root.root);
+    expect(body).toContain(QR_REVEAL_WARNING);
+    expect(body).toContain(pairInstructions({ role: "new", mode: "present" }).line);
+    expect(body).not.toContain(pairInstructions({ role: "new", mode: "scan" }).line);
+    expect(body).not.toContain(pairInstructions({ role: "new", mode: "type" }).line);
+    expect(root.root.findAllByType("details")).toHaveLength(0);
+    expect(body).not.toContain("Having trouble?");
+    expect(body).not.toContain("Hide code");
+  }
 });
 
 test("present auto-reveals, hides, and reveals again reusing the session", async () => {
-  const { root, relay } = mount({ scanCapable: false });
+  const { root, relay } = mount();
   mounted.push(root);
   await flush();
   expect(relay.creates).toBe(1);
@@ -225,75 +222,50 @@ test("present auto-reveals, hides, and reveals again reusing the session", async
   expect(aria).not.toContain(SESSION_ID);
   expect(aria).not.toContain(qr);
   expect(aria).not.toContain(toBase64Url(ACCOUNT));
+  expect(JSON.stringify(root.toJSON())).not.toContain(SESSION_ID);
+  expect(text(root.root)).not.toContain(qr);
   act(() => root.root.findByType(PresentCode).props.onHide());
   expect(root.root.findAllByType(QrCode)).toHaveLength(0);
   expect(text(root.root)).not.toContain(formatted);
   expect(button(root, "Show QR code")).toBeDefined();
+  expect(button(root, "Type the code instead")).toBeUndefined();
   await act(async () => button(root, "Show QR code")?.props.onClick());
   await flush();
   expect(relay.creates).toBe(1);
   expect(root.root.findAllByType(QrCode)).toHaveLength(1);
 });
 
-test("scanning joins as the guest, stores once, and shows no words", async () => {
-  const { root, relay, linked } = mount({ scanCapable: true });
+test("typed join shows five words and stores automatically when the secret arrives", async () => {
+  const { root, relay, linked } = mount();
   mounted.push(root);
   await flush();
-  const payload = encodeLinkQrV2(SESSION_ID, PRESENTER_PUB, TOKEN);
-  relay.holdSecret = true;
-  await act(async () => {
-    await root.root.findByType(LookForCode).props.onScan(payload);
-  });
+  await act(async () => relay.typedScanner());
   await flush();
-  expect(relay.joins).toHaveLength(1);
-  expect(root.root.findAllByProps({ "data-testid": "m1-link-words" })).toHaveLength(0);
   expect(linked).toHaveLength(0);
-  act(() => relay.send());
+  expect(root.root.findAllByType(PresentCode)).toHaveLength(0);
+  expect(text(root.root)).toContain("Do these words match?");
+  const value = text(root.root.findByProps({ "data-testid": "m1-link-words" }));
+  expect(value.split(" ")).toHaveLength(5);
+  expect(value).toBe(
+    linkMatchPhraseV3(relay.row.initiatorPub, relay.row.joinerPub as Uint8Array, SESSION_ID)
+  );
+  expect(button(root, "They match")).toBeUndefined();
+  await act(async () => relay.sendTypedSecret());
   await flush();
+  expect(button(root, "They match")).toBeUndefined();
   expect(linked).toHaveLength(1);
   expect(linked[0]).toEqual(ACCOUNT);
   expect(text(root.root)).toContain("You're in. Your threads will appear in a moment.");
   expect(root.root.findAllByProps({ "data-testid": "m1-link-words" })).toHaveLength(0);
 });
 
-test("typing shows five words and waits for the keep button", async () => {
-  const { root, relay, linked } = mount({ scanCapable: false });
-  mounted.push(root);
-  await flush();
-  act(() => button(root, "Type the code instead")?.props.onClick());
-  await flush();
-  const look = root.root.findByType(LookForCode);
-  expect(look.props.scan).toBe(false);
-  await act(async () => {
-    await look.props.onCode("123456");
-  });
-  await flush();
-  expect(linked).toHaveLength(0);
-  // The words check replaces the look/type panel entirely.
-  expect(root.root.findAllByType(PresentCode)).toHaveLength(0);
-  expect(root.root.findAllByType(LookForCode)).toHaveLength(0);
-  expect(text(root.root)).toContain("Do these words match?");
-  const value = text(root.root.findByProps({ "data-testid": "m1-link-words" }));
-  expect(value.split(" ")).toHaveLength(5);
-  expect(value).toBe(
-    linkMatchPhraseV3(PRESENTER_PUB, relay.row.joinerPub as Uint8Array, SESSION_ID)
-  );
-  const keep = button(root, "They match");
-  act(() => {
-    keep?.props.onClick();
-    keep?.props.onClick();
-  });
-  await flush();
-  expect(linked).toHaveLength(1);
-});
-
 test("They don't match cancels without storing", async () => {
-  const { root, linked, cancelled } = mount({ scanCapable: false });
+  const { root, relay, linked, cancelled } = mount();
   mounted.push(root);
   await flush();
-  await typeCode(root);
+  await act(async () => relay.typedScanner());
+  await flush();
   expect(text(root.root)).toContain("Do these words match?");
-  expect(button(root, "They match")).toBeDefined();
   expect(linked).toHaveLength(0);
   act(() => button(root, "They don't match")?.props.onClick());
   expect(linked).toHaveLength(0);
@@ -302,15 +274,15 @@ test("They don't match cancels without storing", async () => {
 
 test("typed path shows exists and generic onLinked rejections", async () => {
   const exists = mount({
-    scanCapable: false,
     onLinked: async () => {
       throw Object.assign(new Error("exists"), { code: "exists" });
     }
   });
   mounted.push(exists.root);
   await flush();
-  await typeCode(exists.root);
-  act(() => button(exists.root, "They match")?.props.onClick());
+  await act(async () => exists.relay.typedScanner());
+  await flush();
+  await act(async () => exists.relay.sendTypedSecret());
   await flush();
   expect(text(exists.root.root)).toContain(
     "This device is already set up for your account. Reload the page to continue."
@@ -318,35 +290,30 @@ test("typed path shows exists and generic onLinked rejections", async () => {
   expect(button(exists.root, "They match")).toBeUndefined();
 
   const generic = mount({
-    scanCapable: false,
     onLinked: async () => {
       throw new Error("storage unavailable");
     }
   });
   mounted.push(generic.root);
   await flush();
-  await typeCode(generic.root);
-  act(() => button(generic.root, "They match")?.props.onClick());
+  await act(async () => generic.relay.typedScanner());
+  await flush();
+  await act(async () => generic.relay.sendTypedSecret());
   await flush();
   expect(text(generic.root.root)).toContain("This device couldn't finish the link. Try again.");
   expect(text(generic.root.root)).not.toContain("You're in.");
 });
 
-test("not-found, expired, and cancel store nothing", async () => {
-  const missing = mount({ scanCapable: false });
-  mounted.push(missing.root);
+test("create failure, expiry, and cancel store nothing", async () => {
+  const failedRelay = makeRelay();
+  failedRelay.createError = new LinkClientError("unavailable");
+  const failed = mount({}, failedRelay);
+  mounted.push(failed.root);
   await flush();
-  act(() => button(missing.root, "Type the code instead")?.props.onClick());
-  await flush();
-  missing.relay.lookupError = new LinkClientError("not-found");
-  await act(async () => {
-    await missing.root.root.findByType(LookForCode).props.onCode("123456");
-  });
-  await flush();
-  expect(text(missing.root.root)).toContain("That code didn't work. Check it and try again.");
-  expect(missing.linked).toHaveLength(0);
+  expect(text(failed.root.root)).toContain("We couldn't create a link code. Try again.");
+  expect(failed.linked).toHaveLength(0);
 
-  const expired = mount({ scanCapable: false });
+  const expired = mount();
   mounted.push(expired.root);
   await flush();
   act(() => {
@@ -357,7 +324,7 @@ test("not-found, expired, and cancel store nothing", async () => {
   expect(text(expired.root.root)).toContain("That code expired.");
   expect(expired.linked).toHaveLength(0);
 
-  const cancelled = mount({ scanCapable: false });
+  const cancelled = mount();
   mounted.push(cancelled.root);
   await flush();
   act(() => button(cancelled.root, "Cancel")?.props.onClick());
@@ -365,8 +332,8 @@ test("not-found, expired, and cancel store nothing", async () => {
   expect(cancelled.linked).toHaveLength(0);
 });
 
-test("no twelve-word path and no Having trouble help", async () => {
-  const { root } = mount({ scanCapable: false });
+test("no twelve-word path, no Having trouble, and no scan or type code path", async () => {
+  const { root } = mount();
   mounted.push(root);
   await flush();
   const body = text(root.root);
@@ -382,49 +349,14 @@ test("no twelve-word path and no Having trouble help", async () => {
   expect(body).not.toContain("Having trouble?");
   expect(JSON.stringify(root.toJSON())).not.toContain("data-link-payload");
   const source = readFileSync(new URL("./LinkDeviceScreen.tsx", import.meta.url), "utf8");
+  expect(source).not.toContain("scanCapable?:");
+  expect(source).not.toContain("isScanCapableDevice");
+  expect(source).not.toContain("LookForCode");
   expect(source).not.toContain("This screen never scans");
-  expect(source.toLowerCase()).toContain("show or look");
-});
-
-test("scan and type copy come from pairInstructions", async () => {
-  const scan = mount({ scanCapable: true });
-  mounted.push(scan.root);
-  await flush();
-  expect(text(scan.root.root)).toContain(pairInstructions({ role: "new", mode: "scan" }).line);
-
-  const type = mount({ scanCapable: false });
-  mounted.push(type.root);
-  await flush();
-  act(() => button(type.root, "Type the code instead")?.props.onClick());
-  await flush();
-  const body = text(type.root.root);
-  expect(body).toContain(pairInstructions({ role: "new", mode: "type" }).line);
-});
-
-test("switches are buttons and disappear after a join; no secrets leak", async () => {
-  const present = mount({ scanCapable: false });
-  mounted.push(present.root);
-  await flush();
-  expect(button(present.root, "Type the code instead")?.type).toBe("button");
-  expect(button(present.root, "Hide code")).toBeUndefined();
-  const qr = present.root.root.findByType(PresentCode).props.qrValue as string;
-  expect(JSON.stringify(present.root.toJSON())).not.toContain(SESSION_ID);
-  expect(text(present.root.root)).not.toContain(qr);
-
-  const scan = mount({ scanCapable: true });
-  mounted.push(scan.root);
-  await flush();
-  expect(button(scan.root, "Show QR code instead")).toBeDefined();
-  const payload = encodeLinkQrV2(SESSION_ID, PRESENTER_PUB, TOKEN);
-  await act(async () => {
-    await scan.root.root.findByType(LookForCode).props.onScan(payload);
-  });
-  await flush();
-  expect(button(scan.root, "Show QR code instead")).toBeUndefined();
 });
 
 test("expired offers Try again, recovery key, and Cancel", async () => {
-  const { root, relay } = mount({ scanCapable: false, onUseRecoveryKey: () => {} });
+  const { root, relay } = mount({ onUseRecoveryKey: () => {} });
   mounted.push(root);
   await flush();
   act(() => {

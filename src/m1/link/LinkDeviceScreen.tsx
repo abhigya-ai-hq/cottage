@@ -1,20 +1,20 @@
 /**
  * New-device screen: this device has no Account Secret yet.
  *
- * It runs the shared v2 pairing hook, so it can show or look. A device that
- * can scan looks first; otherwise it shows. The current device
- * seals and sends the Account Secret after mutual confirmation; this screen
- * stores it after the typed five-word check, or automatically on the QR path.
- * It never runs the old session-first flow and never shows a second phrase.
+ * The new device always presents, phone or desktop. The current device
+ * always joins. This screen shows the QR and six-digit code immediately, with
+ * no mode switches. The current device seals and sends the Account Secret
+ * after confirmation; this screen shows the typed five-word check for comparison
+ * and stores the secret automatically once it arrives, just like the QR path.
+ * Only the current device has the They match button. It never runs the old
+ * session-first flow and never shows a second phrase.
  */
 
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, KeyRound, Loader2, RefreshCw } from "lucide-react";
 import { M1Button } from "../ui/M1Button";
 import type { LinkClient } from "./client";
-import { isScanCapableDevice } from "./deviceClass";
-import { LookForCode } from "./LookForCode";
-import { defaultPairMode, pairInstructions, pairSwitchOptions } from "./pairing";
+import { pairInstructions } from "./pairing";
 import type { LinkMode } from "./protocol";
 import { PresentCode } from "./PresentCode";
 import { usePairing, type PairStep } from "./usePairing";
@@ -24,11 +24,9 @@ export interface LinkDeviceScreenProps {
   readonly onLinked: (accountSecret: Uint8Array) => Promise<void> | void;
   readonly onCancel: () => void;
   readonly onUseRecoveryKey?: () => void;
-  readonly scanCapable?: boolean;
   readonly now?: () => number;
 }
 
-const SWITCHABLE = ["idle", "creating", "present", "scan", "type"];
 const PRESENT_STEPS = ["creating", "present", "waiting"];
 
 /**
@@ -64,12 +62,11 @@ function Status(props: { readonly children: string }) {
 }
 
 export function LinkDeviceScreen(props: LinkDeviceScreenProps) {
-  const scanCapable = props.scanCapable ?? isScanCapableDevice();
   const [linkError, setLinkError] = useState<string | null>(null);
   const pairing = usePairing({
     role: "new",
     client: props.client,
-    scanCapable,
+    scanCapable: false,
     now: props.now,
     onGuestLinked: async (secret) => {
       try {
@@ -84,16 +81,19 @@ export function LinkDeviceScreen(props: LinkDeviceScreenProps) {
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    pairing.start(defaultPairMode("new", scanCapable));
-  }, [pairing, scanCapable]);
+    pairing.start("present");
+  }, [pairing]);
 
-  const { mode, step, handshake, words } = pairing;
-  const instructions = pairInstructions({ role: "new", mode });
-  const switches = pairSwitchOptions({ role: "new", mode, scanCapable });
-  const canSwitch = !handshake.peerJoined && SWITCHABLE.includes(step);
+  const { step, handshake, words, confirmStore, error } = pairing;
+  useEffect(() => {
+    if (step !== "storing" || handshake.sessionMode !== "code") return;
+    if (error !== null || linkError !== null) return;
+    confirmStore();
+  }, [confirmStore, error, handshake.sessionMode, linkError, step]);
+  const instructions = pairInstructions({ role: "new", mode: "present" });
   const restart = (): void => {
     setLinkError(null);
-    pairing.start(mode);
+    pairing.start("present");
   };
   const cancelAndClose = (): void => {
     setLinkError(null);
@@ -103,8 +103,7 @@ export function LinkDeviceScreen(props: LinkDeviceScreenProps) {
   const linkFailed =
     step === "error" || (step === "storing" && (linkError !== null || pairing.error !== null));
   const showWords = wordsVisible(handshake.sessionMode, words, step) && !linkFailed;
-  const panelStep = mode === "present" ? PRESENT_STEPS.includes(step) : step === mode;
-  const showPanel = panelStep && !linkFailed;
+  const showPanel = PRESENT_STEPS.includes(step) && !linkFailed;
 
   return (
     <section
@@ -129,34 +128,20 @@ export function LinkDeviceScreen(props: LinkDeviceScreenProps) {
       {step === "sending" ? <Status>Sending your threads…</Status> : null}
 
       {showPanel ? (
-        mode === "present" ? (
-          <PresentCode
-            qrValue={pairing.qrValue}
-            code={pairing.code}
-            expiresAt={pairing.expiresAt}
-            role="new"
-            revealed={pairing.revealed}
-            canSwitch={canSwitch}
-            switches={switches}
-            onReveal={() => void pairing.revealQr()}
-            onHide={pairing.hideQr}
-            pending={step === "creating"}
-            onSwitch={pairing.setMode}
-            onCancel={cancelAndClose}
-          />
-        ) : (
-          <LookForCode
-            role="new"
-            cameraError={null}
-            switches={switches}
-            canSwitch={canSwitch}
-            scan={mode === "scan"}
-            onScan={(payload) => void pairing.acceptScan(payload)}
-            onCode={(digits) => void pairing.submitCode(digits)}
-            onSwitch={pairing.setMode}
-            onCancel={cancelAndClose}
-          />
-        )
+        <PresentCode
+          qrValue={pairing.qrValue}
+          code={pairing.code}
+          expiresAt={pairing.expiresAt}
+          role="new"
+          revealed={pairing.revealed}
+          canSwitch={false}
+          switches={[]}
+          onReveal={() => void pairing.revealQr()}
+          onHide={pairing.hideQr}
+          pending={step === "creating"}
+          onSwitch={pairing.setMode}
+          onCancel={cancelAndClose}
+        />
       ) : null}
 
       {showWords ? (
@@ -168,14 +153,8 @@ export function LinkDeviceScreen(props: LinkDeviceScreenProps) {
           >
             {words}
           </p>
-          {handshake.host ? (
-            <M1Button size="lg" onClick={pairing.confirmSend}>
-              They match
-            </M1Button>
-          ) : step === "storing" ? (
-            <M1Button size="lg" onClick={pairing.confirmStore}>
-              They match
-            </M1Button>
+          {step === "storing" ? (
+            <Status>Storing your account…</Status>
           ) : (
             <Status>Waiting for your threads…</Status>
           )}

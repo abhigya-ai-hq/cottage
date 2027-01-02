@@ -19,10 +19,10 @@ import {
 /**
  * Fixture stories for the two device-linking screens. The fixtures are fixed —
  * the same key pair, the same session id, and a clock captured at module load —
- * except the revealed screen story, which runs the real hook and makes a fresh
- * demo key and code per mount. The QR is drawn from the real encoder, so the
- * frame is the real screen at that step and not a mock-up. No real account,
- * relay, or camera is involved.
+ * while the screen stories run the real hook and make a fresh demo key and code
+ * per mount. The QR is drawn from the real encoder, so the frame is the real
+ * screen at that step and not a mock-up. No real account, relay, or camera is
+ * involved.
  */
 
 const SESSION_ID = "AAECAwQFBgcICQoLDA0ODw";
@@ -35,7 +35,7 @@ const PRESENTER_SECRET = new Uint8Array(32).fill(11);
 const PRESENTER_PUBLIC = x25519.getPublicKey(PRESENTER_SECRET);
 const TOKEN = new Uint8Array(16).fill(7);
 const QR_VALUE = encodeLinkQrV2(SESSION_ID, PRESENTER_PUBLIC, TOKEN);
-const SWITCHES = [{ mode: "type" as const, label: "Type the code instead" }];
+const SCAN_SWITCHES = [{ mode: "type" as const, label: "Enter code instead" }];
 const noop = (): void => {};
 
 function status(overrides: Partial<LinkStatusResult> = {}): LinkStatusResult {
@@ -216,7 +216,6 @@ export const InitiatorWaiting: Story = {
         onLinked={() => {}}
         onCancel={() => {}}
         onUseRecoveryKey={() => {}}
-        scanCapable={false}
         now={() => FIXED_NOW}
       />
     </LinkFrame>
@@ -232,15 +231,14 @@ export const InitiatorConfirm: Story = {
         onLinked={() => {}}
         onCancel={() => {}}
         onUseRecoveryKey={() => {}}
-        scanCapable={false}
         now={() => FIXED_NOW}
       />
     </LinkFrame>
   )
 };
 
-export const ApprovingPresent: Story = {
-  name: "Current device — show the QR",
+export const CurrentDeviceType: Story = {
+  name: "Current device — type the code",
   render: () => (
     <LinkFrame>
       <AddDeviceScreen
@@ -254,28 +252,19 @@ export const ApprovingPresent: Story = {
   )
 };
 
-export const InitiatorRevealed: Story = {
-  name: "New device — QR revealed",
+export const CurrentDeviceScan: Story = {
+  name: "Current device — scan the QR",
   render: () => (
     <LinkFrame>
-      <LinkDeviceScreen
-        client={new WaitingInitiatorClient()}
-        onLinked={() => {}}
-        onCancel={() => {}}
-        onUseRecoveryKey={() => {}}
-        scanCapable={false}
+      <AddDeviceScreen
+        accountSecret={Uint8Array.from(ACCOUNT_SECRET)}
+        client={joinerStoryClient}
+        onClose={() => {}}
+        scanCapable
         now={() => FIXED_NOW}
       />
     </LinkFrame>
-  ),
-  play: async ({ canvasElement }) => {
-    const show = Array.from(canvasElement.querySelectorAll("button")).find((button) =>
-      button.textContent?.includes("Show QR code")
-    );
-    show?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    await Promise.resolve();
-    await Promise.resolve();
-  }
+  )
 };
 
 export const PresentCodeCovered: Story = {
@@ -288,8 +277,8 @@ export const PresentCodeCovered: Story = {
         expiresAt={null}
         role="new"
         revealed={false}
-        canSwitch
-        switches={SWITCHES}
+        canSwitch={false}
+        switches={[]}
         onReveal={noop}
         onHide={noop}
         onSwitch={noop}
@@ -309,8 +298,8 @@ export const PresentCodeRevealed: Story = {
         expiresAt={new Date(EXPIRES_AT).toISOString()}
         role="new"
         revealed
-        canSwitch
-        switches={SWITCHES}
+        canSwitch={false}
+        switches={[]}
         onReveal={noop}
         onHide={noop}
         onSwitch={noop}
@@ -325,10 +314,10 @@ export const LookForCodeType: Story = {
   render: () => (
     <LinkFrame>
       <LookForCode
-        role="new"
+        role="existing"
         cameraError={null}
-        switches={SWITCHES}
-        canSwitch
+        switches={[]}
+        canSwitch={false}
         scan={false}
         onScan={noop}
         onCode={noop}
@@ -344,9 +333,9 @@ export const LookForCodeScan: Story = {
   render: () => (
     <LinkFrame>
       <LookForCode
-        role="new"
+        role="existing"
         cameraError={null}
-        switches={SWITCHES}
+        switches={SCAN_SWITCHES}
         canSwitch
         scan
         loadScanner={() => new Promise(() => {})}

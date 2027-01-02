@@ -52,7 +52,19 @@ export function LookForCode(props: LookForCodeProps) {
   const scanRef = useRef(props.onScan);
   scanRef.current = props.onScan;
   const handled = useRef(false);
+  const submitted = useRef(false);
   const load = props.loadScanner ?? loadCamera;
+  const submit = (next: string): void => {
+    if (next.length !== 6 || submitted.current) return;
+    submitted.current = true;
+    props.onCode(next);
+  };
+  const change = (value: string): void => {
+    const next = value.replace(/\D/g, "").slice(0, 6);
+    setDigits(next);
+    if (next.length < 6) submitted.current = false;
+    else submit(next);
+  };
   useEffect(() => {
     if (!scan) return;
     let cancelled = false;
@@ -129,7 +141,7 @@ export function LookForCode(props: LookForCodeProps) {
           className="flex flex-col gap-2"
           onSubmit={(event) => {
             event.preventDefault();
-            if (digits.length === 6) props.onCode(digits);
+            submit(digits);
           }}
         >
           <label htmlFor={`${id}-code`} className="text-m1-sm text-m1-ink">
@@ -145,14 +157,12 @@ export function LookForCode(props: LookForCodeProps) {
             pattern="[0-9 ]*"
             aria-describedby={`${id}-hint`}
             className="m1-mono h-11 rounded-m1-md border border-m1-line-strong px-3 text-m1-title"
-            onChange={(event) => setDigits(event.target.value.replace(/\D/g, "").slice(0, 6))}
+            onChange={(event) => change(event.target.value)}
           />
           <p id={`${id}-hint`} className="m1-sr-only">
             {hint}
           </p>
-          <M1Button type="submit" size="lg" disabled={digits.length !== 6}>
-            Continue
-          </M1Button>
+          <p className="text-m1-sm text-m1-ink-2">The code submits automatically at 6 digits.</p>
         </form>
       )}
       <div className="flex flex-wrap items-center justify-center gap-2">

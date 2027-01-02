@@ -1,7 +1,13 @@
 import { useEffect, useRef } from "react";
 import { M1Button } from "../ui/M1Button";
 import { formatCountdown } from "./format";
-import { QR_REVEAL_WARNING, QR_SHOW_LABEL, type PairMode, type PairRole } from "./pairing";
+import {
+  CODE_ALTERNATIVE_LABEL,
+  QR_REVEAL_WARNING,
+  QR_SHOW_LABEL,
+  type PairMode,
+  type PairRole
+} from "./pairing";
 import { QrCode } from "./qr";
 
 const ACTION_CLASS =
@@ -62,7 +68,10 @@ export function PresentCode(props: PresentCodeProps) {
             className="mx-auto h-56 w-56 bg-white p-2"
           />
           {code === null ? null : (
-            <p className="m1-mono text-center text-m1-display tracking-[0.18em]">{code}</p>
+            <>
+              <p className="m1-mono text-center text-m1-display tracking-[0.18em]">{code}</p>
+              <p className="text-center text-m1-sm text-m1-ink-2">{CODE_ALTERNATIVE_LABEL}</p>
+            </>
           )}
           {expiry === null ? null : <p className="text-center text-m1-sm">{expiry}</p>}
         </>

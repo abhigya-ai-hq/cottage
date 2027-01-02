@@ -1,11 +1,11 @@
 /**
  * Current-device screen: the device that already holds the Account Secret.
  *
- * It runs the shared v2 pairing hook as the host, so it can show a QR/code,
- * scan, or type. The QR path sends automatically after both confirmations and
- * shows no words. The typed path shows exactly five words and waits for
- * "They match"; that click is the only key gate before the Account Secret is
- * sealed.
+ * It runs the shared v2 pairing hook as the host and joins only: scan on a
+ * scan-capable device or type the code on a desktop. The QR path sends
+ * automatically after both confirmations and shows no words. The typed path
+ * shows exactly five words and waits for "They match"; that click is the only
+ * key gate before the Account Secret is sealed.
  */
 
 import {
@@ -24,7 +24,6 @@ import { isScanCapableDevice } from "./deviceClass";
 import { wordsVisible } from "./LinkDeviceScreen";
 import { LookForCode } from "./LookForCode";
 import { defaultPairMode, pairInstructions, pairSwitchOptions } from "./pairing";
-import { PresentCode } from "./PresentCode";
 import { usePairing } from "./usePairing";
 
 export interface AddDeviceScreenProps {
@@ -47,8 +46,7 @@ export interface AddDeviceScreenProps {
   readonly now?: () => number;
 }
 
-const SWITCHABLE = ["idle", "creating", "present", "scan", "type"];
-const PRESENT_STEPS = ["creating", "present", "waiting"];
+const SWITCHABLE = ["idle", "scan", "type"];
 
 const FOCUSABLE_SELECTOR = [
   "a[href]",
@@ -106,8 +104,7 @@ export function AddDeviceScreen(props: AddDeviceScreenProps) {
   const canSwitch = !handshake.peerJoined && SWITCHABLE.includes(step);
   const confirming = wordsVisible(handshake.sessionMode, words, step);
   const sentWords = handshake.sessionMode === "code" && words !== null;
-  const panelStep = mode === "present" ? PRESENT_STEPS.includes(step) : step === mode;
-  const showPanel = panelStep;
+  const showPanel = step === mode;
   const sendingRef = useRef(false);
   sendingRef.current = step === "sending";
 
@@ -266,38 +263,20 @@ export function AddDeviceScreen(props: AddDeviceScreenProps) {
       {step === "joining" || step === "waiting" ? (
         <Status>Waiting for your other device…</Status>
       ) : null}
-      {step === "creating" ? <Status>Creating a link code…</Status> : null}
       {step === "sending" ? <Status>Sending your threads…</Status> : null}
 
       {showPanel ? (
-        mode === "present" ? (
-          <PresentCode
-            qrValue={pairing.qrValue}
-            code={pairing.code}
-            expiresAt={pairing.expiresAt}
-            role="existing"
-            revealed={pairing.revealed}
-            canSwitch={canSwitch}
-            switches={switches}
-            onReveal={() => void pairing.revealQr()}
-            onHide={pairing.hideQr}
-            pending={step === "creating"}
-            onSwitch={pairing.setMode}
-            onCancel={cancelAndClose}
-          />
-        ) : (
-          <LookForCode
-            role="existing"
-            cameraError={null}
-            switches={switches}
-            canSwitch={canSwitch}
-            scan={mode === "scan"}
-            onScan={(payload) => void pairing.acceptScan(payload)}
-            onCode={(digits) => void pairing.submitCode(digits)}
-            onSwitch={pairing.setMode}
-            onCancel={cancelAndClose}
-          />
-        )
+        <LookForCode
+          role="existing"
+          cameraError={null}
+          switches={switches}
+          canSwitch={canSwitch}
+          scan={mode === "scan"}
+          onScan={(payload) => void pairing.acceptScan(payload)}
+          onCode={(digits) => void pairing.submitCode(digits)}
+          onSwitch={pairing.setMode}
+          onCancel={cancelAndClose}
+        />
       ) : null}
 
       {confirming && step === "verify" && handshake.confirmed ? (

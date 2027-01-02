@@ -100,19 +100,28 @@ test("a decoded payload stops the scanner and reaches onScan once", async () => 
   expect(calls.scans).toEqual(["payload-one"]);
   expect(state.stops).toBeGreaterThan(0);
 });
-test("type mode renders the code field and six digits enable submit", async () => {
-  const { module } = fakeCamera();
-  const { tree, calls } = mount({ scan: false, loadScanner: async () => module });
+test("type mode auto-submits a complete code and has no Continue button", async () => {
+  const { tree, calls } = mount({ scan: false });
   mounted.push(tree);
-  await flush();
+  expect(button(tree, "Continue")).toBeUndefined();
   const input = tree.root.findByType("input");
   act(() => input.props.onChange({ target: { value: "123" } }));
-  expect(button(tree, "Continue")?.props.disabled).toBe(true);
-  act(() => input.props.onChange({ target: { value: "123 456" } }));
-  expect(input.props.value).toBe("123 456");
-  expect(button(tree, "Continue")?.props.disabled).toBe(false);
+  expect(calls.codes).toEqual([]);
+  act(() => tree.root.findByType("input").props.onChange({ target: { value: "123 456" } }));
+  expect(tree.root.findByType("input").props.value).toBe("123 456");
+  expect(calls.codes).toEqual(["123456"]);
+  expect(button(tree, "Continue")).toBeUndefined();
+});
+test("repeated complete changes and Enter do not submit again; below six re-arms", async () => {
+  const { tree, calls } = mount({ scan: false });
+  mounted.push(tree);
+  act(() => tree.root.findByType("input").props.onChange({ target: { value: "123456" } }));
+  act(() => tree.root.findByType("input").props.onChange({ target: { value: "123 456" } }));
   act(() => tree.root.findByType("form").props.onSubmit({ preventDefault() {} }));
   expect(calls.codes).toEqual(["123456"]);
+  act(() => tree.root.findByType("input").props.onChange({ target: { value: "12345" } }));
+  act(() => tree.root.findByType("input").props.onChange({ target: { value: "654321" } }));
+  expect(calls.codes).toEqual(["123456", "654321"]);
 });
 test("switch buttons and Cancel call their handlers in scan mode", async () => {
   const { module } = fakeCamera();
@@ -151,6 +160,7 @@ test("type-only mode starts no camera, hides the video, and focuses the input", 
   const describedBy = input.props["aria-describedby"] as string;
   expect(describedBy).toBeTruthy();
   expect(text(tree.root.findByProps({ id: describedBy }))).toContain("4, 8, 2, 9, 1, 3");
+  expect(calls.codes).toEqual(["482913"]);
   act(() => tree.root.findByType("form").props.onSubmit({ preventDefault() {} }));
   expect(calls.codes).toEqual(["482913"]);
 });

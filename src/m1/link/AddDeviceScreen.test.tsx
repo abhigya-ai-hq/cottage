@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from "react-test-renderer";
 import { x25519 } from "@noble/curves/ed25519";
 import { AddDeviceScreen } from "./AddDeviceScreen";
@@ -10,13 +11,10 @@ import {
 } from "./client";
 import { LookForCode } from "./LookForCode";
 import { PresentCode } from "./PresentCode";
-import { pairInstructions, QR_REVEAL_WARNING } from "./pairing";
+import { pairInstructions } from "./pairing";
 import {
-  decodeLinkQrV2,
   deriveLinkKeyV2,
   encodeLinkQrV2,
-  linkJoinProof,
-  linkKeyConfirm,
   linkMatchPhraseV3,
   linkPresenterConfirm,
   type LinkMode
@@ -61,7 +59,7 @@ class FakeRelay implements LinkClient {
   expired = false;
   versionOverride: 1 | null = null;
   private waiters: (() => void)[] = [];
-  private releaseConfirm: (() => void) | null = null;
+  private pendingPresenterConfirm: Uint8Array | null = null;
 
   async createSession(input: { initiatorPub: Uint8Array; code: string }) {
     this.creates += 1;
@@ -100,25 +98,25 @@ class FakeRelay implements LinkClient {
       mode,
       ...(mode === "qr" ? { token: TOKEN } : {})
     });
-    if (!this.holdPresenterConfirm) {
-      this.row.presenterConfirm = linkPresenterConfirm(key, SESSION_ID, PRESENTER_PUB, scannerPub);
+    const presenterConfirm = linkPresenterConfirm(key, SESSION_ID, PRESENTER_PUB, scannerPub);
+    if (this.holdPresenterConfirm) {
+      this.pendingPresenterConfirm = presenterConfirm;
+    } else {
+      this.row.presenterConfirm = presenterConfirm;
     }
     this.publish();
   }
 
   async confirmPresenter(_sessionId: string, presenterConfirm: Uint8Array): Promise<void> {
-    if (this.holdPresenterConfirm) {
-      await new Promise<void>((resolve) => {
-        this.releaseConfirm = resolve;
-      });
-    }
     this.row.presenterConfirm = Uint8Array.from(presenterConfirm);
     this.publish();
   }
 
   releasePresenterConfirmation(): void {
-    this.releaseConfirm?.();
-    this.releaseConfirm = null;
+    if (this.pendingPresenterConfirm === null) return;
+    this.row.presenterConfirm = this.pendingPresenterConfirm;
+    this.pendingPresenterConfirm = null;
+    this.publish();
   }
 
   async sendSecret(_sessionId: string, nonce: Uint8Array, ciphertext: Uint8Array): Promise<void> {
@@ -146,29 +144,6 @@ class FakeRelay implements LinkClient {
     const current = this.snapshot();
     if (input.until(current)) return current;
     return new Promise((resolve) => this.waiters.push(() => resolve(this.snapshot())));
-  }
-
-  /** Simulate the new device joining the host's presented session. */
-  peerJoin(mode: LinkMode, options: { token?: Uint8Array; badKeyConfirm?: boolean } = {}): void {
-    const secret = new Uint8Array(32).fill(51);
-    const pub = x25519.getPublicKey(secret);
-    const token = mode === "qr" ? options.token : undefined;
-    const key = deriveLinkKeyV2({
-      secret,
-      peerPublic: this.row.initiatorPub,
-      sessionId: SESSION_ID,
-      mode,
-      ...(token === undefined ? {} : { token })
-    });
-    this.row.joinerPub = pub;
-    this.row.scannerMode = mode;
-    this.row.joinProof = token === undefined ? null : linkJoinProof(token, SESSION_ID, pub);
-    this.row.keyConfirm =
-      options.badKeyConfirm === true
-        ? new Uint8Array(32).fill(1)
-        : linkKeyConfirm(key, SESSION_ID, this.row.initiatorPub, pub);
-    this.row.status = "joined";
-    this.publish();
   }
 
   expire(): void {
@@ -239,14 +214,9 @@ async function render(
   return { root, relay };
 }
 
-async function reveal(root: ReactTestRenderer): Promise<void> {
-  void root;
-  await flush();
-}
-
 async function switchToType(root: ReactTestRenderer): Promise<void> {
   act(() => {
-    buttonContaining(root, "Type the code instead")?.props.onClick();
+    buttonContaining(root, "Enter code instead")?.props.onClick();
   });
   await flush();
 }
@@ -259,11 +229,8 @@ async function submitCode(root: ReactTestRenderer, digits = "123456"): Promise<v
 }
 
 async function reachSent(root: ReactTestRenderer, relay: FakeRelay): Promise<void> {
-  await reveal(root);
-  await act(async () => {
-    relay.peerJoin("code");
-  });
-  await flush(30);
+  void relay;
+  await submitCode(root);
   await act(async () => {
     buttonContaining(root, "They match")?.props.onClick();
   });
@@ -271,63 +238,57 @@ async function reachSent(root: ReactTestRenderer, relay: FakeRelay): Promise<voi
 }
 
 describe("AddDeviceScreen defaults", () => {
-  test("a laptop shows the QR directly; a phone scans", async () => {
-    const present = await render({ scanCapable: false });
-    expect(present.root.root.findAllByType(PresentCode)[0]!.props.revealed).toBe(true);
-    expect(text(present.root.root)).toMatch(/\b\d{3} \d{3}\b/);
-    expect(text(present.root.root)).toContain(QR_REVEAL_WARNING);
-    expect(buttonContaining(present.root, "Show QR code")).toBeUndefined();
-    expect(text(present.root.root)).not.toContain("Hide code");
-
-    const scan = await render({ scanCapable: true });
-    expect(scan.root.root.findByType(LookForCode).props.scan).toBe(true);
-    const scanButtons = scan.root.root.findAllByType("button").map((node) => text(node));
-    expect(scanButtons).toContain("Show QR code instead");
-    expect(scanButtons).not.toContain("Show QR code");
-
-    const byDeviceClass = await render({ scanCapable: undefined });
-    expect(byDeviceClass.root.root.findAllByType(PresentCode).length).toBeGreaterThan(0);
+  test("scan-capable starts scanning with Enter code instead", async () => {
+    const { root, relay } = await render({ scanCapable: true });
+    expect(root.root.findByType(LookForCode).props.scan).toBe(true);
+    expect(root.root.findAllByType(PresentCode)).toHaveLength(0);
+    const labels = root.root.findAllByType("button").map((node) => text(node));
+    expect(labels).toContain("Enter code instead");
+    expect(labels).not.toContain("Show QR code");
+    expect(labels).not.toContain("Type the code instead");
+    expect(labels).not.toContain("Scan QR code instead");
+    expect(relay.creates).toBe(0);
   });
 
-  test("present auto-reveals, hides, and reveals again reusing the session", async () => {
+  test("desktop starts typing with no QR, no Show QR code, and no scan button", async () => {
     const { root, relay } = await render({ scanCapable: false });
-    await reveal(root);
-    expect(relay.creates).toBe(1);
-    const code = root.root.findByType(PresentCode).props.code as string;
-    const formatted = `${code.slice(0, 3)} ${code.slice(3)}`;
-    expect(text(root.root)).toContain(formatted);
-    expect(text(root.root)).toContain(QR_REVEAL_WARNING);
-    expect(text(root.root)).not.toMatch(/New code in\s+30\s*s/);
-    expect(text(root.root)).toMatch(/Expires in \d/);
-    act(() => root.root.findByType(PresentCode).props.onHide());
-    expect(text(root.root)).not.toContain(formatted);
-    expect(buttonContaining(root, "Show QR code")).toBeDefined();
-    await act(async () => {
-      buttonContaining(root, "Show QR code")?.props.onClick();
-    });
-    await flush();
-    expect(relay.creates).toBe(1);
-    expect(text(root.root)).toContain(formatted);
+    expect(root.root.findByType(LookForCode).props.scan).toBe(false);
+    expect(root.root.findAllByType(PresentCode)).toHaveLength(0);
+    expect(root.root.findAllByType("input")).toHaveLength(1);
+    const labels = root.root.findAllByType("button").map((node) => text(node));
+    expect(labels).not.toContain("Show QR code");
+    expect(labels).not.toContain("Scan QR code instead");
+    expect(labels).not.toContain("Enter code instead");
+    expect(relay.lookups).toHaveLength(0);
+    expect(relay.creates).toBe(0);
+  });
+
+  test("scan-capable typed path offers Scan QR code instead", async () => {
+    const { root } = await render({ scanCapable: true });
+    await switchToType(root);
+    expect(root.root.findByType(LookForCode).props.scan).toBe(false);
+    const labels = root.root.findAllByType("button").map((node) => text(node));
+    expect(labels).toContain("Scan QR code instead");
+    expect(labels).not.toContain("Enter code instead");
+    expect(labels).not.toContain("Show QR code");
+  });
+
+  test("device-class seam still chooses the join mode", async () => {
+    const byClass = await render({ scanCapable: undefined });
+    expect(typeof byClass.root.root.findByType(LookForCode).props.scan).toBe("boolean");
+    expect(byClass.root.root.findAllByType(PresentCode)).toHaveLength(0);
+  });
+
+  test("the current-device screen has no presenter branch", async () => {
+    const source = readFileSync(new URL("./AddDeviceScreen.tsx", import.meta.url), "utf8");
+    expect(source).not.toContain("PresentCode");
+    expect(source).not.toContain('mode === "present"');
+    expect(source).not.toContain("revealQr");
   });
 });
 
-describe("AddDeviceScreen host paths", () => {
-  test("a QR joiner confirms, sends automatically, and shows no words", async () => {
-    const { root, relay } = await render({ scanCapable: false });
-    await reveal(root);
-    const qr = root.root.findByType(PresentCode).props.qrValue as string;
-    const decoded = decodeLinkQrV2(qr);
-    expect(decoded).not.toBeNull();
-    await act(async () => {
-      relay.peerJoin("qr", { token: decoded!.token });
-    });
-    await flush(80);
-    expect(relay.sends).toHaveLength(1);
-    expect(text(root.root)).toContain("Linked.");
-    expect(root.root.findAllByProps({ "data-testid": "m1-link-words" })).toHaveLength(0);
-  });
-
-  test("scanning a presenter QR verifies and sends automatically with no words", async () => {
+describe("AddDeviceScreen join paths", () => {
+  test("scanning a presenter QR joins, sends automatically, and shows no words", async () => {
     const { root, relay } = await render({ scanCapable: true });
     await act(async () => {
       await root.root.findByType(LookForCode).props.onScan(relay.qrPayload());
@@ -339,10 +300,10 @@ describe("AddDeviceScreen host paths", () => {
     expect(root.root.findAllByProps({ "data-testid": "m1-link-words" })).toHaveLength(0);
   });
 
-  test("the typed path shows five words and waits for the send click", async () => {
+  test("the typed path joins on submit, shows five words, and sends once on They match", async () => {
     const { root, relay } = await render({ scanCapable: false });
-    await switchToType(root);
     await submitCode(root);
+    expect(relay.lookups).toEqual(["123456"]);
     expect(relay.joins).toHaveLength(1);
     expect(relay.sends).toHaveLength(0);
     const words = text(root.root.findByProps({ "data-testid": "m1-link-words" }));
@@ -359,31 +320,19 @@ describe("AddDeviceScreen host paths", () => {
     expect(text(root.root.findByProps({ "data-testid": "m1-link-words" }))).toBe(words);
   });
 
-  test("fails closed on a bad key confirmation, a v1 session, and expiry", async () => {
-    const presenter = await render({ scanCapable: false });
-    await reveal(presenter.root);
-    const decoded = decodeLinkQrV2(
-      presenter.root.root.findByType(PresentCode).props.qrValue as string
-    );
-    await act(async () => {
-      presenter.relay.peerJoin("qr", {
-        token: decoded!.token,
-        badKeyConfirm: true
-      });
-    });
-    await flush(40);
-    expect(text(presenter.root.root)).toContain("We couldn't confirm the link. Start again.");
-    expect(presenter.relay.sends).toHaveLength(0);
-
+  test("fails closed on a v1 session, expiry, and presenter confirmation mismatch", async () => {
     const legacy = await render({ scanCapable: false });
     legacy.relay.versionOverride = 1;
-    await switchToType(legacy.root);
     await submitCode(legacy.root);
     expect(text(legacy.root.root)).toContain("Update Cottage on both devices to link them.");
     expect(legacy.relay.sends).toHaveLength(0);
 
-    const expired = await render({ scanCapable: false });
-    await reveal(expired.root);
+    const expired = await render({ scanCapable: true });
+    expired.relay.holdPresenterConfirm = true;
+    await act(async () => {
+      await expired.root.root.findByType(LookForCode).props.onScan(expired.relay.qrPayload());
+    });
+    await flush(40);
     act(() => expired.relay.expire());
     await flush(40);
     expect(text(expired.root.root)).toContain("That code expired.");
@@ -410,12 +359,8 @@ describe("AddDeviceScreen host paths", () => {
 
   test("a click before the presenter confirmation does not poison the send", async () => {
     const { root, relay } = await render({ scanCapable: false });
-    await reveal(root);
     relay.holdPresenterConfirm = true;
-    await act(async () => {
-      relay.peerJoin("code");
-    });
-    await flush(30);
+    await submitCode(root);
     expect(buttonContaining(root, "They match")).toBeUndefined();
     expect(root.root.findAllByProps({ "data-testid": "m1-link-words" })).toHaveLength(0);
     expect(relay.sends).toHaveLength(0);
@@ -439,11 +384,7 @@ describe("AddDeviceScreen host paths", () => {
       scanCapable: false,
       onClose: () => void closed.push(1)
     });
-    await reveal(root);
-    await act(async () => {
-      relay.peerJoin("code");
-    });
-    await flush(30);
+    await submitCode(root);
     let release: (() => void) | null = null;
     relay.sendGate = new Promise<void>((resolve) => {
       release = resolve;
@@ -488,9 +429,11 @@ describe("AddDeviceScreen close paths", () => {
     expect(escape.relay.sends).toHaveLength(0);
 
     const expired = await render({ scanCapable: false, onClose: () => void closed.push(1) });
-    await reveal(expired.root);
+    expired.relay.holdPresenterConfirm = true;
+    await submitCode(expired.root);
     act(() => expired.relay.expire());
     await flush(30);
+    expect(text(expired.root.root)).toContain("That code expired.");
     act(() => buttonContaining(expired.root, "Cancel")?.props.onClick());
     expect(closed).toHaveLength(3);
     expect(expired.relay.sends).toHaveLength(0);
@@ -560,11 +503,7 @@ describe("AddDeviceScreen focus contract", () => {
       await flush();
       expect(fakeDocument.body.style.overflow).toBe("hidden");
 
-      await reveal(root);
-      await act(async () => {
-        relay.peerJoin("code");
-      });
-      await flush(30);
+      await submitCode(root);
       expect(text(root.root)).toContain("Do these words match?");
 
       fakeDocument.activeElement = last;
@@ -717,19 +656,28 @@ describe("AddDeviceScreen device list", () => {
 });
 
 describe("AddDeviceScreen copy", () => {
-  test("title and line come from pairInstructions", async () => {
-    const { root } = await render({ scanCapable: false });
-    const body = text(root.root);
-    expect(body).toContain(pairInstructions({ role: "existing", mode: "present" }).title);
-    expect(body).toContain(pairInstructions({ role: "existing", mode: "present" }).line);
-    for (const legacy of [
-      "twelve words",
-      "match phrase",
-      "Compare all twelve",
-      "spoken",
-      "Open camera"
-    ]) {
-      expect(body.toLowerCase()).not.toContain(legacy);
+  test("title and line come from pairInstructions for join modes", async () => {
+    const desktop = await render({ scanCapable: false });
+    const desktopBody = text(desktop.root.root);
+    expect(desktopBody).toContain(pairInstructions({ role: "existing", mode: "type" }).title);
+    expect(desktopBody).toContain(pairInstructions({ role: "existing", mode: "type" }).line);
+
+    const scan = await render({ scanCapable: true });
+    const scanBody = text(scan.root.root);
+    expect(scanBody).toContain(pairInstructions({ role: "existing", mode: "scan" }).title);
+    expect(scanBody).toContain(pairInstructions({ role: "existing", mode: "scan" }).line);
+    expect(scanBody).not.toContain(pairInstructions({ role: "existing", mode: "present" }).line);
+
+    for (const body of [desktopBody, scanBody]) {
+      for (const legacy of [
+        "twelve words",
+        "match phrase",
+        "Compare all twelve",
+        "spoken",
+        "Open camera"
+      ]) {
+        expect(body.toLowerCase()).not.toContain(legacy);
+      }
     }
   });
 });
