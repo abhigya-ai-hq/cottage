@@ -2935,6 +2935,47 @@ test("the no-project target ignores files and text", () => {
   root.unmount();
 });
 
+test("a selected project clears the thread row it replaces", () => {
+  const pilot = project("pilot", "Pilot");
+  const inside = inProject(recordAt("inside", new Date(2026, 10, 30, 9, 0)), "pilot");
+  const root = renderSidebar({
+    records: [inside],
+    projects: [pilot],
+    activeId: inside.id,
+    activeProjectId: "pilot"
+  });
+  const toggle = root.root.findByProps({ "data-testid": "m1-sidebar-project-toggle" });
+  if (toggle.props["aria-expanded"] !== true) act(() => toggle.props.onClick());
+  const row = root.root.findByProps({ "data-testid": "m1-sidebar-row" });
+  expect(row.props["aria-current"]).toBeUndefined();
+  const open = root.root.findByProps({ "data-testid": "m1-sidebar-project-open" });
+  expect(open.props["aria-current"]).toBe("page");
+  expect(open.props["data-active"]).toBe("true");
+  root.unmount();
+});
+
+test("only the project owning the active thread steps its folder to signal ink", () => {
+  const pilot = project("pilot", "Pilot");
+  const atlas = project("atlas", "Atlas");
+  const inside = inProject(recordAt("inside", new Date(2026, 10, 30, 9, 0)), "pilot");
+  const root = renderSidebar({
+    records: [inside],
+    projects: [pilot, atlas],
+    activeId: inside.id
+  });
+  const folderClass = (name: string) => {
+    const open = root.root
+      .findAllByProps({ "data-testid": "m1-sidebar-project-open" })
+      .find((node) => node.props["aria-label"] === `Open project ${name}`);
+    return open?.findAllByType("svg").find((node) => node.props.className?.includes?.("h-[15px]"))
+      ?.props.className as string | undefined;
+  };
+  expect(folderClass("Pilot")).toContain("text-m1-signal-text");
+  expect(folderClass("Atlas")).toContain("text-m1-ink-3");
+  expect(folderClass("Atlas")).not.toContain("text-m1-signal-text");
+  root.unmount();
+});
+
 test("an open project's page is marked selected in the rail", () => {
   const pilot = project("pilot", "Pilot");
   const loose = recordAt("loose", new Date(2026, 10, 30, 9, 0));

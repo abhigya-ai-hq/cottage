@@ -1698,7 +1698,7 @@ function ProjectRow({
             aria-controls={listId}
             aria-label={`${project.name}, ${countLabel}`}
             onClick={onToggle}
-            className="absolute -left-2 top-1/2 z-10 flex w-3 -translate-y-1/2 items-center justify-center m1-press rounded-m1-xs text-m1-ink-3 after:absolute after:left-1/2 after:top-1/2 after:h-11 after:w-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''] hover:text-m1-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-m1-signal-text"
+            className="absolute -left-2 top-1/2 z-10 flex w-3 -translate-y-1/2 items-center justify-center m1-press rounded-m1-xs text-m1-ink-3 after:absolute after:left-1/2 after:top-1/2 after:h-11 after:w-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''] md:after:w-4 hover:text-m1-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-m1-signal-text"
           >
             <ChevronRight
               className={cn(
@@ -2550,7 +2550,9 @@ export function M1Sidebar({
   // A destination page owns the surface in the main column, so the thread that
   // was open before it is not selected while the reader is away. Closing the
   // page restores the row because the shell keeps the conversation active.
-  const visibleActiveId = connectors?.open || hosts?.open ? null : activeId;
+  // A selected project row is a destination too, so it replaces any thread row.
+  const visibleActiveId =
+    connectors?.open || hosts?.open || activeProjectId !== null ? null : activeId;
 
   const effectiveRunningIds =
     runningIds ?? (busy ? new Set(records.map((record) => record.id)) : new Set<string>());
@@ -2992,7 +2994,7 @@ export function M1Sidebar({
                           onToggle={() => toggleProject(group.project.id)}
                           renderRow={(record) => renderConversationRow(record, true)}
                           deviceAlias={remoteTargets[group.project.id]?.alias ?? null}
-                          hasActive={records.some((record) => record.id === visibleActiveId)}
+                          hasActive={group.records.some((record) => record.id === visibleActiveId)}
                           onRename={renameProjectHandler}
                           onDelete={deleteProjectHandler}
                           onDeleted={focusAfterProjectDelete}

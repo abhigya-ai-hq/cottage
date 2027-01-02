@@ -1152,6 +1152,23 @@ test("the project disclosure keeps its full touch target above the name", async 
   expect(hits).toEqual([true, true, true, true]);
 });
 
+test("the desktop project disclosure does not cover the project name control", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(storyUrl("", "m1-sidebar--projects"), { waitUntil: "networkidle" });
+  await prepareStoryPage(page, "light");
+  await page.waitForSelector('[data-testid="m1-sidebar-project-open"]');
+
+  const hitsName = await page.evaluate(() => {
+    const open = document.querySelector<HTMLElement>('[data-testid="m1-sidebar-project-open"]');
+    if (open === null) throw new Error("missing project name control");
+    const rect = open.getBoundingClientRect();
+    const hit = document.elementFromPoint(rect.left + 12, rect.top + rect.height / 2);
+    return hit === open || (open.contains(hit) && hit !== null);
+  });
+
+  expect(hitsName).toBe(true);
+});
+
 /**
  * The centre orb is positioned from measured anchors. When the spoken reply
  * card arrives it re-centres the column; the orb must re-measure with it, or

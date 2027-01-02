@@ -10242,7 +10242,9 @@ export function M1Chat({
             }
             planLabel={accountPlanLabel}
             newChatActive={newChatActive}
-            activeProjectId={openProjectId}
+            activeProjectId={
+              openProjectId ?? (activeConversation === null ? (newChatProject?.id ?? null) : null)
+            }
             onSelectConversation={handleSelectConversation}
             onDeleteConversation={handleDeleteConversation}
             repository={history?.repository}
