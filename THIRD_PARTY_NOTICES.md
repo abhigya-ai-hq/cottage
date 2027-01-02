@@ -286,62 +286,64 @@ When adding a dependency:
    notice requirement).
 4. Do not add dependencies with unclear, missing, or non-compatible licensing.
 
-### `simple-icons` 16.40.0
-
-- Copyright (c) the Simple Icons contributors
-- License: CC0 1.0 Universal (public domain dedication)
-- Upstream: https://github.com/simple-icons/simple-icons
-- Status: an ordinary npm dependency of the client. The connector page imports
-  an explicit set of brand icon paths and uses each icon's published brand hex
-  colour from Simple Icons (`src/m1/connectors/connectorMarks.ts` and
-  `ConnectorMark.tsx`; near-black marks fall back to the ink colour). The
-  remaining local marks live in `src/m1/connectors/connectorLocalMarks.ts` and
-  are attributed below.
-
-Simple Icons' CC0 dedication covers the path data and the published colour
-metadata, not the trademarks. The brand marks themselves are trademarks of
-their respective owners. They are used nominatively, only to identify the
-service a connector belongs to; their use does not imply affiliation,
-sponsorship, or endorsement by the mark owner, and no permission is granted to
-reuse them for any other purpose.
-
-### Simple Icons 11.15.0 (connector local marks)
-
-- Copyright (c) the Simple Icons contributors
-- License: CC0 1.0 Universal (public domain dedication)
-- Upstream: https://github.com/simple-icons/simple-icons
-- Status: path data copied from the named `simple-icons@11.15.0` icons for
-  Slack, Microsoft Teams, Microsoft Outlook, Microsoft OneDrive, and Microsoft
-  Azure into `src/m1/connectors/connectorLocalMarks.ts`. The marks remain
-  trademarks of their owners, used nominatively as described above.
-
-### SVG Logos by Gil Barbara (Monday mark)
+### SVG Logos by Gil Barbara (connector logos)
 
 - Copyright (c) Gil Barbara
 - License: CC0 1.0 Universal (public domain dedication)
 - Upstream: https://github.com/gilbarbara/logos
-- Status: the Monday icon (`logos:monday-icon`) is copied into
-  `src/m1/connectors/connectorLocalMarks.ts`. The Monday name and mark remain
-  trademarks of monday.com Ltd.
+- Status: the following source SVGs are copied into `public/connectors/`:
+  `airtable.svg`, `atlassian.svg`, `clickup.svg` (`clickup-icon`),
+  `cloudflare.svg` (`cloudflare-icon`), `dropbox.svg`,
+  `google_drive.svg` (`google-drive-2020`), `intercom.svg` (`intercom-icon`),
+  `loom.svg` (`loom-icon`), `monday.svg` (`monday-icon`), `miro.svg`
+  (`miro-icon`), `square.svg`, and `wix.svg`. The marks remain trademarks of
+  their respective owners.
 
-### selfh.st Icons (YNAB mark)
+### SVGL (connector logos)
+
+- Copyright (c) 2022 Pablo Hdez
+- License: MIT, https://github.com/pheralb/svgl/blob/main/LICENSE
+- Upstream: https://github.com/pheralb/svgl
+- Status: the following source SVGs from `static/library/` are copied into
+  `public/connectors/`: `azure.svg`, `github.svg` (`github_light`),
+  `gitlab.svg`, `gmail.svg`, `google_calendar.svg` (`google-calendar`),
+  `google_cloud.svg` (`google-cloud`), `google_meet.svg` (`google-meet`),
+  `google_sheets.svg` (`google-sheets`), `linear.svg`,
+  `microsoft_teams.svg` (`microsoft-teams`), `notion.svg`,
+  `onedrive.svg` (`microsoft-onedrive`), `outlook.svg` (`microsoft-outlook`),
+  `paypal.svg`, `sentry.svg`, `slack.svg`, `stripe.svg`, `supabase.svg`,
+  `todoist.svg`, `vercel.svg`, `wordpress.svg`, and `zoom.svg`. The marks
+  remain trademarks of their respective owners.
+
+### selfh.st Icons (connector logos)
 
 - Copyright (c) selfh.st
 - License: Creative Commons Attribution 4.0 International (CC BY 4.0),
   https://creativecommons.org/licenses/by/4.0/
 - Upstream: https://github.com/selfhst/icons
-- Status: the YNAB icon (`selfhst:ynab`) is copied unchanged into
-  `src/m1/connectors/connectorLocalMarks.ts`. The YNAB name and mark remain
-  trademarks of YNAB.
+- Status: the YNAB icon (`selfhst:ynab`) and Google Docs icon
+  (`selfhst:google-docs`) are copied from `svg/` into `public/connectors/` as
+  `ynab.svg` and `google_docs.svg`. The YNAB and Google Docs names and marks
+  remain trademarks of their respective owners.
 
-### Privacy.com favicon
+### Official provider marks (connector logos)
 
-- Source: https://privacy.com (official favicon, 32 x 32 PNG)
-- Status: embedded as a base64 data URI in
-  `src/m1/connectors/connectorLocalMarks.ts` to identify the Privacy.com
-  connector. This is not an open-source icon and no license is claimed; the
-  Privacy.com name and mark remain trademarks of Privacy.com, used nominatively
-  only.
+- Sources:
+  - Evernote favicon: https://evernote.com/images/evernote-favicon.svg, copied
+    to `public/connectors/evernote.svg`
+  - Privacy.com web clip: https://privacy.com (official 256 px PNG), copied to
+    `public/connectors/privacy.png`
+  - Zapier favicon: https://zapier.com/favicon.ico, converted to
+    `public/connectors/zapier.png`
+- Status: these are official provider marks used nominatively to identify the
+  service a connection belongs to. They are not open-source icons and no
+  license is claimed. Their names and marks remain trademarks of their owners;
+  their use does not imply affiliation, sponsorship, or endorsement, and no
+  permission is granted to reuse them for any other purpose.
+
+The connector logos are trademarks of their respective owners. They are used
+nominatively, only to identify the service a connector belongs to; their use
+does not imply affiliation, sponsorship, or endorsement by the mark owner.
 
 ### `rmcp` 3.12.1
 

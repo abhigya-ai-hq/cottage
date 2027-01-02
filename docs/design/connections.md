@@ -60,17 +60,20 @@ tile is one control: the whole face is focusable, Enter opens the connect sheet,
 and the focus ring is the standard 2 px signal ring. A saved account tile is a
 plain face with one control, `Disconnect`; the rest of the tile is inert.
 
-| Slot      | Content                                                               | Type                        |
-| --------- | --------------------------------------------------------------------- | --------------------------- |
-| Mark      | The provider mark inside a bordered housing                           | 44 px housing, 24 px mark   |
-| Name      | The provider name                                                     | body / 600                  |
-| Secondary | The catalog summary, or the written state for a saved account         | xs / secondary              |
-| Action    | A 20 px plus for `Connect`, `Disconnect` as a text button, or nothing | xs / 500 / signal or danger |
+| Slot   | Content                                                               | Type                        |
+| ------ | --------------------------------------------------------------------- | --------------------------- |
+| Mark   | The provider logo inside a bordered housing                           | 44 px housing, 24 px logo   |
+| Name   | The provider name                                                     | body / 600                  |
+| State  | The written state for a saved account; none on a catalog tile         | xs / secondary              |
+| Action | A 20 px plus for `Connect`, `Disconnect` as a text button, or nothing | xs / 500 / signal or danger |
 
-The housing is 44 px — one name line (24 px) plus one secondary line (20 px) — so
-the mark covers the two-line text block beside it. A saved account writes its
-state in the secondary slot; a catalog entry writes what the app is for, which is
-already published in the catalog and needs no second list.
+The housing is 44 px. A catalog tile writes the provider name only, centred
+beside the mark; the catalog summary stays in the data for search and consent
+copy, not as a second line on every tile. A saved account writes its state
+below the name, and the housing spans both lines when it is present.
+
+Search matches the provider name or the catalog summary: a person looking for
+"notes" still finds Notion, even though the tile does not print the summary.
 
 States are written, never a pill: `Connected`, `Reconnect needed`. A state must
 be readable without hovering, and `Reconnect needed` is the one state that takes
@@ -98,32 +101,23 @@ stay out of the page, because a Connect that cannot finish is not a control.
 
 ## Provider marks
 
-Each tile carries the provider's mark in a 44 px housing. Marks are drawn from
-`currentColor` inside the housing, where the shape is monochrome, and carry the
-brand's own colour where the brand publishes one.
+Each tile carries the provider's full-colour logo in a 44 px housing. All 39
+visible catalog ids map to a local image under `public/connectors/` (SVG where
+the source publishes one, PNG for raster marks). No logo is fetched at runtime.
 
-- The simple-icon paths come from **Simple Icons** (CC0-1.0), a build dependency
-  recorded in `THIRD_PARTY_NOTICES.md`. The remaining marks are local paths or an
-  embedded 32 px raster from the sources recorded there. No logo is fetched at
-  runtime.
-- A mark is drawn in the brand's published hex. A near-black mark (Notion,
-  GitHub, Vercel) is drawn in the surrounding ink instead, so it stays visible in
-  dark. Simple Icons publishes one path, so a mark is one flat colour: Gmail is
-  red, never four-colour. Monday keeps its three brand colours.
-- The map is explicit, id → icon, for the 41 catalog ids. Thirty-two ids use an
-  icon from the installed Simple Icons package: Airtable, Atlassian, ClickUp,
-  Cloudflare, Dropbox, Evernote, Gmail, GitHub, GitLab, Google Calendar, Google
-  Cloud, Google Docs, Google Drive, Google Meet, Google Sheets, Home Assistant,
-  Intercom, Linear, Loom, Miro, Notion, PayPal, Sentry, Square, Stripe,
-  Supabase, Todoist, Vercel, Wix, WordPress, Zapier, Zoom.
-- Eight more visible ids use local marks from `connectorLocalMarks.ts`: OneDrive,
-  Outlook, Microsoft Teams, Azure and Slack (Simple Icons 11.15.0 paths), Monday
-  (SVG Logos), YNAB (selfh.st Icons), and Privacy.com (official favicon PNG,
-  embedded as a data URI). All 39 visible ids therefore have a mark. Hidden Vana
-  and unknown ids have none and use a monogram: the provider's initial in the
-  housing, at the micro step, uppercase.
-- The mark is decorative; the tile always writes the name beside it, so the svg
-  carries no accessible name.
+- Assets come from **SVG Logos by Gil Barbara** (CC0-1.0), **SVGL** (MIT), and
+  **selfh.st Icons** (CC BY 4.0), plus official provider marks or favicons for
+  Evernote, Privacy.com, and Zapier. Per-file sources and licence attribution
+  are recorded in `THIRD_PARTY_NOTICES.md`.
+- Dark mode: a monochrome dark mark (GitHub, Vercel, Intercom, Square, Wix,
+  Sentry) is inverted to light ink on the dark housing. Colour marks keep their
+  own colours, and Notion's light page mark stays legible in both themes. Wix's
+  wordmark keeps its wide aspect ratio instead of being squeezed into a square.
+- The map is explicit, id → asset, in `connectorMarks.ts`, for the 39 visible
+  catalog ids. Hidden Vana and unknown ids have no asset and use a monogram: the
+  provider's initial in the housing, at the micro step, uppercase.
+- The mark is decorative; the tile always writes the name beside it, so the
+  image carries an empty `alt` and is hidden from assistive technology.
 
 The marks remain their owners' trademarks and are used nominatively, only to
 identify the service a connection belongs to. A mark is not a claim of
