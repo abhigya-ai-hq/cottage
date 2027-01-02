@@ -36,6 +36,7 @@ type fakeUpstream struct {
 	failWith error
 	header   http.Header
 	trailer  http.Header
+	bodyErr  error
 }
 
 func newFakeUpstream(body string) *fakeUpstream {
@@ -55,16 +56,37 @@ func (f *fakeUpstream) Send(ctx context.Context, route core.Route, body []byte) 
 		header = http.Header{"Content-Type": []string{"text/event-stream"}}
 	}
 	trailer := f.trailer
+	bodyErr := f.bodyErr
 	f.mu.Unlock()
 	if failure != nil {
 		return nil, failure
+	}
+	var responseBody io.ReadCloser = io.NopCloser(strings.NewReader(content))
+	if bodyErr != nil {
+		responseBody = &errAfterReader{reader: strings.NewReader(content), err: bodyErr}
 	}
 	return &http.Response{
 		StatusCode: status,
 		Header:     header,
 		Trailer:    trailer,
-		Body:       io.NopCloser(strings.NewReader(content)),
+		Body:       responseBody,
 	}, nil
+}
+
+type errAfterReader struct {
+	reader *strings.Reader
+	err    error
+}
+
+func (r *errAfterReader) Read(p []byte) (int, error) {
+	if r.reader.Len() > 0 {
+		return r.reader.Read(p)
+	}
+	return 0, r.err
+}
+
+func (r *errAfterReader) Close() error {
+	return nil
 }
 
 func (f *fakeUpstream) Calls() int {
@@ -560,8 +582,9 @@ func TestServerRequiresAnEntitlementKey(t *testing.T) {
 }
 
 type sealedErrorBody struct {
-	Code   string `json:"code"`
-	Status int    `json:"status"`
+	Code    string `json:"code"`
+	Message string `json:"message"`
+	Status  int    `json:"status"`
 }
 
 func sealedError(t *testing.T, plaintext []byte) sealedErrorBody {
@@ -569,8 +592,9 @@ func sealedError(t *testing.T, plaintext []byte) sealedErrorBody {
 	var envelope struct {
 		Version int `json:"version"`
 		Error   struct {
-			Code   string `json:"code"`
-			Status int    `json:"status"`
+			Code    string `json:"code"`
+			Message string `json:"message"`
+			Status  int    `json:"status"`
 		} `json:"error"`
 	}
 	if err := json.Unmarshal(plaintext, &envelope); err != nil {
@@ -579,7 +603,7 @@ func sealedError(t *testing.T, plaintext []byte) sealedErrorBody {
 	if envelope.Version != 1 || envelope.Error.Code == "" {
 		t.Fatalf("not a sealed error: %q", plaintext)
 	}
-	return sealedErrorBody{Code: envelope.Error.Code, Status: envelope.Error.Status}
+	return sealedErrorBody{Code: envelope.Error.Code, Message: envelope.Error.Message, Status: envelope.Error.Status}
 }
 
 func farFuture() int64 {
