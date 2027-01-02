@@ -9194,8 +9194,11 @@ test("a browser offers no folder row and its create dialog has no folder copy", 
   const dialog = root.root.findByProps({ "data-testid": "m1-create-project" });
   expect(dialog.props["aria-describedby"]).toBeUndefined();
   expect(root.root.findAllByProps({ "data-testid": "m1-create-project-folder" })).toHaveLength(0);
-  expect(visibleText(dialog)).not.toContain("folder");
-  expect(visibleText(dialog)).not.toContain("characters");
+  const text = visibleText(dialog).toLowerCase();
+  expect(text).not.toContain("folder");
+  expect(text).not.toContain("desktop app");
+  expect(text).not.toContain("optional");
+  expect(text).not.toContain("characters");
 
   root.unmount();
 });
