@@ -69,7 +69,12 @@ def extract_run_script(job_body: str) -> str | None:
     return None
 
 
-def needs_gate(job_body: str) -> bool:
+def parse_needs(job_body: str) -> set[str] | None:
+    """Parse a job's `needs:` into a set of job names.
+
+    Supports scalar (`needs: gate`), inline list (`needs: [a, b]`), and block
+    list (`needs:\\n  - a`) forms. Returns None when no needs are declared.
+    """
     lines = job_body.splitlines()
     for index, line in enumerate(lines):
         match = re.match(r"^    needs:\s*(.*)$", line)
@@ -77,19 +82,87 @@ def needs_gate(job_body: str) -> bool:
             continue
         value = match.group(1).strip()
         if value.startswith("["):
-            cleaned = value.strip("[]")
-            return any(item.strip() == "gate" for item in cleaned.split(","))
+            cleaned = value.strip("[]").strip()
+            if not cleaned:
+                return set()
+            return {item.strip().strip("'\"") for item in cleaned.split(",") if item.strip()}
         if value:
-            return value == "gate"
+            return {value.strip("'\"")}
         # Block sequence form.
+        items: set[str] = set()
         for following in lines[index + 1 :]:
-            item = re.match(r"^      -\s*([A-Za-z0-9_-]+)\s*$", following)
+            item = re.match(r"^      -\s*(.+?)\s*$", following)
             if not item:
                 break
-            if item.group(1) == "gate":
-                return True
-        return False
-    return False
+            items.add(item.group(1).strip("'\""))
+        return items
+    return None
+
+
+# Exact fail-fast phase topology. Every non-gate job keeps a direct `gate`
+# dependency so it can read the validated SHA, and later phases depend on every
+# job in the earlier phases.
+PHASE_NEEDS: dict[str, set[str]] = {
+    "proxy-paths": {"gate"},
+    "workflow-hygiene": {"gate"},
+    "verify": {"gate", "workflow-hygiene", "proxy-paths"},
+    "client-rust": {"gate", "workflow-hygiene", "proxy-paths"},
+    "build-agent-linux": {"gate", "workflow-hygiene", "proxy-paths"},
+    "rust-main": {
+        "gate",
+        "workflow-hygiene",
+        "proxy-paths",
+        "verify",
+        "client-rust",
+        "build-agent-linux",
+    },
+    "verify-proxy": {
+        "gate",
+        "workflow-hygiene",
+        "proxy-paths",
+        "verify",
+        "client-rust",
+        "build-agent-linux",
+    },
+    "build-proxy-images": {
+        "gate",
+        "workflow-hygiene",
+        "proxy-paths",
+        "verify",
+        "client-rust",
+        "build-agent-linux",
+    },
+    "parity-advisory": {
+        "gate",
+        "workflow-hygiene",
+        "proxy-paths",
+        "verify",
+        "client-rust",
+        "build-agent-linux",
+    },
+}
+
+
+def check_phase_topology(jobs: dict[str, str]) -> None:
+    for name in jobs:
+        if name != "gate" and name not in PHASE_NEEDS:
+            fail(f"ci.yml: unknown job '{name}' is not assigned to a CI phase")
+    for name, expected in PHASE_NEEDS.items():
+        body = jobs.get(name)
+        if body is None:
+            fail(f"ci.yml: required job '{name}' is missing")
+            continue
+        actual = parse_needs(body)
+        if actual is None:
+            fail(f"ci.yml: job '{name}' has no needs; expected needs {sorted(expected)}")
+            continue
+        if actual != expected:
+            missing = sorted(expected - actual)
+            extra = sorted(actual - expected)
+            fail(
+                f"ci.yml: job '{name}' has wrong needs {sorted(actual)}; "
+                f"expected needs {sorted(expected)} (missing {missing}, extra {extra})"
+            )
 
 
 def trigger_section(text: str) -> str:
@@ -187,12 +260,12 @@ def check_static(root: Path) -> None:
             if needle not in gate_script:
                 fail(f"ci.yml: gate script is missing required check: {needle}")
 
+    check_phase_topology(jobs)
+
     checkout_jobs = 0
     for name, body in jobs.items():
         if name == "gate":
             continue
-        if not needs_gate(body):
-            fail(f"ci.yml: job '{name}' must need the gate job")
         checkouts = body.count("uses: actions/checkout@")
         if checkouts == 0:
             fail(f"ci.yml: job '{name}' has no checkout")

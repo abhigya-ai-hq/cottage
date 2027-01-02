@@ -445,11 +445,52 @@ PY
 import sys
 path = sys.argv[1]
 text = open(path, encoding="utf-8").read()
-old = "  verify:\n    name: Verify client\n    needs: gate\n    runs-on: [self-hosted, ci, x64]\n"
+old = "  verify:\n    name: Verify client\n    needs: [gate, workflow-hygiene, proxy-paths]\n    runs-on: [self-hosted, ci, x64]\n"
 assert old in text
-open(path, "w", encoding="utf-8").write(text.replace(old, "  verify:\n    name: Verify client\n    needs: gate\n    runs-on: ubuntu-24.04\n", 1))
+open(path, "w", encoding="utf-8").write(text.replace(old, "  verify:\n    name: Verify client\n    needs: [gate, workflow-hygiene, proxy-paths]\n    runs-on: ubuntu-24.04\n", 1))
 PY
     expect_policy_fail "CI gate policy rejects a GitHub-hosted downstream job" "$REPO" "job 'verify' must use self-hosted ephemeral workers"
+
+    REPO="$WORK/policy-phase1-later-dep"
+    make_policy_repo "$REPO"
+    python3 - "$REPO/.github/workflows/ci.yml" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = "  workflow-hygiene:\n    name: Workflow and secret hygiene\n    needs: gate\n"
+assert old in text
+open(path, "w", encoding="utf-8").write(text.replace(old, "  workflow-hygiene:\n    name: Workflow and secret hygiene\n    needs: [gate, verify]\n", 1))
+PY
+    expect_policy_fail "CI gate policy rejects a phase 1 job with a later-phase dependency" "$REPO" "job 'workflow-hygiene' has wrong needs"
+
+    REPO="$WORK/policy-phase2-missing-phase1"
+    make_policy_repo "$REPO"
+    python3 - "$REPO/.github/workflows/ci.yml" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = "  verify:\n    name: Verify client\n    needs: [gate, workflow-hygiene, proxy-paths]\n"
+assert old in text
+open(path, "w", encoding="utf-8").write(text.replace(old, "  verify:\n    name: Verify client\n    needs: [gate, proxy-paths]\n", 1))
+PY
+    expect_policy_fail "CI gate policy rejects a phase 2 job missing a phase 1 prerequisite" "$REPO" "job 'verify' has wrong needs"
+
+    REPO="$WORK/policy-phase3-missing-phase2"
+    make_policy_repo "$REPO"
+    python3 - "$REPO/.github/workflows/ci.yml" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = "  rust-main:\n    name: Verify main Cottage Rust crate\n    needs: [gate, workflow-hygiene, proxy-paths, verify, client-rust, build-agent-linux]\n"
+assert old in text
+open(path, "w", encoding="utf-8").write(text.replace(old, "  rust-main:\n    name: Verify main Cottage Rust crate\n    needs: [gate, workflow-hygiene, proxy-paths, verify, build-agent-linux]\n", 1))
+PY
+    expect_policy_fail "CI gate policy rejects a phase 3 job missing a phase 2 prerequisite" "$REPO" "job 'rust-main' has wrong needs"
+
+    REPO="$WORK/policy-unknown-job"
+    make_policy_repo "$REPO"
+    printf '  mystery-job:\n    runs-on: [self-hosted, ci, x64]\n    needs: [gate]\n' >>"$REPO/.github/workflows/ci.yml"
+    expect_policy_fail "CI gate policy rejects an unknown job in the workflow" "$REPO" "unknown job 'mystery-job'"
 
     REPO="$WORK/policy-secrets"
     make_policy_repo "$REPO"
