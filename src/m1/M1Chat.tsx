@@ -10807,9 +10807,7 @@ export function M1Chat({
           onOpenChange={(open) => setOverlay(open ? "help" : null)}
           onOpenSecurity={openTrustDetails}
           onSendFeedback={
-            feedback === null || feedback === undefined
-              ? undefined
-              : () => openFeedback("feature")
+            feedback === null || feedback === undefined ? undefined : () => openFeedback("feature")
           }
           save={filePort?.save}
           returnFocusRef={compact ? sidebarTriggerRef : accountTriggerRef}

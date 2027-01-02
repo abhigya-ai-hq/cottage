@@ -33,7 +33,12 @@ const DETAILS_MAX = 4000;
 
 const COPY: Record<
   FeedbackKind,
-  { readonly label: string; readonly titleLabel: string; readonly detailsLabel: string; readonly titlePlaceholder: string }
+  {
+    readonly label: string;
+    readonly titleLabel: string;
+    readonly detailsLabel: string;
+    readonly titlePlaceholder: string;
+  }
 > = {
   bug: {
     label: "Bug",
