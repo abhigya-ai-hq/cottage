@@ -235,6 +235,39 @@ test("present auto-reveals, hides, and reveals again reusing the session", async
   expect(root.root.findAllByType(QrCode)).toHaveLength(1);
 });
 
+test("hiding the document hides the presenter panel until Show QR code is pressed", async () => {
+  const fake = new EventTarget() as EventTarget & { visibilityState: string };
+  fake.visibilityState = "visible";
+  const previous = globalThis.document;
+  globalThis.document = fake as unknown as Document;
+  const { root, relay } = mount();
+  mounted.push(root);
+  try {
+    await flush();
+    expect(root.root.findAllByType(QrCode)).toHaveLength(1);
+    act(() => {
+      fake.visibilityState = "hidden";
+      fake.dispatchEvent(new Event("visibilitychange"));
+    });
+    await flush();
+    expect(root.root.findAllByType(QrCode)).toHaveLength(0);
+    expect(button(root, "Show QR code")).toBeDefined();
+    act(() => {
+      fake.visibilityState = "visible";
+      fake.dispatchEvent(new Event("visibilitychange"));
+    });
+    await flush();
+    expect(root.root.findAllByType(QrCode)).toHaveLength(0);
+    await act(async () => button(root, "Show QR code")?.props.onClick());
+    await flush();
+    expect(root.root.findAllByType(QrCode)).toHaveLength(1);
+    expect(relay.creates).toBe(1);
+  } finally {
+    if (previous === undefined) delete (globalThis as { document?: Document }).document;
+    else globalThis.document = previous;
+  }
+});
+
 test("typed join shows five words and stores automatically when the secret arrives", async () => {
   const { root, relay, linked } = mount();
   mounted.push(root);

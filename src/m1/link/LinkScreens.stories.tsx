@@ -6,15 +6,7 @@ import { LinkDeviceScreen } from "./LinkDeviceScreen";
 import { LookForCode } from "./LookForCode";
 import { PresentCode } from "./PresentCode";
 import type { LinkClient, LinkLookupResult, LinkSession, LinkStatusResult } from "./client";
-import {
-  LINK_TTL_MS,
-  deriveLinkKeyV2,
-  encodeLinkQrV2,
-  linkKeyConfirm,
-  linkPresenterConfirm,
-  prepareLinkSecretV2,
-  releaseLinkSecret
-} from "./protocol";
+import { LINK_TTL_MS, deriveLinkKeyV2, encodeLinkQrV2, linkKeyConfirm } from "./protocol";
 
 /**
  * Fixture stories for the two device-linking screens. The fixtures are fixed —
@@ -90,8 +82,9 @@ class WaitingInitiatorClient implements LinkClient {
 }
 
 /**
- * Both waits resolve with a v2 scanner, so the screen reaches the five-word
- * confirmation step.
+ * The first wait resolves with a v2 scanner, so the screen reaches the typed
+ * five-word step. The second wait stays pending so the story holds there while
+ * the current device is being confirmed.
  */
 class ConfirmingInitiatorClient implements LinkClient {
   private presenterPub: Uint8Array | null = null;
@@ -121,26 +114,7 @@ class ConfirmingInitiatorClient implements LinkClient {
         keyConfirm: linkKeyConfirm(key, SESSION_ID, presenterPub, SCANNER_PUBLIC)
       });
     }
-    const prepared = prepareLinkSecretV2({
-      localSecret: SCANNER_SECRET,
-      peerPublic: presenterPub,
-      presenterPub,
-      scannerPub: SCANNER_PUBLIC,
-      sessionId: SESSION_ID,
-      accountSecret: ACCOUNT_SECRET,
-      mode: "code"
-    });
-    const sealed = releaseLinkSecret(prepared, ACCOUNT_SECRET);
-    return status({
-      status: "completed",
-      initiatorPub: presenterPub,
-      joinerPub: SCANNER_PUBLIC,
-      scannerMode: "code",
-      keyConfirm: linkKeyConfirm(key, SESSION_ID, presenterPub, SCANNER_PUBLIC),
-      presenterConfirm: linkPresenterConfirm(key, SESSION_ID, presenterPub, SCANNER_PUBLIC),
-      nonce: sealed.nonce,
-      ciphertext: sealed.ciphertext
-    });
+    return new Promise<LinkStatusResult>(() => {});
   };
 
   async lookup(): Promise<LinkLookupResult> {

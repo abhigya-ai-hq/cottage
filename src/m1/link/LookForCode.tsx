@@ -52,17 +52,17 @@ export function LookForCode(props: LookForCodeProps) {
   const scanRef = useRef(props.onScan);
   scanRef.current = props.onScan;
   const handled = useRef(false);
-  const submitted = useRef(false);
+  const submitted = useRef<string | null>(null);
   const load = props.loadScanner ?? loadCamera;
   const submit = (next: string): void => {
-    if (next.length !== 6 || submitted.current) return;
-    submitted.current = true;
+    if (next.length !== 6 || submitted.current === next) return;
+    submitted.current = next;
     props.onCode(next);
   };
   const change = (value: string): void => {
     const next = value.replace(/\D/g, "").slice(0, 6);
     setDigits(next);
-    if (next.length < 6) submitted.current = false;
+    if (next.length < 6) submitted.current = null;
     else submit(next);
   };
   useEffect(() => {

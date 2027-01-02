@@ -123,6 +123,14 @@ test("repeated complete changes and Enter do not submit again; below six re-arms
   act(() => tree.root.findByType("input").props.onChange({ target: { value: "654321" } }));
   expect(calls.codes).toEqual(["123456", "654321"]);
 });
+test("replacing a digit in a complete code submits the corrected code", async () => {
+  const { tree, calls } = mount({ scan: false });
+  mounted.push(tree);
+  act(() => tree.root.findByType("input").props.onChange({ target: { value: "123456" } }));
+  act(() => tree.root.findByType("input").props.onChange({ target: { value: "123457" } }));
+  expect(calls.codes).toEqual(["123456", "123457"]);
+});
+
 test("switch buttons and Cancel call their handlers in scan mode", async () => {
   const { module } = fakeCamera();
   const { tree, calls } = mount({ loadScanner: async () => module });
