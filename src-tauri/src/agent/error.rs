@@ -55,6 +55,10 @@ pub const MESSAGE_SIGNED_OUT: &str = "Sign in to use the agent.";
 pub const CODE_RATE_LIMITED: &str = "agent-rate-limited";
 pub const MESSAGE_RATE_LIMITED: &str = "The model service is busy. Try again in a moment.";
 
+/// The signed-in plan does not include access to the selected model.
+pub const CODE_USAGE_DENIED: &str = "agent-usage-denied";
+pub const MESSAGE_USAGE_DENIED: &str = "Your plan does not include access to this model.";
+
 /// A prompt arrived while another turn was still being prepared.
 pub const CODE_BUSY: &str = "agent-busy";
 pub const MESSAGE_BUSY: &str = "The agent is already working on this conversation.";
@@ -144,6 +148,11 @@ pub fn provider_failure(message: &str) -> (&'static str, &'static str) {
             MESSAGE_RATE_LIMITED,
             CODE_RATE_LIMITED,
             MESSAGE_RATE_LIMITED,
+        ),
+        (
+            MESSAGE_USAGE_DENIED,
+            CODE_USAGE_DENIED,
+            MESSAGE_USAGE_DENIED,
         ),
         (MESSAGE_ATTESTATION, CODE_ATTESTATION, MESSAGE_ATTESTATION),
         (
