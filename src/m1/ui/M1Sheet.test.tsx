@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { ReactElement } from "react";
+import { useState, type ReactElement, type RefObject } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { M1Sheet } from "./M1Sheet";
 
@@ -246,4 +246,115 @@ test("gives each side an exit that mirrors its entrance", async () => {
     expect(root.toJSON()).toBeNull();
     root.unmount();
   }
+});
+
+function focusTarget(
+  name: string,
+  focused: string[],
+  options: { readonly connected?: boolean } = {}
+): { focus: () => void; isConnected: boolean } {
+  return {
+    isConnected: options.connected ?? true,
+    focus: () => focused.push(name)
+  };
+}
+
+test("restores focus to a connected trigger when closed with Escape", () => {
+  const focused: string[] = [];
+  const trigger = focusTarget("trigger", focused);
+  const triggerRef = { current: trigger as unknown as HTMLElement };
+
+  function EscapeSheet(): ReactElement {
+    const [open, setOpen] = useState(true);
+    return (
+      <M1Sheet
+        open={open}
+        onOpenChange={setOpen}
+        title="Settings"
+        testId="test-sheet"
+        returnFocusRef={triggerRef as RefObject<HTMLElement | null>}
+      >
+        <p>Body content</p>
+      </M1Sheet>
+    );
+  }
+
+  let root!: ReactTestRenderer;
+  act(() => {
+    root = create(<EscapeSheet />, { createNodeMock: focusMock(focused) });
+  });
+  focused.length = 0;
+  const overlay = root.root.findByProps({ "data-testid": "test-sheet-overlay" });
+  act(() =>
+    overlay.props.onKeyDown({
+      key: "Escape",
+      preventDefault: () => {},
+      stopPropagation: () => {}
+    })
+  );
+
+  expect(focused).toEqual(["trigger"]);
+  act(() => root.unmount());
+});
+
+test("successful cancellation moves focus to the stable fallback when the trigger unmounted", () => {
+  const focused: string[] = [];
+  const trigger = focusTarget("trigger", focused);
+  const fallback = focusTarget("fallback-root", focused);
+  const triggerRef = { current: trigger as unknown as HTMLElement };
+  const fallbackRef = { current: fallback as unknown as HTMLElement };
+  const root = renderSheet(
+    {
+      returnFocusRef: triggerRef as RefObject<HTMLElement | null>,
+      fallbackFocusRef: fallbackRef as RefObject<HTMLElement | null>
+    },
+    focused
+  );
+  focused.length = 0;
+
+  // The canceled overview removes the cancel trigger while the sheet closes.
+  trigger.isConnected = false;
+  act(() => {
+    root.update(
+      sheetElement({
+        open: false,
+        returnFocusRef: triggerRef as RefObject<HTMLElement | null>,
+        fallbackFocusRef: fallbackRef as RefObject<HTMLElement | null>
+      })
+    );
+  });
+
+  expect(focused).toEqual(["fallback-root"]);
+  expect(focused).not.toContain("trigger");
+  act(() => root.unmount());
+});
+
+test("keeps returning focus to the trigger when it is still connected", () => {
+  const focused: string[] = [];
+  const trigger = focusTarget("trigger", focused);
+  const fallback = focusTarget("fallback-root", focused);
+  const triggerRef = { current: trigger as unknown as HTMLElement };
+  const fallbackRef = { current: fallback as unknown as HTMLElement };
+  const root = renderSheet(
+    {
+      returnFocusRef: triggerRef as RefObject<HTMLElement | null>,
+      fallbackFocusRef: fallbackRef as RefObject<HTMLElement | null>
+    },
+    focused
+  );
+  focused.length = 0;
+
+  act(() => {
+    root.update(
+      sheetElement({
+        open: false,
+        returnFocusRef: triggerRef as RefObject<HTMLElement | null>,
+        fallbackFocusRef: fallbackRef as RefObject<HTMLElement | null>
+      })
+    );
+  });
+
+  expect(focused).toEqual(["trigger"]);
+  expect(focused).not.toContain("fallback-root");
+  act(() => root.unmount());
 });

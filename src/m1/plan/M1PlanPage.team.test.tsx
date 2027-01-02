@@ -502,4 +502,28 @@ describe("M1PlanPage Team integration", () => {
     expect(text(root.root.findByProps({ "data-testid": "m1-plan-title" }))).toBe("Plan");
     root.unmount();
   });
+
+  test("offer overview on an active team keeps TeamPlanSummary renewal and seat details", async () => {
+    const port = fakeBilling({
+      ...overview({ activeWorkspaceId: TEAM_ID }),
+      entitlementSource: "team",
+      components: [
+        {
+          source: "team",
+          plan: "pro",
+          state: "normal",
+          resetsAt: "2027-01-21T00:00:00.000Z"
+        }
+      ]
+    });
+    const { root } = await mountPage(port);
+    const copy = allText(root);
+    expect(root.root.findAllByProps({ "data-testid": "m1-plan-access-name" })).toHaveLength(1);
+    expect(root.root.findAllByProps({ "data-testid": "m1-team-plan-summary" })).toHaveLength(1);
+    expect(copy).toContain("Current plan");
+    expect(copy).toContain("Acme Team");
+    expect(copy).toContain("1 of 3 seats in use");
+    expect(copy).toContain("Current period ends Jan 21, 2027");
+    root.unmount();
+  });
 });
