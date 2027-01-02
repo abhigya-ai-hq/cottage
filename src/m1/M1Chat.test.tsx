@@ -559,7 +559,7 @@ function activeRowTitle(tree: ReactTestRenderer): string {
 
 async function selectSettingsTab(
   tree: ReactTestRenderer,
-  tab: "appearance" | "instructions" | "memory" | "data" | "devices" | "permissions" | "trust"
+  tab: "appearance" | "instructions" | "memory" | "data" | "permissions" | "trust"
 ): Promise<void> {
   await act(async () => {
     tree.root.findByProps({ "data-testid": `m1-settings-tab-${tab}` }).props.onClick();
@@ -568,14 +568,7 @@ async function selectSettingsTab(
 
 async function openSettings(
   tree: ReactTestRenderer,
-  tab:
-    | "appearance"
-    | "instructions"
-    | "memory"
-    | "data"
-    | "devices"
-    | "permissions"
-    | "trust" = "appearance"
+  tab: "appearance" | "instructions" | "memory" | "data" | "permissions" | "trust" = "appearance"
 ): Promise<void> {
   await act(async () => {
     button(tree, "Account and settings")?.props.onClick();
@@ -4073,8 +4066,7 @@ test("the account footer opens the settings page with real sections and no menu"
     connect: async () => connection,
     streamChat: fixtureStream,
     storage: null,
-    conversationStorage: new MemoryStorage(),
-    canManageDevices: true
+    conversationStorage: new MemoryStorage()
   });
   await settle();
 
@@ -4095,7 +4087,7 @@ test("the account footer opens the settings page with real sections and no menu"
   expect(visibleText(nav)).toContain("Appearance");
   expect(visibleText(nav)).toContain("Instructions");
   expect(visibleText(nav)).toContain("Data");
-  expect(visibleText(nav)).toContain("Devices");
+  expect(visibleText(nav)).not.toContain("Devices");
   expect(visibleText(nav)).toContain("Trust");
   // The Account tab is gone; sign-out lives in the account menu.
   expect(visibleText(nav)).not.toContain("Account");
@@ -4204,127 +4196,6 @@ test("a build without the agent commands hides the Permissions tab and keeps she
     0
   );
   expect(root.root.findAllByProps({ "data-testid": "m1-settings-local-bash" })).toHaveLength(0);
-  root.unmount();
-});
-
-test("the Devices tab manages devices and never lists sessions", async () => {
-  // Native hosts the device table inline from its ports, so the tab is the
-  // surface rather than a row that opens another page. The sign-in list lives
-  // on the separate `/sessions` page, so the panel mounts devices-only here.
-  const sessionsPort = {
-    list: async () => ({
-      kind: "ok" as const,
-      sessions: [
-        {
-          id: "session-one",
-          createdAt: NOW.toISOString(),
-          updatedAt: NOW.toISOString(),
-          expiresAt: new Date(2027, 0, 30, 12, 0, 0).toISOString(),
-          ipAddress: null,
-          userAgent: null,
-          current: true
-        }
-      ]
-    }),
-    revoke: async () => ({ kind: "revoked" as const, current: false })
-  };
-
-  const root = await render({
-    connect: async () => connection,
-    streamChat: fixtureStream,
-    storage: null,
-    conversationStorage: null,
-    canManageDevices: false,
-    canManageSessions: true,
-    sessions: sessionsPort
-  });
-  await settle();
-
-  await openSettings(root, "devices");
-  await settle();
-
-  const page = root.root.findByProps({ "data-testid": "m1-settings-page" });
-  // The page names the tab; the panel does not repeat it as a heading.
-  const headings = page
-    .findAllByType("h2")
-    .map((node) => visibleText(node).trim())
-    .filter((label) => label.length > 0);
-  expect(headings).toEqual(["Devices"]);
-  expect(page.findAllByType("h3")).toHaveLength(0);
-  expect(page.findAllByProps({ "aria-label": "Signed-in sessions" })).toHaveLength(0);
-  const rendered = visibleText(page);
-  expect(rendered).not.toContain("No sessions.");
-  expect(rendered).not.toContain("Device management is not available");
-  // The device table is still the tab's content.
-  expect(rendered).toContain("Linked to this account");
-  root.unmount();
-});
-
-test("the Devices tab offers no way to sign a session out", async () => {
-  const sessionsPort = {
-    list: async () => ({
-      kind: "ok" as const,
-      sessions: [
-        {
-          id: "session-one",
-          createdAt: NOW.toISOString(),
-          updatedAt: NOW.toISOString(),
-          expiresAt: new Date(2027, 0, 30, 12, 0, 0).toISOString(),
-          ipAddress: null,
-          userAgent: null,
-          current: true
-        }
-      ]
-    }),
-    revoke: async () => ({ kind: "revoked" as const, current: true })
-  };
-
-  const root = await render({
-    connect: async () => connection,
-    streamChat: fixtureStream,
-    storage: null,
-    conversationStorage: null,
-    canManageDevices: false,
-    canManageSessions: true,
-    sessions: sessionsPort
-  });
-  await settle();
-
-  await openSettings(root, "devices");
-  await settle();
-
-  const page = root.root.findByProps({ "data-testid": "m1-settings-page" });
-  const signOut = page
-    .findAllByType("button")
-    .filter((node) => visibleText(node).replace(/\s+/g, " ").trim() === "Sign out");
-  expect(signOut).toHaveLength(0);
-  // The surface is devices-only: neither group of sessions is drawn, so there
-  // is nothing on the tab that could sign a session out.
-  expect(page.findAllByProps({ "aria-label": "Sessions" })).toHaveLength(0);
-  expect(page.findAllByProps({ "aria-label": "Signed-in sessions" })).toHaveLength(0);
-  expect(visibleText(page)).not.toContain("Sign out all other sessions");
-  root.unmount();
-});
-
-test("the Devices tab stays honest when the build cannot manage devices", async () => {
-  const root = await render({
-    connect: async () => connection,
-    streamChat: fixtureStream,
-    storage: null,
-    conversationStorage: null,
-    canManageDevices: false,
-    canManageSessions: false
-  });
-  await settle();
-
-  await openSettings(root, "devices");
-
-  const page = root.root.findByProps({ "data-testid": "m1-settings-page" });
-  expect(page.findAllByProps({ "aria-label": "Sessions" })).toHaveLength(0);
-  expect(visibleText(page)).toContain("You can't manage devices in this version.");
-  expect(
-    page.findAllByType("a").filter((node) => node.props.href !== "mailto:support@cottage.ai")
-  ).toHaveLength(0);
   root.unmount();
 });
 
@@ -4780,58 +4651,6 @@ test("the settings rail does not stack the command palette over the page", async
   expect(button(root, "Search threads and commands")).toBeUndefined();
   expect(root.root.findAllByProps({ "data-testid": "m1-command-palette" })).toHaveLength(0);
   expect(root.root.findAllByProps({ "data-testid": "m1-settings-page" })).toHaveLength(1);
-  root.unmount();
-});
-
-test("the palette's Devices command opens Settings on the Devices tab", async () => {
-  const root = await render({
-    connect: async () => connection,
-    streamChat: fixtureStream,
-    storage: null,
-    conversationStorage: null,
-    canManageDevices: true
-  });
-  await act(async () => {
-    button(root, "Search threads and commands")?.props.onClick();
-  });
-  const items = root.root.findAllByProps({ "data-testid": "m1-command-item" });
-  const labels = items.map((node) => visibleText(node).replace(/\s+/g, " ").trim());
-  expect(labels).toContain("Devices");
-  // Sessions are not a search destination: the command names devices only.
-  expect(labels.some((label) => label.toLowerCase().includes("session"))).toBe(false);
-
-  const devices = items.find((node) => node.props["data-id"] === "devices");
-  await act(async () => {
-    devices?.props.onClick();
-  });
-  await settle(SURFACE_EXIT_MS);
-
-  expect(root.root.findAllByProps({ "data-testid": "m1-command-palette" })).toHaveLength(0);
-  expect(root.root.findAllByProps({ "data-testid": "m1-settings-page" })).toHaveLength(1);
-  expect(
-    root.root.findByProps({ "data-testid": "m1-settings-tab-devices" }).props["aria-current"]
-  ).toBe("page");
-  root.unmount();
-});
-
-test("the palette's Devices command needs a destination", async () => {
-  const root = await render({
-    connect: async () => connection,
-    streamChat: fixtureStream,
-    storage: null,
-    conversationStorage: null,
-    canManageDevices: false,
-    canManageSessions: true
-  });
-  await act(async () => {
-    button(root, "Search threads and commands")?.props.onClick();
-  });
-  const ids = root.root
-    .findAllByProps({ "data-testid": "m1-command-item" })
-    .map((node) => node.props["data-id"]);
-  // No session port means no Devices panel, so the command would land on an
-  // empty tab.
-  expect(ids).not.toContain("devices");
   root.unmount();
 });
 

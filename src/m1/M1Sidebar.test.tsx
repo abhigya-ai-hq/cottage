@@ -4017,7 +4017,7 @@ test("the row menu opens the original chat when the origin is live", () => {
   root.unmount();
 });
 
-test("settings mode replaces the chat list with the five sections", () => {
+test("settings mode replaces the chat list with the six sections", () => {
   const selected: string[] = [];
   let backs = 0;
   const root = renderSidebar({
@@ -4050,7 +4050,7 @@ test("settings mode replaces the chat list with the five sections", () => {
   expect(visibleText(nav)).toContain("Appearance");
   expect(visibleText(nav)).toContain("Instructions");
   expect(visibleText(nav)).toContain("Data");
-  expect(visibleText(nav)).toContain("Devices");
+  expect(visibleText(nav)).not.toContain("Devices");
   expect(visibleText(nav)).toContain("Permissions");
   expect(visibleText(nav)).toContain("Trust");
   expect(visibleText(root.root.findByProps({ "data-testid": "m1-settings-nav-email" }))).toBe(

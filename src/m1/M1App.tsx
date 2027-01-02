@@ -44,8 +44,6 @@ import {
 import type { FilePort } from "@/ports/file";
 import type { BillingPort } from "@/ports/billing";
 import {
-  canManageDevicesFor,
-  canManageSessionsFor,
   contractRealm,
   createPlatform,
   type Platform,
@@ -202,7 +200,6 @@ import { createLinkClient, type LinkClient } from "./link/client";
 import { AddDeviceScreen } from "./link/AddDeviceScreen";
 import { LinkDeviceScreen } from "./link/LinkDeviceScreen";
 import { registerAddDeviceOpener } from "./link/addDeviceEntry";
-import { registerSyncRegistrationOpener } from "./syncRegistrationEntry";
 import { isNativeWebview, resolveRelayTargets, resolveServiceUrls } from "./nativeUrls";
 import { resumeRecoveryKeyRotationInvalidation } from "./recoveryKeyRotation";
 import {
@@ -2071,10 +2068,6 @@ export function M1App({
   // the top surface and leaves the app only when nothing is open.
   useEffect(() => installNativeBack(), []);
   const filePort = useMemo(() => ports.file ?? platform.file, [platform, ports.file]);
-  // The contract, not the sign-in mechanism, decides whether settings offers
-  // devices-and-sessions. An unresolved shell has no contract realm.
-  const canManageDevices = useMemo(() => canManageDevicesFor(platform.realm), [platform]);
-  const canManageSessions = useMemo(() => canManageSessionsFor(platform.realm), [platform]);
   const saveRecoveryKey = useCallback(
     (file: ExportFile) => saveRecoveryKeyWith(filePort, file),
     [filePort]
@@ -3060,10 +3053,9 @@ export function M1App({
     });
   }, [addDeviceReady]);
 
-  // The sync registration row and the replace-required notice share this one
-  // confirmation. It is registered whenever a ready, unlinked workspace can
-  // reach the relay, even while admission is paused: that is exactly the state
-  // in which the action is needed.
+  // The replace-required notice opens this confirmation whenever a ready,
+  // unlinked workspace can reach the relay, even while admission is paused:
+  // that is exactly the state in which the action is needed.
   const openSyncDialog = useCallback((returnFocus: HTMLElement | null) => {
     syncDialogReturnFocusRef.current =
       returnFocus ??
@@ -3076,10 +3068,8 @@ export function M1App({
   useEffect(() => {
     if (!syncRegistrationReady) {
       setSyncDialogOpen(false);
-      return;
     }
-    return registerSyncRegistrationOpener(openSyncDialog, replaceRequired);
-  }, [syncRegistrationReady, replaceRequired, openSyncDialog]);
+  }, [syncRegistrationReady]);
 
   // Return focus after the confirmation unmounts, never while it is closing.
   useEffect(() => {
@@ -5605,10 +5595,7 @@ export function M1App({
         file={filePort}
         billing={billingPort}
         storePlatform={storePlatform}
-        canManageDevices={canManageDevices}
         agent={agent}
-        canManageSessions={canManageSessions}
-        sessions={platform.sessions}
         nativeSignIn={nativeSignIn}
         nativePassword={nativePassword}
         nativeOAuth={nativeOAuth}

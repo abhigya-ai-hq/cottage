@@ -27,7 +27,6 @@ import {
 import type { MemoryRepository } from "../evoluMemory";
 import { MEMORY_ENABLED_STORAGE_KEY, type MemoryEnabledStorage } from "../memory/memoryEnabled";
 import type { MemoryRecord } from "../memory/types";
-import { registerSyncRegistrationOpener } from "../syncRegistrationEntry";
 
 function props(overrides: Partial<M1SettingsPageProps> = {}): M1SettingsPageProps {
   return {
@@ -74,10 +73,6 @@ function textContent(node: ReactTestInstance): string {
 
 function button(root: ReactTestRenderer, label: string): ReactTestInstance | undefined {
   return root.root.findAllByType("button").find((node) => textContent(node).trim() === label);
-}
-
-function buttonContaining(root: ReactTestRenderer, label: string): ReactTestInstance | undefined {
-  return root.root.findAllByType("button").find((node) => textContent(node).includes(label));
 }
 
 function sectionHeadings(root: ReactTestRenderer): string[] {
@@ -664,7 +659,6 @@ test("renders the trust report in place", () => {
 
   expect(root.root.findByProps({ "data-testid": "trust-report" })).toBeDefined();
   expect(root.root.findAllByProps({ children: "Details" })).toHaveLength(0);
-  expect(root.root.findAllByProps({ children: "Devices" })).toHaveLength(0);
 
   root.unmount();
 });
@@ -898,74 +892,6 @@ test("Trust leaves mechanism facts to the report rather than a separate note", (
   ).toHaveLength(0);
   expect(textContent(root.root)).not.toContain("Kagi");
 
-  root.unmount();
-});
-
-test("renders the supplied manager on Devices", () => {
-  const panel = <div data-testid="devices-panel">Manager</div>;
-
-  const devices = renderSettings({ tab: "devices", devicesPanel: panel });
-  expect(devices.root.findByProps({ "data-testid": "devices-panel" })).toBeDefined();
-  devices.unmount();
-});
-
-test("offers Manage devices on Devices only when the shell can open Devices", () => {
-  const closed = renderSettings({ tab: "devices" });
-  expect(closed.root.findAllByProps({ "data-testid": "m1-settings-hosts-row" })).toHaveLength(0);
-  closed.unmount();
-
-  const opened: number[] = [];
-  const root = renderSettings({ tab: "devices", onOpenHosts: () => opened.push(1) });
-  const row = root.root.findByProps({ "data-testid": "m1-settings-hosts-row" });
-  expect(textContent(row)).toContain("Manage devices");
-  expect(textContent(row)).toContain("Linked devices and SSH hosts");
-  act(() => row.props.onClick());
-  expect(opened).toEqual([1]);
-  root.unmount();
-});
-
-test("offers Link a device and SSH setup only from Devices, not from Settings", () => {
-  const onOpenHosts = () => {};
-  const root = renderSettings({ tab: "devices", onOpenHosts });
-  expect(root.root.findAllByProps({ children: "Link a device" })).toHaveLength(0);
-  const row = buttonContaining(root, "Manage devices");
-  expect(row).toBeDefined();
-  root.unmount();
-});
-
-test("offers Save to your account only while the composition root can open it and names when it is needed", () => {
-  const withoutRoot = renderSettings({ tab: "devices" });
-  expect(
-    withoutRoot.root.findAllByProps({ "data-testid": "m1-sync-registration-row" })
-  ).toHaveLength(0);
-  withoutRoot.unmount();
-
-  const opened: Array<HTMLElement | null> = [];
-  const unregister = registerSyncRegistrationOpener((target) => opened.push(target), true);
-  const root = renderSettings({ tab: "devices" });
-
-  expect(root.root.findAllByProps({ "data-testid": "m1-sync-registration-row" })).toHaveLength(1);
-  expect(textContent(root.root)).toContain("Save to your account");
-  expect(textContent(root.root)).toContain("This device isn't saving to your account");
-
-  const row = root.root.findByProps({ "data-testid": "m1-sync-registration-row" });
-  expect(row.props["aria-haspopup"]).toBe("dialog");
-  const target = { isConnected: true } as unknown as HTMLElement;
-  act(() => row.props.onClick({ currentTarget: target }));
-  expect(opened).toEqual([target]);
-
-  act(() => unregister());
-  expect(root.root.findAllByProps({ "data-testid": "m1-sync-registration-row" })).toHaveLength(0);
-  root.unmount();
-});
-
-test("Save to your account row reads as healthy when this device is already registered", () => {
-  const unregister = registerSyncRegistrationOpener(() => {}, false);
-  const root = renderSettings({ tab: "devices" });
-  expect(textContent(root.root)).toContain("Save to your account");
-  expect(textContent(root.root)).toContain("This device saves threads to your account");
-  expect(textContent(root.root)).not.toContain("isn't saving to your account");
-  unregister();
   root.unmount();
 });
 
