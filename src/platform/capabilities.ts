@@ -383,7 +383,7 @@ export const CAPABILITY_MATRIX = deepFreeze({
     android: capability("limited", ANDROID_VOICE_CHAT_MECHANISM, ANDROID_VOICE_CHAT_NOTE)
   },
   "devices.manage": {
-    web: capability("baseline", "Devices and sessions entry over the same-origin session."),
+    web: capability("baseline", "Devices destination over the same-origin session."),
     desktop: capability("absent", DEVICES_MANAGEMENT_MECHANISM),
     ios: capability("absent", DEVICES_MANAGEMENT_MECHANISM),
     android: capability("absent", DEVICES_MANAGEMENT_MECHANISM)
@@ -394,22 +394,19 @@ export const CAPABILITY_MATRIX = deepFreeze({
    * row and its source capabilities drift.
    */
   canManageDevices: {
-    web: capability(
-      "baseline",
-      "Settings devices row and sessions entry over the same-origin session."
-    ),
+    web: capability("baseline", "Devices destination over the same-origin session."),
     desktop: capability("absent", CAN_MANAGE_DEVICES_MECHANISM),
     ios: capability("absent", CAN_MANAGE_DEVICES_MECHANISM),
     android: capability("absent", CAN_MANAGE_DEVICES_MECHANISM)
   },
   /**
-   * Sign-in sessions, not the device registry. The native list is the same
-   * `/api/auth/device/sessions` rows the web `/sessions` page shows; the
-   * keychain bearer never crosses IPC. Revoking the current row signs the
-   * client out.
+   * Sign-in sessions, not the device registry. The native list reads the
+   * `/api/auth/device/sessions` rows; the keychain bearer never crosses IPC.
+   * Revoking the current row signs the client out. The web uses the Devices
+   * destination instead of a separate session list.
    */
   "sessions.manage": {
-    web: capability("baseline", "Web `/sessions` page over the same-origin cookie."),
+    web: capability("baseline", "Web session management through the Devices destination."),
     desktop: capability(
       "baseline",
       "Native sheet over the keychain bearer; Rust calls /api/auth/device/sessions."

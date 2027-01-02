@@ -117,7 +117,7 @@ export function createNativeSessionPort(
   };
 }
 
-/** A realm with no native session endpoint. The web keeps its `/sessions` page. */
+/** A realm with no native session endpoint. The web uses its Devices destination. */
 export function createNullSessionPort(): DeviceSessionsPort {
   return {
     async list() {

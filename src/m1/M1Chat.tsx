@@ -47,6 +47,7 @@ import {
 } from "./referral/attribution";
 import { ConnectorsPage } from "./connectors/ConnectorsPage";
 import { HostsPage } from "./hosts/HostsPage";
+import { registerDevicesOpener } from "./hosts/devicesEntry";
 import { markSshHostReady, sshHostReadinessKey } from "./hosts/sshReadiness";
 import { currentDeviceLabel } from "./deviceLabel";
 import { hasTauriRuntime } from "@/utils/platform";
@@ -9402,16 +9403,9 @@ export function M1Chat({
     setHostsOpen(false);
   }, []);
 
-  /**
-   * Opens Hosts in the main column. Like Connectors, a second press on the
-   * active rail row closes it; opening another destination closes Hosts.
-   */
-  const handleOpenHosts = useCallback(
+  /** Shows Hosts in the main column without toggling an already-open page. */
+  const showHosts = useCallback(
     (trigger: HTMLButtonElement | null) => {
-      if (hostsOpen) {
-        closeHosts();
-        return;
-      }
       leaveSettings();
       leavePlan();
       if (openProjectId !== null) {
@@ -9431,17 +9425,28 @@ export function M1Chat({
         setDrawerOpen(false);
       }
     },
-    [
-      closeHosts,
-      compact,
-      connectorsOpen,
-      drawerOpen,
-      hostsOpen,
-      leavePlan,
-      leaveSettings,
-      openProjectId
-    ]
+    [compact, connectorsOpen, drawerOpen, leavePlan, leaveSettings, openProjectId]
   );
+
+  /**
+   * Opens Hosts in the main column. Like Connectors, a second press on the
+   * active rail row closes it; opening another destination closes Hosts.
+   */
+  const handleOpenHosts = useCallback(
+    (trigger: HTMLButtonElement | null) => {
+      if (hostsOpen) {
+        closeHosts();
+        return;
+      }
+      showHosts(trigger);
+    },
+    [closeHosts, hostsOpen, showHosts]
+  );
+
+  // The composition root raises device notices and cannot reach the rail that
+  // shows the Devices destination. Register while mounted so Review devices
+  // and Manage devices always reach the in-app page.
+  useEffect(() => registerDevicesOpener(() => showHosts(null)), [showHosts]);
 
   useEffect(() => {
     if (hostsOpen) return;

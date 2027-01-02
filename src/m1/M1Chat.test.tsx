@@ -77,6 +77,7 @@ import type { DeviceCertificateNoticeCopy } from "./deviceCertificateCopy";
 import { appBackStack } from "./backStack";
 import { pendingReferralCode } from "./referral/attribution";
 import { formatOfferMoment } from "./plan/offers/offerCopy";
+import { openDevices } from "./hosts/devicesEntry";
 
 const CODE_DIGEST = "ab".repeat(32);
 const TEST_USER = "user-1";
@@ -1776,7 +1777,7 @@ test("M1 chat files avoid legacy chat styling and transition-all", () => {
     "overlays/M1CommandPalette.tsx",
     "overlays/M1HelpSheet.tsx",
     "settings/M1SettingsPage.tsx",
-    "overlays/openSessions.ts",
+    "hosts/devicesEntry.ts",
     "overlays/useM1CommandShortcut.ts",
     "shell/AccountButton.tsx",
     "shell/AccountMenu.tsx",
@@ -4659,7 +4660,7 @@ test("the shell never reloads the document to change surface", () => {
     "M1Sidebar.tsx",
     "shell/AccountButton.tsx",
     "shell/AccountMenu.tsx",
-    "overlays/openSessions.ts",
+    "hosts/devicesEntry.ts",
     "settingsRoute.ts"
   ];
 
@@ -4670,9 +4671,8 @@ test("the shell never reloads the document to change surface", () => {
     expect(contents).not.toContain('href="/sessions"');
   }
 
-  expect(source("overlays/openSessions.ts")).toContain('window.open("/sessions", "_blank"');
-  // /settings changes the address without leaving the document; the sessions
-  // page is still the one path that opens a tab.
+  // /settings changes the address without leaving the document, and the
+  // Devices destination is an in-app page.
   expect(source("settingsRoute.ts")).toContain("history.pushState(");
   expect(source("settingsRoute.ts")).toContain("history.replaceState(");
 });
@@ -10707,6 +10707,34 @@ test("the Hosts destination inerts the chat, leads with the skip link, and toggl
   expect(root.root.findAllByProps({ "data-testid": "m1-hosts-page" })).toHaveLength(0);
   expect(attributes.has("inert")).toBe(false);
   expect(focused.at(-1)).toBe("m1-sidebar-hosts");
+
+  root.unmount();
+});
+
+test("device entry actions open Hosts without toggling an already-open page", async () => {
+  const root = await render({
+    connect: async () => connection,
+    streamChat: fixtureStream,
+    storage: null,
+    conversationStorage: null
+  });
+  const row = () => root.root.findByProps({ "data-testid": "m1-sidebar-hosts" });
+
+  await act(async () => {
+    openDevices();
+  });
+  await settle();
+
+  expect(root.root.findByProps({ "data-testid": "m1-hosts-page" })).toBeDefined();
+  expect(row().props["aria-current"]).toBe("page");
+
+  // The same action arriving twice must leave the page open, not close it.
+  await act(async () => {
+    openDevices();
+  });
+  await settle();
+  expect(root.root.findByProps({ "data-testid": "m1-hosts-page" })).toBeDefined();
+  expect(row().props["aria-current"]).toBe("page");
 
   root.unmount();
 });

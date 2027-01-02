@@ -16,7 +16,6 @@ import {
 } from "@/services/desktopOAuthTransport";
 import { resolveNativeAppOrigin } from "@/config/adoptNativeOrigin";
 import { isDeviceApprovalEntry } from "@/m1/deviceApprovalEntry";
-import { isSessionsEntry } from "@/m1/sessionsEntry";
 import { isTeamInviteEntry } from "@/m1/team/teamInviteEntry";
 import { M1_PROXY_URL, m1Enabled, m1ProxyReady } from "@/m1/config";
 import { bootstrapNativeLegacyPins } from "@/m1/releaseTrust/nativeLegacy";
@@ -82,23 +81,6 @@ async function initializeApp() {
     const { DesktopSignInUpdateRequired } =
       await import("./components/DesktopSignInUpdateRequired");
     render(DesktopSignInUpdateRequired);
-    return;
-  }
-
-  // Devices and sessions is also a pre-router entry: the M1 build renders
-  // M1App without mounting a router. It reads the same-origin /api/auth
-  // cookie and never accepts a bearer or a token from the URL.
-  if (isSessionsEntry(window.location)) {
-    await loadM1Styles();
-    const [{ Sessions }, { ThemeProvider }] = await Promise.all([
-      import("./m1/Sessions"),
-      import("./contexts/ThemeContext")
-    ]);
-    render(() => (
-      <ThemeProvider>
-        <Sessions />
-      </ThemeProvider>
-    ));
     return;
   }
 

@@ -5,7 +5,7 @@
  * Evolu device and stops its sync).
  *
  * The native endpoint is bearer-authenticated and returns only an allowlisted
- * row shape. The web keeps its `/sessions` page; a browser never uses this
+ * row shape. The web uses its Devices destination; a browser never uses this
  * port.
  */
 
