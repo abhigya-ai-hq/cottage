@@ -189,6 +189,28 @@ describe("buildHostsInventory", () => {
     expect(inventory.sshGroups.find((group) => group.local)?.platform).toBe("android");
   });
 
+  test("carries the local chat-only flag onto thisDevice", () => {
+    const inventory = buildHostsInventory({
+      entries: [
+        entry({
+          key: "local",
+          kind: "local",
+          deviceId: "local-device-1234567890",
+          label: "This device",
+          local: true,
+          chatOnly: true
+        })
+      ],
+      localDeviceId: "local-device-1234567890"
+    });
+
+    expect(inventory.thisDevice).toMatchObject({
+      chatOnly: true,
+      available: true,
+      disabledReason: null
+    });
+  });
+
   test("reports no SSH hosts and no linked devices for a fresh account", () => {
     const inventory = buildHostsInventory({
       entries: [

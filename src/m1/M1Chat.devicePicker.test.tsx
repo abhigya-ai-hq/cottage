@@ -915,7 +915,7 @@ test("a remote prompt failure keeps the user's text recoverable and never falls 
   tree.unmount();
 });
 
-test("web local stays chat-only with the stream, and choosing an online host routes the next turn remotely", async () => {
+test("web local stays chat-only with the stream, and switching to a host and back routes each turn correctly", async () => {
   const fake = fakeControlPort();
   const state = fakeEvolu();
   const { history, appended } = makeHistory([
@@ -929,9 +929,10 @@ test("web local stays chat-only with the stream, and choosing an online host rou
 
   await openPicker(tree);
   const local = pickerOption(tree, "local");
-  expect(local?.props.disabled).toBe(true);
+  expect(local?.props.disabled).toBe(false);
   expect(local?.props["data-chat-only"]).toBe("true");
-  expect(visibleText(local!)).toContain(WEB_LOCAL_CHAT_ONLY_REASON);
+  expect(visibleText(local!)).toContain("Chat only");
+  expect(visibleText(local!)).not.toContain(WEB_LOCAL_CHAT_ONLY_REASON);
 
   await act(async () => {
     tree.root.findByProps({ "data-testid": "m1-device-picker-trigger" }).props.onClick();
@@ -940,6 +941,22 @@ test("web local stays chat-only with the stream, and choosing an online host rou
   expect((tree as unknown as { streamCalls?: () => number }).streamCalls?.()).toBe(1);
   expect(fake.calls.requests.filter((call) => call.kind.startsWith("session."))).toEqual([]);
   const beforeRemote = appended.length;
+
+  // Switching from web to a host and back to this device must work both ways.
+  await chooseOption(tree, `host:${DESKTOP}`);
+  await openPicker(tree);
+  const localAgain = pickerOption(tree, "local");
+  expect(localAgain?.props.disabled).toBe(false);
+  expect(localAgain?.props["data-chat-only"]).toBe("true");
+  await act(async () => {
+    localAgain!.props.onClick();
+  });
+  await settle(5);
+  expect(state.tables.conversation[0]?.executionDeviceId).toBeNull();
+  expect(
+    visibleText(tree.root.findByProps({ "data-testid": "m1-device-picker-trigger" }))
+  ).toContain("This device");
+  expect(fake.calls.requests.filter((call) => call.kind.startsWith("session."))).toEqual([]);
 
   await chooseOption(tree, `host:${DESKTOP}`);
   await submitPrompt(tree, "Web remote turn");
