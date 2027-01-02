@@ -91,6 +91,26 @@ const JWS = "eyJhbGciOiJFUzI1NiJ9.signed-transaction-payload.signature";
 const TOKEN = "play-purchase-token-secret";
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+describe("createNativeBillingClient model policy overview", () => {
+  test("retains the public model policy through the shared native parser", async () => {
+    const modelPolicy = [
+      { id: "gpt-oss-120b", name: "GPT-OSS 120B", minPlan: "free" as const },
+      { id: "kimi-k3-1-pro", name: "Kimi K3.1 Pro", minPlan: "max" as const }
+    ];
+    const { client } = harness("android", (command) => {
+      if (command === "plugin:android-iap|query_purchases") return { purchases: [] };
+      if (command === "m1_billing_overview") {
+        return overviewReply({ modelPolicy });
+      }
+      throw new Error(`unexpected ${command}`);
+    });
+    const result = await client.getOverview();
+    expect(result.kind).toBe("ok");
+    if (result.kind !== "ok") return;
+    expect(result.overview.modelPolicy).toEqual(modelPolicy);
+  });
+});
+
 describe("createNativeBillingClient getOverview", () => {
   test("iOS restores once, links known transactions, finishes on 200, then reads overview", async () => {
     const { client, calls } = harness("ios", (command) => {
