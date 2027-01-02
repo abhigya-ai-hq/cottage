@@ -289,11 +289,13 @@ test("the Memory tab forwards repository, storage, and event target seams", asyn
   });
 
   expect(root.root.findAllByProps({ id: "m1-settings-memory" }).length).toBeGreaterThan(0);
-  const toggle = () =>
-    root.root.find(
-      (node) => node.type === "button" && node.props["data-testid"] === "m1-settings-memory-toggle"
-    );
-  expect(toggle().props["aria-checked"]).toBe(false);
+  const toggleGroup = () => root.root.findByProps({ "data-testid": "m1-settings-memory-toggle" });
+  const toggleOption = (label: "On" | "Off") =>
+    toggleGroup()
+      .findAllByType("button")
+      .find((node) => textContent(node) === label);
+  expect(toggleOption("On")?.props["aria-checked"]).toBe(false);
+  expect(toggleOption("Off")?.props["aria-checked"]).toBe(true);
   expect(
     textContent(root.root.findByProps({ "data-testid": "m1-settings-memory-paragraph" }))
   ).toContain("You prefer concise replies.");
@@ -302,7 +304,8 @@ test("the Memory tab forwards repository, storage, and event target seams", asyn
     values.set(MEMORY_ENABLED_STORAGE_KEY, JSON.stringify({ schema: 1, enabled: true }));
     target.dispatchEvent(new Event("cottage:memory-enabled"));
   });
-  expect(toggle().props["aria-checked"]).toBe(true);
+  expect(toggleOption("On")?.props["aria-checked"]).toBe(true);
+  expect(toggleOption("Off")?.props["aria-checked"]).toBe(false);
   root.unmount();
 });
 

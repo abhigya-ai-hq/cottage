@@ -5,7 +5,6 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type KeyboardEvent,
   type ReactNode
 } from "react";
 import { ChevronRight, PanelLeft } from "lucide-react";
@@ -55,6 +54,7 @@ import {
   Panel,
   PanelRow,
   Section,
+  SegmentedChoice,
   SettingRow,
   backAction,
   dangerAction,
@@ -246,108 +246,6 @@ const FAILURE_COPY: Record<"save" | "off" | "reset", string> = {
 /** Thousands separators without a locale, so the count reads the same everywhere. */
 function formatCount(value: number): string {
   return String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-}
-
-/**
- * A three-way choice, rendered as a real radiogroup: one tab stop, arrows move
- * both the selection and focus, and the checked state is the value a screen
- * reader announces. Every row on Appearance with a small set of options — theme,
- * text size, and the verbosity switch — uses the same control, so they
- * cannot drift apart in markup or in keyboard behaviour.
- */
-function SegmentedChoice<T extends string>({
-  labelId,
-  descriptionId,
-  options,
-  value,
-  onChange,
-  disabled = false,
-  testId,
-  className
-}: {
-  labelId: string;
-  descriptionId?: string;
-  options: ReadonlyArray<{ readonly value: T; readonly label: string }>;
-  value: T;
-  onChange: (value: T) => void;
-  disabled?: boolean;
-  testId?: string;
-  className?: string;
-}) {
-  const refs = useRef<Array<HTMLButtonElement | null>>([]);
-
-  function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number): void {
-    const delta =
-      event.key === "ArrowRight" || event.key === "ArrowDown"
-        ? 1
-        : event.key === "ArrowLeft" || event.key === "ArrowUp"
-          ? -1
-          : 0;
-
-    if (delta === 0) return;
-    event.preventDefault();
-
-    const nextIndex = (index + delta + options.length) % options.length;
-    const next = options[nextIndex];
-    if (next === undefined) return;
-    onChange(next.value);
-    refs.current[nextIndex]?.focus();
-  }
-
-  return (
-    <div
-      role="radiogroup"
-      aria-labelledby={labelId}
-      aria-describedby={descriptionId}
-      data-testid={testId}
-      className={cn(
-        // A 32 px track with a 2 px inset keeps the 28 px segment, the box the
-        // geometry suite pins; the halo, not the box, carries the 44 px target.
-        "grid h-8 gap-1 rounded-m1-md bg-m1-surface-2 p-0.5",
-        options.length === 2 ? "grid-cols-2" : "grid-cols-3",
-        className
-      )}
-    >
-      {options.map((option, index) => {
-        const active = value === option.value;
-        return (
-          <button
-            key={option.value}
-            ref={(node) => {
-              refs.current[index] = node;
-            }}
-            type="button"
-            role="radio"
-            aria-checked={active}
-            tabIndex={active ? 0 : -1}
-            disabled={disabled}
-            onClick={() => onChange(option.value)}
-            onKeyDown={(event) => handleKeyDown(event, index)}
-            className={cn(
-              // The segment stays 28px; the pseudo-element raises the target
-              // to 44px without moving the visible box. Its width is the
-              // segment's own, so two neighbours meet at the 4px gap instead of
-              // fighting over the same pixel.
-              "relative h-7 rounded-m1-xs text-m1-sm leading-4 transition-[background-color,color] duration-120 ease-m1-out after:absolute after:left-1/2 after:top-1/2 after:h-11 after:w-full after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-m1-signal-text focus-visible:ring-offset-1 focus-visible:ring-offset-m1-surface-2 disabled:pointer-events-none",
-              active
-                ? disabled
-                  ? // Disabled uses the disabled fill and ink; the signal fill
-                    // with muted disabled text would lose contrast.
-                    "bg-m1-disabled font-semibold text-m1-disabled-ink"
-                  : "bg-m1-signal font-semibold text-m1-on-signal"
-                : // A phone has no hover, so the press is the only cue this
-                  // segment can give before the fill moves. The fill itself is
-                  // the selected state, so the label darkens on press instead.
-                  "font-medium text-m1-ink-3 active:text-m1-ink hover:text-m1-ink",
-              disabled && "cursor-not-allowed text-m1-disabled-ink"
-            )}
-          >
-            {option.label}
-          </button>
-        );
-      })}
-    </div>
-  );
 }
 
 type TextSizeNotice =
