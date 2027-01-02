@@ -1,6 +1,5 @@
 import type { MouseEvent, ReactNode } from "react";
 import { M1Wordmark } from "@/m1/ui/M1Wordmark";
-import { appUrl } from "@/config/domains";
 import { openExternalUrl } from "@/utils/openUrl";
 import { isTauri } from "@/utils/platform";
 
@@ -12,8 +11,11 @@ function isNativeShell(): boolean {
   }
 }
 
+/** Legal pages are served by the public website, never by the app origin. */
+const LEGAL_ORIGIN = "https://cottage.abhigya.ai";
+
 function legalHref(path: "/terms" | "/privacy"): string {
-  return isNativeShell() ? appUrl(path) : path;
+  return `${LEGAL_ORIGIN}${path}`;
 }
 
 function openInSystemBrowser(event: MouseEvent<HTMLAnchorElement>, url: string): void {
@@ -27,8 +29,8 @@ export type AuthPageVariant = "centered" | "split";
 export type AuthPageWidth = "auth" | "recovery" | "devices" | "unconfigured";
 
 const columnWidth: Record<AuthPageWidth, string> = {
-  /** 360: the sign-in form. */
-  auth: "max-w-[22.5rem]",
+  /** 420: the sign-in form. */
+  auth: "max-w-[26.25rem]",
   /** 480: device approval and the onboarding gates. */
   recovery: "max-w-[30rem]",
   /** 560: the devices deep link. */
@@ -40,20 +42,20 @@ const columnWidth: Record<AuthPageWidth, string> = {
 export interface AuthPageLayoutProps {
   title: string;
   description?: string;
-  /** A mono micro-label above the title (the sign-in threshold). */
-  eyebrow?: string;
   children?: ReactNode;
   testId?: string;
   media?: ReactNode;
   /** Rendered 12px above the title (the devices back link). */
   aboveTitle?: ReactNode;
   align?: "left" | "center";
+  /** Keeps the legal row centred when the heading itself is left-aligned. */
+  footerAlign?: "left" | "center";
   /** Centered task pages only; the split sheet has its own fixed width. */
   width?: AuthPageWidth;
   /** Device results close the flow; they do not need legal links. */
   footer?: boolean;
   /**
-   * `split` is the sign-in threshold: a sand panel and a centered 360px form
+   * `split` is the sign-in threshold: a sand panel and a centered 420px form
    * above 1024px. `centered` is every task page. Below 1024 both are one
    * column.
    */
@@ -82,12 +84,12 @@ const DEFAULT_DESCRIPTION = "mt-2 max-w-[42ch] text-pretty text-m1-body text-m1-
 export function AuthPageLayout({
   title,
   description,
-  eyebrow,
   children,
   testId,
   media,
   aboveTitle,
   align = "left",
+  footerAlign = align,
   width = "auth",
   footer = true,
   variant = "centered"
@@ -104,11 +106,6 @@ export function AuthPageLayout({
       {aboveTitle && <div className="mb-3">{aboveTitle}</div>}
 
       <div className={align === "center" ? "text-center" : undefined}>
-        {eyebrow && (
-          <p className="m1-mono mb-2 text-m1-2xs uppercase leading-4 text-m1-signal-text">
-            {eyebrow}
-          </p>
-        )}
         <h1 className={DEFAULT_TITLE}>{title}</h1>
         {description && (
           <p className={`${DEFAULT_DESCRIPTION}${align === "center" ? " mx-auto" : ""}`}>
@@ -123,8 +120,8 @@ export function AuthPageLayout({
 
   const legal = footer ? (
     <footer
-      className={`flex flex-wrap items-center gap-x-5 gap-y-2 text-m1-2xs leading-4 text-m1-ink-3 ${
-        align === "center" ? "justify-center" : ""
+      className={`flex flex-wrap items-center gap-x-6 gap-y-2 text-m1-body leading-6 text-m1-ink-3 ${
+        footerAlign === "center" ? "justify-center" : ""
       }`}
     >
       {/*
@@ -174,22 +171,22 @@ export function AuthPageLayout({
               aria-hidden="true"
               className="m1-auth-sand-frame pointer-events-none absolute inset-5"
             />
-            <div className="relative flex flex-col items-center gap-6 text-center">
+            <div className="relative flex flex-col items-center gap-8 text-center">
               <div className="flex flex-col items-center gap-4">
                 <span aria-hidden="true" className="m1-auth-quote-box select-none">
                   <span className="m1-auth-quote-mark">&ldquo;</span>
                 </span>
-                <p className="m1-serif max-w-[40ch] text-balance text-m1-title font-semibold">
+                <p className="m1-serif max-w-[24ch] text-balance text-m1-hero font-semibold">
                   Your words are encrypted before they leave this device. We can't read them, train
                   on them or sell them.
                 </p>
               </div>
-              <M1Wordmark size="md" />
+              <M1Wordmark size="lg" />
             </div>
           </aside>
 
           <div className="flex flex-1 flex-col px-6 pt-10 pb-[calc(var(--m1-safe-b)+40px)] sm:px-10 lg:px-24 lg:py-24">
-            <div className="mx-auto my-auto flex w-full max-w-[22.5rem] flex-col">
+            <div className="mx-auto my-auto flex w-full max-w-[26.25rem] flex-col">
               {content}
               {legal && <div className="mt-8">{legal}</div>}
             </div>

@@ -1060,17 +1060,17 @@ test("a spent reset token is reported and offers a new link", async () => {
   });
 });
 
-test("sign-in renders the split threshold with a 360 form column", async () => {
+test("sign-in renders the split threshold with a 420 form column", async () => {
   const tree = await render(baseProps);
 
   expect(tree.root.findAllByProps({ "data-testid": "m1-auth-brand-panel" })).toHaveLength(1);
   expect(text(tree)).toContain(
     "Your words are encrypted before they leave this device. We can't read them, train on them or sell them."
   );
-  expect(text(tree)).toContain("Welcome back");
+  expect(text(tree)).not.toContain("Welcome back");
   const column = tree.root.find(
     (node) =>
-      typeof node.props.className === "string" && node.props.className.includes("max-w-[22.5rem]")
+      typeof node.props.className === "string" && node.props.className.includes("max-w-[26.25rem]")
   );
   expect(column).toBeDefined();
   expect(column.findAllByProps({ "data-testid": "m1-auth-form" })).toHaveLength(1);
@@ -1334,8 +1334,8 @@ test("the first screen has one filled action and one outline action", async () =
   expect(googleButton(tree)).toBeDefined();
   expect(button(tree, "Trouble signing in?")).toBeDefined();
   expect(tree.root.findAllByType("a").map((node) => node.props.href)).toEqual([
-    "/terms",
-    "/privacy"
+    "https://cottage.abhigya.ai/terms",
+    "https://cottage.abhigya.ai/privacy"
   ]);
   expect(text(tree)).not.toContain("Signing in");
 
